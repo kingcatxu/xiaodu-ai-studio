@@ -341,6 +341,7 @@ export const CloudAPI = (() => {
       allowed(payload,new Set(['name','role','look','scenes','performance','voice','unlock_voice','portrait_asset_id','preview_asset_id','sample_asset_id']),'未知演员字段。');
       for(const field of ['name','role','look','scenes','performance'])if(field in payload)actor[field]=text(payload[field],field,5000,field==='name');
       actor.voice ||= {};
+      let voiceChanged=false;
       if(payload.unlock_voice===true)actor.voice.locked=false;
       if('voice' in payload) {
         const voice=payload.voice;allowed(voice,new Set(['provider','model','voiceId','speed','volume','pitch','locked','label','audition_status']),'音色配置无效。');
@@ -349,7 +350,9 @@ export const CloudAPI = (() => {
         for(const key of ['provider','model','voiceId','label','audition_status'])if(key in voice)text(voice[key],key,300);
         for(const [key,label,lo,hi]of [['speed','参考配音语速',.5,2],['volume','参考配音音量',.5,2],['pitch','参考配音音调',-12,12]])if(key in voice)number(voice[key],label,lo,hi,key==='pitch');
         if('locked'in voice&&typeof voice.locked!=='boolean')fail(400,'音色锁定状态须为布尔值。');
+        voiceChanged=['provider','model','voiceId','speed','volume','pitch'].some(key=>key in voice&&!same(voice[key],actor.voice[key]));
         actor.voice={...actor.voice,...voice,revision:(actor.voice.revision||1)+1};
+        if(voiceChanged)actor.voice.audition_status='pending';
       }
       for(const field of ['portrait','preview','sample']) {
         const aid=payload[field+'_asset_id'];if(!aid)continue;
@@ -357,7 +360,11 @@ export const CloudAPI = (() => {
         actor[field+'_url']=asset.url;actor[field+'_asset_id']=aid;
         if(field==='sample')actor.sample={text:asset.text||'',duration_seconds:asset.duration||0,kind:'用户选择的音频素材；仅在台词一致时用于配音'};
       }
-      const updated=CloudDB.stamp(actor);await CloudDB.invalidateAffected(env,{actor_id:actor.id},[CloudDB.putStatement(env,'actors',updated)]);return json(updated);
+      const updated=CloudDB.stamp(actor),statements=[CloudDB.putStatement(env,'actors',updated)];
+      // The connection test uses XiaoDu. An old successful voice/model test
+      // cannot validate a newly selected voice; keep saved media untouched.
+      if(actor.id==='xiaodu'&&voiceChanged)statements.push(env.DB.prepare("DELETE FROM records WHERE collection='settings_verification' AND id='tts'"));
+      await CloudDB.invalidateAffected(env,{actor_id:actor.id},statements);return json(updated);
     }
     if(path==='/api/assets'&&method==='GET')return json(await CloudDB.list(env,'assets'));
     if(path==='/api/assets/upload'&&method==='POST')return upload(request,env);

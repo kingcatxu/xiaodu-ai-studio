@@ -189,6 +189,7 @@ test('unprofiled historical and seed dialogue stays intact but is not treated as
 test('voice parameter changes and damaged profile metadata cannot silently reuse an old B dialogue',async t=>{
   const cases=[
     ['voice ID',({actor})=>{actor.voice.voiceId='another-fixed-voice';}],
+    ['Vivi model and voice switch',({actor})=>{actor.voice.model='doubao-seed-tts-2.0';actor.voice.voiceId='zh_female_vv_uranus_bigtts';actor.voice.speed=1;}],
     ['speed',({actor})=>{actor.voice.speed=1.23;}],
     ['volume',({actor})=>{actor.voice.volume=.8;}],
     ['pitch',({actor})=>{actor.voice.pitch=2;}],

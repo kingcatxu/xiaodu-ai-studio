@@ -96,7 +96,12 @@ export const CloudJobs = (() => {
       const [catalogue,verification]=await Promise.all([CloudDB.get(env,'settings_catalog',section),CloudDB.get(env,'settings_verification',section)]);
       data[section].detected_provider=CloudProviders.detect(data[section].base_url);
       if(catalogue&&catalogue._config_tag===tag)data[section].catalogue=Object.fromEntries(Object.entries(catalogue).filter(([key])=>!key.startsWith('_')));
-      if(verification&&verification._config_tag===tag){const value=Object.fromEntries(Object.entries(verification).filter(([key])=>!key.startsWith('_')));data[section].verification=value;capabilities[section].verified=Boolean(value.ok&&value.level==='generation');capabilities[section].verification=value;}
+      let verificationCurrent=Boolean(verification&&verification._config_tag===tag);
+      if(section==='tts'&&verificationCurrent){
+        try{verificationCurrent=verification._voice_tag===await voiceFingerprint(CloudProviders.speechProfile(data.tts,await CloudDB.get(env,'actors','xiaodu'),env));}
+        catch{verificationCurrent=false;}
+      }
+      if(verificationCurrent){const value=Object.fromEntries(Object.entries(verification).filter(([key])=>!key.startsWith('_')));data[section].verification=value;capabilities[section].verified=Boolean(value.ok&&value.level==='generation');capabilities[section].verification=value;}
     }
     for(const section of Object.values(data)) for(const key of ['api_key','token']) if(key in section) { section[key+'_configured']=Boolean(section[key]); section[key]=''; }
     data.environment_overrides=Object.keys(mappings).filter(key=>Boolean(env[key]));data.capabilities=capabilities;data.provider_catalogue=CloudProviders.catalogue();
@@ -111,7 +116,11 @@ export const CloudJobs = (() => {
     if(!config.api_key)fail('请先保存此服务的 API Key。');
     serviceUrl(config.base_url,section,env);
     const discovered=await CloudProviders.discover(section,config,env);
-    if(section==='tts')discovered.voices=(await CloudDB.list(env,'actors')).filter(actor=>actor.voice?.voiceId).map(actor=>({id:actor.voice.voiceId,name:actor.voice.label||actor.name,actor_id:actor.id,actor_name:actor.name,locked:Boolean(actor.voice.locked),source:'workspace_roster',generation_verified:false}));
+    if(section==='tts'){
+      const roster=(await CloudDB.list(env,'actors')).filter(actor=>actor.voice?.voiceId).map(actor=>({id:actor.voice.voiceId,name:actor.voice.label||actor.name,model:actor.voice.model||config.model,actor_id:actor.id,actor_name:actor.name,locked:Boolean(actor.voice.locked),source:'workspace_roster',generation_verified:false}));
+      const official=(discovered.official_voices||[]).filter(voice=>!roster.some(bound=>bound.id===voice.id&&bound.model===voice.model));
+      discovered.voices=[...roster,...official];
+    }
     let selected=config.model;
     if(!selected&&discovered.models?.length){selected=discovered.recommended_model||(discovered.models.find(model=>model.recommended)||discovered.models[0]).id;await updateSettings(env,{[section]:{model:selected}});}
     const actual=(await rawSettings(env))[section];
@@ -127,17 +136,25 @@ export const CloudJobs = (() => {
     let config=(await rawSettings(env))[section];
     const credential_diagnostics=CloudProviders.credentialDiagnostics(config.api_key);
     if(!config.api_key)return {provider:section,ok:false,configured:false,level:'configuration',network_tested:false,credential_diagnostics,message:'请先保存此服务的 API Key。'};
-    let result;
+    let result,testedVoiceTag;
     try{
       CloudProviders.normalizeCredential(config.api_key);
       if(!config.model){await discoverSettings(env,section);config=(await rawSettings(env))[section];}
-      const actor=section==='tts'?await CloudDB.get(env,'actors','xiaodu'):undefined;result=await CloudProviders.verify(section,config,env,{actor});result={...result,provider:section,configured:Boolean(config.api_key&&config.model),checked_at:now()};
+      const actor=section==='tts'?await CloudDB.get(env,'actors','xiaodu'):undefined;
+      if(actor)testedVoiceTag=await voiceFingerprint(CloudProviders.speechProfile(config,actor,env));
+      result=await CloudProviders.verify(section,config,env,{actor});result={...result,provider:section,configured:Boolean(config.api_key&&config.model),checked_at:now()};
     }
     catch(error){const invalidFormat=error.provider_code==='invalid_credential_format';result={provider:section,ok:false,configured:Boolean(config.api_key&&config.model),level:invalidFormat?'configuration':'network',network_tested:!invalidFormat,message:clean(error.message||'服务验证未完成',1000),...diagnostics(error),provider_code:error.provider_code||null,request_id:error.request_id||null,checked_at:now()};}
     result.credential_diagnostics=credential_diagnostics;
     const tag=await configTag(config),previous=await CloudDB.get(env,'settings_verification',section);
+    if(section==='tts'&&testedVoiceTag){
+      let currentVoiceTag;
+      try{currentVoiceTag=await voiceFingerprint(CloudProviders.speechProfile((await rawSettings(env)).tts,await CloudDB.get(env,'actors','xiaodu'),env));}catch{}
+      if(currentVoiceTag!==testedVoiceTag||await configTag((await rawSettings(env)).tts)!==tag)
+        return {provider:section,ok:false,level:'configuration',network_tested:true,stale_result:true,message:'测试期间声音配置已更新，请重新测试当前音色。',checked_at:now(),settings:await settings(env)};
+    }
     if(result.ok&&result.level==='catalogue'&&previous?.ok&&previous.level==='generation'&&previous._config_tag===tag)result={...result,level:'generation',permissions_verified:true,generation_verified_at:previous.generation_verified_at||previous.checked_at,provider_task_id:previous.provider_task_id,asset_id:previous.asset_id,resolved_model:previous.resolved_model,latest_check_level:'catalogue',message:'模型目录连接正常；此配置已有真实视频生成并保存成功的记录。'};
-    await CloudDB.put(env,'settings_verification',{id:section,...result,_config_tag:tag});
+    await CloudDB.put(env,'settings_verification',{id:section,...result,_config_tag:tag,...(testedVoiceTag?{_voice_tag:testedVoiceTag}:{})});
     return {...result,settings:await settings(env)};
   }
   function serviceUrl(value,section,env) {
@@ -148,7 +165,7 @@ export const CloudJobs = (() => {
     const host=url.hostname.toLowerCase();
     if(!/^[a-z0-9.-]+$/.test(host)||!host.includes('.')||/^[\d.]+$/.test(host)||/(^|\.)(localhost|local|internal|test|invalid)$/.test(host)) fail('服务地址须为公网域名。');
     const configured=String(env.XIAODU_ALLOWED_LLM_HOSTS||'').split(',').map(x=>x.trim()).filter(Boolean);
-    const allowed=section==='llm'?['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com',...configured]:section==='tts'?['voice.cn-beijing.volces.com']:section==='video'?['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com']:null;
+    const allowed=section==='llm'?['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com',...configured]:section==='tts'?['voice.cn-beijing.volces.com','openspeech.bytedance.com']:section==='video'?['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com']:null;
     if(allowed&&!allowed.includes(host)) fail(section==='llm'?'站点当前支持火山方舟文本接口；其他兼容域名需由维护人员加入 XIAODU_ALLOWED_LLM_HOSTS。':'该服务地址不在当前适配器支持范围内。');
     if(section!=='publish'&&url.search) fail('模型服务地址不能携带查询参数。');
     return url.toString().replace(/\/$/,'');

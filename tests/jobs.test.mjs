@@ -205,6 +205,31 @@ test('text and voice connection tests report the requested section and persist v
   const text=await api(env,'/api/settings/test',{provider:'llm'}),voice=await api(env,'/api/settings/test',{provider:'tts'});assert.deepEqual(sections,['llm','tts']);assert.equal(text.provider,'llm');assert.match(text.message,/文本/);assert.equal(voice.settings.capabilities.tts.verified,true);assert.equal(JSON.stringify(voice).includes('tts-key'),false);
 });
 
+test('TTS discovery keeps live actor bindings and official unbound options distinct',async t=>{
+  const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts-key'}},'PATCH');
+  const vivi={id:'zh_female_vv_uranus_bigtts',name:'Vivi 2.0',model:'doubao-seed-tts-2.0',source:'official_protocol',generation_verified:false};
+  fakeProviders(t,{discover:async()=>({models:[{id:'doubao-seed-tts-3.0'},{id:'doubao-seed-tts-2.0'}],official_voices:[vivi],voices:[],source:'official_protocol',authenticated:false,permissions_verified:false})});
+  let discovery=await api(env,'/api/settings/discover',{provider:'tts'});
+  assert.equal(discovery.voices.filter(v=>v.source==='workspace_roster').length,18);assert.deepEqual(discovery.voices.find(v=>v.id===vivi.id),vivi);
+  const actor=await CloudDB.get(env,'actors','xiaodu');actor.voice={...actor.voice,voiceId:vivi.id,model:vivi.model,label:'小都 Vivi'};await CloudDB.put(env,'actors',actor);
+  discovery=await api(env,'/api/settings/discover',{provider:'tts'});
+  assert.equal(discovery.voices.filter(v=>v.id===vivi.id).length,1);const bound=discovery.voices.find(v=>v.id===vivi.id);
+  assert.equal(bound.actor_id,'xiaodu');assert.equal(bound.model,vivi.model);assert.equal(bound.source,'workspace_roster');assert.equal(bound.generation_verified,false);
+  await api(env,'/api/settings',{tts:{base_url:'https://openspeech.bytedance.com'}},'PATCH');
+  assert.equal((await CloudJobs.settings(env)).tts.base_url,'https://openspeech.bytedance.com');
+});
+
+test('a delayed old voice verification cannot validate a newly selected Vivi voice',async t=>{
+  const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts-key'}},'PATCH');
+  let entered,release;const started=new Promise(resolve=>{entered=resolve;}),blocked=new Promise(resolve=>{release=resolve;});
+  fakeProviders(t,{verify:async(section,config,_env,{actor})=>{entered();await blocked;return {ok:true,level:'generation',network_tested:true,model:actor.voice.model,voice_id:actor.voice.voiceId};}});
+  const pending=api(env,'/api/settings/test',{provider:'tts'});await started;
+  await api(env,'/api/actors/xiaodu',{unlock_voice:true,voice:{model:'doubao-seed-tts-2.0',voiceId:'zh_female_vv_uranus_bigtts',speed:1}},'PATCH');
+  release();const late=await pending;
+  assert.equal(late.ok,false);assert.equal(late.stale_result,true);assert.equal(late.settings.capabilities.tts.verified,undefined);
+  assert.equal(await CloudDB.get(env,'settings_verification','tts'),null);
+});
+
 test('B dialogue preparation registers exact-duration TTS without adding an independent final audio track',async t=>{
   const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');const project=await bSceneProject(env);const spoken=[];
   fakeProviders(t,{speech:async(config,{text,actor})=>{spoken.push({text,id:actor.id});return {bytes:wav(2.25),mime:'audio/wav',duration:1,model:config.model,voice_id:actor.voice.voiceId,request_id:'audio-'+actor.id};}});

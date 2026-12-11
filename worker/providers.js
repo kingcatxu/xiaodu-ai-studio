@@ -4,6 +4,8 @@ import { CloudSeed } from './seed.js';
  * https://docs.volcengine.com/docs/ark/models-api?lang=en
  * https://docs.volcengine.com/docs/ark/deep-thinking?lang=zh
  * https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh
+ * https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-text-to-speech-http?lang=zh
+ * https://docs.volcengine.com/docs/doubao-voice/http-chunked-sse-unidirectional-streaming-v3?lang=en
  * https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh
  * https://docs.volcengine.com/docs/ark/get-video-generation-task-api?lang=zh
  * https://help.aliyun.com/zh/model-studio/happywan-video-generation-api-reference
@@ -14,11 +16,13 @@ import { CloudSeed } from './seed.js';
 export const CloudProviders = (() => {
   const definitions = [
     {id:'ark',name:'火山方舟',vendor:'火山引擎',hosts:['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com'],base_url:'https://ark.cn-beijing.volces.com/api/v3',sections:['llm','video'],discovery:'remote'},
-    {id:'doubao',name:'豆包语音',vendor:'火山引擎',hosts:['voice.cn-beijing.volces.com'],base_url:'https://voice.cn-beijing.volces.com',sections:['tts'],discovery:'documented'},
+    {id:'doubao',name:'豆包语音',vendor:'火山引擎',hosts:['voice.cn-beijing.volces.com','openspeech.bytedance.com'],base_url:'https://voice.cn-beijing.volces.com',sections:['tts'],discovery:'documented'},
     {id:'happywan',name:'HappyWan · 阿里云百炼',vendor:'阿里巴巴',hosts:[],base_url:'',sections:['happywan'],discovery:'documented'},
   ];
   const happywanRegions=['cn-beijing','ap-southeast-1','ap-northeast-1','eu-central-1','us-east-1','cn-hongkong'];
   const happywanModels=[{id:'happywan',name:'HappyWan 标准版'},{id:'happywan-prime',name:'HappyWan 优速版'},{id:'happywan-prime-us',name:'HappyWan 优速版 US'}];
+  const ttsModels=[{id:'doubao-seed-tts-3.0',name:'豆包语音合成 3.0'},{id:'doubao-seed-tts-2.0',name:'豆包语音合成 2.0'}];
+  const tts2Voice={id:'zh_female_vv_uranus_bigtts',name:'Vivi 2.0',model:'doubao-seed-tts-2.0',source:'official_protocol',generation_verified:false};
   const clip=(value,max=500)=>String(value??'').replace(/\0/g,'').slice(0,max);
   const object=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
   const now=()=>new Date().toISOString();
@@ -110,7 +114,7 @@ export const CloudProviders = (() => {
     if(requireCredential&&!normalizeCredential(config.api_key))fail('尚未保存该服务的 API Key。');
     let path=url.pathname.replace(/\/+$/,'');
     if(section!=='tts')path=path.replace(/\/(?:chat\/completions|models|contents\/generations\/tasks)$/,'');
-    if(section==='tts'&&path)fail('豆包语音服务地址应为 https://voice.cn-beijing.volces.com，不含接口路径。');
+    if(section==='tts'&&path)fail('豆包语音服务地址应为 https://voice.cn-beijing.volces.com 或 https://openspeech.bytedance.com，不含接口路径。');
     return url.origin+path;
   }
   async function readBounded(response,limit=2000000){
@@ -185,8 +189,9 @@ export const CloudProviders = (() => {
       return {provider,models,recommended_model:selected?.id||'happywan-prime',selected_model:selected?.id||'',source:'official_protocol',authenticated:false,permissions_verified:false,network_tested:false,checked_at:now(),message:'已载入 HappyWan 官方支持型号；这不是账号模型枚举或鉴权验证。实际生成成功并保存后才标记生成权限已验证。'};
     }
     if(section==='tts'){
-      const voices=(CloudSeed.actors||[]).filter(a=>a.voice?.voiceId).map(a=>({id:a.voice.voiceId,name:a.voice.label||a.name,actor_id:a.id,actor_name:a.name,locked:Boolean(a.voice.locked),source:'workspace_roster',generation_verified:false}));
-      return {provider,models:[{id:'doubao-seed-tts-3.0',name:'豆包语音合成 3.0',label:'豆包语音合成 3.0',domain:'Audio',task_type:['TextToSpeech'],modalities:{input_modalities:['text'],output_modalities:['audio']},source:'official_protocol',generation_verified:false}],voices,recommended_model:'doubao-seed-tts-3.0',selected_model:'doubao-seed-tts-3.0',source:'official_protocol',authenticated:false,permissions_verified:false,checked_at:now(),message:'已按豆包语音 3.0 官方接口识别模型，并载入当前 IP 的绑定音色。此服务未公开账号音色枚举接口；点击真实测试可验证配音权限。'};
+      const voices=(CloudSeed.actors||[]).filter(a=>a.voice?.voiceId).map(a=>({id:a.voice.voiceId,name:a.voice.label||a.name,model:a.voice.model||'doubao-seed-tts-3.0',actor_id:a.id,actor_name:a.name,locked:Boolean(a.voice.locked),source:'workspace_roster',generation_verified:false}));
+      const models=ttsModels.map(model=>({...model,label:model.name,domain:'Audio',task_type:['TextToSpeech'],modalities:{input_modalities:['text'],output_modalities:['audio']},source:'official_protocol',generation_verified:false})),selected=models.find(model=>model.id===config.model),official_voices=[{...tts2Voice}];
+      return {provider,models,voices:[...voices,...official_voices.filter(voice=>!voices.some(bound=>bound.id===voice.id))],official_voices,recommended_model:selected?.id||'doubao-seed-tts-3.0',selected_model:selected?.id||'',source:'official_protocol',authenticated:false,permissions_verified:false,network_tested:false,checked_at:now(),message:'已载入豆包语音 3.0 / 2.0 官方支持型号、Vivi 2.0 及工作区绑定音色；这是协议目录，不是账号音色枚举或鉴权验证。各角色按其固定模型调用，实际配音成功后才验证对应音色权限。'};
     }
     const {data,request_id}=await requestJSON(config,endpoint+'/models','GET',undefined,25000);
     if(!Array.isArray(data.data))fail('模型目录响应缺少 data 列表，请检查服务地址。',502);
@@ -229,10 +234,18 @@ export const CloudProviders = (() => {
   function speechProfile(config,actor,env={},options={}){
     // Cache identity and the HTTP request share one public, validated profile.
     // Matching existing audio does not require a currently configured API key.
-    const endpoint=base('tts',config,env,false),voice=actor?.voice||{},voiceId=voice.voiceId||voice.voice_id;
+    // Validate the saved host before selecting a model-specific official host.
+    // This must never turn an unrelated configured URL into a credential probe.
+    base('tts',config,env,false);
+    const voice=actor?.voice||{},voiceId=voice.voiceId||voice.voice_id;
     if(!voiceId)fail('当前人物没有绑定音色 ID。');
     const model=voice.model||config.model||'doubao-seed-tts-3.0';
-    if(model!=='doubao-seed-tts-3.0')fail('当前语音适配器使用豆包语音 3.0；请保留该版本的固定音色。');
+    if(!ttsModels.some(item=>item.id===model))fail('当前语音适配器支持豆包语音 3.0 和 2.0；请为角色选择与音色匹配的模型。');
+    if(typeof voiceId!=='string'||voiceId.length>200||/[\s\u0000-\u001f]/.test(voiceId))fail('当前人物的音色 ID 格式无效；未发送配音请求。');
+    const v2=model==='doubao-seed-tts-2.0',endpoint=v2?'https://openspeech.bytedance.com':'https://voice.cn-beijing.volces.com';
+    if(/^multi_female_(?:vv|vivi)_v3_uranus_bigtts$/i.test(voiceId))fail('官方未列出 Vivi 3.0 音色；Vivi 2.0 请使用 zh_female_vv_uranus_bigtts 并选择豆包语音 2.0。');
+    if(v2&&/_v3_uranus_bigtts$/i.test(voiceId)||!v2&&/^zh_(?:female|male)_.+_uranus_bigtts$/i.test(voiceId))fail('当前音色 ID 与角色的语音模型版本不匹配；2.0 与 3.0 音色不能混用，未发送配音请求。');
+    if(/_(?:moon|mars|jupiter)_bigtts$/i.test(voiceId))fail('当前音色属于旧版或实时语音接口，请选择与 TTS 2.0 / 3.0 对应的音色；未发送配音请求。');
     const setting=(name,label,fallback,min,max,integer=false)=>{
       const value=voice[name]===undefined?fallback:voice[name];
       if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max||integer&&!Number.isInteger(value))
@@ -241,25 +254,77 @@ export const CloudProviders = (() => {
     };
     const silence=options.silence_duration;
     if(silence!==undefined&&(typeof silence!=='number'||!Number.isFinite(silence)||silence<0||silence>30000))fail('句末停顿须为 0–30000 毫秒的数值；未发送配音请求。');
+    if(v2&&silence!==undefined&&!Number.isInteger(silence))fail('豆包语音 2.0 的句末停顿须为 0–30000 毫秒的整数；未发送配音请求。');
     const profile={version:1,adapter:'doubao-tts-v3-streaming',service_url:endpoint,voice_id:voiceId,model,language_code:'zh',output_format:{format:'mp3',sample_rate:24000,bit_rate:160000},voice_settings:{speed:setting('speed','语速',1,.5,2),volume:setting('volume','音量',1,.5,2),pitch:setting('pitch','音调',0,-12,12,true)},enable_subtitle:true};
     // Provider-supported trailing silence keeps the accepted voice unchanged.
     // Omit the default so existing unpadded recordings retain their exact fingerprint.
     if(silence>0)profile.silence_duration=silence;
+    if(v2){
+      // Preserve the UI's requested multipliers and record the exact rounded
+      // wire values as well. The 3.0 profile above remains byte-for-byte stable.
+      profile.adapter='doubao-tts-v2-unidirectional';profile.resource_id='seed-tts-2.0';profile.language_code='zh-cn';
+      profile.audio_params={...profile.output_format,speech_rate:Math.round((profile.voice_settings.speed-1)*100),loudness_rate:Math.round((profile.voice_settings.volume-1)*100),enable_subtitle:profile.enable_subtitle};
+      profile.additions={explicit_language:'zh-cn',post_process:{pitch:profile.voice_settings.pitch},...(silence>0?{silence_duration:silence}:{})};
+    }
     return profile;
   }
+  async function readTTS2(response,config,profile,request_id){
+    const limit=20*1024*1024,wireLimit=30*1024*1024,lineLimit=8*1024*1024;
+    if(Number(response.headers.get('content-length'))>wireLimit)fail('语音服务响应超过限制。',502,{request_id});
+    const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true}),parts=[],alignment=[];
+    let buffer='',total=0,wireBytes=0,closed=false,ended=false,frames=0,wordCount=0,usage={},duration=null;
+    const invalid=message=>fail(message,502,{provider_code:'invalid_tts_stream',request_id,error_name:'ProviderResponseError'});
+    const event=line=>{
+      if(line.length>lineLimit)invalid('语音事件超过大小限制。');
+      line=line.trim();if(!line)return;
+      if(++frames>20000)invalid('语音服务返回过多事件，未保存文件。');
+      if(closed)invalid('语音成功终帧后出现额外数据，未保存文件。');
+      let item;try{item=JSON.parse(line);}catch{invalid('语音服务返回了无法解析的 JSONL 事件。');}
+      if(!object(item)||typeof item.code!=='number'||!Number.isInteger(item.code))invalid('豆包语音 2.0 事件缺少有效状态码。');
+      if(item.code!==0&&item.code!==20000000)fail('语音合成失败：'+redact(item.message||item.error?.message||'服务返回错误',config),502,{provider_code:clip(item.code,100),request_id:clip(redact(item.request_id||request_id,config),180),error_name:'ProviderResponseError'});
+      if(item.error)fail('语音合成失败：'+redact(item.error?.message||item.message||'服务返回错误',config),502,{provider_code:clip(redact(item.error?.code||'tts_stream_error',config),100),request_id,error_name:'ProviderResponseError'});
+      if(object(item.usage))usage=item.usage;
+      // Official HTTP Chunked docs and tts_http_demo.py use 0 for pieces and
+      // 20000000 for completion. EOF or an audio piece alone is not success.
+      if(item.code===20000000){
+        if(item.data!=null&&item.data!=='')invalid('语音终帧包含未预期的音频数据。');
+        closed=true;return;
+      }
+      if(item.data!=null){
+        if(typeof item.data!=='string')invalid('语音事件缺少有效音频数据。');
+        if(item.data){const bytes=unbase64(item.data);total+=bytes.length;if(total>limit)fail('单段语音超过 20 MB，任务停止。',502,{request_id});parts.push(bytes);}
+      }
+      if(item.sentence!=null){
+        if(!object(item.sentence))invalid('语音字幕事件格式无效。');
+        const words=(Array.isArray(item.sentence.words)?item.sentence.words:[]).map(word=>({word:clip(word?.word,100),startTime:Number(word?.startTime),endTime:Number(word?.endTime)})).filter(word=>Number.isFinite(word.startTime)&&Number.isFinite(word.endTime)&&word.startTime>=0&&word.endTime>=word.startTime);
+        wordCount+=words.length;if(wordCount>20000)invalid('语音字幕事件超过大小限制。');
+        alignment.push({text:clip(item.sentence.text,10000),words});for(const word of words)duration=Math.max(duration||0,word.endTime);
+      }
+    };
+    try{
+      while(true){const {done,value}=await reader.read();if(done){ended=true;break;}wireBytes+=value.byteLength;if(wireBytes>wireLimit)fail('语音服务响应超过限制。',502,{request_id});buffer+=decoder.decode(value,{stream:true});let index;while((index=buffer.indexOf('\n'))>=0){event(buffer.slice(0,index));buffer=buffer.slice(index+1);}if(buffer.length>lineLimit)invalid('语音事件超过大小限制。');}
+      buffer+=decoder.decode();if(buffer.trim())event(buffer);
+    }finally{if(!ended)await reader.cancel().catch(()=>{});reader.releaseLock();}
+    if(!closed||!total)fail('语音流未完整结束，未把残缺音频登记为成功。',502,{provider_code:'incomplete_tts_stream',request_id});
+    const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
+    return {bytes,mime:'audio/mpeg',duration,duration_source:duration?'provider_alignment':null,alignment,model:profile.model,voice_id:profile.voice_id,usage,request_id,final:true};
+  }
   async function speech(config,{text,actor,silence_duration},env={}){
-    const profile=speechProfile(config,actor,env,{silence_duration}),endpoint=base('tts',config,env),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
+    const profile=speechProfile(config,actor,env,{silence_duration}),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
+    base('tts',config,env);const endpoint=profile.service_url,v2=profile.adapter==='doubao-tts-v2-unidirectional';
     if(typeof text!=='string'||!text.trim()||text.length>10000)fail('单段配音文本须为 1–10000 字符。');
     const requested=crypto.randomUUID(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
-    const body={text,model_id:model,language_code,output_format,voice_settings,enable_subtitle};
-    if(profile.silence_duration)body.silence_duration=profile.silence_duration;
+    const body=v2?{req_params:{text,speaker:voiceId,audio_params:profile.audio_params,additions:JSON.stringify(profile.additions)}}:{text,model_id:model,language_code,output_format,voice_settings,enable_subtitle};
+    if(!v2&&profile.silence_duration)body.silence_duration=profile.silence_duration;
     let request_id=requested;
     try{
-      const response=await fetch(endpoint+'/api/v3/text-to-speech/'+encodeURIComponent(voiceId)+'/streaming',{method:'POST',redirect:'manual',signal:controller.signal,headers:{'X-Api-Key':normalizeCredential(config.api_key),'Content-Type':'application/json','X-Request-Id':requested},body:JSON.stringify(body)});
+      const path=v2?'/api/v3/tts/unidirectional':'/api/v3/text-to-speech/'+encodeURIComponent(voiceId)+'/streaming',headers={'X-Api-Key':normalizeCredential(config.api_key),'Content-Type':'application/json',...(v2?{'X-Api-Resource-Id':profile.resource_id,'X-Api-Request-Id':requested}:{'X-Request-Id':requested})};
+      const response=await fetch(endpoint+path,{method:'POST',redirect:'manual',signal:controller.signal,headers,body:JSON.stringify(body)});
       rejectRedirect(response);
       request_id=requestId(response)||requested;
       if(!response.ok){const raw=new TextDecoder().decode(await readBounded(response,100000));let error;try{error=JSON.parse(raw);}catch{error={};}providerError(response,error,config);}
       if(!response.body)fail('语音服务未返回数据流。',502);
+      if(v2)return await readTTS2(response,config,profile,request_id);
       const reader=response.body.getReader(),decoder=new TextDecoder(),parts=[],alignment=[];let buffer='',total=0,wireBytes=0,closed=false,usage={},duration=null;
       const event=line=>{
         line=line.trim();if(!line)return;if(line.startsWith('data:'))line=line.slice(5).trim();if(!line)return;

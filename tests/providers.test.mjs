@@ -126,7 +126,7 @@ test('insufficient metadata is never auto-recommended and discovery preserves th
 
 test('TTS discovery uses the documented protocol and roster without claiming account enumeration',async()=>{
  await mocked(async()=>{throw new Error('must not call undocumented endpoint');},async()=>{
-  const result=await CloudProviders.discover('tts',tts);assert.equal(result.models[0].id,tts.model);assert.equal(result.voices.length,18);assert.equal(result.authenticated,false);assert.equal(result.permissions_verified,false);assert.equal(result.source,'official_protocol');
+  const result=await CloudProviders.discover('tts',tts);assert.equal(result.models[0].id,tts.model);assert.equal(result.voices.filter(voice=>voice.source==='workspace_roster').length,18);assert.deepEqual(result.official_voices.map(voice=>[voice.id,voice.model]),[['zh_female_vv_uranus_bigtts','doubao-seed-tts-2.0']]);assert.ok(result.models.some(model=>model.id==='doubao-seed-tts-2.0'));assert.equal(result.authenticated,false);assert.equal(result.permissions_verified,false);assert.equal(result.network_tested,false);assert.equal(result.source,'official_protocol');
  });
 });
 

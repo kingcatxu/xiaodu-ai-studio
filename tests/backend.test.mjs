@@ -90,6 +90,23 @@ test('reference voice settings reject values the actual TTS service cannot honor
   }finally{await f.close();}
 });
 
+test('changing XiaoDu voice resets audition and old TTS verification while preserving saved media',async()=>{
+  const f=await fixture();try {
+    const actor=await CloudDB.get(f.env,'actors','xiaodu');actor.voice.audition_status='approved';await CloudDB.put(f.env,'actors',actor);
+    const sample=await CloudDB.get(f.env,'assets','sample_xiaodu');
+    const verification=await CloudDB.put(f.env,'settings_verification',{id:'tts',ok:true,model:actor.voice.model,voice_id:actor.voice.voiceId});
+    let response=await request(f.env,'/api/actors/xiaodu','PATCH',{unlock_voice:true,voice:{locked:false}});
+    assert.equal(response.status,200);assert.deepEqual(await CloudDB.get(f.env,'settings_verification','tts'),verification,'Unlocking alone must not erase a completed service test');
+    response=await request(f.env,'/api/actors/xiaodu','PATCH',{voice:{model:'doubao-seed-tts-2.0',voiceId:'zh_female_vv_uranus_bigtts',label:'Vivi 2.0 · 豆包女声',speed:1,volume:1,pitch:0}});
+    assert.equal(response.status,200);const current=await read(response);
+    assert.equal(current.voice.model,'doubao-seed-tts-2.0');assert.equal(current.voice.audition_status,'pending');
+    assert.equal(await CloudDB.get(f.env,'settings_verification','tts'),null);
+    assert.deepEqual(await CloudDB.get(f.env,'assets','sample_xiaodu'),sample,'Historical audio must remain readable');
+    response=await request(f.env,'/api/actors/xiaodu','PATCH',{voice:{locked:true}});
+    assert.equal(response.status,200);assert.equal((await read(response)).voice.locked,true);
+  }finally{await f.close();}
+});
+
 test('knowledge updates invalidate approval; referenced evidence cannot be removed',async()=>{
   const f=await fixture();try {
     const evidence=await read(await request(f.env,'/api/knowledge','POST',{title:'经营事实记录',content:'测试中的经营信息，不是政策来源。',status:'unverified'}));
