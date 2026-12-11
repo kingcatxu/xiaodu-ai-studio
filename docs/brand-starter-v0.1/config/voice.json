@@ -1,0 +1,49 @@
+{
+  "schema_version": "0.1.0",
+  "version": "0.1.0",
+  "status": "pending_audition",
+  "character_id": "XD_MAIN",
+  "selection": "先试听具有商用授权的固定女声",
+  "provider": "volcengine",
+  "model_id": null,
+  "voice_id": null,
+  "dictionary_version": null,
+  "brand_pronunciation": {
+    "text": "小都",
+    "pinyin": "xiao3 du1",
+    "status": "confirmed_by_user"
+  },
+  "rights_status": "pending",
+  "rights_evidence": {
+    "path": null,
+    "sha256": null
+  },
+  "approved_sample": {
+    "path": null,
+    "sha256": null
+  },
+  "confirmed_settings": {
+    "speed": null,
+    "volume": null,
+    "pitch": null,
+    "language_code": null
+  },
+  "audition_brief": {
+    "language": "普通话",
+    "delivery": "清晰、亲和、克制，讲适用条件时稍慢",
+    "style": "专业讲解，不模仿真实知名人物",
+    "test_text": "我是小都，读小都的都，是首都的都。本期有没有申报义务，要先看适用条件。应纳税所得额、增值税、缴纳税款，逐项核对。"
+  },
+  "candidate_dictionary_rules": [
+    {
+      "text": "小都",
+      "pronunciation": "(xiao3)(du1)",
+      "status": "user_confirmed_provider_not_tested"
+    }
+  ],
+  "notes": [
+    "商用许可、音色 ID、模型版本和试听结果尚未核验；不能由人像推断音色。",
+    "最终配音文本与显示字幕分开保存，读音替换不可污染字幕。",
+    "固定 voice_id 仍需防模型升级导致音色漂移。"
+  ]
+}

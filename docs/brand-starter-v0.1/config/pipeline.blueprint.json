@@ -1,0 +1,258 @@
+{
+  "schema_version": "0.1.0",
+  "name": "小都说财税自动生产蓝图",
+  "blueprint_only": true,
+  "n8n_importable": false,
+  "deployment_status": "not_deployed",
+  "api_connections_status": "not_connected",
+  "publishing_enabled": false,
+  "target_platform": "douyin",
+  "jurisdiction": "中国大陆全国通用规则",
+  "audience": "全国企业",
+  "brand_pronunciation": {
+    "text": "小都",
+    "pinyin": "xiao3 du1",
+    "status": "confirmed_by_user"
+  },
+  "fixed_host_id": "XD_MAIN",
+  "time_zone": "Asia/Shanghai",
+  "intended_stack": {
+    "orchestrator": "n8n 或自有任务队列，待部署",
+    "tts": {
+      "provider": "volcengine",
+      "candidate_service": "豆包语音 3.0 HTTP，须以实际账号开通能力为准",
+      "model_id": null,
+      "voice_id": null,
+      "documentation": "https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh"
+    },
+    "portrait_video": {
+      "provider": "tencentcloud",
+      "operation": "SubmitHumanActorJob",
+      "account_status": "pending",
+      "documentation": "https://cloud.tencent.com/document/product/1616/125458"
+    },
+    "editing": "FFmpeg 或模板渲染服务，待接入",
+    "publishing": {
+      "platform": "douyin",
+      "account_id": null,
+      "oauth_status": "pending",
+      "scope": "video.create",
+      "scope_status": "pending",
+      "per_operation_user_awareness_design": "pending",
+      "confirmation_capability": "pending",
+      "documentation": "https://open.douyin.com/platform/resource/docs/openapi/video-management/douyin/create/create-video"
+    }
+  },
+  "states": [
+    "TOPIC_BACKLOG",
+    "EVIDENCE_READY",
+    "SCRIPT_DRAFT",
+    "SCRIPT_CHECKED",
+    "AUDIO_READY",
+    "VIDEO_READY",
+    "QA_COMPLETE",
+    "READY_FOR_PUBLISH",
+    "SUBMITTED",
+    "PLATFORM_REVIEW",
+    "PUBLISHED",
+    "QUARANTINED"
+  ],
+  "nodes": [
+    {
+      "id": "select_topic",
+      "depends_on": [],
+      "input": "历史集数、服务范围、已核实政策更新",
+      "output": "单一问题选题及重复检查",
+      "on_failure": "换下一个选题"
+    },
+    {
+      "id": "collect_evidence",
+      "depends_on": [
+        "select_topic"
+      ],
+      "input": "选题",
+      "output": "官方依据、条款、适用主体和时间、来源快照",
+      "on_failure": "隔离本题，不生成结论"
+    },
+    {
+      "id": "write_script",
+      "depends_on": [
+        "collect_evidence"
+      ],
+      "input": "证据包及人物规范",
+      "output": "带 claim_id 的脚本、显示字幕、朗读文本和分镜"
+    },
+    {
+      "id": "review_script",
+      "depends_on": [
+        "write_script"
+      ],
+      "input": "脚本与原始依据",
+      "output": "独立核查报告，不接受作者自评分替代",
+      "on_failure": "有限次数修订或隔离"
+    },
+    {
+      "id": "generate_audio",
+      "depends_on": [
+        "review_script"
+      ],
+      "input": "已定音色版本、词典和朗读文本",
+      "output": "音频与字词时间戳",
+      "on_failure": "有限重试或隔离"
+    },
+    {
+      "id": "review_audio",
+      "depends_on": [
+        "generate_audio"
+      ],
+      "input": "音频、固定声音样本及数字术语表",
+      "output": "读音与声纹一致性检查",
+      "on_failure": "重做失败句段"
+    },
+    {
+      "id": "generate_video",
+      "depends_on": [
+        "review_audio"
+      ],
+      "input": "已验收漫剧参考图、佩戴者左胸原色原形公司 Logo、验收音频",
+      "output": "分镜视频及供应商任务 ID",
+      "on_failure": "重做失败镜头"
+    },
+    {
+      "id": "edit",
+      "depends_on": [
+        "generate_video"
+      ],
+      "input": "镜头、字幕、固定版式及显著合成标识",
+      "output": "最终视频、配音、字幕与 SHA-256"
+    },
+    {
+      "id": "final_qa",
+      "depends_on": [
+        "edit"
+      ],
+      "input": "最终成片及全部证据",
+      "output": "完整 QA 报告，绑定最终文件哈希；单独核对 Logo 存在、原形原色、佩戴者左胸、未镜像、无遮挡",
+      "on_failure": "隔离成片"
+    },
+    {
+      "id": "offline_release_gate",
+      "depends_on": [
+        "final_qa"
+      ],
+      "input": "episode JSON、人物和声音定稿配置、只读发布台账",
+      "output": "allowed 与具体拒绝理由；本启动包仅实现此节点"
+    },
+    {
+      "id": "publisher_future",
+      "depends_on": [
+        "offline_release_gate"
+      ],
+      "input": "通过记录、真实 OAuth、权限、获批用户感知设计",
+      "output": "事务性占用幂等键、上传、提交、平台审核回执",
+      "implemented": false
+    },
+    {
+      "id": "analytics_future",
+      "depends_on": [
+        "publisher_future"
+      ],
+      "input": "平台公开状态与获权指标",
+      "output": "系列记录、纠错回溯、下一期选题",
+      "implemented": false
+    }
+  ],
+  "release_policy": {
+    "source_max_age_days": 7,
+    "qa_max_age_days": 7,
+    "publish_capability_max_age_days": 1,
+    "freshness_note": "编辑部内部复核周期，不是法律有效期限；未来变更需同步验证脚本。",
+    "missing_or_unknown": "reject",
+    "fail_or_conflict": "reject",
+    "attempt_limit_per_failed_stage": 2,
+    "retry_exhausted": "QUARANTINED",
+    "idempotency_tuple": [
+      "episode_id",
+      "version",
+      "platform"
+    ],
+    "publisher_requires_atomic_reservation": true,
+    "offline_validator_writes_ledger": false,
+    "upload_success_equals_published": false,
+    "required_logo_checks": [
+      "visible_when_uniform_visible",
+      "wearer_left_chest",
+      "geometry_matches_source",
+      "color_matches_source",
+      "not_mirrored",
+      "unobscured"
+    ],
+    "logo_failure_action": "镜像、消失、变形、变色、位置错误、被遮挡或无法确认时均拒绝放行。"
+  },
+  "limitations": [
+    "本 JSON 是供应商无关设计蓝图，不能作为完整 n8n 流程导入。",
+    "没有后台任务、API 凭证、自动视频生成、平台发布或数据回收的部署。",
+    "发布器需实际实现平台审核状态查询与超时结果对账，避免重发。",
+    "抖音每次代发用户明确感知须按实际获批设计验证，不等同于一次 OAuth 永久静默发布。"
+  ],
+  "asset_registry": {
+    "scenes": [
+      {
+        "scene_id": "SCENE_OFFICE",
+        "description": "固定办公室口播",
+        "status": "planned"
+      },
+      {
+        "scene_id": "SCENE_DESK",
+        "description": "固定咨询桌",
+        "status": "planned"
+      },
+      {
+        "scene_id": "SCENE_BOARD",
+        "description": "知识卡与资料画面",
+        "status": "planned"
+      }
+    ],
+    "supporting_characters": [
+      {
+        "character_id": "BOSS_STARTUP",
+        "status": "planned"
+      },
+      {
+        "character_id": "BOSS_RETAIL",
+        "status": "planned"
+      },
+      {
+        "character_id": "BOSS_SERVICE",
+        "status": "planned"
+      }
+    ],
+    "outfits": [
+      {
+        "outfit_id": "OUT_HOST_01",
+        "status": "reference_available",
+        "reference_path": "assets/XD_COMIC_SOURCE_v0_1.webp",
+        "logo_reference_path": "assets/BRAND_LOGO_SOURCE_v0_1.webp",
+        "generated_asset_status": "candidate_not_approved"
+      },
+      {
+        "outfit_id": "OUT_OFFICE_01",
+        "status": "planned"
+      }
+    ],
+    "active_character_reference": {
+      "uploaded_name": "角色创建-角色-小都-主图.webp",
+      "path": "assets/XD_COMIC_SOURCE_v0_1.webp",
+      "sha256": "5b297c79f5640175d15ee89af8cda680568ca2034f48072d9b85e8181174e267",
+      "use": "用户最新指定的漫剧形象主参考；优化生成资产尚未定稿。"
+    },
+    "brand_logo_reference": {
+      "uploaded_name": "0.webp",
+      "path": "assets/BRAND_LOGO_SOURCE_v0_1.webp",
+      "sha256": "e40423cb22bc254f7160cd699118d0ff0eac2247bd3c7ae2d558390b32117953"
+    }
+  },
+  "style": "refined_chinese_digital_comic",
+  "visual_direction_status": "confirmed_by_user",
+  "generated_asset_status": "candidate_not_approved"
+}

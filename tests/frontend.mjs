@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {BRAND_PROFILE} from '../worker/brand-profile.js';
 
 // Test shipped application functions with transport and DOM doubles. Native
 // browser navigation/layout are verified separately in the managed preview.
@@ -57,7 +58,243 @@ assert.deepEqual([...settingsPage.matchAll(/data-provider-section="([^"]+)"/g)].
 assert(!settingsPage.includes('name="video.')&&!settingsPage.includes('name="publish.'));assert(settingsPage.includes('留空保留')&&settingsPage.includes('完整对白参考'));
 const exportPanel=ui.box.panels.find(p=>p.title==='导出成片');assert(!exportPanel.body.includes('value="realtime"'));assert(exportPanel.body.includes('字幕草稿默认关闭'));
 assert.equal(ui.box.options.video_engine,'happywan');assert.equal(ui.box.options.happywan_mode,'audio_track');assert.equal(ui.box.options.voice,true);assert.equal(ui.box.options.video,true);assert.equal(ui.box.options.render,true);assert.equal(ui.box.options.regenerate_script,false);assert.equal(ui.box.options.regenerate_storyboard,false);
+assert.equal(ui.box.options.casting_mode,'auto');assert(!('actor_ids' in ui.box.options),'Automatic casting must not inherit the legacy owner shortlist');
 console.log('B product: four pages, retired routes removed, escaped content, three services, fixed B pipeline and frame-only export.');
+
+const castingRequests=environment();
+await castingRequests.run(`(async()=>{globalThis.castRequests=[];state.actors.push({id:'accountantChen',name:'陈姐',role:'会计'});queueSave=()=>{};saveNow=async()=>{state.dirty=false;};renderEditor=()=>{};advanceQueue=async()=>{};refreshState=async()=>{};confirmAction=async()=>true;preparePipelineAudio=()=>({state:'running',close:async()=>{}});api=async(path,options)=>{castRequests.push({path,...options});return {id:'cast_job_'+castRequests.length,project_id:state.project.id,kind:options.data.kind,status:'queued',steps:options.data.kind==='script'?[{kind:'script'},{kind:'storyboard'}]:[],options:options.data.options};};for(const mode of ['auto','manual']){state.project.settings.casting_mode=mode;state.project.settings.cast_actor_ids=['accountantChen'];state.jobs=[];await makeVideo();state.jobs=[];await prepareVoice();state.jobs=[];const scriptJob=await writeScript();state.jobs=[{...scriptJob,status:'completed'}];state.dirty=false;await handleScriptFollowups();state.jobs=[];await handleAction('split-dialogue',{});}globalThis.castOptions=castRequests.filter(r=>r.path==='/jobs').map(r=>({kind:r.data.kind,options:r.data.options}));})()`);
+assert.deepEqual(Array.from(castingRequests.box.castOptions,r=>r.kind),['pipeline','voice','script','storyboard','pipeline','voice','script','storyboard']);
+for(const request of castingRequests.box.castOptions.slice(0,4)){assert.equal(request.options.casting_mode,'auto');assert(!('actor_ids'in request.options)&&!('actor_id'in request.options),`${request.kind} must leave the full roster available in auto mode`);}
+for(const request of castingRequests.box.castOptions.slice(4)){assert.equal(request.options.casting_mode,'manual');assert.deepEqual(Array.from(request.options.actor_ids),['xiaodu','accountantChen']);}
+console.log('Casting requests: pipeline, script, voice, split and follow-up all omit actor restrictions in auto and carry the explicit manual cast.');
+
+const scriptFailure=environment();
+await scriptFailure.run(`(async()=>{
+  state.project.clips=[{id:'draft_audio_clip',track:'audio',asset_id:'voice_1',scene_id:'scene_1',start:0,duration:3}];
+  globalThis.draftBeforeScript=clone(state.project);globalThis.scriptFailureRequests=[];
+  confirmAction=async()=>true;renderEditor=()=>{};advanceQueue=async()=>{};
+  api=async(path,options)=>{scriptFailureRequests.push({path,...options});if(options.method==='PATCH')return {...clone(state.project),revision:state.project.revision+1};throw new Error('脚本预算不足，请缩短台词。');};
+  try{await writeScript();}catch(error){globalThis.scriptRejectedMessage=error.message;}
+  globalThis.draftAfterRejection=clone(state.project);
+  api=async(path,options)=>{scriptFailureRequests.push({path,...options});return {id:'failed_script_job',project_id:state.project.id,kind:'script',status:'queued',options:options.data.options};};
+  const job=await writeScript();globalThis.draftWhileScriptQueued=clone(state.project);
+  job.status='failed';job.error='生成台词超出预算';await handleScriptFollowups();
+  globalThis.draftAfterScriptFailure=clone(state.project);globalThis.failedScriptFollowupPending=state.scriptFollowups.has(job.id);
+})()`);
+assert.equal(scriptFailure.box.scriptRejectedMessage,'脚本预算不足，请缩短台词。');
+for(const snapshot of ['draftAfterRejection','draftWhileScriptQueued','draftAfterScriptFailure'])assert.deepEqual(scriptFailure.box[snapshot],scriptFailure.box.draftBeforeScript,`${snapshot} must retain the existing script, dialogue, references and clips`);
+assert.deepEqual(Array.from(scriptFailure.box.scriptFailureRequests,r=>({path:r.path,method:r.method,kind:r.data?.kind})),[{path:'/jobs',method:'POST',kind:'script'},{path:'/jobs',method:'POST',kind:'script'}],'A failed regeneration must neither save an emptied draft nor start a storyboard replacement');
+assert.equal(scriptFailure.box.failedScriptFollowupPending,false);
+console.log('Script regeneration: rejected submission and failed model jobs preserve the existing draft and clips; replacement waits for successful script generation.');
+await scriptFailure.run(`(async()=>{
+  globalThis.scriptRetryRequests=[];const retried={id:'retried_script_job',project_id:state.project.id,kind:'script',status:'queued',steps:[{kind:'script'},{kind:'storyboard'}],options:{mode:'ai',casting_mode:'auto'}};
+  api=async(path,options={})=>{
+    scriptRetryRequests.push({path,...options});
+    if(path==='/jobs/failed_script_job/retry')return {job:retried};
+    if(path.startsWith('/bootstrap'))return {project:clone(state.project),jobs:[clone(retried)]};
+    if(path==='/jobs'&&options.data?.kind==='storyboard')return {id:'retried_script_storyboard',project_id:state.project.id,kind:'storyboard',status:'queued',options:options.data.options};
+    throw new Error('Unexpected retry request: '+path);
+  };
+  const next=await retryJob('failed_script_job');globalThis.retriedScriptFollowupPending=state.scriptFollowups.has(next.id);
+  state.jobs.find(j=>j.id===next.id).status='completed';await handleScriptFollowups();
+  globalThis.retryFollowupFinished=!state.scriptFollowups.has(next.id);globalThis.retryStoryboard=state.jobs.some(j=>j.id==='retried_script_storyboard');
+})()`);
+assert.equal(scriptFailure.box.retriedScriptFollowupPending,false,'New script jobs already include storyboard and need no browser follow-up');
+assert.deepEqual(Array.from(scriptFailure.box.scriptRetryRequests,r=>r.path),['/jobs/failed_script_job/retry','/bootstrap?project_id=b_current']);
+assert.equal(scriptFailure.box.retryStoryboard,false);assert.equal(scriptFailure.box.retryFollowupFinished,true);
+console.log('Atomic script retry: script + storyboard jobs never enqueue an extra storyboard after completion.');
+
+const castingUi=environment();
+castingUi.run(`queueSave=()=>{};renderEditor=()=>{};state.actors.push({id:'accountantChen',name:'陈姐',role:'会计',preview_url:'/media/chen-current.png'});state.project.scenes=[];state.project.script={body:''};globalThis.castingPending=castingSetupMarkup();globalThis.pendingDefaultCast=defaultCast();state.project.script={body:'小都：这笔差额要逐笔核对。\\n陈姐：我来核对退款凭据。',casting:{mode:'auto',actor_ids:['xiaodu','accountantChen'],source:'llm',reasons:[{actor_id:'xiaodu',reason:'栏目主持与经营建议'},{actor_id:'accountantChen',reason:'会计负责核对 <凭据>，推动差额解释。'}]}};state.project.scenes=[{id:'cast_xiaodu',actor_id:'xiaodu',text:'这笔差额要逐笔核对。'},{id:'cast_chen',actor_id:'accountantChen',text:'我来核对退款凭据。'}];state.project.settings.actor_visual_snapshots={accountantChen:{portrait_asset_id:'chen_saved'}};state.assets.push({id:'chen_saved',kind:'image',url:'/media/chen-saved.png'});globalThis.castingMatched=castingResultMarkup();globalThis.beforeCastingMode={scenes:clone(state.project.scenes),script:clone(state.project.script)};setCastingMode('manual',['owner']);globalThis.manualCastingSettings=clone(state.project.settings);globalThis.currentCastWhileManual=currentCast();setCastingMode('auto');globalThis.afterCastingMode={scenes:clone(state.project.scenes),script:clone(state.project.script)};state.project.script.casting.inferred=true;globalThis.castingInferred=castingResultMarkup();delete state.project.script.casting;state.project.clips=[{track:'video',native_audio:true,asset_id:'finished'}];globalThis.historyBeforeCasting=clone(state.project);setCastingMode('manual',['owner']);globalThis.historyAfterCasting=clone(state.project);globalThis.historyCasting=castingSetupMarkup();`);
+assert(castingUi.box.castingPending.includes('AI 自动选角')&&castingUi.box.castingPending.includes('配角待剧情匹配'));
+assert(/<details class="detail-section casting-override">/.test(castingUi.box.castingPending));
+assert(!/value="owner" checked/.test(castingUi.box.castingPending));assert.deepEqual(Array.from(castingUi.box.pendingDefaultCast),['xiaodu']);
+assert(castingUi.box.castingMatched.includes('当前剧本的 AI 选角')&&castingUi.box.castingMatched.includes('会计负责核对 &lt;凭据&gt;'));
+assert(castingUi.box.castingMatched.includes('/media/chen-saved.png')&&!castingUi.box.castingMatched.includes('/media/chen-current.png'));
+assert(!castingUi.box.castingMatched.includes('店主'),'Displayed casting must follow actual dialogue, not the old settings shortlist');
+assert.deepEqual(castingUi.box.beforeCastingMode,castingUi.box.afterCastingMode,'Changing selection mode must not rewrite dialogue or script');
+assert.equal(castingUi.box.manualCastingSettings.casting_mode,'manual');assert.deepEqual(Array.from(castingUi.box.manualCastingSettings.cast_actor_ids),['xiaodu','owner']);assert.deepEqual(Array.from(castingUi.box.currentCastWhileManual),['xiaodu','accountantChen']);
+assert(castingUi.box.castingInferred.includes('从生成对白识别')&&!castingUi.box.castingInferred.includes('会计负责核对'));
+assert.deepEqual(castingUi.box.historyAfterCasting,castingUi.box.historyBeforeCasting);assert(castingUi.box.historyCasting.includes('本片实际参演')&&!castingUi.box.historyCasting.includes('按剧情匹配')&&!castingUi.box.historyCasting.includes('name="cast_actor_ids"'));
+console.log('Casting UI: pending auto selection is honest, model reasons are escaped, snapshots render, manual mode preserves lines, and history shows actual actors only.');
+
+const castingEdits=environment();
+castingEdits.run(`initEvents();globalThis.castingSaves=0;queueSave=()=>castingSaves++;renderEditor=()=>{};state.actors.push({id:'accountantChen',name:'陈姐',role:'会计'});state.project.script.casting={mode:'auto',actor_ids:['xiaodu','owner'],source:'llm',reasons:[{actor_id:'owner',reason:'旧剧情原因'}]};globalThis.dialoguesBeforeCast=clone(state.project.scenes);`);
+castingEdits.box.document.querySelectorAll=selector=>selector==='#topicSetupForm [name=cast_actor_ids]:checked'?[{value:'accountantChen'}]:[];
+await castingEdits.events.get('change')({target:{name:'cast_actor_ids',tagName:'INPUT',dataset:{},closest:()=>null}});
+assert.equal(castingEdits.run('state.project.settings.casting_mode'),'manual');assert.deepEqual(plain(castingEdits.run('state.project.settings.cast_actor_ids')),['xiaodu','accountantChen']);assert.deepEqual(plain(castingEdits.run('state.project.scenes')),plain(castingEdits.box.dialoguesBeforeCast));assert.equal(castingEdits.box.castingSaves,1);
+await castingEdits.events.get('change')({target:{name:'manual_casting',checked:false,tagName:'INPUT',dataset:{},closest:()=>null}});
+assert.equal(castingEdits.run('state.project.settings.casting_mode'),'auto');
+castingEdits.run(`editDialogue('scene_2','actor_id','accountantChen');globalThis.castingAfterActorEdit=state.project.script.casting;state.project.script.casting={mode:'auto',actor_ids:['xiaodu','accountantChen'],source:'llm',reasons:[{actor_id:'accountantChen',reason:'旧剧情原因'}]};editDialogue('scene_2','text','新的业务冲突需要重新解释。');globalThis.castingAfterTextEdit=state.project.script.casting;state.project.script.casting={mode:'auto',actor_ids:['xiaodu','accountantChen'],source:'llm'};`);
+assert.equal(castingEdits.box.castingAfterActorEdit,undefined);assert.equal(castingEdits.box.castingAfterTextEdit,undefined);
+castingEdits.events.get('input')({target:{value:'小都：换一个全新的故事。',dataset:{},closest:()=>null,hasAttribute:name=>name==='data-script-raw'}});
+assert.equal(castingEdits.run('state.project.script.casting'),undefined);
+console.log('Casting edits: checkbox selection explicitly enables manual mode and saves, while handwritten dialogue invalidates old AI reasons.');
+
+const automaticProject=environment();
+automaticProject.box.newAutomaticForm={getAttribute:name=>name==='id'?'newProjectForm':null,entries:[['name','用工合同里的误会'],['format','情景剧']]};
+await automaticProject.run(`(async()=>{globalThis.newCastingRequests=[];saveNow=async()=>{};closeDialog=async()=>{};boot=async()=>{};api=async(path,options)=>{newCastingRequests.push({path,...options});return {id:'automatic_project'};};await handleSubmit(newAutomaticForm);})()`);
+assert.equal(automaticProject.box.newCastingRequests[0].path,'/projects');assert.equal(automaticProject.box.newCastingRequests[0].data.settings.casting_mode,'auto');assert(!('cast_actor_ids'in automaticProject.box.newCastingRequests[0].data.settings));
+console.log('New project: automatic casting is explicit and no owner or manual shortlist is preselected.');
+
+const topicRequests=environment();
+await topicRequests.run(`(async()=>{globalThis.topicRequestCalls=[];state.project.name='设备欠款为什么核对';state.project.settings.production_brief='只围绕这笔设备账款';saveNow=async()=>{};renderEditor=()=>{};advanceQueue=async()=>{};api=async(path,options)=>{topicRequestCalls.push({path,...options});return {id:'topic_job_'+topicRequestCalls.length,project_id:state.project.id,kind:'topics',status:'queued',options:options.data.options};};await handleAction('suggest-topics',{});state.jobs=[];state.project.settings.topic_direction='  新开餐饮店的员工与股东冲突  ';await handleAction('suggest-topics',{});})()`);
+const broadTopics=topicRequests.box.topicRequestCalls[0].data.options,focusedTopics=topicRequests.box.topicRequestCalls[1].data.options;
+assert.equal(broadTopics.count,6);assert.equal(broadTopics.topic_scope,'broad');assert(!('angle'in broadTopics));assert(!JSON.stringify(broadTopics).includes('设备')&&!JSON.stringify(broadTopics).includes('核对'));
+assert.equal(focusedTopics.count,6);assert.equal(focusedTopics.topic_scope,'focused');assert.equal(focusedTopics.angle,'新开餐饮店的员工与股东冲突');
+const topicBatch=environment();
+topicBatch.run(`state.topics=[...Array.from({length:6},(_,i)=>({id:'new_topic_'+i,title:'不同故事 '+i,category:['company','partnership','employment','contract','operations','finance'][i],story_structure:'reversal',hook_type:'dialogue',conflict:'这份 <合同> 引发了具体分歧。',status:'idea',batch_id:'new_batch',created_at:'2026-12-11T23:00:00Z'})),...Array.from({length:6},(_,i)=>({id:'old_topic_'+i,title:'较早故事 '+i,status:'idea',batch_id:'old_batch',created_at:'2026-12-10T23:00:00Z'}))];globalThis.topicBatchMarkup=topicSuggestionsMarkup(true);globalThis.topicDirectionMarkup=renderTopicStep();delete state.topics[0].batch_id;state.topics=state.topics.slice(0,6).map(t=>({...t,batch_id:undefined}));state.jobs=[{id:'legacy_topics',kind:'topics',status:'completed',result:{topics:clone(state.topics)}}];globalThis.legacyTopicBatch=topicGroups().latest.map(t=>t.id);`);
+const latestTopicsMarkup=topicBatch.box.topicBatchMarkup.split('<summary>较早选题')[0];
+assert.equal((latestTopicsMarkup.match(/data-action="use-topic"/g)||[]).length,6);for(let i=0;i<6;i++)assert(latestTopicsMarkup.includes(`data-id="new_topic_${i}"`));assert(!latestTopicsMarkup.includes('old_topic_'));
+assert(topicBatch.box.topicBatchMarkup.includes('较早选题 · 6 条'));assert(topicBatch.box.topicBatchMarkup.includes('用工管理')&&topicBatch.box.topicBatchMarkup.includes('反转 · 对白开场')&&topicBatch.box.topicBatchMarkup.includes('&lt;合同&gt;'));
+assert(topicBatch.box.topicDirectionMarkup.includes('指定选题方向（可选）')&&topicBatch.box.topicDirectionMarkup.includes('data-project-setting="topic_direction"'));assert.equal(topicBatch.box.legacyTopicBatch.length,6);
+console.log('Topic suggestions: one click requests six broad stories without current-title anchoring, explicit direction is independent, and the full newest batch remains visible.');
+
+const topicReplacement=environment();
+await topicReplacement.run(`(async()=>{
+  state.project.script.source_ids=['old_source'];state.project.clips=[{id:'kept_clip',track:'audio',asset_id:'voice_1'}];
+  state.topics=[{id:'clinic_topic',title:'诊所排班的误会',angle:'唐医生与前台核实排班安排',format:'情景剧',source_ids:['new_source'],content_type:'knowledge_explainer',content_region:'shenzhen'}];
+  globalThis.beforeTopic={script:clone(state.project.script),scenes:clone(state.project.scenes),clips:clone(state.project.clips)};
+  globalThis.topicSaves=[];queueSave=()=>{};renderEditor=()=>{};advanceQueue=async()=>{};
+  saveNow=async()=>{topicSaves.push(clone(state.project));state.dirty=false;};
+  await handleAction('use-topic',{dataset:{id:'clinic_topic'}});
+  globalThis.changedTopic=clone(state.project);globalThis.rewriteOptions=pipelineOptions();
+  globalThis.rewriteLabel=createActionLabel();globalThis.rewriteNotice=draftUpdateMarkup();
+  globalThis.unsafeDraftRequests=[];api=async(path,options)=>{unsafeDraftRequests.push({path,...options});throw new Error('Unexpected request');};
+  globalThis.staleActions=[];
+  for(const action of [()=>prepareVoice(),()=>handleAction('split-dialogue',{}),()=>submitJob('video',{}),()=>handleAction('add-dialogue',{})]){try{await action();}catch(error){staleActions.push(error.message);}}
+  globalThis.oldDraftMarkup=renderDialogueStep();
+  // Clicking the selected topic must preserve a subsequent custom brief.
+  state.project.settings.production_brief='用户继续补充的诊所剧情';const beforeSame=clone(state.project),savedBefore=topicSaves.length;
+  await handleAction('use-topic',{dataset:{id:'clinic_topic'}});
+  globalThis.sameTopicKept=JSON.stringify(beforeSame)===JSON.stringify(state.project)&&savedBefore===topicSaves.length;
+  // A rejected rewrite must preserve both the pending intent and every old artifact.
+  api=async()=>{throw new Error('文本模型暂时不可用');};
+  try{await writeScript();}catch(error){globalThis.rewriteError=error.message;}
+  globalThis.afterRewriteFailure=clone(state.project);
+})()`);
+assert.equal(topicReplacement.box.changedTopic.name,'诊所排班的误会');assert.equal(topicReplacement.box.changedTopic.settings.script_needs_rewrite,true);
+for(const key of ['script','scenes','clips'])assert.deepEqual(topicReplacement.box.changedTopic[key],topicReplacement.box.beforeTopic[key],`Selecting another topic preserves the old ${key} until successful replacement`);
+assert.equal(topicReplacement.box.topicSaves[0].settings.script_needs_rewrite,true,'Pending rewrite survives persistence and reload');
+assert.equal(topicReplacement.box.rewriteOptions.regenerate_script,true);assert.equal(topicReplacement.box.rewriteOptions.regenerate_storyboard,true);assert.equal(topicReplacement.box.rewriteOptions.generate_topic,false);
+assert.equal(topicReplacement.box.rewriteOptions.topic_id,'clinic_topic');assert.equal(topicReplacement.box.rewriteOptions.angle,'唐医生与前台核实排班安排');
+assert.equal(topicReplacement.box.rewriteOptions.content_type,'knowledge_explainer');assert.equal(topicReplacement.box.rewriteOptions.content_region,'shenzhen');
+assert.equal(topicReplacement.box.rewriteLabel,'按新要求重写并制作');assert(topicReplacement.box.rewriteNotice.includes('旧稿待更新'));
+assert.equal(topicReplacement.box.unsafeDraftRequests.length,0);assert.equal(topicReplacement.box.staleActions.length,4);for(const message of topicReplacement.box.staleActions)assert.match(message,/请先按新要求生成对白脚本/);
+assert(/data-action="prepare-voice" disabled/.test(topicReplacement.box.oldDraftMarkup));assert(/data-dialogue-field="text"[^>]* disabled/.test(topicReplacement.box.oldDraftMarkup));
+assert.equal(topicReplacement.box.sameTopicKept,true);assert.equal(topicReplacement.box.rewriteError,'文本模型暂时不可用');assert.equal(topicReplacement.box.afterRewriteFailure.settings.script_needs_rewrite,true);
+for(const key of ['script','scenes','clips'])assert.deepEqual(topicReplacement.box.afterRewriteFailure[key],topicReplacement.box.beforeTopic[key]);
+console.log('Topic replacement: pending intent is persisted, old dialogue/sources/audio survive rejection, and direct production cannot bypass the required rewrite.');
+
+for(const [name,operation]of [
+  ['theme',`p.name='新的经营故事'`],['brief',`p.settings.production_brief='客户临时修改研发验收条件'`],
+  ['format',`p.format='小故事'`],['duration',`p.settings.planned_duration=20`]
+]){
+  const changed=environment();changed.run(`queueSave=()=>{};globalThis.originalContent={script:clone(state.project.script),scenes:clone(state.project.scenes)};recordEdit(p=>{${operation}});globalThis.changedDraft=clone(state.project);globalThis.forcedPipeline=pipelineOptions();`);
+  assert.equal(changed.box.changedDraft.settings.script_needs_rewrite,true,`${name} change must invalidate existing script intent`);
+  assert.equal(changed.box.forcedPipeline.regenerate_script,true);assert.equal(changed.box.forcedPipeline.regenerate_storyboard,true);
+  assert.deepEqual(changed.box.changedDraft.script,changed.box.originalContent.script);assert.deepEqual(changed.box.changedDraft.scenes,changed.box.originalContent.scenes);
+}
+const harmlessEdits=environment();
+harmlessEdits.run(`queueSave=()=>{};recordEdit(p=>{p.name=p.name;p.settings.planned_duration='30';});recordEdit(p=>{p.settings.theme='light';p.settings.happywan_resolution='1080P';p.settings.effects_style='subtle';p.settings.topic_direction='餐饮经营';});globalThis.harmlessPending=needsScriptRewrite();state.project.scenes=[];state.project.script={body:''};recordEdit(p=>{p.name='全新空白项目';p.settings.production_brief='新的故事方向';});globalThis.emptyPending=needsScriptRewrite();`);
+assert.equal(harmlessEdits.box.harmlessPending,false);assert.equal(harmlessEdits.box.emptyPending,false);
+const creativeEvents=environment();creativeEvents.run(`initEvents();queueSave=()=>{};`);
+creativeEvents.events.get('input')({target:{tagName:'TEXTAREA',dataset:{projectSetting:'production_brief'},value:'通过真实输入更新研发验收剧情',closest:()=>null,hasAttribute:()=>false}});
+assert.equal(creativeEvents.run('state.project.settings.script_needs_rewrite'),true);assert(creativeEvents.node('#draftUpdateNotice').innerHTML.includes('旧稿待更新'));
+console.log('Creative inputs: theme, brief, format and duration invalidate old content; equivalent values, presentation settings and empty projects do not.');
+
+const legacyFollowup=environment();
+await legacyFollowup.run(`(async()=>{
+  globalThis.legacyStoryboardCalls=[];const original=clone(state.project);
+  const legacy={id:'legacy_script',project_id:original.id,project_revision:3,kind:'script',status:'completed',steps:[{kind:'script',status:'completed'}],result:{output_revision:original.revision,project_patch:{script:clone(original.script)}}};
+  state.jobs=[legacy];trackScriptFollowup(legacy);state.project={...clone(original),id:'another_project'};
+  await handleScriptFollowups();globalThis.keptAcrossProject=state.scriptFollowups.has(legacy.id);
+  state.project=original;saveNow=async()=>{};renderEditor=()=>{};advanceQueue=async()=>{};
+  api=async(path,options)=>{legacyStoryboardCalls.push({path,...options});return {id:'legacy_storyboard',project_id:original.id,project_revision:original.revision,kind:'storyboard',status:'queued',options:options.data.options};};
+  await handleScriptFollowups();await handleScriptFollowups();globalThis.legacyPending=state.scriptFollowups.has(legacy.id);
+  // A reload can infer the successful legacy script, but must not retry an existing failed follow-up.
+  state.scriptFollowups=new Set();state.jobs.find(job=>job.id==='legacy_storyboard').status='failed';await handleScriptFollowups();
+  globalThis.afterLegacyRefreshCalls=legacyStoryboardCalls.length;
+  // A later edit/revision or different script must never be overwritten by historical follow-up.
+  state.jobs=[legacy];state.scriptFollowups=new Set();state.project.revision++;await handleScriptFollowups();state.project.revision--;state.project.script.body='这是用户后来编辑的对白';trackScriptFollowup(legacy);await handleScriptFollowups();
+  globalThis.afterUnrelatedChanges=legacyStoryboardCalls.length;
+})()`);
+assert.equal(legacyFollowup.box.keptAcrossProject,true);assert.equal(legacyFollowup.box.legacyStoryboardCalls.length,1);assert.equal(legacyFollowup.box.legacyPending,false);
+assert.equal(legacyFollowup.box.legacyStoryboardCalls[0].data.options.source_script_job_id,'legacy_script');assert.equal(legacyFollowup.box.legacyStoryboardCalls[0].data.expected_revision,4);
+assert.equal(legacyFollowup.box.afterLegacyRefreshCalls,1);assert.equal(legacyFollowup.box.afterUnrelatedChanges,1);
+console.log('Legacy script recovery: cross-project completion stays pending, version-matched work resumes once, and failed follow-ups or later edits never auto-repeat.');
+
+const rememberedWork=environment();
+await rememberedWork.run(`(async()=>{
+  globalThis.bootRequests=[];const base=clone(state.project),remembered={...clone(base),id:'remembered_work'};
+  const legacy={id:'remembered_script',project_id:remembered.id,kind:'script',status:'completed',steps:[{kind:'script'}],result:{output_revision:remembered.revision,project_patch:{script:clone(remembered.script)}}};
+  renderEditor=()=>{};localStorage.setItem('xiaodu-current-project',remembered.id);
+  api=async path=>{bootRequests.push(path);const project=path.endsWith('remembered_work')?remembered:base;return {project:clone(project),projects:[clone(base),clone(remembered)],jobs:[clone(legacy)]};};
+  await boot();globalThis.bootSelected=state.project.id;globalThis.reloadFollowup=state.scriptFollowups.has(legacy.id);
+  await boot(base.id);globalThis.explicitSelected=localStorage.getItem('xiaodu-current-project');
+  localStorage.setItem('xiaodu-current-project','deleted_work');await boot();globalThis.fallbackRemembered=localStorage.getItem('xiaodu-current-project');
+})()`);
+assert.equal(rememberedWork.box.bootRequests[0],'/bootstrap?project_id=remembered_work');assert.equal(rememberedWork.box.bootSelected,'remembered_work');assert.equal(rememberedWork.box.reloadFollowup,true);
+assert.equal(rememberedWork.box.explicitSelected,'b_current');assert.equal(rememberedWork.box.fallbackRemembered,'b_current');
+console.log('Refresh: last selected work is requested, explicit selection wins, deleted work falls back safely, and an unfinished legacy split is rediscovered.');
+
+const dialogueDetails=environment();
+dialogueDetails.run(`state.project.scenes=[{id:'intro',brand_role:'intro',actor_id:'xiaodu',text:'大家好，我是小都。'},{id:'body',actor_id:'xiaodu',text:'核 对，字！'.repeat(4),direction:{setting:'诊所 <前台>',action:'递出 <排班表>',camera:'平稳推进',effect_hint:'轻提示'}},{id:'outro',brand_role:'outro',actor_id:'xiaodu',text:'关注小都，企业经营不迷路。'}];globalThis.metrics=dialogueBudget();globalThis.budgetMarkup=dialogueBudgetMarkup();globalThis.directionMarkup=dialogueRowMarkup(state.project.scenes[1],1,true);globalThis.noDirection=sceneDirectionMarkup({text:'旧对白'});state.project.scenes[1].text='字'.repeat(81);globalThis.overBudget=dialogueBudgetMarkup();state.project.scenes=[];state.project.script={body:'小都：'+'字'.repeat(12)};globalThis.unsplitBudget=dialogueBudgetMarkup();`);
+assert.equal(dialogueDetails.box.metrics.characters,12);assert.equal(dialogueDetails.box.metrics.budget,80);assert.equal(dialogueDetails.box.metrics.segments,1);
+assert(dialogueDetails.box.budgetMarkup.includes('正文 12 / 80 净字')&&dialogueDetails.box.budgetMarkup.includes('固定片头片尾另计')&&dialogueDetails.box.budgetMarkup.includes('实际时长以配音为准'));
+assert(dialogueDetails.box.directionMarkup.includes('诊所 &lt;前台&gt;')&&dialogueDetails.box.directionMarkup.includes('递出 &lt;排班表&gt;')&&dialogueDetails.box.directionMarkup.includes('平稳推进'));assert(!dialogueDetails.box.directionMarkup.includes('<排班表>'));assert.equal(dialogueDetails.box.noDirection,'');
+assert(dialogueDetails.box.overBudget.includes('超过当前目标的建议预算 1 净字'));assert(dialogueDetails.box.unsplitBudget.includes('正文 12 / 80 净字')&&dialogueDetails.box.unsplitBudget.includes('待整理为角色对白'));
+console.log('Dialogue details: net body characters exclude protected bookends/punctuation/names; actual speech stays qualified and optional scene directions remain escaped.');
+
+const brandedStudio=environment();brandedStudio.box.brandFixture=JSON.parse(JSON.stringify(BRAND_PROFILE));
+brandedStudio.run(`state.brand_profile=clone(brandFixture);state.actors[0].voice={label:'Vivi 2.0',voiceId:'zh_female_vv_uranus_bigtts',model:'doubao-seed-tts-2.0',speed:1,pitch:0};state.actors[0].active_visual_version_id='xiaodu_anime_v5';state.actors[0].visual_versions=[{id:'xiaodu_anime_v5',label:'小都 · 精修中国数字漫剧版'}];globalThis.voiceBeforeBrand=clone(state.actors[0].voice);globalThis.brandCard=brandProfileMarkup();globalThis.brandLauncher=brandLaunchMarkup();renderSettingsPage();globalThis.brandSettings=document.querySelector('#pageContent').innerHTML;state.project.settings.content_type='brand_intro';state.project.settings.content_region='shenzhen';state.project.settings.casting_mode='manual';state.project.settings.cast_actor_ids=['owner'];state.project.scenes=[];state.project.script={body:''};globalThis.brandCasting=castingSetupMarkup();globalThis.brandOptions=castingOptions();globalThis.brandTypeHelp=contentSetupMarkup();state.project.settings.template_id='EP000';state.project.script={body:'小都：这是已提供的公司品牌资料。',mode:'manual'};globalThis.templateNotice=brandDraftMarkup();state.project.settings.content_type='knowledge_explainer';globalThis.knowledgeHelp=contentSetupMarkup();globalThis.voiceAfterBrand=clone(state.actors[0].voice);`);
+assert(brandedStudio.box.brandCard.includes('深圳市子都信息咨询有限公司')&&brandedStudio.box.brandCard.includes('先说条件，再说财税'));
+assert(brandedStudio.box.brandCard.includes('财税代理 / 工商代办')&&brandedStudio.box.brandCard.includes('Vivi 2.0')&&brandedStudio.box.brandCard.includes('xiǎo dū'));
+assert(brandedStudio.box.brandCard.includes('小都 · 精修中国数字漫剧版')&&brandedStudio.box.brandCard.includes('新人物待样片确认'));
+assert(brandedStudio.box.brandCard.includes('抖音 · 待接入发布')&&brandedStudio.box.brandCard.includes('未自动发布'));
+assert(brandedStudio.box.brandSettings.includes('aria-label="品牌资料"'));assert(brandedStudio.box.brandLauncher.includes('制作品牌介绍 EP000'));
+assert.equal(brandedStudio.box.brandOptions.casting_mode,'auto');assert(!('actor_ids'in brandedStudio.box.brandOptions));
+assert(brandedStudio.box.brandCasting.includes('小都单人介绍')&&brandedStudio.box.brandCasting.includes('唯一参演'));assert(!brandedStudio.box.brandCasting.includes('name="cast_actor_ids"')&&!brandedStudio.box.brandCasting.includes('配角待剧情匹配'));
+assert(brandedStudio.box.templateNotice.includes('启动包品牌草稿')&&!brandedStudio.box.templateNotice.includes('AI 生成'));
+assert(brandedStudio.box.knowledgeHelp.includes('深圳当地口径')&&brandedStudio.box.knowledgeHelp.includes('适用条件'));assert.deepEqual(brandedStudio.box.voiceAfterBrand,brandedStudio.box.voiceBeforeBrand);
+const contentEvents=environment();contentEvents.run(`initEvents();queueSave=()=>{};renderEditor=()=>{};globalThis.contentBefore=clone(state.project);`);
+await contentEvents.events.get('change')({target:{tagName:'SELECT',dataset:{projectSetting:'content_type'},value:'brand_intro',closest:()=>null}});
+assert.equal(contentEvents.run('state.project.settings.content_type'),'brand_intro');assert.equal(contentEvents.run('state.project.format'),'口播');assert.equal(contentEvents.run('state.project.settings.script_needs_rewrite'),true);
+assert.deepEqual(plain(contentEvents.run('state.project.script')),plain(contentEvents.box.contentBefore.script));assert.deepEqual(plain(contentEvents.run('state.project.scenes')),plain(contentEvents.box.contentBefore.scenes));
+contentEvents.run(`delete state.project.settings.script_needs_rewrite;`);
+await contentEvents.events.get('change')({target:{tagName:'SELECT',dataset:{projectSetting:'content_region'},value:'shenzhen',closest:()=>null}});
+assert.equal(contentEvents.run('state.project.settings.script_needs_rewrite'),true);assert.equal(contentEvents.run('pipelineOptions().content_region'),'shenzhen');
+console.log('Brand workspace: company/motto/read-only profile, real current voice, candidate visual status, nationwide/Shenzhen scope and single-host introduction stay within the existing four pages.');
+
+const brandGeneration=environment();
+brandGeneration.run(`state.project.scenes=[];state.project.script={body:''};state.project.settings.content_type='brand_intro';globalThis.brandGenerationSummary=renderGenerateStep();state.project.settings.content_type='business_story';globalThis.storyGenerationSummary=renderGenerateStep();`);
+assert(brandGeneration.box.brandGenerationSummary.includes('小都单人主讲')&&!brandGeneration.box.brandGenerationSummary.includes('配角由 AI 匹配'));
+assert(brandGeneration.box.storyGenerationSummary.includes('小都固定 · 配角由 AI 匹配')&&!brandGeneration.box.storyGenerationSummary.includes('小都单人主讲'));
+console.log('Generation summary: an unsplit brand introduction promises one host; business stories retain automatic supporting casting.');
+
+const brandCreation=environment();
+await brandCreation.run(`(async()=>{
+  globalThis.brandCreationCalls=[];globalThis.originalBrandProject=clone(state.project);const template={...clone(state.project),id:'brand_ep000',name:'EP000｜小都说财税 · 品牌介绍',settings:{...state.project.settings,content_type:'brand_intro',template_id:'EP000'},script:{body:'小都：这是公司的品牌介绍草稿。',mode:'manual'},scenes:[]};
+  saveNow=async()=>{};closeDialog=async()=>{};renderEditor=()=>{};let fail=true;
+  api=async(path,options)=>{brandCreationCalls.push({path,...options});if(fail){fail=false;throw new Error('Network response missing');}return clone(template);};
+  boot=async(id)=>{state.project=clone(template);return {project:state.project};};
+  try{await createBrandIntro();}catch(error){globalThis.brandCreationError=error.message;}
+  globalThis.afterBrandFailure=clone(state.project);globalThis.pendingBrandRequest=state.brandIntroRequest.request_id;
+  await Promise.all([createBrandIntro(),createBrandIntro()]);globalThis.createdBrandProject=clone(state.project);globalThis.brandCreationState={busy:state.brandIntroBusy,request:state.brandIntroRequest};
+})()`);
+assert.equal(brandCreation.box.brandCreationError,'Network response missing');assert.deepEqual(brandCreation.box.afterBrandFailure,brandCreation.box.originalBrandProject);
+assert.equal(brandCreation.box.brandCreationCalls.length,2);for(const request of brandCreation.box.brandCreationCalls){assert.equal(request.path,'/projects/brand-intro');assert.equal(request.method,'POST');assert.equal(request.data.request_id,brandCreation.box.pendingBrandRequest);}
+assert.equal(brandCreation.box.createdBrandProject.id,'brand_ep000');assert.equal(brandCreation.box.createdBrandProject.settings.content_type,'brand_intro');assert.equal(brandCreation.box.createdBrandProject.script.mode,'manual');
+assert.deepEqual(plain(brandCreation.box.brandCreationState),{busy:false,request:null});assert(!brandCreation.box.brandCreationCalls.some(request=>request.path==='/jobs'));
+const brandOpenRecovery=environment();
+await brandOpenRecovery.run(`(async()=>{globalThis.createdTemplatePosts=0;globalThis.templateLoadAttempts=0;saveNow=async()=>{};closeDialog=async()=>{};renderEditor=()=>{};api=async()=>{createdTemplatePosts++;return {id:'created_brand_template'};};boot=async id=>{templateLoadAttempts++;if(templateLoadAttempts===1)return;state.project={...state.project,id,settings:{...state.project.settings,content_type:'brand_intro'}};return {project:state.project};};try{await createBrandIntro();}catch{}await createBrandIntro();})()`);
+assert.equal(brandOpenRecovery.box.createdTemplatePosts,1);assert.equal(brandOpenRecovery.box.templateLoadAttempts,2);
+console.log('EP000 creation: explicit independent manual draft, single-flight/idempotent retry, existing work preserved, failed opening resumes the same draft, and no paid job is submitted.');
+
+const changedSceneDirection=environment();
+changedSceneDirection.run(`queueSave=()=>{};state.project.script.scene_directions=[{line:1,actor_id:'xiaodu',setting:'旧场景'}];state.project.scenes[0].direction={line:1,actor_id:'xiaodu',setting:'旧场景',action:'旧台词对应动作'};state.project.scenes[0].prompt='旧场景动作提示';editDialogue('scene_1','text','这是人工修改后的新对白。');globalThis.editedSceneDirection=clone(state.project);`);
+assert.equal(changedSceneDirection.box.editedSceneDirection.script.scene_directions,undefined);assert.equal(changedSceneDirection.box.editedSceneDirection.scenes[0].direction,undefined);assert.equal(changedSceneDirection.box.editedSceneDirection.scenes[0].prompt,'');
+console.log('Scene edits: changing a generated line invalidates its old automatic direction without rewriting unrelated dialogue or manual historical prompts.');
 
 const editing=environment();
 editing.run(`globalThis.saves=0;queueSave=()=>saves++;editDialogue('scene_1','text','先核对这笔订单的原始记录。');globalThis.afterDialogue=clone(state.project);globalThis.sequenceAfterEdit=state.changeSeq;editDialogue('scene_1','text','先核对这笔订单的原始记录。');globalThis.sequenceAfterNoop=state.changeSeq;state.project.settings={};globalThis.legacyBefore=clone(state.project);recordEdit(p=>p.name='不应改动');globalThis.legacyAfter=clone(state.project);`);
@@ -73,6 +310,66 @@ const submission=environment();
 await submission.run(`(async()=>{globalThis.requests=[];saveNow=async()=>{};renderEditor=()=>{};advanceQueue=async()=>{};const options={mode:'ai',video_engine:'happywan',happywan_mode:'audio_track',voice:true,video:true,render:false};api=async(path,options)=>{requests.push({path,...options});throw new Error('网络中断');};try{await submitJob('pipeline',options);}catch{}api=async(path,options)=>{requests.push({path,...options});return await new Promise(resolve=>globalThis.finishSubmit=resolve);};const first=submitJob('pipeline',options),second=submitJob('pipeline',options);await Promise.resolve();finishSubmit({id:'paid_job',project_id:state.project.id,kind:'pipeline',status:'queued',options});await Promise.all([first,second]);globalThis.jobCount=state.jobs.length;globalThis.submitBusy=state.jobSubmitBusy;})()`);
 assert.equal(submission.box.requests.length,2);assert.equal(submission.box.requests[0].data.request_id,submission.box.requests[1].data.request_id);assert.equal(submission.box.requests[1].data.expected_revision,4);assert.equal(submission.box.requests[1].data.options.happywan_mode,'audio_track');assert.equal(submission.box.jobCount,1);assert.equal(submission.box.submitBusy,false);
 console.log('Submission: single-flight and a stable idempotency token after a missing POST response.');
+
+const delayedStoryboard=environment();
+await delayedStoryboard.run(`(async()=>{
+  globalThis.lateRefreshes=0;globalThis.lateRenders=0;saveNow=async()=>{};refreshState=async()=>lateRefreshes++;renderEditor=()=>lateRenders++;advanceQueue=async()=>{};
+  api=(path,options)=>{globalThis.lateRequest=clone(options.data);return new Promise(resolve=>globalThis.finishOldStoryboard=resolve);};
+  const pending=submitJob('storyboard',{source_script_job_id:'old_script'});await Promise.resolve();
+  state.project={...clone(state.project),id:'brand_ep000',revision:9};state.jobs=[{id:'brand_pipeline',project_id:'brand_ep000',kind:'pipeline',status:'running'}];state.step='generate';state.dialogDirty=true;
+  state.seenJobs.set('old_storyboard','running');state.seenJobs.set('brand_pipeline','running');
+  finishOldStoryboard({id:'old_storyboard',project_id:'b_current',kind:'storyboard',status:'completed'});await pending;
+  globalThis.afterLateStoryboard={project:state.project.id,step:state.step,dialogDirty:state.dialogDirty,seenOld:state.seenJobs.get('old_storyboard'),seenCurrent:state.seenJobs.get('brand_pipeline'),registered:state.jobs.some(j=>j.id==='old_storyboard'),busy:state.jobSubmitBusy};
+})()`);
+assert.equal(delayedStoryboard.box.lateRequest.project_id,'b_current');assert.equal(delayedStoryboard.box.lateRequest.expected_revision,4);
+assert.deepEqual(plain(delayedStoryboard.box.afterLateStoryboard),{project:'brand_ep000',step:'generate',dialogDirty:true,seenOld:'running',seenCurrent:'running',registered:true,busy:false});
+assert.equal(delayedStoryboard.box.lateRefreshes,0);assert.equal(delayedStoryboard.box.lateRenders,0);
+
+const delayedSameProject=environment();
+await delayedSameProject.run(`(async()=>{
+  saveNow=async()=>{};refreshState=async()=>{};renderEditor=()=>{};advanceQueue=async()=>{};
+  api=()=>new Promise(resolve=>globalThis.finishSameStoryboard=resolve);
+  const pending=submitJob('storyboard',{});await Promise.resolve();
+  state.jobs=[{id:'same_storyboard',project_id:'b_current',kind:'storyboard',status:'completed'},{id:'later_pipeline',project_id:'b_current',kind:'pipeline',status:'running'}];
+  state.seenJobs.set('same_storyboard','completed');state.step='generate';
+  finishSameStoryboard({id:'same_storyboard',project_id:'b_current',kind:'storyboard',status:'queued'});await pending;
+  globalThis.sameProjectReceipt={step:state.step,seen:state.seenJobs.get('same_storyboard'),jobStatus:state.jobs.find(j=>j.id==='same_storyboard').status};
+})()`);
+assert.deepEqual(plain(delayedSameProject.box.sameProjectReceipt),{step:'generate',seen:'completed',jobStatus:'completed'});
+
+const standaloneScriptNavigation=environment();
+await standaloneScriptNavigation.run(`(async()=>{
+  globalThis.scriptNavigation=[];globalThis.standaloneRefreshes=0;saveNow=async()=>{state.project.revision++;};refreshState=async()=>standaloneRefreshes++;renderEditor=()=>{};advanceQueue=async()=>{};
+  api=async(path,options)=>{scriptNavigation.push({kind:options.data.kind,project:options.data.project_id,revision:options.data.expected_revision});return {id:'standalone_'+options.data.kind,project_id:options.data.project_id,kind:options.data.kind,status:'completed'};};
+  for(const kind of ['script','storyboard']){state.step='topic';await submitJob(kind,{});scriptNavigation[scriptNavigation.length-1].step=state.step;}
+})()`);
+assert.deepEqual(plain(standaloneScriptNavigation.box.scriptNavigation),[{kind:'script',project:'b_current',revision:5,step:'dialogue'},{kind:'storyboard',project:'b_current',revision:6,step:'dialogue'}]);
+assert.equal(standaloneScriptNavigation.box.standaloneRefreshes,2);
+console.log('Late receipts: old-project storyboard completion cannot move EP000 out of generation or clear its form; newer observed job status wins, while standalone same-project scripts still open dialogue.');
+
+for(const stage of ['save','receipt']){
+  const switchedPipeline=environment();switchedPipeline.box.switchStage=stage;
+  await switchedPipeline.run(`(async()=>{
+    globalThis.switchedPosts=0;globalThis.oldAudioClosed=0;globalThis.currentAudioClosed=0;globalThis.switchedRefreshes=0;globalThis.switchedRenders=0;
+    saveNow=switchStage==='save'?()=>new Promise(resolve=>globalThis.finishPipelineSave=resolve):async()=>{};
+    renderEditor=()=>switchedRenders++;refreshState=async()=>switchedRefreshes++;advanceQueue=async()=>{};
+    preparePipelineAudio=()=>({state:'running',close:async()=>oldAudioClosed++});
+    api=(path,options)=>{switchedPosts++;globalThis.switchedRequest=clone(options.data);return new Promise(resolve=>globalThis.finishOldPipeline=resolve);};
+    const pending=submitJob('pipeline',{render:true,angle:'旧作品剧情'});await Promise.resolve();
+    state.project={...clone(state.project),id:'brand_ep000',revision:12};state.step='generate';state.dialogDirty=true;
+    state.jobs=[{id:'current_pipeline',project_id:'brand_ep000',kind:'pipeline',status:'running'}];
+    state.pipelineAudio.set('current_pipeline',{state:'running',close:async()=>currentAudioClosed++});state.autoExportJobs.add('current_pipeline');state.seenJobs.set('current_pipeline','running');
+    if(switchStage==='save')finishPipelineSave();else finishOldPipeline({id:'old_pipeline',project_id:'b_current',kind:'pipeline',status:'queued'});
+    await pending;
+    globalThis.switchedResult={project:state.project.id,step:state.step,dialogDirty:state.dialogDirty,busy:state.jobSubmitBusy,currentAudioRetained:state.pipelineAudio.has('current_pipeline'),oldAudioRetained:state.pipelineAudio.has('old_pipeline'),autoExportIds:[...state.autoExportJobs],seenOld:state.seenJobs.has('old_pipeline'),seenCurrent:state.seenJobs.get('current_pipeline'),oldRegistered:state.jobs.some(j=>j.id==='old_pipeline')};
+  })()`);
+  assert.equal(switchedPipeline.box.switchedPosts,stage==='save'?0:1,`Switching during ${stage} cannot submit old options for the selected work`);
+  if(stage==='receipt'){assert.equal(switchedPipeline.box.switchedRequest.project_id,'b_current');assert.equal(switchedPipeline.box.switchedRequest.expected_revision,4);}
+  assert.equal(switchedPipeline.box.oldAudioClosed,1);assert.equal(switchedPipeline.box.currentAudioClosed,0);
+  assert.equal(switchedPipeline.box.switchedRefreshes,0);assert.equal(switchedPipeline.box.switchedRenders,0);
+  assert.deepEqual(plain(switchedPipeline.box.switchedResult),{project:'brand_ep000',step:'generate',dialogDirty:true,busy:false,currentAudioRetained:true,oldAudioRetained:false,autoExportIds:['current_pipeline'],seenOld:false,seenCurrent:'running',oldRegistered:stage==='receipt'});
+}
+console.log('Project switching: saving never sends old options to a new work; delayed pipeline receipts close only their own audio context and leave the selected work and export intent intact.');
 
 const fork=environment();
 await fork.run(`(async()=>{state.project.settings={};globalThis.original=state.project;globalThis.originalBefore=clone(original);globalThis.requests=[];globalThis.forkResolvers=[];saveNow=async()=>{};closeDialog=async()=>{};renderEditor=()=>{};boot=async id=>{state.project={...clone(original),id,settings:{video_engine:'happywan',happywan_mode:'audio_track'}};return {project:state.project};};api=async(path,options)=>{requests.push({path,...options});throw new Error('网络中断');};try{await forkToB();}catch{}api=async(path,options)=>{requests.push({path,...options});return await new Promise(resolve=>forkResolvers.push(resolve));};const first=forkToB(),second=forkToB();await Promise.resolve();await Promise.resolve();for(const resolve of forkResolvers)resolve({project:{id:'new_b'}});await Promise.all([first,second]);globalThis.originalAfter=clone(original);globalThis.selected=state.project.id;})()`);

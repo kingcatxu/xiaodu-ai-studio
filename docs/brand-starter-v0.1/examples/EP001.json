@@ -1,0 +1,399 @@
+{
+  "schema_version": "0.1.0",
+  "episode_id": "EP001",
+  "version": "0.1.0",
+  "state": "SCRIPT_DRAFT",
+  "character_id": "XD_MAIN",
+  "character_version": "0.1.0",
+  "voice_snapshot": {
+    "version": "0.1.0",
+    "provider": "volcengine",
+    "model_id": null,
+    "voice_id": null,
+    "dictionary_version": null,
+    "brand_pronunciation": {
+      "text": "小都",
+      "pinyin": "xiao3 du1",
+      "status": "confirmed_by_user"
+    }
+  },
+  "content": {
+    "title": "没税要交，就不用申报？先看这一条件",
+    "format": "single_host_explainer",
+    "target_duration_seconds": 49,
+    "scope": {
+      "jurisdiction": "中国大陆全国通用规则",
+      "subject": "本期依法负有纳税申报义务的企业",
+      "tax_period": "本期；具体税款所属期由企业实际申报义务确认",
+      "tax_type": "依法适用税收征管规定且本期负有申报义务的税种，逐项确认",
+      "conditions": "企业本期依法负有申报义务；税款为零不等于没有申报义务",
+      "exclusions": "不概括断言所有企业每月都须申报；具体征期、免申报、简易申报等特殊安排另行核对"
+    },
+    "claims": [
+      {
+        "claim_id": "C01",
+        "text": "本期负有申报义务的企业，即使没有应纳税款，也应当按照规定办理纳税申报。",
+        "applicability": "本期依法负有申报义务；不推定所有企业均有相同税种和征期。",
+        "source_ids": [
+          "SRC_TAX_001"
+        ]
+      },
+      {
+        "claim_id": "C02",
+        "text": "纳税申报应如实填写；没有应纳税款不能作为把全部申报项目一律填零的依据。",
+        "applicability": "实际填报项目以真实情况和适用规定为准。",
+        "source_ids": [
+          "SRC_TAX_001"
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "segment_id": "S01",
+        "speaker_id": "XD_MAIN",
+        "scene_asset_id": "SCENE_OFFICE",
+        "target_seconds": 8,
+        "spoken_text": "老板问：公司这月没收入，是不是不用报税？",
+        "subtitle_text": "老板问：公司这月没收入，是不是不用报税？",
+        "visual": "小都单人正面半身；老板问题用文字卡呈现，由小都读出，不出现或合成第二个角色。 人物出现时使用已验收漫剧版小都；佩戴者左胸保持用户蓝色 Logo 原形原色、未镜像且无遮挡。白底小圆章仅为待定候选细节。",
+        "claim_ids": []
+      },
+      {
+        "segment_id": "S02",
+        "speaker_id": "XD_MAIN",
+        "scene_asset_id": "SCENE_OFFICE",
+        "target_seconds": 12,
+        "spoken_text": "如果你的企业本期依法负有申报义务，即使没有应纳税款，也应当按规定办理纳税申报。",
+        "subtitle_text": "本期依法负有申报义务的企业，即使没有应纳税款，也应按规定申报。",
+        "visual": "保持同一人物与服装；强调本期负有申报义务这一条件。 人物出现时使用已验收漫剧版小都；佩戴者左胸保持用户蓝色 Logo 原形原色、未镜像且无遮挡。白底小圆章仅为待定候选细节。",
+        "claim_ids": [
+          "C01"
+        ]
+      },
+      {
+        "segment_id": "S03",
+        "speaker_id": "XD_MAIN",
+        "scene_asset_id": "SCENE_BOARD",
+        "target_seconds": 10,
+        "spoken_text": "申报表也要如实填写，不能因为暂时没有税款要交，就把所有项目都填成零。",
+        "subtitle_text": "申报表要如实填写，不能因没有应纳税款就把所有项目填零。",
+        "visual": "条件卡与实际数据卡并列，由后期生成文字。 人物出现时使用已验收漫剧版小都；佩戴者左胸保持用户蓝色 Logo 原形原色、未镜像且无遮挡。白底小圆章仅为待定候选细节。",
+        "claim_ids": [
+          "C02"
+        ]
+      },
+      {
+        "segment_id": "S04",
+        "speaker_id": "XD_MAIN",
+        "scene_asset_id": "SCENE_BOARD",
+        "target_seconds": 12,
+        "spoken_text": "先核对自己的税费种、所属期和申报期限，再按真实情况填写。有特殊申报安排的，还要核对具体规定。",
+        "subtitle_text": "核对税费种、所属期、申报期限，再按真实情况填写。特殊安排另行核对。",
+        "visual": "三项核对清单逐项显示；不出现虚构税率、期限或电子税务局操作路径。 人物出现时使用已验收漫剧版小都；佩戴者左胸保持用户蓝色 Logo 原形原色、未镜像且无遮挡。白底小圆章仅为待定候选细节。",
+        "claim_ids": [
+          "C02"
+        ]
+      },
+      {
+        "segment_id": "S05",
+        "speaker_id": "XD_MAIN",
+        "scene_asset_id": "SCENE_OFFICE",
+        "target_seconds": 7,
+        "spoken_text": "小都说财税，先看条件，再讲办法。",
+        "subtitle_text": "小都说财税：先看条件，再讲办法。",
+        "visual": "固定收尾版式；显著显示 AI 生成标识和本期依据。 人物出现时使用已验收漫剧版小都；佩戴者左胸保持用户蓝色 Logo 原形原色、未镜像且无遮挡。白底小圆章仅为待定候选细节。",
+        "claim_ids": []
+      }
+    ]
+  },
+  "sources": [
+    {
+      "source_id": "SRC_TAX_001",
+      "title": "中华人民共和国税收征收管理法实施细则",
+      "url": "https://fgk.chinatax.gov.cn/zcfgk/c100010/c5195082/content.html",
+      "clauses": "第三十二条、第三十四条",
+      "jurisdiction": "中国大陆全国通用规则",
+      "subject": "依法负有申报义务的纳税人；本片限定为企业",
+      "verified_at": "2026-12-12",
+      "evidence_expires_at": "2026-12-19",
+      "validity_status": "in_force",
+      "verification_status": "verified",
+      "snapshot": {
+        "path": null,
+        "sha256": null
+      },
+      "notes": "官方页面标示全文有效，条款已核对；此处未附本地来源快照，因此发布闸门仍会拒绝。evidence_expires_at 是内部复核到期日，不表示法规失效。"
+    }
+  ],
+  "artifacts": {
+    "content_sha256": "1d95055896c7fccfc319994c1d63dbedebaa43bac248a6db8b51203fb3cbef59",
+    "video": {
+      "path": null,
+      "sha256": null
+    },
+    "audio": {
+      "path": null,
+      "sha256": null
+    },
+    "subtitle": {
+      "path": null,
+      "sha256": null
+    }
+  },
+  "qa": {
+    "source_validity": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "claim_support": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "applicability": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "script_text": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "pronunciation": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "voice_identity": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "character_identity": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "lip_sync": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "subtitle_alignment": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "numeric_consistency": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "technical_media": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "aigc_label": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "platform_requirements": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      }
+    },
+    "logo_consistency": {
+      "status": "pending",
+      "checker_id": null,
+      "checked_at": null,
+      "valid_until": null,
+      "binding_sha256": null,
+      "evidence": {
+        "path": null,
+        "sha256": null
+      },
+      "reference_sha256": "e40423cb22bc254f7160cd699118d0ff0eac2247bd3c7ae2d558390b32117953",
+      "checks": {
+        "visible_when_uniform_visible": "pending",
+        "wearer_left_chest": "pending",
+        "geometry_matches_source": "pending",
+        "color_matches_source": "pending",
+        "not_mirrored": "pending",
+        "unobscured": "pending"
+      }
+    }
+  },
+  "ai_label": {
+    "visible_status": "pending",
+    "visible_text": "AI 生成",
+    "metadata_status": "pending"
+  },
+  "publish": {
+    "enabled": false,
+    "platform": "douyin",
+    "account_id": null,
+    "idempotency_key": "EP001|0.1.0|douyin",
+    "options": {
+      "title": "没税要交，就不用申报？先看这一条件",
+      "caption": "本期仅讨论依法负有申报义务的企业。具体税种、所属期和特殊安排需核对适用规定。AI 生成。",
+      "visibility": null,
+      "scheduled_at": null
+    },
+    "readiness": {
+      "account_authorization": {
+        "status": "pending",
+        "checker_id": null,
+        "checked_at": null,
+        "valid_until": null,
+        "binding_sha256": null,
+        "evidence": {
+          "path": null,
+          "sha256": null
+        }
+      },
+      "api_permission": {
+        "status": "pending",
+        "checker_id": null,
+        "checked_at": null,
+        "valid_until": null,
+        "binding_sha256": null,
+        "evidence": {
+          "path": null,
+          "sha256": null
+        }
+      },
+      "platform_policy": {
+        "status": "pending",
+        "checker_id": null,
+        "checked_at": null,
+        "valid_until": null,
+        "binding_sha256": null,
+        "evidence": {
+          "path": null,
+          "sha256": null
+        }
+      },
+      "operation_awareness": {
+        "status": "pending",
+        "checker_id": null,
+        "checked_at": null,
+        "valid_until": null,
+        "binding_sha256": null,
+        "evidence": {
+          "path": null,
+          "sha256": null
+        }
+      },
+      "confirmation_capability": {
+        "status": "pending",
+        "checker_id": null,
+        "checked_at": null,
+        "valid_until": null,
+        "binding_sha256": null,
+        "evidence": {
+          "path": null,
+          "sha256": null
+        }
+      },
+      "ai_declaration": {
+        "status": "pending",
+        "checker_id": null,
+        "checked_at": null,
+        "valid_until": null,
+        "binding_sha256": null,
+        "evidence": {
+          "path": null,
+          "sha256": null
+        }
+      }
+    }
+  },
+  "notes": [
+    "这是脚本草稿，不是可发布成片。",
+    "品牌读音已由用户确认 xiao3 du1；尚无定稿音色、商用许可、配音或成片。",
+    "QA 的 pending 不能手工替换为 pass 来冒充真实审查。",
+    "视觉主参考已切换为用户最新漫剧图；生成资产 candidate_not_approved。旧写实图仅归档，Logo 一致性 QA 待实际成片检查。"
+  ]
+}

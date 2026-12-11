@@ -1,0 +1,113 @@
+{
+  "project": "小都说财税",
+  "version": "0.1.0",
+  "created_date": "2026-12-12",
+  "visual_style": "refined_chinese_digital_comic",
+  "brand_pronunciation": "xiao3 du1",
+  "first_platform": "douyin",
+  "live_deployed": false,
+  "published": false,
+  "custom_auditions_generated": false,
+  "files": [
+    {
+      "path": "README_开始使用.md",
+      "bytes": 2981,
+      "sha256": "3b43e0960e1a3993d65a5023f7f15f91919ca6d70e3fa06bdd705b17f983b576"
+    },
+    {
+      "path": "README_机器配置.md",
+      "bytes": 9143,
+      "sha256": "89ca64d9cf6639e31d1340722c77590731ce27b33c2b949cb635c273a299efdd"
+    },
+    {
+      "path": "assets/BRAND_LOGO_SOURCE_v0_1.webp",
+      "bytes": 9816,
+      "sha256": "e40423cb22bc254f7160cd699118d0ff0eac2247bd3c7ae2d558390b32117953"
+    },
+    {
+      "path": "assets/XD_COMIC_SOURCE_v0_1.webp",
+      "bytes": 110436,
+      "sha256": "5b297c79f5640175d15ee89af8cda680568ca2034f48072d9b85e8181174e267"
+    },
+    {
+      "path": "assets/XD_SOURCE_FRONT_v0_1.webp",
+      "bytes": 71380,
+      "sha256": "77defcd262e438470ea4106fee59645950eb427ea00da1868a16f9843b54f449"
+    },
+    {
+      "path": "config/character.json",
+      "bytes": 4342,
+      "sha256": "dacaf25eb3b1d3e47704c0189a6539f8bf75f74387208448dd0acfdbcfcb6edd"
+    },
+    {
+      "path": "config/episode.schema.json",
+      "bytes": 17672,
+      "sha256": "5897f3584363d17356eb14642afd3bfd2fc82048fe3a28242a754a85d3abda42"
+    },
+    {
+      "path": "config/pipeline.blueprint.json",
+      "bytes": 8161,
+      "sha256": "f57ba9c7b2934dec7e125a5ad31a97072d875a7340ec291ddac595a6a06a50fd"
+    },
+    {
+      "path": "config/voice.json",
+      "bytes": 1484,
+      "sha256": "9fa32c97c419073ca143859db9baf4f108dc8edbc05dbaa136da0e447d67ed97"
+    },
+    {
+      "path": "config/voice_candidates.json",
+      "bytes": 2801,
+      "sha256": "1aa5dbd9e0441b8be192cb3c9fd5a44bfcb641523708a3da8af1553ca795ac18"
+    },
+    {
+      "path": "content/EP000_介绍脚本.md",
+      "bytes": 5771,
+      "sha256": "ee2265650c27a0d257117be29b4d430344d7e7958fd44a4f578c92c1ecedaba6"
+    },
+    {
+      "path": "content/voice_audition.md",
+      "bytes": 5353,
+      "sha256": "028a894d8cf47ef99a109a2b2bc9d9c808b9068d191c3d063b4c2d4a6b415615"
+    },
+    {
+      "path": "content/漫剧角色与工服Logo说明.md",
+      "bytes": 1670,
+      "sha256": "2ed5fa29d25d1b6995507ea24ab63999f34bdb81d9b5155ae02fe1bbdbfd67e5"
+    },
+    {
+      "path": "examples/EP001.json",
+      "bytes": 12800,
+      "sha256": "6c5b062b7b63b7e0075ae32a533e384bba5fa79b367636bb0ee15dd86d5e06d9"
+    },
+    {
+      "path": "prompts/production_prompts.md",
+      "bytes": 25482,
+      "sha256": "4f52cce56e20a88ab05299074cdb08cdf7a00ea011aaeadc3cce879b5370d081"
+    },
+    {
+      "path": "scripts/synthesize_audition.py",
+      "bytes": 16118,
+      "sha256": "d5d24f0a1bee2986e60e7cefa8b3e055fa8e1361190dad0a4330e584e3ecb178"
+    },
+    {
+      "path": "scripts/test_gate.py",
+      "bytes": 11125,
+      "sha256": "b9e52e8f4399e40c6d6df7117c5f97863a4c677d880a5668d22404c6d9e1630d"
+    },
+    {
+      "path": "scripts/validate_episode.py",
+      "bytes": 20786,
+      "sha256": "1293acbea4dd94a8281ff548bf02c37ea7a2a1d9d2246188744dc2120e768e29"
+    },
+    {
+      "path": "小都说财税_制作手册_v0.1.docx",
+      "bytes": 54539,
+      "sha256": "c297d5c7af616e0a2d0ad66e92028f12c13c860aafc883a3686e8f73e43f3eb6"
+    },
+    {
+      "path": "小都说财税_制作手册_v0.1.md",
+      "bytes": 26242,
+      "sha256": "18f867f6f44db0b8ded0bf4a166b753138758e3051f4c5d8a456f87f53884f63"
+    }
+  ]
+}

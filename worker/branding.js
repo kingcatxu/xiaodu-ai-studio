@@ -23,6 +23,14 @@ export const CloudBranding = (() => {
     project.settings = {...project.settings, actor_visual_snapshots:snapshots};
     return project;
   }
+  function retainVisuals(project, actorIds = []) {
+    // Candidate snapshots belong to an in-flight planning draft. Only actors
+    // actually used by the generated script/scenes enter the saved project.
+    const ids = [...new Set(['xiaodu', ...actorIds].filter(Boolean))];
+    const snapshots = Object.fromEntries(Object.entries(project.settings?.actor_visual_snapshots || {}).filter(([id]) => ids.includes(id)));
+    project.settings = {...project.settings, cast_actor_ids:ids, actor_visual_snapshots:snapshots};
+    return project;
+  }
   function ensure(project, ctx = {}, {scenes = true, snapshot = false, actorIds = []} = {}) {
     if (!isB(project)) return project;
     activate(project);
@@ -47,5 +55,5 @@ export const CloudBranding = (() => {
     project.script = {...metadata, hook:`小都：${intro}`, body:story.map(scene => `${(ctx.actors || []).find(item => item.id === scene.actor_id)?.name || scene.actor_id}：${scene.text}`).join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
     return project;
   }
-  return {intro, outro, role, activate, script, ensure, snapshotVisuals};
+  return {intro, outro, role, activate, script, ensure, snapshotVisuals, retainVisuals};
 })();

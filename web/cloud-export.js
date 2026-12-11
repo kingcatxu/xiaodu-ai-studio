@@ -237,6 +237,7 @@ window.CloudExport = (() => {
           const caption=active('text',time);if(project.settings?.auto_caption!==false&&caption?.text)textBlock(ctx,caption.text,{x:width*.5+(+caption.x||0)/project.width*width,y:height*.865+(+caption.y||0)/project.height*height,width:width*.84,size:(caption.font_size||project.settings?.subtitle_size||42)/project.width*width,color:caption.color||project.settings?.subtitle_color||'#FFFFFF',background:true,maxLines:5,layoutCache});
           const fx=active('fx',time);if(project.settings?.brand_mark||fx){ctx.fillStyle='rgba(20,32,34,.8)';ctx.fillRect(width*.06,height*.05,width*.38,width*.07);textBlock(ctx,fx?.text||fx?.title||'小都说财税',{x:width*.25,y:height*.05+width*.035,width:width*.34,size:width*.034,maxLines:1,layoutCache});}
           effects?.draw(ctx,time,width,height);
+          if(project.settings?.brand_ai_label===true){ctx.fillStyle='rgba(11,17,26,.80)';ctx.fillRect(width*.63,height*.035,width*.31,width*.055);textBlock(ctx,'AI 动漫演绎',{x:width*.785,y:height*.035+width*.028,width:width*.29,size:width*.025,maxLines:1,layoutCache});}
           const drawing=performance.now()-drawStarted;stats.canvas_draws++;stats.total_draw_ms+=drawing;stats.max_draw_ms=Math.max(stats.max_draw_ms,drawing);
           const encoding=performance.now();await videoSource.add(time,1/fps);stats.max_encode_wait_ms=Math.max(stats.max_encode_wait_ms,performance.now()-encoding);
           emit('encoding',16+Math.floor((frame.index+1)/frameCount*72),`逐帧编码 ${frame.index+1} / ${frameCount} 帧 · ${codecs.video==='avc'?'H.264':'VP9'}`);
@@ -377,6 +378,7 @@ window.CloudExport = (() => {
           textBlock(ctx,fx?.text||fx?.title||'小都说财税',{x:width*.25,y:height*.05+width*.035,width:width*.34,size:width*.034,maxLines:1,layoutCache});
         }
         effects?.draw(ctx,time,width,height);
+        if(project.settings?.brand_ai_label===true){ctx.fillStyle='rgba(11,17,26,.80)';ctx.fillRect(width*.63,height*.035,width*.31,width*.055);textBlock(ctx,'AI 动漫演绎',{x:width*.785,y:height*.035+width*.028,width:width*.29,size:width*.025,maxLines:1,layoutCache});}
       };
       paint(0);
       stream = canvas.captureStream(fps);

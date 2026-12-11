@@ -1,0 +1,129 @@
+{
+  "schema_version": "0.1.0",
+  "character_id": "XD_MAIN",
+  "version": "0.1.0",
+  "display_name": "小都",
+  "status": "draft",
+  "purpose": "小都说财税固定主持人",
+  "jurisdiction": "中国大陆全国通用规则",
+  "source_reference": {
+    "uploaded_name": "角色创建-角色-小都-主图.webp",
+    "path": "assets/XD_COMIC_SOURCE_v0_1.webp",
+    "sha256": "5b297c79f5640175d15ee89af8cda680568ca2034f48072d9b85e8181174e267",
+    "use": "用户最新指定的漫剧形象主参考；优化生成资产尚未定稿。"
+  },
+  "observed_visual_traits": [
+    "深棕色侧分齐下巴短发",
+    "成年女性漫剧脸，亲和微笑",
+    "白色圆领短袖内搭",
+    "炭黑色无袖西装马甲及同色长裤",
+    "白色运动鞋",
+    "用户蓝色公司 Logo 显示在佩戴者左胸工服上，替换旧银色柱状饰针"
+  ],
+  "continuity_rules": [
+    "人物当前身份以新上传漫剧参考为准，旧写实图不得回流为当前身份",
+    "同一集必须引用同一已验收人物与服装版本",
+    "成年女性漫剧脸、五官比例、发际线、深棕发色与齐下巴短发长度保持一致",
+    "不得以固定 seed 或相同提示词代替人物验收",
+    "服装为白圆领短袖、炭黑马甲和长裤、白鞋；更换需引用已验收资产",
+    "蓝色 Logo 须位于佩戴者左胸工服上，保持原始几何与颜色，不得镜像，不得被头发、手或衣褶遮挡"
+  ],
+  "personality": {
+    "tone": "专业、亲和、说人话",
+    "condition_first": true,
+    "forbidden_claims": [
+      "保证节税",
+      "包过",
+      "百分百没有风险",
+      "未经核实的资质或官方身份"
+    ]
+  },
+  "master_reference": {
+    "path": null,
+    "sha256": null
+  },
+  "approval_evidence": {
+    "path": null,
+    "sha256": null
+  },
+  "scene_asset_ids": [
+    "SCENE_OFFICE",
+    "SCENE_DESK",
+    "SCENE_BOARD"
+  ],
+  "notes": "用户已确认漫剧视觉方向及工服展示公司蓝色 Logo；具体优化形象与白底小圆章细节仍为候选，尚未定稿。EP001仅XD_MAIN发声，配角仍planned。",
+  "scene_assets": [
+    {
+      "scene_id": "SCENE_OFFICE",
+      "description": "固定办公室口播",
+      "status": "planned"
+    },
+    {
+      "scene_id": "SCENE_DESK",
+      "description": "固定咨询桌",
+      "status": "planned"
+    },
+    {
+      "scene_id": "SCENE_BOARD",
+      "description": "知识卡与资料画面",
+      "status": "planned"
+    }
+  ],
+  "supporting_characters": [
+    {
+      "character_id": "BOSS_STARTUP",
+      "status": "planned"
+    },
+    {
+      "character_id": "BOSS_RETAIL",
+      "status": "planned"
+    },
+    {
+      "character_id": "BOSS_SERVICE",
+      "status": "planned"
+    }
+  ],
+  "outfit_assets": [
+    {
+      "outfit_id": "OUT_HOST_01",
+      "status": "reference_available",
+      "reference_path": "assets/XD_COMIC_SOURCE_v0_1.webp",
+      "logo_reference_path": "assets/BRAND_LOGO_SOURCE_v0_1.webp",
+      "generated_asset_status": "candidate_not_approved"
+    },
+    {
+      "outfit_id": "OUT_OFFICE_01",
+      "status": "planned"
+    }
+  ],
+  "archived_previous_reference": {
+    "uploaded_name": "image(3).webp",
+    "sha256": "77defcd262e438470ea4106fee59645950eb427ea00da1868a16f9843b54f449",
+    "use": "旧写实参考，仅保留为历史档案，不再定义当前人物身份。",
+    "path": "assets/XD_SOURCE_FRONT_v0_1.webp",
+    "status": "archived_previous_reference"
+  },
+  "style": "refined_chinese_digital_comic",
+  "visual_direction_status": "confirmed_by_user",
+  "generated_asset_status": "candidate_not_approved",
+  "brand_logo_reference": {
+    "uploaded_name": "0.webp",
+    "path": "assets/BRAND_LOGO_SOURCE_v0_1.webp",
+    "sha256": "e40423cb22bc254f7160cd699118d0ff0eac2247bd3c7ae2d558390b32117953"
+  },
+  "logo_rules": {
+    "required": true,
+    "placement": "wearer_left_chest_on_uniform",
+    "geometry": "preserve_source_exactly",
+    "color": "preserve_source_exactly",
+    "mirror_allowed": false,
+    "occlusion_allowed": false,
+    "replaces": "旧银色柱状胸针",
+    "source_status": "provided_by_user",
+    "candidate_badge_detail": {
+      "description": "白底小圆工服章，以增强蓝色 Logo 在深色布料上的对比",
+      "status": "candidate_not_approved",
+      "confirmed_by_user": false
+    }
+  }
+}

@@ -17,7 +17,7 @@ test('Vivi 2.0 profile selects its official endpoint per actor and retains exact
  assert.equal(profile.adapter,'doubao-tts-v2-unidirectional');assert.equal(profile.service_url,'https://openspeech.bytedance.com');assert.equal(profile.model,'doubao-seed-tts-2.0');assert.equal(profile.resource_id,'seed-tts-2.0');assert.equal(profile.voice_id,actor.voice.voiceId);
  assert.deepEqual(profile.voice_settings,{speed:1.12,volume:.8,pitch:2});
  assert.deepEqual(profile.audio_params,{format:'mp3',sample_rate:24000,bit_rate:160000,speech_rate:12,loudness_rate:-20,enable_subtitle:true});
- assert.deepEqual(profile.additions,{explicit_language:'zh-cn',post_process:{pitch:2},silence_duration:1000});assert.equal(profile.silence_duration,1000);
+ assert.deepEqual(profile.additions,{explicit_language:'zh-cn',post_process:{pitch:2},silence_duration:1000,pronunciation_dict:{tone:['小都/(xiao3)(du1)','子都/(zi3)(du1)']}});assert.equal(profile.silence_duration,1000);assert.equal(profile.pronunciation_version,'zidu-brand-v1');
  assert.equal(JSON.stringify(actor),before);assert.equal(JSON.stringify(profile).includes(config.api_key),false);
  assert.deepEqual(CloudProviders.speechProfile({...config,api_key:undefined},actor,{}, {silence_duration:1000}),profile);
  assert.deepEqual(CloudProviders.speechProfile(config,actor,{}, {silence_duration:0}),CloudProviders.speechProfile(config,actor));

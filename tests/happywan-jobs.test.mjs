@@ -9,6 +9,7 @@ import {CloudDB} from '../worker/db.js';
 import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
 import {CloudBranding} from '../worker/branding.js';
+import {variedTopics} from './casting-topic-fixtures.mjs';
 
 const endpoint='https://test-workspace.cn-beijing.maas.aliyuncs.com';
 // Exact storage hostname observed in a successful production HappyWan task.
@@ -75,8 +76,8 @@ test('B generation binds each actor and complete dialogue, keeps native audio an
   let job=await call(env,'/api/jobs',{project_id:project.id,kind:'pipeline',options:{video_engine:'happywan',happywan_mode:'audio_track',video:true,voice:true,render:false}});
   assert.deepEqual(job.steps.map(s=>s.kind),['voice','video','assemble']);job=await drive(env,job);assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(seen.polls,1);assert.equal(seen.speech||0,0);
   assert.equal(seen.input.media.filter(m=>m.type==='reference_image').length,2);assert.equal(seen.input.media.filter(m=>m.type==='reference_audio').length,4);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);
-  assert.match(seen.input.prompt,/固定形象设定：小都是写实成年女性栏目主持/);
-  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_human_v4','portrait_owner_urban_v3']);
+  assert.match(seen.input.prompt,/固定形象设定：小都是.*成年女性动漫栏目主持/);
+  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_comic_v5','portrait_owner_urban_v3']);
   const output=await CloudDB.get(env,'projects',project.id),video=output.clips.filter(c=>c.track==='video');
   assert.equal(video.length,1);assert.equal(video[0].native_audio,true);assert.equal(video[0].volume,1);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);
   assert.ok(output.clips.filter(c=>c.track==='text').every(c=>!c.enabled&&c.timing_source==='script_estimate'));assert.equal(output.settings.auto_caption,false);assert.equal(output.settings.caption_timing,'estimated');
@@ -108,6 +109,7 @@ test('queued production keeps its selected appearance when the live actor change
 
 test('human XiaoDu production submits its frozen v4 image and fixed dialogue after the live actor switches back to bear v3',async t=>{
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
+  await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_human_v4',expected_active_id:'xiaodu_comic_v5'});
   const human=await CloudDB.get(env,'actors','xiaodu');
   assert.equal(human.active_visual_version_id,'xiaodu_human_v4');
   const images=[
@@ -142,14 +144,18 @@ test('human XiaoDu production submits its frozen v4 image and fixed dialogue aft
   assert.equal(seen.speech||0,0);assert.equal(seen.submits,1);
 });
 
-test('empty drafts freeze default casting and the single actor option before automatic planning',async t=>{
+test('empty drafts freeze all auto candidates while a single actor remains a manual override',async t=>{
   const {env,project}=await fixture(t);
   await call(env,'/api/settings',{tts:{api_key:'test-planning-voice'}},'PATCH');
-  for(const [index,options,ids] of [[0,{},['xiaodu','owner','accountantChen']],[1,{actor_id:'engineerLin'},['xiaodu','engineerLin']]]){
+  const all=(await CloudDB.list(env,'actors')).map(actor=>actor.id);
+  for(const [index,options,ids] of [[0,{},all],[1,{actor_id:'engineerLin'},['xiaodu','engineerLin']]]){
     const copy=await CloudDB.put(env,'projects',{...project,id:project.id+'_'+index,scenes:[],clips:[]});
     const created=await call(env,'/api/jobs',{project_id:copy.id,kind:'pipeline',options:{...options,regenerate_script:true,video:true,voice:true}});
     const saved=await CloudDB.get(env,'jobs',created.id);
-    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,id==='xiaodu'?'xiaodu_human_v4':`${id}_urban_v3`);
+    assert.deepEqual(Object.keys(saved._draft.settings.actor_visual_snapshots).sort(),[...ids].sort());
+    assert.equal(saved.options.casting_mode,index?'manual':'auto');
+    if(!index)assert.equal(saved.options.actor_ids,undefined);
+    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,id==='xiaodu'?'xiaodu_comic_v5':`${id}_urban_v3`);
   }
 });
 
@@ -351,7 +357,7 @@ test('script-only defaults to AI and never schedules voice or video generation',
   const {env,project}=await fixture(t,{configured:false});await call(env,'/api/settings',{llm:{model:'test-text',api_key:'test-text-key'}},'PATCH');let textCalls=0;
   stub(t,{chatJSON:async()=>{textCalls++;return{data:{title:'退款核对',hook:'',body:'店主：请帮我核对这笔退款和订单的记录。',cta:'',source_ids:[]},model:'test-text'};},speech:async()=>{throw new Error('must not synthesize');},submitHappyWan:async()=>{throw new Error('must not generate video');}});
   const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,expected_revision:1,request_id:'test-script-only-b-001',kind:'script'}));
-  assert.equal(job.status,'completed',job.error);assert.equal(textCalls,1);assert.deepEqual(job.steps.map(step=>step.kind),['script']);assert.equal(job.result.awaiting_browser_render,false);
+  assert.equal(job.status,'completed',job.error);assert.equal(textCalls,1);assert.deepEqual(job.steps.map(step=>step.kind),['script','storyboard']);assert.equal(job.result.awaiting_browser_render,false);
 });
 
 function referenceWav(seconds=2.5){const bytes=new Uint8Array(44+seconds*24000*2),view=new DataView(bytes.buffer);for(const [offset,value] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])bytes.set(new TextEncoder().encode(value),offset);view.setUint32(4,bytes.length-8,true);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,24000,true);view.setUint32(28,48000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);view.setUint32(40,bytes.length-44,true);return bytes;}
@@ -407,8 +413,8 @@ test('a paid B receipt can still finish when historical references have no voice
 
 test('one B request advances topic, script, dialogue, TTS and video then waits for browser export',async t=>{
   const {env,project}=await fixture(t);await call(env,'/api/settings',{llm:{model:'test-text',api_key:'test-text-key'},tts:{api_key:'test-tts-key'}},'PATCH');const seen=normalProviders(t);downloader(t);let textCalls=0,speechCalls=0;
-  stub(t,{chatJSON:async(config,system,payload)=>{textCalls++;return{data:payload.task.includes('选题')?{topics:[{title:'核对同一笔退款记录',angle:'逐笔核对',format:'情景剧',source_ids:[]}]}:{title:'核对同一笔退款记录',hook:'',body:'店主：这笔退款和原来的订单应该怎样核对？\n小都：请把退款凭据和结算单放在一起逐项确认。',cta:'',source_ids:[]},model:config.model};},speech:async(config,{actor})=>{speechCalls++;return{bytes:referenceWav(),mime:'audio/wav',voice_id:actor.voice.voiceId,model:config.model};}});
-  const initial=await call(env,'/api/jobs',{project_id:project.id,expected_revision:1,request_id:'test-one-click-b-001',kind:'pipeline',options:{generate_topic:true,actor_ids:['owner','xiaodu'],duration:12}});
+  stub(t,{chatJSON:async(config,system,payload)=>{textCalls++;if(payload.task.includes('选题'))assert.equal(payload.count,6);else{assert.equal(payload.topic.conflict,variedTopics()[0].conflict.normalize('NFKC'));assert.equal(payload.topic.story_structure,'discovery');}return{data:payload.task.includes('选题')?{topics:variedTopics()}:{title:'核对同一笔退款记录',hook:'',body:'店主：这笔退款和原来的订单应该怎样核对？\n小都：请把退款凭据和结算单放在一起逐项确认。',cta:'',source_ids:[]},model:config.model};},speech:async(config,{actor})=>{speechCalls++;return{bytes:referenceWav(),mime:'audio/wav',voice_id:actor.voice.voiceId,model:config.model};}});
+  const initial=await call(env,'/api/jobs',{project_id:project.id,expected_revision:1,request_id:'test-one-click-b-001',kind:'pipeline',options:{generate_topic:true,actor_ids:['owner','xiaodu'],duration:30}});
   assert.deepEqual(initial.steps.map(step=>step.kind),['topics','script','storyboard','voice','video','assemble']);assert.equal(initial.options.render,true);
   const job=await drive(env,initial);assert.equal(job.status,'completed',job.error);assert.equal(textCalls,2);assert.equal(speechCalls,2);assert.equal(seen.submits,1);assert.equal(job.result.awaiting_browser_render,true);assert.equal(job.phase,'awaiting_browser_render');
   const output=await CloudDB.get(env,'projects',project.id);assert.equal(output.name,'核对同一笔退款记录');assert.equal(output.clips.filter(c=>c.track==='video').length,1);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);assert.equal(output.settings.happywan_mode,'audio_track');assert.ok(output.settings.effects_plan);

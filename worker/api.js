@@ -3,6 +3,7 @@ import { CloudJobs } from './jobs.js';
 import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
 import { CloudAppearance } from './appearance.js';
+import { BRAND_PROFILE } from './brand-profile.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -59,16 +60,30 @@ export const CloudAPI = (() => {
       for (const key of ['title', 'hook', 'body', 'cta', 'note']) if (key in script) text(script[key], `脚本 ${key}`, 50000);
       if (script.source_ids && (!Array.isArray(script.source_ids) || script.source_ids.length > 100 || script.source_ids.some(id => typeof id !== 'string' || id.length > 128))) fail(400, '脚本来源须为 ID 列表。');
       if (!['local', 'ai', 'manual'].includes(script.mode || 'local')) fail(400, '未知脚本来源。');
+      if ('casting' in script) {
+        const casting=script.casting;
+        if(!object(casting)||!['auto','manual'].includes(casting.mode)||casting.source!=='llm'||!Array.isArray(casting.actor_ids)||!casting.actor_ids.length||casting.actor_ids.length>(casting.mode==='auto'?3:10)||new Set(casting.actor_ids).size!==casting.actor_ids.length||!casting.actor_ids.includes('xiaodu'))fail(400,'脚本选角记录格式无效。');
+        const ids=new Set((await CloudDB.list(env,'actors')).map(actor=>actor.id));
+        if(casting.actor_ids.some(id=>typeof id!=='string'||!ids.has(id)))fail(400,'脚本选角引用了不存在的演员。');
+        if(!Array.isArray(casting.reasons)||casting.reasons.length>10||casting.reasons.some(item=>!object(item)||!casting.actor_ids.includes(item.actor_id)||typeof item.reason!=='string'||item.reason.length>500)||'inferred' in casting&&typeof casting.inferred!=='boolean')fail(400,'脚本选角理由格式无效。');
+      }
     }
     if ('settings' in patch) {
       const settings = patch.settings;
       if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(Object.fromEntries(Object.entries(settings).filter(([key])=>key!=='effects_plan'))).length > 10000) fail(400, '项目设置无效或过大。');
       if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
+      if ('casting_mode' in settings && !['auto','manual'].includes(settings.casting_mode)) fail(400,'选角模式须为 auto 或 manual。');
+      if ('content_type' in settings && !['business_story','knowledge_explainer','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、知识讲解或品牌介绍。');
+      if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
+      if ('cast_actor_ids' in settings) {
+        const ids=new Set((await CloudDB.list(env,'actors')).map(actor=>actor.id));
+        if(!Array.isArray(settings.cast_actor_ids)||settings.cast_actor_ids.length>18||settings.cast_actor_ids.some(id=>typeof id!=='string'||!ids.has(id))||new Set(settings.cast_actor_ids).size!==settings.cast_actor_ids.length)fail(400,'手动参演名单包含未知或重复演员。');
+      }
       if ('effects_style' in settings && !['auto','subtle','story','off'].includes(settings.effects_style)) fail(400, '未知的场景特效风格。');
       if ('effects_brief' in settings) text(settings.effects_brief, '特效要求', 1000);
       if ('subtitle_size' in settings) number(settings.subtitle_size, '字幕字号', 20, 100);
       if ('subtitle_color' in settings && !/^#[0-9a-f]{6}$/i.test(settings.subtitle_color)) fail(400, '字幕颜色须为六位十六进制颜色。');
-      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'show_title', 'library_collapsed']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
+      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'show_title', 'library_collapsed', 'script_needs_rewrite']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
     }
     let references;
     if ('scenes' in patch || 'clips' in patch) {
@@ -105,17 +120,30 @@ export const CloudAPI = (() => {
     return patch;
   }
   const projectFields = value => Object.fromEntries(Object.entries(value).filter(([key]) => PROJECT_FIELDS.has(key)));
-  async function newProject(env, payload, { historicalImport = false } = {}) {
+  async function newProject(env, payload, { historicalImport = false, idempotentId = null } = {}) {
     const fields = projectFields(payload);
     if (!historicalImport && (fields.settings?.video_engine && fields.settings.video_engine !== 'happywan' || fields.settings?.happywan_mode && fields.settings.happywan_mode !== 'audio_track')) fail(410, '工作台已统一为 HappyWan B 完整对白制作；历史作品可查看或另存为 B 版。');
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
-    const project = { ...base, ...fields, settings:{ ...base.settings, ...(fields.settings || {}) } };
+    const project = { ...base, ...fields, ...(idempotentId?{id:idempotentId}:{}), settings:{ ...base.settings, ...(fields.settings || {}) } };
     if (project.settings) delete project.settings.effects_plan;
-    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:true,brand_motto:true, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
     if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
+    if(idempotentId){const record=CloudDB.stamp(project);await CloudDB.putStatement(env,'projects',record,true).run();const saved=await CloudDB.get(env,'projects',idempotentId);if(saved.deleted_at)fail(410,'本次创建的品牌作品已移入已删除，请先恢复或重新创建。');return saved;}
     return CloudDB.put(env, 'projects', project);
+  }
+  async function brandProfile(env){
+    const host=await CloudDB.get(env,'actors','xiaodu');
+    return {...BRAND_PROFILE,logo_url:'/media/seed/brand/zidu-logo-v1.webp',current_host:host?{actor_id:host.id,name:host.name,visual_version_id:host.active_visual_version_id,portrait_url:host.portrait_url,voice_label:host.voice?.label||null,voice_id:host.voice?.voiceId||null,voice_model:host.voice?.model||null,voice_locked:Boolean(host.voice?.locked),appearance_status:'trial_ready'}:null};
+  }
+  async function newBrandIntro(env,requestId){
+    text(requestId,'创建请求编号',128,true);
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('brand-intro:'+requestId)));
+    const id='project_brand_'+Array.from(hash).slice(0,16).map(v=>v.toString(16).padStart(2,'0')).join('');
+    const previous=await CloudDB.get(env,'projects',id);if(previous){if(previous.deleted_at)fail(410,'本次创建的品牌作品已移入已删除，请先恢复或重新创建。');return previous;}
+    const lines=['这里是深圳市子都信息咨询有限公司。','我们专注财税代理和工商代办，陪你理清经营难题。','先问清主体、地区和时间，再查依据、说清方法。','小都说财税，先说条件，再说财税。'];
+    return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'小都：大家好，我是小都。',body:lines.map(line=>'小都：'+line).join('\n'),cta:'小都：关注小都，企业经营不迷路。',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，精致中国数字漫剧风格，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与漫剧身份',effect_hint:index===3?'固定品牌格言收尾卡':'克制关键词提示',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人漫剧口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。固定品牌格言：先说条件，再说财税。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:true,brand_motto:true}}, {idempotentId:id});
   }
   function validateTopic(value, partial = false) {
     allowed(value, new Set(['title', 'angle', 'format', 'audience', 'status', 'source_ids']), '未知选题字段。');
@@ -229,9 +257,14 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return CloudJobs.handle(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      return json({ ok:true, version:'5.0.0-happywan-b', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
+      return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:'chatgpt-sites' });
+    if (path === '/api/brand-profile' && method === 'GET') return json(await brandProfile(env));
+    if (path === '/api/projects/brand-intro' && method === 'POST') {
+      const payload=await body(request);allowed(payload,new Set(['request_id']),'品牌介绍创建仅接受请求编号。');
+      return json(await newBrandIntro(env,payload.request_id),201);
+    }
     if (path === '/api/bootstrap' && method === 'GET') {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
       const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
@@ -245,6 +278,7 @@ export const CloudAPI = (() => {
       state.reviews = state.reviews.filter(row => row.project_id === state.project.id);
       state.versions = state.versions.filter(row => row.project_id === state.project.id);
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
+      state.brand_profile = await brandProfile(env);
       return json(state);
     }
     if (path === '/api/projects') {
@@ -275,6 +309,12 @@ export const CloudAPI = (() => {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
         const { expected_revision,...patch } = payload; await validateProject(env,patch);
+        // Story identity is authoritative on the server too: an older open tab
+        // cannot relabel saved dialogue and accidentally charge for the old plot.
+        const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
+        const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','planned_duration','content_type','content_region'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
         // Effect plans are derived by the server. A client may choose style/brief,
         // but cannot inject a different executable plan through a project save.
         if (patch.settings) {

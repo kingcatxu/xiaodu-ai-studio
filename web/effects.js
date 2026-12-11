@@ -49,8 +49,9 @@ window.StudioEffects = (() => {
       const enter=clamp(elapsed/Math.min(.36,event.duration*.25),0,1),ease=1-(1-enter)**3;
       const alpha=Math.min(1,elapsed/Math.min(.16,event.duration*.2),remaining/Math.min(.18,event.duration*.2));
       const outro=event.kind==='brand_outro',scale=.95+.05*ease;
-      const w=width*.82*scale,h=width*(outro?.24:.2)*scale,x=(width-w)/2,y=height*.76+(1-ease)*height*.018;
-      const pad=width*.038*scale,accent='#80E1C1',left=x+pad;
+      const motto=project.settings?.brand_motto===true;
+      const w=width*.82*scale,h=width*(motto?(outro?.29:.26):(outro?.24:.2))*scale,x=(width-w)/2,y=height*.76+(1-ease)*height*.018;
+      const pad=width*.038*scale,accent=motto?'#8DB5FF':'#80E1C1',left=x+pad;
       ctx.save();ctx.globalAlpha=clamp(alpha,0,1);
       ctx.fillStyle='rgba(12,24,29,.92)';panel(ctx,x,y,w,h,width*.018);
       ctx.fillStyle=accent;panel(ctx,x,y,width*.009,h,width*.004);
@@ -62,7 +63,7 @@ window.StudioEffects = (() => {
         ctx.font=`600 ${width*.057*scale}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`;
         ctx.fillStyle='#FFFFFF';ctx.fillText('关注小都',left,y+h*.35,w-pad*2);
         ctx.font=`500 ${width*.036*scale}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`;
-        ctx.fillStyle=accent;ctx.fillText('企业经营不迷路',left,y+h*.72,w-pad*2);
+        ctx.fillStyle=accent;ctx.fillText('企业经营不迷路',left,y+h*(motto?.60:.72),w-pad*2);
         // A compact animated follow mark, drawn with plain geometry.
         const side=width*.065*scale,px=x+w-pad-side,py=y+(h-side)/2;
         ctx.fillStyle=accent;panel(ctx,px,py,side,side,side*.23);
@@ -71,8 +72,9 @@ window.StudioEffects = (() => {
         ctx.font=`500 ${width*.026*scale}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`;
         ctx.fillStyle=accent;ctx.fillText('小都说财税',left,y+h*.29,w-pad*2);
         ctx.font=`600 ${width*.043*scale}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`;
-        ctx.fillStyle='#FFFFFF';ctx.fillText('大家好，我是小都',left,y+h*.67,w-pad*2);
+        ctx.fillStyle='#FFFFFF';ctx.fillText('大家好，我是小都',left,y+h*(motto?.55:.67),w-pad*2);
       }
+      if(motto){ctx.font=`400 ${width*.025*scale}px "Noto Sans SC", "PingFang SC", system-ui, sans-serif`;ctx.fillStyle='#D3DCEB';ctx.fillText('先说条件，再说财税',left,y+h*.84,w-pad*2);}
       ctx.restore();
     }
     function draw(ctx,time,width,height){

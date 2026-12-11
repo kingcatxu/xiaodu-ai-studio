@@ -80,9 +80,10 @@ test('AI responses commit only to the input revision and cannot overwrite concur
   const env=await fixture(t),p=await makeProject(env);
   await api(env,'/api/settings',{llm:{model:'test-model',api_key:'test-only-key'}},'PATCH');
   const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});let calls=0;
-  globalThis.fetch=async(url,options)=>{calls++;assert.equal(url,'https://ark.cn-beijing.volces.com/api/v3/chat/completions');assert.equal(options.redirect,'manual');await CloudDB.updateProject(env,p.id,{name:'并发修改保留'},1);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({title:'AI 草稿',hook:'先核对',body:'整理凭据和业务经过。',cta:'继续核对',source_ids:[]})}}]}),{headers:{'content-type':'application/json'}});};
+  globalThis.fetch=async(url,options)=>{calls++;assert.equal(url,'https://ark.cn-beijing.volces.com/api/v3/chat/completions');assert.equal(options.redirect,'manual');await CloudDB.updateProject(env,p.id,{name:'并发修改保留'},1);return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({title:'AI 草稿',hook:'小都：大家好，我是小都。',body:'小都：先把这次事情发生的经过完整讲清楚。',cta:'小都：关注小都，企业经营不迷路。',source_ids:[]})}}]}),{headers:{'content-type':'application/json'}});};
   const job=await api(env,'/api/jobs',{kind:'script',project_id:p.id,options:{mode:'ai'}});
-  assert.equal(calls,1);assert.equal(job.status,'completed');assert.equal(job.result.stale,true);assert.equal(job.result.output_revision,1);
+  assert.equal(calls,1);assert.equal(job.status,'failed');assert.equal(job.diagnostics.revision_conflict,true);assert.equal(job.diagnostics.expected_revision,1);
+  const retained=await CloudDB.get(env,'jobs',job.id);assert.match(retained._draft.script.body,/完整讲清楚/);assert.equal(retained.step_index,1,'generated text is recoverable before the local storyboard step');
   const current=await CloudDB.get(env,'projects',p.id);assert.equal(current.name,'并发修改保留');assert.equal(current.script.body,'');assert.equal(current.revision,2);
 });
 
@@ -129,7 +130,8 @@ test('documents package is a real ZIP with expected project and subtitle files',
   const srt=job.result.downloads.find(x=>x.name.endsWith('.srt')),z=job.result.downloads.find(x=>x.name.endsWith('.zip'));
   const srtObject=await env.BUCKET.get(srt.url.slice('/media/'.length));const content=await srtObject.text();assert.match(content,/00:00:00,000 --> 00:00:04,000/);assert.match(content,/我是小都/);
   const object=await env.BUCKET.get(z.url.slice('/media/'.length)),zip=new Uint8Array(await object.arrayBuffer());assert.deepEqual([...zip.slice(0,4)],[0x50,0x4b,3,4]);assert.match(new TextDecoder().decode(zip),/工程\.json/);assert.match(new TextDecoder().decode(zip),/说明\.txt/);
-  const end=new DataView(zip.buffer,zip.length-22);assert.equal(end.getUint32(0,true),0x06054b50);assert.equal(end.getUint16(10,true),4);
+  const end=new DataView(zip.buffer,zip.length-22);assert.equal(end.getUint32(0,true),0x06054b50);assert.equal(end.getUint16(10,true),6);
+  const entries=storedZipEntries(zip),brand=JSON.parse(entries.get('品牌档案.json')),draft=JSON.parse(entries.get('发布文案草稿.json'));assert.equal(brand.company.name,'深圳市子都信息咨询有限公司');assert.equal(draft.status,'prepared_only');assert.equal(draft.publish_enabled,false);assert.equal(draft.publishing_performed,false);
 });
 
 test('HappyWan package exports disabled estimated captions as a named nonempty draft without altering the project',async t=>{
@@ -156,7 +158,7 @@ test('a normal project without enabled captions creates neither an empty SRT fil
   const before=JSON.stringify(await CloudDB.get(env,'projects',p.id));
   const job=await api(env,'/api/jobs',{kind:'package',project_id:p.id,options:{}});assert.equal(job.status,'completed',job.error);assert.equal(job.result.downloads.length,2);assert.equal(job.result.downloads.some(item=>item.name.endsWith('.srt')),false);
   const zipDownload=job.result.downloads.find(x=>x.name.endsWith('.zip')),object=await env.BUCKET.get(zipDownload.url.slice('/media/'.length)),entries=storedZipEntries(new Uint8Array(await object.arrayBuffer()));
-  assert.deepEqual([...entries.keys()],['工程.json','脚本.txt','说明.txt']);assert.match(entries.get('说明.txt'),/未创建空 SRT/);
+  assert.deepEqual([...entries.keys()],['工程.json','脚本.txt','品牌档案.json','发布文案草稿.json','说明.txt']);assert.match(entries.get('说明.txt'),/未创建空 SRT/);assert.equal(JSON.parse(entries.get('发布文案草稿.json')).publish_enabled,false);
   assert.equal(await env.BUCKET.get(`outputs/${job.id}/subtitles.srt`),null);assert.equal(JSON.stringify(await CloudDB.get(env,'projects',p.id)),before);
 });
 

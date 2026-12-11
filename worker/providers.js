@@ -1,4 +1,5 @@
 import { CloudSeed } from './seed.js';
+import { BRAND_PRONUNCIATION } from './brand-profile.js';
 
 /* Official adapter contracts checked 2026-12-11:
  * https://docs.volcengine.com/docs/ark/models-api?lang=en
@@ -265,6 +266,13 @@ export const CloudProviders = (() => {
       profile.adapter='doubao-tts-v2-unidirectional';profile.resource_id='seed-tts-2.0';profile.language_code='zh-cn';
       profile.audio_params={...profile.output_format,speech_rate:Math.round((profile.voice_settings.speed-1)*100),loudness_rate:Math.round((profile.voice_settings.volume-1)*100),enable_subtitle:profile.enable_subtitle};
       profile.additions={explicit_language:'zh-cn',post_process:{pitch:profile.voice_settings.pitch},...(silence>0?{silence_duration:silence}:{})};
+      // Official TTS 2.0 additions.pronunciation_dict: exact brand words only.
+      // This profile participates in the audio cache hash; captions keep their
+      // original spelling, and unrelated occurrences of 都 are never replaced.
+      if(actor?.id==='xiaodu'){
+        profile.pronunciation_version=BRAND_PRONUNCIATION.version;
+        profile.additions.pronunciation_dict={tone:[...BRAND_PRONUNCIATION.tone]};
+      }
     }
     return profile;
   }

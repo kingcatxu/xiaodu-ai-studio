@@ -94,6 +94,7 @@ for(const engine of ['frame','realtime'])test(`${engine} exports draw both brand
   assert.equal(result.render_stats.effects_sound_events,2);
   assert(h.texts.includes('大家好，我是小都'));
   assert(h.texts.includes('关注小都')&&h.texts.includes('企业经营不迷路'));
+  assert(!h.texts.includes('先说条件，再说财税')&&!h.texts.includes('AI 动漫演绎'),'Historical projects keep their saved packaging');
   const native=h.audioStarts.filter(s=>s.kind==='native'),accents=h.audioStarts.filter(s=>s.kind==='effect');
   assert.equal(native.length,1,'The same original voice is mixed exactly once');
   assert.deepEqual(native[0].args.slice(1),[.2,6],'No voice offset, length, speed or pitch edits');
@@ -105,6 +106,19 @@ for(const engine of ['frame','realtime'])test(`${engine} exports draw both brand
   assert(Math.abs(accents[1].args[0]-(origin+4.12))<1e-9);
   assert.equal(JSON.stringify(data),before,'Export does not mutate the saved project');
   if(engine==='frame')assert.equal(h.videoPackets.length,150);
+});
+
+for(const engine of ['frame','realtime'])test(`${engine} paints comic identity disclosure and motto without changing the native voice`,async()=>{
+  const h=harness(),data=snapshot();
+  data.project.settings.brand_motto=true;data.project.settings.brand_ai_label=true;
+  const before=JSON.stringify(data),result=await h.record(data,{engine});
+  assert(h.texts.includes('AI 动漫演绎'),'The disclosure must be in the exported pixels, not just the UI');
+  assert(h.texts.includes('先说条件，再说财税'));
+  assert(h.texts.includes('大家好，我是小都')&&h.texts.includes('关注小都')&&h.texts.includes('企业经营不迷路'));
+  assert.equal(result.duration,6);
+  const native=h.audioStarts.filter(item=>item.kind==='native');
+  assert.equal(native.length,1);assert.deepEqual(native[0].args.slice(1),[.2,6]);
+  assert.equal(JSON.stringify(data),before);
 });
 
 for(const engine of ['frame','realtime'])test(`${engine} refuses a branded export before encoding when the required effects runtime did not load`,async()=>{
