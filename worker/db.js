@@ -1,0 +1,102 @@
+import { CloudSeed } from './seed.js';
+
+// All SQL tables are provisioned by the committed Sites D1 migration.
+export const CloudDB = (() => {
+  const clone = value => JSON.parse(JSON.stringify(value));
+  const now = () => new Date().toISOString();
+  const uid = prefix => `${prefix}_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+  const error = (status, message) => Object.assign(new Error(message), { status });
+  function database(env) {
+    if (!env?.DB) throw error(503, '站点数据库尚未连接，请稍后重试。');
+    return env.DB;
+  }
+  async function get(env, collection, id) {
+    const row = await database(env).prepare('SELECT payload FROM records WHERE collection=? AND id=?').bind(collection, id).first();
+    return row ? JSON.parse(row.payload) : null;
+  }
+  async function list(env, collection) {
+    const rows = await database(env).prepare('SELECT payload FROM records WHERE collection=? ORDER BY created_at DESC,id').bind(collection).all();
+    return (rows.results || []).map(row => JSON.parse(row.payload));
+  }
+  function stamp(value) {
+    const next = clone(value);
+    if (!next.id || typeof next.id !== 'string') throw error(400, '记录缺少 ID。');
+    next.created_at ||= now();
+    next.updated_at = now();
+    return next;
+  }
+  function putStatement(env, collection, value, ignore = false) {
+    return database(env).prepare(ignore
+      ? 'INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) VALUES(?,?,?,?,?)'
+      : 'INSERT INTO records(collection,id,payload,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(collection,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at')
+      .bind(collection, value.id, JSON.stringify(value), value.created_at, value.updated_at);
+  }
+  async function put(env, collection, value) {
+    const record = stamp(value);
+    await putStatement(env, collection, record).run();
+    return record;
+  }
+  async function batchPut(env, entries) {
+    const records = entries.map(({ collection, value }) => ({ collection, value: stamp(value) }));
+    if (records.length) await database(env).batch(records.map(({ collection, value }) => putStatement(env, collection, value)));
+    return records.map(record => record.value);
+  }
+  async function del(env, collection, id) {
+    const result = await database(env).prepare('DELETE FROM records WHERE collection=? AND id=?').bind(collection, id).run();
+    return (result.meta?.changes || 0) > 0;
+  }
+  function projectContent(project) {
+    const visualOnly = new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']);
+    const fields = ['name','format','topic_id','width','height','fps','script','scenes','clips'];
+    const value = Object.fromEntries(fields.map(key => [key,key === 'topic_id' ? project[key] || null : project[key]]));
+    value.settings = Object.fromEntries(Object.entries(project.settings || {}).filter(([key]) => !visualOnly.has(key)));
+    const stable = item => Array.isArray(item) ? item.map(stable) : item && typeof item === 'object' ? Object.fromEntries(Object.keys(item).sort().map(key => [key,stable(item[key])])) : item;
+    return JSON.stringify(stable(value));
+  }
+  async function updateProject(env, id, patch, expectedRevision, contentChange = true) {
+    const current = await get(env, 'projects', id);
+    if (!current) throw error(404, '项目不存在。');
+    if (!Number.isInteger(expectedRevision) || expectedRevision !== current.revision) throw error(409, '项目已被其他操作修改，请重新载入后再保存。');
+    const next = { ...current };
+    const protectedFields = new Set(['id', 'revision', 'created_at', 'updated_at', 'review_status']);
+    for (const [key, value] of Object.entries(patch)) if (!protectedFields.has(key)) next[key] = key === 'topic_id' && !value ? null : clone(value);
+    // Empty topic links and editor-only preferences do not change the produced content.
+    // Keep the revision CAS above even when a client submits an equivalent full snapshot.
+    if (contentChange && projectContent(next) !== projectContent(current)) {
+      next.revision += 1;
+      next.review_status = 'pending';
+    }
+    next.updated_at = now();
+    const result = await database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=?")
+      .bind(JSON.stringify(next), next.updated_at, id, expectedRevision).run();
+    if (result.meta?.changes !== 1) throw error(409, '项目保存时发生版本冲突，请重新载入。');
+    return next;
+  }
+  function createProject(name = '未命名项目', format = '口播') {
+    return {
+      id: uid('project'), name, format, topic_id: null, width: 1080, height: 1920, fps: 25, revision: 1,
+      script: { title: name, hook: '', body: '', cta: '', source_ids: [], mode: 'manual' },
+      scenes: [], clips: [], settings: { theme: 'dark', safe_area: true, auto_caption: true, brand_mark: true },
+      review_status: 'pending', created_at: now(), updated_at: now()
+    };
+  }
+  async function ensureSeed(env) {
+    const db = database(env);
+    if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) return;
+    const statements = [];
+    for (const collection of ['actors', 'assets', 'topics', 'knowledge', 'projects']) {
+      for (const value of CloudSeed[collection] || []) statements.push(putStatement(env, collection, stamp(value), true));
+    }
+    // INSERT OR IGNORE is safe when two first visits initialize concurrently.
+    for (let offset = 0; offset < statements.length; offset += 35) await db.batch(statements.slice(offset, offset + 35));
+    await db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES('seed_version','1')").run();
+  }
+  async function invalidateAffected(env, { actor_id, knowledge_id } = {}, extraStatements = []) {
+    const stampTime = now();
+    const statements = [...extraStatements];
+    if (actor_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(payload,'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.scenes') AS s WHERE json_extract(s.value,'$.actor_id')=?)").bind(stampTime, stampTime, actor_id));
+    if (knowledge_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(payload,'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.script.source_ids') AS s WHERE s.value=?)").bind(stampTime, stampTime, knowledge_id));
+    if (statements.length) await database(env).batch(statements);
+  }
+  return { get, list, put, del, batchPut, updateProject, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
+})();

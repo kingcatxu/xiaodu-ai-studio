@@ -1,0 +1,36 @@
+import {readFile,writeFile,mkdir,rm,cp,readdir} from 'node:fs/promises';
+import {resolve,relative,extname} from 'node:path';
+import {gzipSync} from 'node:zlib';
+const root=resolve(import.meta.dirname,'..');
+const dest=resolve(root,'dist');
+await rm(dest,{recursive:true,force:true});
+await mkdir(resolve(dest,'server'),{recursive:true});
+await mkdir(resolve(dest,'.openai'),{recursive:true});
+await cp(resolve(root,'.openai/hosting.json'),resolve(dest,'.openai/hosting.json'));
+await cp(resolve(root,'drizzle'),resolve(dest,'.openai/drizzle'),{recursive:true});
+const embedded={};
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.mp3':'audio/mpeg','.svg':'image/svg+xml'};
+for(const name of ['index.html','app.js','cloud-export.js','vendor/mediabunny.min.mjs','vendor/mediabunny.LICENSE.txt']){
+  const bytes=await readFile(resolve(root,'web',name));
+  embedded[name==='index.html'?'/':'/'+name]={type:mime[extname(name)],b64:bytes.toString('base64'),size:bytes.length};
+}
+async function walk(dir){
+  for(const ent of await readdir(dir,{withFileTypes:true})){
+    const path=resolve(dir,ent.name);
+    if(ent.isDirectory()){await walk(path);continue;}
+    const rel=relative(resolve(root,'assets/seed'),path).split('\\').join('/');
+    const bytes=await readFile(path);
+    embedded['/media/seed/'+rel]={type:mime[extname(path)]||'application/octet-stream',b64:bytes.toString('base64'),size:bytes.length};
+  }
+}
+await walk(resolve(root,'assets/seed'));
+let result='// Generated deployment bundle. Authored modules are in worker/.\nconst CloudEmbedded = '+JSON.stringify(embedded)+';\n';
+// Dependency-free namespaces avoid external bundler/runtime requirements.
+for(const name of ['seed.js','db.js','providers.js','jobs.js','api.js','index.js']){
+  let source=await readFile(resolve(root,'worker',name),'utf8');
+  source=source.replace(/^import\s+.*?;\s*$/gm,'').replace(/^export const /gm,'const ');
+  result+='\n/* '+name+' */\n'+source+'\n';
+}
+await writeFile(resolve(dest,'server/index.js'),result);
+const gz=gzipSync(result);
+console.log(`Built Worker: ${Buffer.byteLength(result)} bytes, gzip ${gz.length} bytes; ${Object.keys(embedded).length} private assets`);

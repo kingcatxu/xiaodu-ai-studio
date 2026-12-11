@@ -1,0 +1,7 @@
+dist/
+outputs/
+.local/
+.env*
+.dev.vars*
+node_modules/
+site.tar.gz

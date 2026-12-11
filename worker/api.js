@@ -1,0 +1,347 @@
+import { CloudDB } from './db.js';
+import { CloudJobs } from './jobs.js';
+
+export const CloudAPI = (() => {
+  const MAX_UPLOAD = 40 * 1024 * 1024;
+  const MAX_JSON = 4 * 1024 * 1024;
+  const FORMATS = new Set(['口播', '情景剧', '短剧', '小故事']);
+  const PROJECT_FIELDS = new Set(['name', 'format', 'topic_id', 'width', 'height', 'fps', 'script', 'scenes', 'clips', 'settings']);
+  const TRACKS = new Set(['video', 'text', 'audio', 'fx']);
+  const MIME = { png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',avif:'image/avif',bmp:'image/bmp',mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',flac:'audio/flac',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',mkv:'video/x-matroska',m4v:'video/mp4' };
+  const fail = (status, message) => { throw CloudDB.error(status, message); };
+  const json = (data, status = 200, extra = {}) => new Response(JSON.stringify(publicData(data)), { status, headers: { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', ...extra } });
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const allowed = (value, fields, message) => { if (!object(value) || Object.keys(value).some(key => !fields.has(key))) fail(400, message); };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function publicData(value) {
+    if (Array.isArray(value)) return value.map(publicData);
+    if (object(value)) return Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('_') && !['path', 'api_key', 'token', 'secret', 'credentials'].includes(key)).map(([key, child]) => [key, publicData(child)]));
+    return value;
+  }
+  function text(value, label, max = 100000, required = false) {
+    if (typeof value !== 'string' || value.length > max || value.includes('\0') || (required && !value.trim())) fail(400, `${label}须为有效文本（最多 ${max} 字符）。`);
+    return value;
+  }
+  function number(value, label, min, max, integer = false) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) fail(400, `${label}须在 ${min}–${max} 之间${integer ? '且为整数' : ''}。`);
+    return value;
+  }
+  async function body(request) {
+    if ((Number(request.headers.get('content-length')) || 0) > MAX_JSON) fail(413, '请求 JSON 过大。');
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > MAX_JSON) fail(413, '请求 JSON 过大。');
+    try { const value = raw ? JSON.parse(raw) : {}; if (!object(value)) fail(400, '请求须为 JSON 对象。'); return value; }
+    catch (error) { if (error.status) throw error; fail(400, 'JSON 格式无效。'); }
+  }
+  async function get(env, collection, id) {
+    const value = await CloudDB.get(env, collection, id);
+    if (!value) fail(404, '记录不存在。');
+    return value;
+  }
+  function refs(project) {
+    return { actor_ids: new Set(project.actors.map(row => row.id)), asset_ids: new Set(project.assets.map(row => row.id)) };
+  }
+  async function validateProject(env, patch, complete = false) {
+    allowed(patch, PROJECT_FIELDS, '项目包含未知字段。');
+    if ('name' in patch) text(patch.name, '项目名', 200, true);
+    if ('format' in patch && !FORMATS.has(patch.format)) fail(400, '不支持的内容形式。');
+    if ('topic_id' in patch && patch.topic_id != null) { text(patch.topic_id, '选题 ID', 128); if (patch.topic_id && !await CloudDB.get(env, 'topics', patch.topic_id)) fail(400, '所选选题不存在。'); }
+    for (const key of ['width', 'height']) if (key in patch) { number(patch[key], key, 240, 1920, true); if (patch[key] % 2) fail(400, '视频宽高须为偶数。'); }
+    if ('fps' in patch && ![24, 25, 30, 50, 60].includes(patch.fps)) fail(400, '帧率须为 24、25、30、50 或 60。');
+    if (patch.width * patch.height > 8294400) fail(400, '画面不能超过 4K 像素数。');
+    if ('script' in patch) {
+      const script = patch.script;
+      if (!object(script)) fail(400, '脚本须为对象。');
+      for (const key of ['title', 'hook', 'body', 'cta', 'note']) if (key in script) text(script[key], `脚本 ${key}`, 50000);
+      if (script.source_ids && (!Array.isArray(script.source_ids) || script.source_ids.length > 100 || script.source_ids.some(id => typeof id !== 'string' || id.length > 128))) fail(400, '脚本来源须为 ID 列表。');
+      if (!['local', 'ai', 'manual'].includes(script.mode || 'local')) fail(400, '未知脚本来源。');
+    }
+    if ('settings' in patch) {
+      const settings = patch.settings;
+      if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(settings).length > 10000) fail(400, '项目设置无效或过大。');
+      if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
+      if ('subtitle_size' in settings) number(settings.subtitle_size, '字幕字号', 20, 100);
+      if ('subtitle_color' in settings && !/^#[0-9a-f]{6}$/i.test(settings.subtitle_color)) fail(400, '字幕颜色须为六位十六进制颜色。');
+      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'library_collapsed']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
+    }
+    let references;
+    if ('scenes' in patch || 'clips' in patch) {
+      const [actors, assets] = await Promise.all([CloudDB.list(env, 'actors'), CloudDB.list(env, 'assets')]);
+      references = refs({ actors, assets });
+    }
+    for (const collection of ['scenes', 'clips']) {
+      if (!(collection in patch)) continue;
+      const values = patch[collection];
+      if (!Array.isArray(values) || values.length > (collection === 'scenes' ? 60 : 240) || values.some(value => !object(value))) fail(400, `${collection} 内容过多或格式无效。`);
+      const ids = new Set();
+      for (const item of values) {
+        text(item.id, '片段 ID', 128, true); if (ids.has(item.id)) fail(400, '片段 ID 重复。'); ids.add(item.id);
+        for (const key of ['title', 'text', 'caption', 'prompt']) if (key in item) text(item[key], key, 20000);
+        number(item.duration, '时长', .04, collection === 'scenes' ? 120 : 600);
+        if (collection === 'scenes') { if (!references.actor_ids.has(item.actor_id)) fail(400, '镜头引用了不存在的演员。'); }
+        else {
+          if (!TRACKS.has(item.track)) fail(400, '未知轨道。');
+          number(item.start ?? 0, '起始时间', 0, 600);
+          if ((item.start || 0) + item.duration > 600.001) fail(400, '每个项目最多 10 分钟。');
+          if ('volume' in item) number(item.volume, '音量', 0, 3);
+          for (const key of ['in', 'out', 'trim_start']) if (key in item) number(item[key], '素材裁剪时间', 0, 86400);
+          if ('scale' in item) number(item.scale, '缩放', .3, 3);
+          if (item.font_size != null) number(item.font_size, '字幕字号', 20, 100);
+          if ('color' in item && !/^#[0-9a-f]{6}$/i.test(item.color)) fail(400, '片段颜色无效。');
+          for (const key of ['x', 'y']) if (key in item) number(item[key], '位置', -4096, 4096);
+          if ('enabled' in item && typeof item.enabled !== 'boolean') fail(400, '轨道启用状态须为布尔值。');
+        }
+        for (const key of ['asset_id', 'audio_asset_id']) if (item[key] && !references.asset_ids.has(item[key])) fail(400, '分镜或片段引用了不存在的素材，请先导入素材。');
+      }
+      if (collection === 'scenes' && values.reduce((sum, value) => sum + value.duration, 0) > 600.001) fail(400, '每个项目最多 10 分钟。');
+    }
+    if (complete) { const ids = new Set((patch.scenes || []).map(row => row.id)); if ((patch.clips || []).some(row => row.scene_id && !ids.has(row.scene_id))) fail(400, '片段引用了不存在的分镜。'); }
+    return patch;
+  }
+  const projectFields = value => Object.fromEntries(Object.entries(value).filter(([key]) => PROJECT_FIELDS.has(key)));
+  async function newProject(env, payload) {
+    const fields = projectFields(payload);
+    const project = { ...CloudDB.createProject(fields.name || '未命名项目', fields.format || '口播'), ...fields };
+    await validateProject(env, projectFields(project), true);
+    return CloudDB.put(env, 'projects', project);
+  }
+  function validateTopic(value, partial = false) {
+    allowed(value, new Set(['title', 'angle', 'format', 'audience', 'status', 'source_ids']), '未知选题字段。');
+    if (!partial || 'title' in value) text(value.title, '选题标题', 300, true);
+    for (const key of ['angle', 'audience']) if (key in value) text(value[key], key, 10000);
+    if ('format' in value && !FORMATS.has(value.format)) fail(400, '不支持的内容形式。');
+    if ('status' in value && !['idea', 'selected', 'archived'].includes(value.status)) fail(400, '未知选题状态。');
+    if ('source_ids' in value && (!Array.isArray(value.source_ids) || value.source_ids.length > 100 || value.source_ids.some(id => typeof id !== 'string' || id.length > 128))) fail(400, '选题来源须为 ID 列表。');
+  }
+  function validateKnowledge(value, partial = false) {
+    allowed(value, new Set(['title', 'content', 'url', 'region', 'effective_date', 'expiry_date', 'status']), '未知知识字段。');
+    if (!partial || 'title' in value) text(value.title, '知识标题', 300, true);
+    if (!partial || 'content' in value) text(value.content, '知识正文', 100000, true);
+    if ('status' in value && !['unverified', 'verified'].includes(value.status)) fail(400, '未知知识核验状态。');
+    for (const key of ['url', 'region', 'effective_date', 'expiry_date']) if (key in value) text(value[key], key, 2048);
+    if (value.url) { let link; try { link = new URL(value.url); } catch { fail(400, '知识来源须为 HTTP/HTTPS URL。'); } if (!['http:', 'https:'].includes(link.protocol) || link.username || link.password) fail(400, '知识来源须为 HTTP/HTTPS URL。'); }
+    for (const key of ['effective_date', 'expiry_date']) if (value[key] && (!/^\d{4}-\d{2}-\d{2}$/.test(value[key]) || Number.isNaN(Date.parse(value[key])) || new Date(value[key]).toISOString().slice(0, 10) !== value[key])) fail(400, '日期须为有效的 YYYY-MM-DD。');
+    if (value.effective_date && value.expiry_date && value.expiry_date < value.effective_date) fail(400, '失效日期不能早于生效日期。');
+  }
+  function security(request) {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) return;
+    const origin = request.headers.get('origin');
+    if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') fail(403, '已阻止跨站写入请求。');
+    const size = Number(request.headers.get('content-length')) || 0;
+    const limit = request.headers.get('content-type')?.includes('multipart/form-data') ? MAX_UPLOAD + 1024 * 1024 : MAX_JSON;
+    if (size > limit) fail(413, `请求过大，单文件最多 ${MAX_UPLOAD / 1024 / 1024} MB。`);
+  }
+  async function media(request, env, path) {
+    if (!['GET', 'HEAD'].includes(request.method)) return json({ detail:'请求方法不受支持。' }, 405);
+    if (!env.BUCKET) fail(503, '文件存储尚未连接。');
+    const key = path.slice('/media/'.length);
+    if (!/^(uploads|outputs)\/[\w/.-]+$/.test(key) || key.split('/').some(part => part === '.' || part === '..')) fail(404, '文件不存在。');
+    const meta = await env.BUCKET.head(key);
+    if (!meta) fail(404, '文件不存在。');
+    const headers = new Headers({ 'Content-Type':meta.httpMetadata?.contentType || 'application/octet-stream', 'Accept-Ranges':'bytes', 'Cache-Control':'private, max-age=60', 'X-Content-Type-Options':'nosniff', 'ETag':meta.httpEtag || meta.etag });
+    if (meta.httpMetadata?.contentDisposition) headers.set('Content-Disposition', meta.httpMetadata.contentDisposition);
+    let range;
+    const rangeHeader = request.headers.get('range');
+    if (rangeHeader) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+      if (!match || (!match[1] && !match[2])) return new Response(null, { status:416, headers:{ 'Content-Range':`bytes */${meta.size}` } });
+      let start, end;
+      if (!match[1]) { const tail = Number(match[2]); start = Math.max(0, meta.size - tail); end = meta.size - 1; }
+      else { start = Number(match[1]); end = match[2] ? Math.min(Number(match[2]), meta.size - 1) : meta.size - 1; }
+      if (!Number.isSafeInteger(start) || start < 0 || start > end || start >= meta.size) return new Response(null, { status:416, headers:{ 'Content-Range':`bytes */${meta.size}` } });
+      range = { offset:start, length:end - start + 1 };
+      headers.set('Content-Range', `bytes ${start}-${end}/${meta.size}`);
+    }
+    headers.set('Content-Length', String(range?.length ?? meta.size));
+    if (request.method === 'HEAD') return new Response(null, { status:range ? 206 : 200, headers });
+    const file = await env.BUCKET.get(key, range ? { range } : undefined);
+    if (!file) fail(404, '文件不存在。');
+    return new Response(file.body, { status:range ? 206 : 200, headers });
+  }
+  function sniff(bytes, extension) {
+    const ascii = (start, count) => String.fromCharCode(...bytes.slice(start, start + count));
+    const word = (a,b) => bytes[0] === a && bytes[1] === b;
+    const ebml = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+    const mp4 = ['ftyp','moov','mdat','wide','free'].includes(ascii(4,4));
+    if (extension === 'png') return bytes[0] === 137 && ascii(1,3) === 'PNG';
+    if (['jpg','jpeg'].includes(extension)) return word(0xff,0xd8);
+    if (extension === 'webp') return ascii(0,4) === 'RIFF' && ascii(8,4) === 'WEBP';
+    if (extension === 'gif') return ['GIF87a','GIF89a'].includes(ascii(0,6));
+    if (extension === 'bmp') return ascii(0,2) === 'BM';
+    if (extension === 'avif') return ascii(4,4) === 'ftyp' && /avif|avis/.test(ascii(8,24));
+    if (['mp4','mov','m4v','m4a'].includes(extension)) return mp4;
+    if (['webm','mkv'].includes(extension)) return ebml;
+    if (extension === 'mp3') return ascii(0,3) === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+    if (extension === 'wav') return ascii(0,4) === 'RIFF' && ascii(8,4) === 'WAVE';
+    if (extension === 'aac') return bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0;
+    if (extension === 'ogg') return ascii(0,4) === 'OggS';
+    if (extension === 'flac') return ascii(0,4) === 'fLaC';
+    return false;
+  }
+  async function upload(request, env) {
+    if (!env.BUCKET) fail(503, '文件存储尚未连接。');
+    let form; try { form = await request.formData(); } catch { fail(400, '请使用文件上传表单。'); }
+    const file = form.get('file');
+    if (!file || typeof file.arrayBuffer !== 'function' || typeof file.name !== 'string') fail(400, '未选择素材文件。');
+    if (!file.size || file.size > MAX_UPLOAD) fail(413, '单个文件须大于 0 且不超过 40 MB。');
+    const original = file.name.split(/[\\/]/).pop().replace(/\0/g,'').slice(0,200);
+    const extension = original.split('.').pop().toLowerCase();
+    const mime = MIME[extension];
+    if (!mime) fail(400, '支持 PNG/JPG/WebP/GIF/AVIF 图片、MP4/MOV/WebM 视频、MP3/WAV/M4A 音频。');
+    const bytes = new Uint8Array(await file.slice(0,64).arrayBuffer());
+    if (!sniff(bytes, extension)) fail(400, '文件头与扩展名不匹配，无法导入。');
+    let metadata = {};
+    if (form.get('metadata')) { try { metadata = JSON.parse(String(form.get('metadata'))); } catch { fail(400, '素材元数据格式无效。'); } if (!object(metadata)) fail(400, '素材元数据格式无效。'); }
+    for (const key of ['width','height']) if (key in metadata) number(metadata[key], key, 0, 16000, true);
+    if ('duration' in metadata) number(metadata.duration, '素材时长', 0, 86400);
+    if ((metadata.width || 0) * (metadata.height || 0) > 50000000) fail(400, '图片尺寸过大（上限 5000 万像素）。');
+    if ('has_audio' in metadata && typeof metadata.has_audio !== 'boolean') fail(400, '音频状态须为布尔值。');
+    const id = CloudDB.uid('asset'), key = `uploads/${id}.${extension}`;
+    const kind = mime.split('/')[0];
+    const record = { id, name:original, kind, mime, url:`/media/${key}`, _object_key:key, duration:metadata.duration || 0, width:metadata.width || 0, height:metadata.height || 0, origin:'upload', size_bytes:file.size, has_audio:kind === 'audio' || metadata.has_audio === true, metadata_status:Object.keys(metadata).length ? 'browser' : 'header_only' };
+    if (extension === 'png' && bytes.length >= 24) { const view = new DataView(bytes.buffer); record.width = view.getUint32(16); record.height = view.getUint32(20); }
+    if (extension === 'gif' && bytes.length >= 10) { record.width = bytes[6] | bytes[7] << 8; record.height = bytes[8] | bytes[9] << 8; }
+    if (record.width * record.height > 50000000) fail(400, '图片尺寸过大（上限 5000 万像素）。');
+    await env.BUCKET.put(key, file.stream(), { httpMetadata:{ contentType:mime, cacheControl:'private, max-age=60' } });
+    try { return json(await CloudDB.put(env, 'assets', record), 201); }
+    catch (error) { await env.BUCKET.delete(key); throw error; }
+  }
+  async function handle(request, env, ctx) {
+    const url = new URL(request.url), path = decodeURIComponent(url.pathname), method = request.method;
+    if (!path.startsWith('/api/') && !/^\/media\/(uploads|outputs)\//.test(path)) return null;
+    security(request);
+    if (path.startsWith('/media/')) return media(request, env, path);
+    await CloudDB.ensureSeed(env);
+    if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return CloudJobs.handle(request, env, ctx);
+    if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return CloudJobs.handle(request, env, ctx);
+    if (path === '/api/health' && method === 'GET') {
+      const capabilities = await CloudJobs.capabilities(env);
+      return json({ ok:true, version:'4.0.0-sites', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务按持久步骤推进；关闭工作台后可恢复。发布排期尚未启用。' });
+    }
+    if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:'chatgpt-sites' });
+    if (path === '/api/bootstrap' && method === 'GET') {
+      const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
+      const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
+      const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
+      state.project = url.searchParams.get('project_id') ? await get(env,'projects',url.searchParams.get('project_id')) : state.projects[0] || await newProject(env,{});
+      if (!state.projects.length) state.projects = [state.project];
+      state.jobs = state.jobs.slice(0,100);
+      state.reviews = state.reviews.filter(row => row.project_id === state.project.id);
+      state.versions = state.versions.filter(row => row.project_id === state.project.id);
+      [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
+      return json(state);
+    }
+    if (path === '/api/projects') {
+      if (method === 'GET') return json(await CloudDB.list(env,'projects'));
+      if (method === 'POST') { const payload = await body(request); allowed(payload,PROJECT_FIELDS,'项目包含未知字段。'); return json(await newProject(env,payload),201); }
+    }
+    if (path === '/api/projects/import' && method === 'POST') {
+      let form; try { form = await request.formData(); } catch { fail(400,'请上传工程 JSON 文件。'); }
+      const file = form.get('file'); if (!file || typeof file.text !== 'function') fail(400,'未选择工程文件。'); if (file.size > MAX_JSON) fail(413,'工程 JSON 过大。');
+      let payload; try { payload = JSON.parse((await file.text()).replace(/^\uFEFF/,'')); } catch { fail(400,'请导入有效 UTF-8 工程 JSON。'); }
+      if (!object(payload) || !object(payload.project || payload)) fail(400,'工程格式无效。');
+      const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
+      return json(await newProject(env,fields),201);
+    }
+    let match = /^\/api\/projects\/([^/]+)$/.exec(path);
+    if (match) {
+      const current = await get(env,'projects',match[1]);
+      if (method === 'GET') return json(current);
+      if (method === 'PATCH') {
+        const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
+        number(payload.expected_revision,'预期版本',1,100000000,true);
+        const { expected_revision,...patch } = payload; await validateProject(env,patch);
+        await validateProject(env,projectFields({...current,...patch}),true);
+        let contentChange = Object.entries(patch).some(([key,value]) => key !== 'settings' && !same(value,current[key]));
+        if ('settings' in patch) { const old=current.settings || {},next=patch.settings,visualOnly=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']); contentChange ||= [...new Set([...Object.keys(old),...Object.keys(next)])].some(key => !visualOnly.has(key) && !same(old[key],next[key])); }
+        return json(await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange));
+      }
+    }
+    match = /^\/api\/projects\/([^/]+)\/download$/.exec(path);
+    if (match && method === 'GET') {
+      const project = await get(env,'projects',match[1]);
+      return json({schema_version:1,application:'xiaodu-studio',project},200,{'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(project.name.slice(0,80)+'.xiaodu.json')}`});
+    }
+    match = /^\/api\/projects\/([^/]+)\/versions$/.exec(path);
+    if (match) {
+      const project = await get(env,'projects',match[1]);
+      if (method === 'GET') return json((await CloudDB.list(env,'versions')).filter(row => row.project_id === project.id));
+      if (method === 'POST') { const payload = await body(request); const label = text(payload.label || `版本 ${project.revision}`,'版本名称',200,true); return json(await CloudDB.put(env,'versions',{id:CloudDB.uid('version'),project_id:project.id,label,project_revision:project.revision,snapshot:project}),201); }
+    }
+    match = /^\/api\/projects\/([^/]+)\/versions\/([^/]+)\/restore$/.exec(path);
+    if (match && method === 'POST') {
+      const payload=await body(request),version=await get(env,'versions',match[2]); if(version.project_id!==match[1])fail(404,'该版本不属于当前项目。');
+      if(!('expected_revision' in payload))fail(428,'恢复版本需要 expected_revision。');number(payload.expected_revision,'预期版本',1,100000000,true);
+      const patch=projectFields(version.snapshot);await validateProject(env,patch,true);return json(await CloudDB.updateProject(env,match[1],patch,payload.expected_revision));
+    }
+    match = /^\/api\/projects\/([^/]+)\/review$/.exec(path);
+    if (match && method === 'POST') {
+      const payload=await body(request),project=await get(env,'projects',match[1]);
+      if(!['approved','rejected'].includes(payload.decision))fail(400,'审核决定须为 approved 或 rejected。');
+      if(payload.expected_revision!==project.revision)fail(409,'项目版本已变化，请重新检查当前版本。');
+      const reviewer=text(payload.reviewer||'站点所有者','审核人',100,true),note=text(payload.note||'','审核备注',10000);
+      const check=await CloudJobs.checkProject(project,env),findings=[...(check.findings||[])];
+      if(!project.scenes?.length&&!findings.some(row=>row.code==='NO_SCENES'))findings.push({level:'error',code:'NO_SCENES',message:'项目没有分镜。'});
+      if(!project.clips?.length&&!findings.some(row=>row.code==='NO_CLIPS'))findings.push({level:'error',code:'NO_CLIPS',message:'项目时间轴为空。'});
+      if(payload.decision==='approved'&&findings.some(row=>row.level==='error'))fail(409,'存在阻断问题：'+findings.filter(row=>row.level==='error').map(row=>row.message).join('；'));
+      const review=CloudDB.stamp({id:CloudDB.uid('review'),project_id:project.id,project_revision:project.revision,status:payload.decision,findings,reviewer,note});
+      const insert=env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT 'reviews',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=?)").bind(review.id,JSON.stringify(review),review.created_at,review.updated_at,project.id,project.revision);
+      const update=env.DB.prepare("UPDATE records SET payload=json_set(payload,'$.review_status',?,'$.updated_at',?),updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=?").bind(payload.decision,review.updated_at,review.updated_at,project.id,project.revision);
+      const results=await env.DB.batch([insert,update]);if(results[0].meta?.changes!==1||results[1].meta?.changes!==1)fail(409,'审核过程中项目已更新，请重新审核。');
+      return json(review);
+    }
+    if(path==='/api/actors'&&method==='GET')return json(await CloudDB.list(env,'actors'));
+    match=/^\/api\/actors\/([^/]+)$/.exec(path);
+    if(match&&method==='PATCH') {
+      const payload=await body(request),actor=await get(env,'actors',match[1]);
+      allowed(payload,new Set(['name','role','look','scenes','performance','voice','unlock_voice','portrait_asset_id','preview_asset_id','sample_asset_id']),'未知演员字段。');
+      for(const field of ['name','role','look','scenes','performance'])if(field in payload)actor[field]=text(payload[field],field,5000,field==='name');
+      actor.voice ||= {};
+      if(payload.unlock_voice===true)actor.voice.locked=false;
+      if('voice' in payload) {
+        const voice=payload.voice;allowed(voice,new Set(['provider','model','voiceId','speed','volume','pitch','locked','label','audition_status']),'音色配置无效。');
+        const changed=Object.entries(voice).some(([key,value])=>key!=='audition_status'&&!same(value,actor.voice[key]));
+        if(actor.voice.locked&&changed&&payload.unlock_voice!==true)fail(409,'此演员音色已锁定，请先明确解锁再修改。');
+        for(const key of ['provider','model','voiceId','label','audition_status'])if(key in voice)text(voice[key],key,300);
+        for(const [key,lo,hi]of [['speed',.2,3],['volume',0,4],['pitch',-12,12]])if(key in voice)number(voice[key],key,lo,hi);
+        if('locked'in voice&&typeof voice.locked!=='boolean')fail(400,'音色锁定状态须为布尔值。');
+        actor.voice={...actor.voice,...voice,revision:(actor.voice.revision||1)+1};
+      }
+      for(const field of ['portrait','preview','sample']) {
+        const aid=payload[field+'_asset_id'];if(!aid)continue;
+        const asset=await get(env,'assets',aid);if(asset.kind!==(field==='sample'?'audio':'image'))fail(400,'演员素材类型不匹配。');
+        actor[field+'_url']=asset.url;actor[field+'_asset_id']=aid;
+        if(field==='sample')actor.sample={text:asset.text||'',duration_seconds:asset.duration||0,kind:'用户选择的音频素材；仅在台词一致时用于配音'};
+      }
+      const updated=CloudDB.stamp(actor);await CloudDB.invalidateAffected(env,{actor_id:actor.id},[CloudDB.putStatement(env,'actors',updated)]);return json(updated);
+    }
+    if(path==='/api/assets'&&method==='GET')return json(await CloudDB.list(env,'assets'));
+    if(path==='/api/assets/upload'&&method==='POST')return upload(request,env);
+    match=/^\/api\/assets\/([^/]+)$/.exec(path);
+    if(match&&method==='DELETE') {
+      const asset=await get(env,'assets',match[1]);if(asset.origin!=='upload')fail(409,'原始演员资产和生成任务产物不能在素材库直接删除。');
+      for(const project of await CloudDB.list(env,'projects'))if([...(project.scenes||[]),...(project.clips||[])].some(row=>row.asset_id===asset.id||row.audio_asset_id===asset.id))fail(409,'素材仍被项目使用，请先移除引用。');
+      for(const actor of await CloudDB.list(env,'actors'))if(['portrait_asset_id','preview_asset_id','sample_asset_id'].some(key=>actor[key]===asset.id))fail(409,'素材仍被演员使用。');
+      const key=asset._object_key || asset.url?.replace(/^\/media\//,'');if(!/^uploads\/[\w.-]+$/.test(key||''))fail(403,'不允许删除该文件。');
+      // Keep an archival object until references can no longer race a delete.
+      // R2 lifecycle cleanup can remove objects with no D1 asset record later.
+      await CloudDB.del(env,'assets',asset.id);return json({ok:true});
+    }
+    if(path==='/api/topics') {
+      if(method==='GET')return json(await CloudDB.list(env,'topics'));
+      if(method==='POST'){const payload=await body(request);validateTopic(payload);return json(await CloudDB.put(env,'topics',{id:CloudDB.uid('topic'),angle:'',format:'口播',audience:'中小企业经营者',status:'idea',source_ids:[],...payload}),201);}
+    }
+    match=/^\/api\/topics\/([^/]+)$/.exec(path);
+    if(match){const current=await get(env,'topics',match[1]);if(method==='PATCH'){const payload=await body(request);validateTopic(payload,true);return json(await CloudDB.put(env,'topics',{...current,...payload}));}
+      if(method==='DELETE'){const stamp=CloudDB.now();await env.DB.batch([env.DB.prepare("UPDATE records SET payload=json_set(payload,'$.topic_id',NULL,'$.updated_at',?),updated_at=? WHERE collection='projects' AND json_extract(payload,'$.topic_id')=?").bind(stamp,stamp,current.id),env.DB.prepare("DELETE FROM records WHERE collection='topics' AND id=?").bind(current.id)]);return json({ok:true});}}
+    if(path==='/api/knowledge') {
+      if(method==='GET')return json(await CloudDB.list(env,'knowledge'));
+      if(method==='POST'){const payload=await body(request);validateKnowledge(payload);return json(await CloudDB.put(env,'knowledge',{id:CloudDB.uid('knowledge'),url:'',region:'',effective_date:'',expiry_date:'',status:'unverified',...payload}),201);}
+    }
+    match=/^\/api\/knowledge\/([^/]+)$/.exec(path);
+    if(match){const current=await get(env,'knowledge',match[1]);if(method==='PATCH'){const payload=await body(request);validateKnowledge(payload,true);const updated={...current,...payload};validateKnowledge(Object.fromEntries(['title','content','url','region','effective_date','expiry_date','status'].map(key=>[key,updated[key]||''])));const stamped=CloudDB.stamp(updated);await CloudDB.invalidateAffected(env,{knowledge_id:current.id},[CloudDB.putStatement(env,'knowledge',stamped)]);return json(stamped);}
+      if(method==='DELETE'){const result=await env.DB.prepare("DELETE FROM records WHERE collection='knowledge' AND id=? AND NOT EXISTS(SELECT 1 FROM records AS p,json_each(p.payload,'$.script.source_ids') AS s WHERE p.collection='projects' AND s.value=?)").bind(current.id,current.id).run();if(result.meta?.changes!==1)fail(409,'该知识仍被脚本引用，请先解除引用。');return json({ok:true});}}
+    return null;
+  }
+  return { handle, json, validateProject, publicData };
+})();
