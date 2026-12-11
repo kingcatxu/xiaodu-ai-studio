@@ -1,5 +1,6 @@
 import { CloudDB } from './db.js';
 import { CloudJobs } from './jobs.js';
+import { CloudEffects } from './effects.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -58,11 +59,13 @@ export const CloudAPI = (() => {
     }
     if ('settings' in patch) {
       const settings = patch.settings;
-      if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(settings).length > 10000) fail(400, '项目设置无效或过大。');
+      if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(Object.fromEntries(Object.entries(settings).filter(([key])=>key!=='effects_plan'))).length > 10000) fail(400, '项目设置无效或过大。');
       if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
+      if ('effects_style' in settings && !['auto','subtle','story','off'].includes(settings.effects_style)) fail(400, '未知的场景特效风格。');
+      if ('effects_brief' in settings) text(settings.effects_brief, '特效要求', 1000);
       if ('subtitle_size' in settings) number(settings.subtitle_size, '字幕字号', 20, 100);
       if ('subtitle_color' in settings && !/^#[0-9a-f]{6}$/i.test(settings.subtitle_color)) fail(400, '字幕颜色须为六位十六进制颜色。');
-      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'library_collapsed']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
+      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'show_title', 'library_collapsed']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
     }
     let references;
     if ('scenes' in patch || 'clips' in patch) {
@@ -99,10 +102,15 @@ export const CloudAPI = (() => {
     return patch;
   }
   const projectFields = value => Object.fromEntries(Object.entries(value).filter(([key]) => PROJECT_FIELDS.has(key)));
-  async function newProject(env, payload) {
+  async function newProject(env, payload, { historicalImport = false } = {}) {
     const fields = projectFields(payload);
-    const project = { ...CloudDB.createProject(fields.name || '未命名项目', fields.format || '口播'), ...fields };
+    if (!historicalImport && (fields.settings?.video_engine && fields.settings.video_engine !== 'happywan' || fields.settings?.happywan_mode && fields.settings.happywan_mode !== 'audio_track')) fail(410, '工作台已统一为 HappyWan B 完整对白制作；历史作品可查看或另存为 B 版。');
+    const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
+    const project = { ...base, ...fields, settings:{ ...base.settings, ...(fields.settings || {}) } };
+    if (project.settings) delete project.settings.effects_plan;
+    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
     await validateProject(env, projectFields(project), true);
+    if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
     return CloudDB.put(env, 'projects', project);
   }
   function validateTopic(value, partial = false) {
@@ -214,17 +222,17 @@ export const CloudAPI = (() => {
     await CloudDB.ensureSeed(env);
     if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return CloudJobs.handle(request, env, ctx);
     if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return CloudJobs.handle(request, env, ctx);
-    if (/^\/api\/projects\/[^/]+\/happywan-compare$/.test(path)) return CloudJobs.handle(request, env, ctx);
+    if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return CloudJobs.handle(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      return json({ ok:true, version:'4.0.0-sites', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务按持久步骤推进；关闭工作台后可恢复。发布排期尚未启用。' });
+      return json({ ok:true, version:'5.0.0-happywan-b', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:'chatgpt-sites' });
     if (path === '/api/bootstrap' && method === 'GET') {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
       const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
       const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
-      state.project = url.searchParams.get('project_id') ? await get(env,'projects',url.searchParams.get('project_id')) : state.projects[0] || await newProject(env,{});
+      state.project = url.searchParams.get('project_id') ? await get(env,'projects',url.searchParams.get('project_id')) : state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || await newProject(env,{});
       if (!state.projects.length) state.projects = [state.project];
       state.jobs = state.jobs.slice(0,100);
       state.reviews = state.reviews.filter(row => row.project_id === state.project.id);
@@ -242,7 +250,7 @@ export const CloudAPI = (() => {
       let payload; try { payload = JSON.parse((await file.text()).replace(/^\uFEFF/,'')); } catch { fail(400,'请导入有效 UTF-8 工程 JSON。'); }
       if (!object(payload) || !object(payload.project || payload)) fail(400,'工程格式无效。');
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
-      return json(await newProject(env,fields),201);
+      return json(await newProject(env,fields,{historicalImport:true}),201);
     }
     let match = /^\/api\/projects\/([^/]+)$/.exec(path);
     if (match) {
@@ -252,6 +260,17 @@ export const CloudAPI = (() => {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
         const { expected_revision,...patch } = payload; await validateProject(env,patch);
+        // Effect plans are derived by the server. A client may choose style/brief,
+        // but cannot inject a different executable plan through a project save.
+        if (patch.settings) {
+          delete patch.settings.effects_plan;
+          if (current.settings?.effects_plan) patch.settings.effects_plan = current.settings.effects_plan;
+        }
+        const effectInputsChanged = 'scenes' in patch && !same(patch.scenes,current.scenes) || 'script' in patch && !same(patch.script,current.script) || patch.settings && ['effects_style','effects_brief'].some(key => key in patch.settings && !same(patch.settings[key],current.settings?.[key]));
+        if (current.settings?.video_engine === 'happywan' && current.settings?.happywan_mode === 'audio_track' && effectInputsChanged) {
+          const planned = { ...current, ...patch, settings:{ ...current.settings, ...(patch.settings || {}) } };
+          CloudEffects.apply(planned); patch.settings = planned.settings;
+        }
         await validateProject(env,projectFields({...current,...patch}),true);
         let contentChange = Object.entries(patch).some(([key,value]) => key !== 'settings' && !same(value,current[key]));
         if ('settings' in patch) { const old=current.settings || {},next=patch.settings,visualOnly=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']); contentChange ||= [...new Set([...Object.keys(old),...Object.keys(next)])].some(key => !visualOnly.has(key) && !same(old[key],next[key])); }
@@ -304,7 +323,7 @@ export const CloudAPI = (() => {
         const changed=Object.entries(voice).some(([key,value])=>key!=='audition_status'&&!same(value,actor.voice[key]));
         if(actor.voice.locked&&changed&&payload.unlock_voice!==true)fail(409,'此演员音色已锁定，请先明确解锁再修改。');
         for(const key of ['provider','model','voiceId','label','audition_status'])if(key in voice)text(voice[key],key,300);
-        for(const [key,lo,hi]of [['speed',.2,3],['volume',0,4],['pitch',-12,12]])if(key in voice)number(voice[key],key,lo,hi);
+        for(const [key,label,lo,hi]of [['speed','参考配音语速',.5,2],['volume','参考配音音量',.5,2],['pitch','参考配音音调',-12,12]])if(key in voice)number(voice[key],label,lo,hi,key==='pitch');
         if('locked'in voice&&typeof voice.locked!=='boolean')fail(400,'音色锁定状态须为布尔值。');
         actor.voice={...actor.voice,...voice,revision:(actor.voice.revision||1)+1};
       }

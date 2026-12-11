@@ -21,7 +21,9 @@ async function api(env,path,data,method='POST'){const response=await CloudAPI.ha
 async function rawJob(env,payload){return (await CloudAPI.handle(request('/api/jobs',payload),env,{})).json();}
 async function advance(env,id){return (await CloudAPI.handle(request(`/api/jobs/${id}/advance`,{}),env,{})).json();}
 async function drive(env,job){for(let i=0;i<40&&['queued','running'].includes(job.status);i++){job=await advance(env,job.id);}return job;}
-async function makeProject(env,name='测试项目') {return CloudDB.put(env,'projects',CloudDB.createProject(name,'情景剧'));}
+async function makeProject(env,name='测试项目') {const p=CloudDB.createProject(name,'情景剧');p.settings={...p.settings,video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false};return CloudDB.put(env,'projects',p);}
+async function bSceneProject(env){const source=await CloudDB.get(env,'projects','project_demo');const p=await makeProject(env,source.name);p.script=structuredClone(source.script);p.scenes=structuredClone(source.scenes);for(const scene of p.scenes){delete scene.audio_asset_id;delete scene.audio_duration;}return CloudDB.put(env,'projects',p);}
+async function storedLegacyVideoJob(env,project,providerId){const scene=project.scenes[0],model='doubao-seedance-2-5-test';const configTag=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('https://ark.cn-beijing.volces.com/api/v3|'+model+'|test-video')))));return CloudDB.put(env,'jobs',{id:CloudDB.uid('job'),project_id:project.id,project_revision:project.revision,kind:'video',options:{scene_id:scene.id,video_engine:'ark'},status:'queued',progress:0,step_index:0,steps:[{kind:'video',status:'pending'},{kind:'assemble',status:'pending'}],_draft:structuredClone(project),_media:{voice:{},video:{[scene.id]:{id:providerId,status:'pending',model,config_tag:configTag,requested_duration:4,polled_at:0}}},provider_tasks:[{id:providerId,scene_id:scene.id,status:'pending'}]});}
 function storedZipEntries(bytes){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),decoder=new TextDecoder(),entries=new Map();
   for(let offset=0;offset+30<=bytes.length&&view.getUint32(offset,true)===0x04034b50;){
@@ -53,25 +55,25 @@ test('credential paste normalization preserves existing keys and rejects placeho
   assert.deepEqual(await CloudDB.get(env,'settings','workspace'),before);
 });
 
-test('configured media adapters are enabled while unverified state is not labelled verified',async t=>{
+test('B services expose honest readiness while the legacy video adapter is retired',async t=>{
   const env=await fixture(t);
   const s=await api(env,'/api/settings',{tts:{api_key:'test-tts'},video:{model:'test-video',api_key:'test-video'}},'PATCH');
-  assert.equal(s.tts.api_key_configured,true);assert.equal(s.capabilities.tts.configured,true);assert.equal(s.capabilities.video.configured,true);
+  assert.equal(s.tts.api_key_configured,true);assert.equal(s.capabilities.tts.configured,true);assert.equal(s.capabilities.video.configured,true);assert.equal(s.capabilities.video.supported,false);assert.deepEqual(s.capabilities.happywan.modes,['audio_track']);
   assert.equal(s.capabilities.tts.verified,undefined);assert.equal(s.capabilities.ffmpeg,false);assert.equal(s.capabilities.browser_export,true);assert.equal(s.capabilities.scheduler,false);
   await assert.rejects(api(env,'/api/settings',{llm:{base_url:'https://127.0.0.1/api'}},'PATCH'),e=>e.status===400);
   await assert.rejects(api(env,'/api/settings',{llm:{base_url:'https://random-provider.example/api'}},'PATCH'),e=>e.status===400);
 });
 
-test('template script and storyboard create real persisted content with advancing revisions',async t=>{
+test('manual dialogue can be split and reviewed while the removed template route is rejected',async t=>{
   const env=await fixture(t),p=await makeProject(env);
-  const script=await api(env,'/api/jobs',{kind:'script',project_id:p.id,options:{mode:'local'}});
-  assert.equal(script.status,'completed');assert.equal(script.result.mode,'local');
-  const p2=await CloudDB.get(env,'projects',p.id);assert.equal(p2.revision,2);assert.equal(p2.script.mode,'local');assert.match(p2.script.body,/小都/);
-  const storyboard=await api(env,'/api/jobs',{kind:'storyboard',project_id:p.id,options:{duration:38}});
+  await assert.rejects(api(env,'/api/jobs',{kind:'script',project_id:p.id,options:{mode:'local'}}),e=>e.status===410);
+  const script={...p.script,body:'店主：今天先核对这一笔退款记录。\n小都：把同一笔订单和结算单逐项对应。',mode:'manual'};
+  await CloudDB.updateProject(env,p.id,{script},1);
+  const storyboard=await api(env,'/api/jobs',{kind:'storyboard',project_id:p.id,options:{duration:30}});
   assert.equal(storyboard.status,'completed');const p3=await CloudDB.get(env,'projects',p.id);
-  assert.equal(p3.revision,3);assert.ok(p3.scenes.length>=3);assert.equal(p3.clips.length,p3.scenes.length*2);assert.ok(p3.scenes.every(s=>s.duration>0));
+  assert.equal(p3.revision,3);assert.equal(p3.scenes.length,2);assert.ok(p3.clips.filter(c=>c.track==='text').every(c=>c.enabled===false));
   const review=await api(env,'/api/jobs',{kind:'review',project_id:p.id,options:{}});
-  assert.equal(review.result.review.project_revision,3);assert.equal(review.result.review.status,'pending');assert.equal((await CloudDB.get(env,'projects',p.id)).review_status,'pending');
+  assert.equal(review.result.review.project_revision,3);assert.equal(review.result.review.status,'pending');
 });
 
 test('AI responses commit only to the input revision and cannot overwrite concurrent edits',async t=>{
@@ -171,40 +173,20 @@ test('browser export rejects stale revisions and invalid media before registerin
   assert.equal((await CloudDB.list(env,'jobs')).length,0);
 });
 
-test('batch creates independent durable jobs and resumes each project without blocking one long request',async t=>{
-  const env=await fixture(t),topics=(await CloudDB.list(env,'topics')).slice(0,2),before=(await CloudDB.list(env,'projects')).length;
-  const batch=await api(env,'/api/batches',{topic_ids:topics.map(topic=>topic.id),options:{mode:'local',render:false,duration:30}});assert.equal(batch.count,2);assert.equal(new Set(batch.items.map(item=>item.project.id)).size,2);assert.ok(batch.items.every(item=>item.job.status==='queued'));
-  for(const item of batch.items){const job=await drive(env,item.job);assert.equal(job.status,'completed',job.error);const project=await CloudDB.get(env,'projects',item.project.id);assert.ok(project.scenes.length);}
-  assert.equal((await CloudDB.list(env,'projects')).length,before+2);
+test('removed batch creation does not create projects or paid jobs',async t=>{
+  const env=await fixture(t),before=(await CloudDB.list(env,'projects')).length;
+  await assert.rejects(api(env,'/api/batches',{topic_ids:['topic_test']}),e=>e.status===410);
+  assert.equal((await CloudDB.list(env,'projects')).length,before);assert.equal((await CloudDB.list(env,'jobs')).length,0);
 });
 
-test('publication rejects automatic scheduling and unreviewed versions without contacting gateway',async t=>{
-  const env=await fixture(t),p=await CloudDB.get(env,'projects','project_demo');
-  await assert.rejects(api(env,'/api/publications',{project_id:p.id,title:'自动任务',status:'scheduled'}),e=>e.status===400);
-  const draft=await api(env,'/api/publications',{project_id:p.id,title:'测试草稿',caption:'稿件',platform:'自定义渠道',status:'draft'});
-  let fetches=0;const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});globalThis.fetch=async()=>{fetches++;throw new Error('must not dispatch');};
-  await assert.rejects(api(env,`/api/publications/${draft.id}/publish`,{}),e=>e.status===409);assert.equal(fetches,0);assert.equal((await CloudDB.get(env,'publications',draft.id)).status,'draft');
-});
-
-test('manual publisher sends binary media and only accepts an explicit published receipt',async t=>{
-  const env=await fixture(t),p=await CloudDB.get(env,'projects','project_demo');
-  await api(env,`/api/projects/${p.id}/review`,{decision:'approved',reviewer:'测试审核员',note:'测试工作区，不对外发布。',expected_revision:p.revision});
-  const videoBytes=new Uint8Array([0x1a,0x45,0xdf,0xa3,0x00]);
-  await env.BUCKET.put('outputs/test-export/video.webm',videoBytes,{httpMetadata:{contentType:'video/webm'}});
-  await CloudDB.put(env,'jobs',{id:'export_test',project_id:p.id,project_revision:p.revision,kind:'render',status:'completed',options:{width:540,height:960},result:{output_revision:p.revision,video_url:'/media/outputs/test-export/video.webm',stale:false}});
-  await api(env,'/api/settings',{publish:{webhook_url:'https://publisher.example/api/publish',token:'fake-publisher-token'}},'PATCH');
-  const draft=await api(env,'/api/publications',{project_id:p.id,title:'测试草稿',status:'draft',export_job_id:'export_test'});
-  const oldFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=oldFetch;});let calls=0;
-  globalThis.fetch=async(url,init)=>{
-    calls++;assert.equal(url,'https://publisher.example/api/publish');assert.equal(init.headers.Authorization,'Bearer fake-publisher-token');assert.equal(init.headers['Idempotency-Key'],`xiaodu:${draft.id}:${p.revision}`);assert.equal(init.redirect,'manual');
-    const file=init.body.get('video');assert.equal(file.type,'video/webm');assert.deepEqual(new Uint8Array(await file.arrayBuffer()),videoBytes);
-    const metadata=JSON.parse(init.body.get('metadata'));assert.equal(metadata.project_revision,p.revision);assert.equal(metadata.format,'webm');
-    return new Response(JSON.stringify({ok:true,status:'accepted'}));
-  };
-  const pending=await api(env,`/api/publications/${draft.id}/publish`,{});assert.equal(pending.status,'failed');assert.equal((await CloudDB.get(env,'publications',draft.id)).status,'failed');
-  globalThis.fetch=async()=>{calls++;return new Response(JSON.stringify({status:'published',id:'test-post-1',url:'https://publisher.example/post/test-post-1'}));};
-  const confirmed=await api(env,`/api/publications/${draft.id}/publish`,{});assert.equal(confirmed.status,'completed');assert.equal((await CloudDB.get(env,'publications',draft.id)).status,'published');
-  await assert.rejects(api(env,`/api/publications/${draft.id}/publish`,{}),e=>e.status===409);assert.equal(calls,2);
+test('removed publication routes cannot contact a gateway and retain historical records',async t=>{
+  const env=await fixture(t),draft=await CloudDB.put(env,'publications',{id:'historical_draft',project_id:'project_demo',title:'历史发布记录',status:'draft'});
+  let fetches=0;const previous=globalThis.fetch;t.after(()=>{globalThis.fetch=previous;});globalThis.fetch=async()=>{fetches++;throw new Error('must not publish');};
+  await assert.rejects(api(env,'/api/publications',{project_id:'project_demo',status:'scheduled'}),e=>e.status===410);
+  await assert.rejects(api(env,`/api/publications/${draft.id}/publish`,{}),e=>e.status===410);
+  await assert.rejects(api(env,`/api/publications/${draft.id}`,{title:'should not edit'},'PATCH'),e=>e.status===410);
+  assert.equal(fetches,0);assert.deepEqual(await CloudDB.get(env,'publications',draft.id),draft);
+  const response=await CloudAPI.handle(new Request('https://studio.example/api/publications'),env,{});assert.equal((await response.json())[0].id,draft.id);
 });
 
 function wav(seconds=1,sampleRate=24000){const bytes=new Uint8Array(44+Math.round(seconds*sampleRate)*2),view=new DataView(bytes.buffer),write=(offset,text)=>{for(let i=0;i<text.length;i++)bytes[offset+i]=text.charCodeAt(i);};write(0,'RIFF');view.setUint32(4,bytes.length-8,true);write(8,'WAVEfmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,sampleRate,true);view.setUint32(28,sampleRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,bytes.length-44,true);return bytes;}
@@ -223,20 +205,20 @@ test('text and voice connection tests report the requested section and persist v
   const text=await api(env,'/api/settings/test',{provider:'llm'}),voice=await api(env,'/api/settings/test',{provider:'tts'});assert.deepEqual(sections,['llm','tts']);assert.equal(text.provider,'llm');assert.match(text.message,/文本/);assert.equal(voice.settings.capabilities.tts.verified,true);assert.equal(JSON.stringify(voice).includes('tts-key'),false);
 });
 
-test('voice workflow registers newly synthesized audio and rebuilds exact-duration timeline rather than using samples',async t=>{
-  const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');const project=await CloudDB.get(env,'projects','project_demo');const spoken=[];
-  fakeProviders(t,{speech:async(config,{text,actor})=>{spoken.push({text,id:actor.id});return {bytes:wav(1.25),mime:'audio/wav',duration:1,model:config.model,voice_id:actor.voice.voiceId,request_id:'audio-'+actor.id};}});
+test('B dialogue preparation registers exact-duration TTS without adding an independent final audio track',async t=>{
+  const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');const project=await bSceneProject(env);const spoken=[];
+  fakeProviders(t,{speech:async(config,{text,actor})=>{spoken.push({text,id:actor.id});return {bytes:wav(2.25),mime:'audio/wav',duration:1,model:config.model,voice_id:actor.voice.voiceId,request_id:'audio-'+actor.id};}});
   const job=await rawJob(env,{kind:'voice',project_id:project.id,options:{}});assert.equal(job.status,'queued');assert.equal(spoken.length,0);assert.equal(job._draft,undefined);
   const completed=await drive(env,job);assert.equal(completed.status,'completed',completed.error);assert.equal(spoken.length,3);assert.equal(completed.result.assets.length,3);
-  const current=await CloudDB.get(env,'projects',project.id);assert.equal(current.revision,2);assert.ok(current.scenes.every(scene=>scene.audio_asset_id.startsWith(job.id)&&scene.duration===1.49));
-  for(const asset of completed.result.assets){assert.equal(asset.duration,1.25);assert.equal(asset.metadata_status,'audio_frames');assert.ok(await env.BUCKET.head(asset.storage_key));}
-  assert.equal(current.clips.filter(clip=>clip.track==='audio').length,3);assert.ok(current.clips.filter(clip=>clip.track==='audio').every(clip=>clip.duration===1.25));assert.equal(completed._media,undefined);
+  const current=await CloudDB.get(env,'projects',project.id);assert.equal(current.revision,2);assert.ok(current.scenes.every(scene=>scene.audio_asset_id.startsWith(job.id)&&scene.duration===2.49));
+  for(const asset of completed.result.assets){assert.equal(asset.duration,2.25);assert.equal(asset.metadata_status,'audio_frames');assert.ok(await env.BUCKET.head(asset.storage_key));}
+  assert.equal(current.clips.filter(clip=>clip.track==='audio').length,0);assert.equal(current.settings.video_engine,'happywan');assert.equal(completed._media,undefined);
 });
 
 test('concurrent advance requests claim one paid operation and cancellation stops subsequent scenes',async t=>{
   const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');let calls=0,release,entered;const waiting=new Promise(resolve=>{entered=resolve;});
   fakeProviders(t,{speech:async(config,{actor})=>{calls++;entered();await new Promise(resolve=>{release=resolve;});return {bytes:wav(),mime:'audio/wav',voice_id:actor.voice.voiceId,model:config.model};}});
-  const job=await rawJob(env,{kind:'voice',project_id:'project_demo',options:{}}),first=advance(env,job.id);await waiting;
+  const project=await bSceneProject(env),job=await rawJob(env,{kind:'voice',project_id:project.id,options:{}}),first=advance(env,job.id);await waiting;
   const second=await advance(env,job.id);assert.equal(second.status,'running');assert.equal(calls,1);
   await api(env,`/api/jobs/${job.id}/cancel`,{});release();const done=await first;assert.equal(done.status,'cancelled');assert.equal((await advance(env,job.id)).status,'cancelled');assert.equal(calls,1);assert.equal((await CloudDB.get(env,'projects','project_demo')).revision,1);
 });
@@ -255,19 +237,22 @@ test('caption-only rebuild keeps every paid asset and non-text edit intact, requ
   const before=await CloudDB.get(env,'projects',project.id),assets=await CloudDB.list(env,'assets'),jobs=await CloudDB.list(env,'jobs');let calls=0;fakeProviders(t,Object.fromEntries(['chatJSON','speech','submitVideo','pollVideo'].map(name=>[name,async()=>{calls++;throw new Error('caption rebuild must not invoke providers');}])));
   const result=await api(env,`/api/projects/${project.id}/captions/rebuild`,{expected_revision:project.revision});assert.equal(result.id,project.id);assert.equal(result.revision,2);assert.deepEqual(result.clips.filter(clip=>clip.track!=='text'),before.clips.filter(clip=>clip.track!=='text'));assert.deepEqual(result.scenes,before.scenes);assert.deepEqual(await CloudDB.list(env,'assets'),assets);assert.deepEqual(await CloudDB.list(env,'jobs'),jobs);assert.equal(calls,0);
   const first=result.clips.filter(clip=>clip.track==='text'&&clip.scene_id===project.scenes[0].id);assert.equal(first.length,1);assert.equal(first[0].text,project.scenes[0].text);await assert.rejects(api(env,`/api/projects/${project.id}/captions/rebuild`,{expected_revision:1}),error=>error.status===409);
-  const active=await rawJob(env,{kind:'voice',project_id:project.id,options:{}});await assert.rejects(api(env,`/api/projects/${project.id}/captions/rebuild`,{expected_revision:2}),error=>error.status===409);await api(env,`/api/jobs/${active.id}/cancel`,{});assert.equal(calls,0);
+  const active=await CloudDB.put(env,'jobs',{id:'historical-active',kind:'voice',project_id:project.id,status:'queued'});await assert.rejects(api(env,`/api/projects/${project.id}/captions/rebuild`,{expected_revision:2}),error=>error.status===409);await api(env,`/api/jobs/${active.id}/cancel`,{});assert.equal(calls,0);
 });
 
-test('empty topic link normalization and editor theme changes do not invalidate a running production revision',async t=>{
-  const env=await fixture(t),project=await makeProject(env,'界面偏好不应打断生产');const job=await rawJob(env,{kind:'pipeline',project_id:project.id,options:{mode:'local',voice:false,video:false,render:false}});await advance(env,job.id);
-  const keys=['name','format','topic_id','width','height','fps','script','scenes','clips','settings'],patch=Object.fromEntries(keys.map(key=>[key,project[key]]));patch.topic_id='';patch.settings={...project.settings,theme:'light',safe_area:false};
-  const saved=await api(env,`/api/projects/${project.id}`,{...patch,expected_revision:1},'PATCH');assert.equal(saved.revision,1);assert.equal(saved.topic_id,null);assert.equal(saved.settings.theme,'light');
-  const done=await drive(env,job);assert.equal(done.status,'completed',done.error);const current=await CloudDB.get(env,'projects',project.id);assert.equal(current.revision,2);assert.equal(current.settings.theme,'light');assert.ok(current.scenes.length>0);
+test('empty topic link normalization and theme changes do not invalidate a queued AI script revision',async t=>{
+  const env=await fixture(t),project=await makeProject(env,'界面偏好不应打断生产');
+  await api(env,'/api/settings',{llm:{model:'text-test',api_key:'text-test-key'}},'PATCH');
+  fakeProviders(t,{chatJSON:async()=>({data:{title:'核对记录',body:'小都：请先核对这笔交易对应的原始记录。',source_ids:[]},model:'text-test'})});
+  const job=await rawJob(env,{kind:'script',project_id:project.id,options:{mode:'ai'}});
+  const patch={...Object.fromEntries(['name','format','topic_id','width','height','fps','script','scenes','clips','settings'].map(key=>[key,project[key]])),topic_id:'',settings:{...project.settings,theme:'light',safe_area:false}};
+  const saved=await api(env,`/api/projects/${project.id}`,{...patch,expected_revision:1},'PATCH');assert.equal(saved.revision,1);assert.equal(saved.topic_id,null);
+  const done=await drive(env,job);assert.equal(done.status,'completed',done.error);const current=await CloudDB.get(env,'projects',project.id);assert.equal(current.revision,2);assert.equal(current.settings.theme,'light');assert.match(current.script.body,/原始记录/);
 });
 
 test('a true project edit blocks ordinary retry while concurrent forks reuse paid voice output without altering the source project',async t=>{
-  const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');const originalProject=await CloudDB.get(env,'projects','project_demo'),spoken=[];
-  fakeProviders(t,{speech:async(config,{text,actor})=>{spoken.push(text);return {bytes:wav(1.2),mime:'audio/wav',voice_id:actor.voice.voiceId,model:config.model};}});
+  const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');const originalProject=await bSceneProject(env),spoken=[];
+  fakeProviders(t,{speech:async(config,{text,actor})=>{spoken.push(text);return {bytes:wav(2.2),mime:'audio/wav',voice_id:actor.voice.voiceId,model:config.model};}});
   const source=await rawJob(env,{kind:'voice',project_id:originalProject.id,options:{}});const partial=await advance(env,source.id);assert.equal(partial.status,'running');assert.equal(spoken.length,1);const savedAsset=(await CloudDB.get(env,'jobs',source.id))._assets[0];
   const edited=await api(env,`/api/projects/${originalProject.id}`,{name:'用户真实修改的工程',expected_revision:1},'PATCH');assert.equal(edited.revision,2);const failed=await advance(env,source.id);assert.equal(failed.status,'failed');assert.deepEqual(failed.diagnostics,{revision_conflict:true,expected_revision:1,current_revision:2});
   await assert.rejects(api(env,`/api/jobs/${source.id}/retry`,{}),error=>error.status===409);assert.equal(spoken.length,1);
@@ -281,7 +266,7 @@ test('a true project edit blocks ordinary retry while concurrent forks reuse pai
   const again=await api(env,`/api/jobs/${source.id}/fork`,{});assert.equal(again.id,done.id);assert.equal(again.status,'completed');assert.equal(spoken.length,originalProject.scenes.length);
 });
 
-test('video workflow persists provider tasks, polls without re-submitting, and transfers real bytes into private storage',async t=>{
+test('a saved legacy provider task can still be polled and downloaded without a new submission',async t=>{
   const env=await fixture(t);await api(env,'/api/settings',{video:{model:'doubao-seedance-2-5-test',api_key:'test-video'}},'PATCH');const project=await CloudDB.get(env,'projects','project_demo');
   const portrait=(await CloudDB.get(env,'assets','portrait_xiaodu')),sample=await CloudDB.get(env,'assets','sample_xiaodu');env.__seedMedia={[decodeURIComponent(portrait.url)]:{type:'image/png',size:8,b64:btoa('PNGbytes')},[decodeURIComponent(sample.url)]:{type:'audio/mpeg',size:8,b64:btoa('MP3bytes')}};
   const originalFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=originalFetch;});const mp4=new Uint8Array([0,0,0,24,102,116,121,112,105,115,111,109,0,0,0,0,0,0,0,0,109,100,97,116]);let submits=0,polls=0,downloads=0;
@@ -289,26 +274,26 @@ test('video workflow persists provider tasks, polls without re-submitting, and t
   const originalPut=env.BUCKET.put.bind(env.BUCKET);env.BUCKET.put=async(key,value,options)=>{assert.ok(ArrayBuffer.isView(value),'R2 transfer must provide a known-size byte view, not an unmeasured stream');assert.equal(value.byteLength,mp4.byteLength);return originalPut(key,value,options);};
   fakeProviders(t,{submitVideo:async(config,input)=>{submits++;assert.match(input.referenceDataURI,/^data:image\/png/);assert.equal(input.role,'reference_image');return {id:'provider-task-1',model:config.model};},pollVideo:async(config,id)=>{polls++;assert.equal(id,'provider-task-1');return {id,status:'succeeded',url:'https://test.tos-cn-beijing.volces.com/video.mp4',duration:4,model:config.model};}});
   // Only the original scene is selected; the test checks task persistence and transfer, not provider video quality.
-  const job=await rawJob(env,{kind:'video',project_id:project.id,options:{scene_id:project.scenes[0].id}});let next=await advance(env,job.id);assert.equal(next.status,'running',next.error);assert.equal(next.provider_tasks[0].id,'provider-task-1');assert.equal(submits,1);
+  const job=await storedLegacyVideoJob(env,project,'provider-task-1');let next=await advance(env,job.id);assert.equal(next.status,'running',next.error);assert.equal(submits,0);
   const internal=await CloudDB.get(env,'jobs',job.id);assert.equal(JSON.stringify(internal).includes('PNGbytes'),false);assert.equal(JSON.stringify(internal).includes('data:image'),false);
-  next=await drive(env,next);assert.equal(next.status,'completed',next.error);assert.equal(submits,1);assert.equal(polls,1);assert.equal(downloads,1);assert.equal(next.result.assets[0].mime,'video/mp4');const object=await env.BUCKET.get(next.result.assets[0].storage_key);assert.deepEqual(new Uint8Array(await object.arrayBuffer()),mp4);
+  next=await drive(env,next);assert.equal(next.status,'completed',next.error);assert.equal(submits,0);assert.equal(polls,1);assert.equal(downloads,1);assert.equal(next.result.assets[0].mime,'video/mp4');const object=await env.BUCKET.get(next.result.assets[0].storage_key);assert.deepEqual(new Uint8Array(await object.arrayBuffer()),mp4);
   const verified=await CloudJobs.settings(env);assert.equal(verified.verifications.video.level,'generation');assert.equal(verified.verifications.video.provider_task_id,'provider-task-1');assert.equal(verified.capabilities.video.verified,true);
-  fakeProviders(t,{verify:async()=>({ok:true,level:'catalogue',network_tested:true,permissions_verified:false})});const rechecked=await api(env,'/api/settings/test',{provider:'video'});assert.equal(rechecked.level,'generation');assert.equal(rechecked.latest_check_level,'catalogue');assert.equal(rechecked.provider_task_id,'provider-task-1');assert.equal(rechecked.generation_verified_at,verified.verifications.video.checked_at);
+  await assert.rejects(api(env,'/api/settings/test',{provider:'video'}),e=>e.status===410);assert.equal(verified.capabilities.video.supported,false);
 });
 
 test('forked video production polls the original provider task instead of submitting a second paid generation',async t=>{
   const env=await fixture(t);await api(env,'/api/settings',{video:{model:'doubao-seedance-2-5-test',api_key:'test-video'}},'PATCH');const project=await CloudDB.get(env,'projects','project_demo'),portrait=await CloudDB.get(env,'assets','portrait_xiaodu'),sample=await CloudDB.get(env,'assets','sample_xiaodu');env.__seedMedia={[decodeURIComponent(portrait.url)]:{type:'image/png',size:8,b64:btoa('PNGbytes')},[decodeURIComponent(sample.url)]:{type:'audio/mpeg',size:8,b64:btoa('MP3bytes')}};
   let submits=0,polls=0;fakeProviders(t,{submitVideo:async()=>{submits++;return {id:'original-paid-provider-task'};},pollVideo:async(config,id)=>{polls++;assert.equal(id,'original-paid-provider-task');return {id,status:'succeeded',url:'https://test.tos-cn-beijing.volces.com/video.mp4',duration:4};}});
   const previousFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=previousFetch;});globalThis.fetch=async()=>new Response(new Uint8Array([0,0,0,24,102,116,121,112,105,115,111,109]),{headers:{'content-length':'12'}});
-  const source=await rawJob(env,{kind:'video',project_id:project.id,options:{scene_id:project.scenes[0].id}});await advance(env,source.id);assert.equal(submits,1);await api(env,`/api/projects/${project.id}`,{name:'另行编辑的原工程',expected_revision:1},'PATCH');const failed=await advance(env,source.id);assert.equal(failed.diagnostics.revision_conflict,true);assert.equal(polls,0);
-  const recovered=await api(env,`/api/jobs/${source.id}/fork`,{});assert.equal(recovered.provider_tasks[0].id,'original-paid-provider-task');await api(env,'/api/settings',{video:{api_key:'different-credential-after-submit'}},'PATCH');const done=await drive(env,recovered);assert.equal(done.status,'completed',done.error);assert.equal(submits,1);assert.equal(polls,1);assert.equal(done.result.assets[0].provider_task_id,'original-paid-provider-task');assert.equal((await CloudDB.get(env,'projects',project.id)).name,'另行编辑的原工程');assert.equal((await CloudJobs.settings(env)).verifications.video,undefined,'success from a different submission credential cannot verify the current configuration');
+  const source=await storedLegacyVideoJob(env,project,'original-paid-provider-task');assert.equal(submits,0);await api(env,`/api/projects/${project.id}`,{name:'另行编辑的原工程',expected_revision:1},'PATCH');const failed=await advance(env,source.id);assert.equal(failed.diagnostics.revision_conflict,true);assert.equal(polls,0);
+  const recovered=await api(env,`/api/jobs/${source.id}/fork`,{});assert.equal(recovered.provider_tasks[0].id,'original-paid-provider-task');await api(env,'/api/settings',{video:{api_key:'different-credential-after-submit'}},'PATCH');const paused=await drive(env,recovered);assert.equal(paused.status,'failed');assert.match(paused.error,/配置已变化/);assert.equal(polls,0);await api(env,'/api/settings',{video:{api_key:'test-video'}},'PATCH');const resumed=await api(env,`/api/jobs/${recovered.id}/retry`,{}),done=await drive(env,resumed);assert.equal(done.status,'completed',done.error);assert.equal(submits,0);assert.equal(polls,1);assert.equal(done.result.assets[0].provider_task_id,'original-paid-provider-task');assert.equal((await CloudDB.get(env,'projects',project.id)).name,'另行编辑的原工程');
 });
 
 test('video transfer enforces its streaming byte limit and respects cancellation before writing R2',async t=>{
   for(const scenario of ['too-large','cancelled'])await t.test(scenario,async t=>{
     const env=await fixture(t);await api(env,'/api/settings',{video:{model:'doubao-seedance-2-5-test',api_key:'test-video'}},'PATCH');const project=await CloudDB.get(env,'projects','project_demo'),portrait=await CloudDB.get(env,'assets','portrait_xiaodu'),sample=await CloudDB.get(env,'assets','sample_xiaodu');env.__seedMedia={[decodeURIComponent(portrait.url)]:{type:'image/png',size:8,b64:btoa('PNGbytes')},[decodeURIComponent(sample.url)]:{type:'audio/mpeg',size:8,b64:btoa('MP3bytes')}};
     fakeProviders(t,{submitVideo:async()=>({id:'existing-paid-video-task'}),pollVideo:async()=>({id:'existing-paid-video-task',status:'succeeded',url:'https://test.tos-cn-beijing.volces.com/video.mp4',duration:4})});
-    const job=await rawJob(env,{kind:'video',project_id:project.id,options:{scene_id:project.scenes[0].id}}),submitted=await advance(env,job.id);assert.equal(submitted.status,'running',submitted.error);const originalFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=originalFetch;});let writes=0,readCount=0,streamCancelled=false;const originalPut=env.BUCKET.put.bind(env.BUCKET);env.BUCKET.put=async(...args)=>{writes++;return originalPut(...args);};
+    const job=await storedLegacyVideoJob(env,project,'existing-paid-video-task');const originalFetch=globalThis.fetch;t.after(()=>{globalThis.fetch=originalFetch;});let writes=0,readCount=0,streamCancelled=false;const originalPut=env.BUCKET.put.bind(env.BUCKET);env.BUCKET.put=async(...args)=>{writes++;return originalPut(...args);};
     const chunk=new Uint8Array(scenario==='too-large'?1024*1024:24);chunk.set([0,0,0,24,102,116,121,112,105,115,111,109]);
     globalThis.fetch=async()=>new Response(new ReadableStream({async pull(controller){readCount++;if(scenario==='cancelled'){await api(env,`/api/jobs/${job.id}/cancel`,{});controller.enqueue(chunk);controller.close();return;}controller.enqueue(chunk);},cancel(){streamCancelled=true;}}),{headers:{'content-type':'video/mp4'}});
     const done=await advance(env,job.id);assert.equal(writes,0);assert.equal(done.status,scenario==='too-large'?'failed':'cancelled');assert.equal((await CloudDB.get(env,'jobs',job.id))._media.video[project.scenes[0].id].id,'existing-paid-video-task');

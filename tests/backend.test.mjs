@@ -74,6 +74,22 @@ test('locked voices require explicit unlock and actor changes invalidate affecte
   }finally{await f.close();}
 });
 
+test('reference voice settings reject values the actual TTS service cannot honor',async()=>{
+  const f=await fixture();try {
+    const original=await CloudDB.get(f.env,'actors','xiaodu');
+    for(const voice of [{speed:.49},{speed:2.01},{volume:0},{volume:2.01},{pitch:.5},{pitch:13}]){
+      const response=await request(f.env,'/api/actors/xiaodu','PATCH',{unlock_voice:true,voice});
+      assert.equal(response.status,400,JSON.stringify(voice));
+      assert.deepEqual((await CloudDB.get(f.env,'actors','xiaodu')).voice,original.voice,'Rejected input must not change saved parameters or unlock the actor');
+    }
+    const response=await request(f.env,'/api/actors/xiaodu','PATCH',{unlock_voice:true,voice:{speed:1.12,volume:1,pitch:0}});
+    assert.equal(response.status,200);
+    const saved=(await read(response)).voice;
+    assert.equal(saved.speed,1.12);assert.equal(saved.volume,1);assert.equal(saved.pitch,0);
+    assert.equal(saved.voiceId,original.voice.voiceId);
+  }finally{await f.close();}
+});
+
 test('knowledge updates invalidate approval; referenced evidence cannot be removed',async()=>{
   const f=await fixture();try {
     const evidence=await read(await request(f.env,'/api/knowledge','POST',{title:'经营事实记录',content:'测试中的经营信息，不是政策来源。',status:'unverified'}));

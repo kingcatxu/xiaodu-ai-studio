@@ -95,7 +95,7 @@ export const CloudProviders = (() => {
     const match=definitions.find(provider=>provider.hosts.includes(url.hostname.toLowerCase())||provider.id==='happywan'&&happywanHost(url.hostname));
     return match?{id:match.id,name:match.name,vendor:match.vendor,base_url:url.origin+url.pathname.replace(/\/$/,''),sections:[...match.sections],discovery:match.discovery}:{id:'openai-compatible',name:'自定义兼容接口',vendor:url.hostname,base_url:url.origin+url.pathname.replace(/\/$/,''),sections:['llm'],discovery:'remote'};
   }
-  function base(section,config,env={}){
+  function base(section,config,env={},requireCredential=true){
     if(section==='happywan'){
       const endpoint=normalizeHappyWanBase(config.base_url);
       if(!normalizeCredential(config.api_key))fail('尚未保存 HappyWan 的 API Key。');
@@ -107,7 +107,7 @@ export const CloudProviders = (() => {
     const extras=String(env.XIAODU_ALLOWED_LLM_HOSTS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
     const allowed=section==='tts'?definitions[1].hosts:section==='video'?definitions[0].hosts:[...definitions[0].hosts,...extras];
     if(!allowed.includes(host))fail('服务地址不在此适配器的允许列表内；请核对服务商和接入地址。');
-    if(!normalizeCredential(config.api_key))fail('尚未保存该服务的 API Key。');
+    if(requireCredential&&!normalizeCredential(config.api_key))fail('尚未保存该服务的 API Key。');
     let path=url.pathname.replace(/\/+$/,'');
     if(section!=='tts')path=path.replace(/\/(?:chat\/completions|models|contents\/generations\/tasks)$/,'');
     if(section==='tts'&&path)fail('豆包语音服务地址应为 https://voice.cn-beijing.volces.com，不含接口路径。');
@@ -226,14 +226,26 @@ export const CloudProviders = (() => {
   }
   async function chatJSON(config,system,payload,env={}){return chat(config,system,payload,env,5000);}
   function unbase64(value){try{const raw=atob(value);return Uint8Array.from(raw,char=>char.charCodeAt(0));}catch{fail('语音流含有无效音频数据，未保存文件。',502);}}
-  async function speech(config,{text,actor},env={}){
-    const endpoint=base('tts',config,env),voice=actor?.voice||{},voiceId=voice.voiceId||voice.voice_id;
+  function speechProfile(config,actor,env={}){
+    // Cache identity and the HTTP request share one public, validated profile.
+    // Matching existing audio does not require a currently configured API key.
+    const endpoint=base('tts',config,env,false),voice=actor?.voice||{},voiceId=voice.voiceId||voice.voice_id;
     if(!voiceId)fail('当前人物没有绑定音色 ID。');
     const model=voice.model||config.model||'doubao-seed-tts-3.0';
     if(model!=='doubao-seed-tts-3.0')fail('当前语音适配器使用豆包语音 3.0；请保留该版本的固定音色。');
+    const setting=(name,label,fallback,min,max,integer=false)=>{
+      const value=voice[name]===undefined?fallback:voice[name];
+      if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max||integer&&!Number.isInteger(value))
+        fail(`当前人物的${label}须为 ${min}–${max}${integer?' 的整数':' 的数值'}，请在演员设置中调整；未发送配音请求。`);
+      return value;
+    };
+    return {version:1,adapter:'doubao-tts-v3-streaming',service_url:endpoint,voice_id:voiceId,model,language_code:'zh',output_format:{format:'mp3',sample_rate:24000,bit_rate:160000},voice_settings:{speed:setting('speed','语速',1,.5,2),volume:setting('volume','音量',1,.5,2),pitch:setting('pitch','音调',0,-12,12,true)},enable_subtitle:true};
+  }
+  async function speech(config,{text,actor},env={}){
+    const profile=speechProfile(config,actor,env),endpoint=base('tts',config,env),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
     if(typeof text!=='string'||!text.trim()||text.length>10000)fail('单段配音文本须为 1–10000 字符。');
     const requested=crypto.randomUUID(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
-    const body={text,model_id:model,language_code:'zh',output_format:{format:'mp3',sample_rate:24000,bit_rate:160000},voice_settings:{speed:Math.min(2,Math.max(.5,Number(voice.speed)||1)),volume:Math.min(2,Math.max(.5,Number(voice.volume)||1)),pitch:Math.min(12,Math.max(-12,Math.round(Number(voice.pitch)||0)))},enable_subtitle:true};
+    const body={text,model_id:model,language_code,output_format,voice_settings,enable_subtitle};
     let request_id=requested;
     try{
       const response=await fetch(endpoint+'/api/v3/text-to-speech/'+encodeURIComponent(voiceId)+'/streaming',{method:'POST',redirect:'manual',signal:controller.signal,headers:{'X-Api-Key':normalizeCredential(config.api_key),'Content-Type':'application/json','X-Request-Id':requested},body:JSON.stringify(body)});
@@ -402,5 +414,5 @@ export const CloudProviders = (() => {
     }
     fail('该服务不支持模型连接测试。');
   }
-  return {catalogue,detect,discover,verify,chatJSON,speech,submitVideo,pollVideo,submitHappyWan,pollHappyWan,isHappyWanUrl,normalizeHappyWanBase,isHappyWanMediaUrl,parseJSONContent,credentialDiagnostics,normalizeCredential};
+  return {catalogue,detect,discover,verify,chatJSON,speechProfile,speech,submitVideo,pollVideo,submitHappyWan,pollHappyWan,isHappyWanUrl,normalizeHappyWanBase,isHappyWanMediaUrl,parseJSONContent,credentialDiagnostics,normalizeCredential};
 })();

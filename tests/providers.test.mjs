@@ -170,10 +170,31 @@ test('provider failures retain HTTP details without exposing API keys or looking
  await mocked(async()=>new Response('<html>upstream unavailable</html>',{headers:{'content-type':'text/html'}}),async()=>{await assert.rejects(()=>CloudProviders.discover('llm',llm),error=>error.provider_code==='invalid_json_response'&&error.response_content_type==='text/html');});
 });
 
+test('speech profile is credential-free, preserves valid voice settings and defaults only omitted values',async()=>{
+ const before=JSON.stringify(actor),publicConfig={base_url:tts.base_url+'/',model:tts.model};
+ const profile=CloudProviders.speechProfile(publicConfig,actor);
+ assert.deepEqual(profile,{version:1,adapter:'doubao-tts-v3-streaming',service_url:tts.base_url,voice_id:actor.voice.voiceId,model:tts.model,language_code:'zh',output_format:{format:'mp3',sample_rate:24000,bit_rate:160000},voice_settings:{speed:1.12,volume:1,pitch:0},enable_subtitle:true});
+ assert.equal(JSON.stringify(actor),before,'Profile creation must not rewrite stored actor settings');
+ assert.deepEqual(CloudProviders.speechProfile(tts,actor),profile,'Adding a credential must not change cache identity');
+ assert.equal(JSON.stringify(profile).includes(tts.api_key),false);
+ assert.deepEqual(CloudProviders.speechProfile(publicConfig,{voice:{voiceId:actor.voice.voiceId}}).voice_settings,{speed:1,volume:1,pitch:0});
+ for(const settings of [{speed:.5,volume:.5,pitch:-12},{speed:2,volume:2,pitch:12}])assert.deepEqual(CloudProviders.speechProfile(publicConfig,{voice:{...actor.voice,...settings}}).voice_settings,settings);
+ await mocked(async()=>{throw new Error('A missing credential must never reach fetch');},async()=>{await assert.rejects(()=>CloudProviders.speech(publicConfig,{text:'测试',actor}),error=>error.status===400&&/API Key/.test(error.message));});
+});
+
+test('unsupported voice settings fail before any paid request instead of clamping or replacing zero',async()=>{
+ let requests=0;
+ await mocked(async()=>{requests++;throw new Error('Invalid voice settings reached fetch');},async()=>{
+  for(const key of ['speed','volume'])for(const value of [0,.49,2.01,null,'1',NaN,Infinity])await assert.rejects(()=>CloudProviders.speech(tts,{text:'测试',actor:{...actor,voice:{...actor.voice,[key]:value}}}),error=>error.status===400&&/未发送配音请求/.test(error.message),`${key}=${String(value)}`);
+  for(const pitch of [-13,13,.5,null,'0',NaN,Infinity])await assert.rejects(()=>CloudProviders.speech(tts,{text:'测试',actor:{...actor,voice:{...actor.voice,pitch}}}),error=>error.status===400&&/整数/.test(error.message),`pitch=${String(pitch)}`);
+ });
+ assert.equal(requests,0);
+});
+
 test('speech joins split JSONL events, preserves fixed voice and returns actual audio plus alignment',async()=>{
  const raw=[JSON.stringify({event:'ready'}),JSON.stringify({event:'audio',audio:btoa('ID3A')}),JSON.stringify({event:'alignment',text:'测试台词',words:[{word:'测试',startTime:0,endTime:1.2},{word:'台词',startTime:1.2,endTime:2.3}]}),JSON.stringify({event:'audio',audio:btoa('BCDE')}),JSON.stringify({event:'final',is_final:true,reason:'TTS_STREAM_FINAL_REASON_CLOSED'})].join('\n');
  const bytes=new TextEncoder().encode(raw);
- await mocked(async(url,init)=>{assert.equal(url,tts.base_url+'/api/v3/text-to-speech/'+actor.voice.voiceId+'/streaming');assert.equal(init.headers['X-Api-Key'],tts.api_key);const body=JSON.parse(init.body);assert.equal(body.voice_settings.speed,1.12);assert.equal(body.model_id,tts.model);const chunks=new ReadableStream({start(controller){for(let i=0;i<bytes.length;i+=7)controller.enqueue(bytes.subarray(i,i+7));controller.close();}});return new Response(chunks,{headers:{'content-type':'text/plain; charset=utf-8'}});},async()=>{
+ await mocked(async(url,init)=>{assert.equal(url,tts.base_url+'/api/v3/text-to-speech/'+actor.voice.voiceId+'/streaming');assert.equal(init.headers['X-Api-Key'],tts.api_key);const body=JSON.parse(init.body),profile=CloudProviders.speechProfile(tts,actor);assert.deepEqual(body,{text:'测试台词',model_id:profile.model,language_code:profile.language_code,output_format:profile.output_format,voice_settings:profile.voice_settings,enable_subtitle:profile.enable_subtitle});assert.deepEqual(body.voice_settings,{speed:1.12,volume:1,pitch:0});assert.equal(body.model_id,tts.model);const chunks=new ReadableStream({start(controller){for(let i=0;i<bytes.length;i+=7)controller.enqueue(bytes.subarray(i,i+7));controller.close();}});return new Response(chunks,{headers:{'content-type':'text/plain; charset=utf-8'}});},async()=>{
   const result=await CloudProviders.speech(tts,{text:'测试台词',actor});assert.equal(new TextDecoder().decode(result.bytes),'ID3ABCDE');assert.equal(result.duration,2.3);assert.equal(result.voice_id,actor.voice.voiceId);assert.equal(result.alignment[0].words.length,2);assert.equal(result.final,true);
  });
 });

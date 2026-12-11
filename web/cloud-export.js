@@ -35,7 +35,7 @@ window.CloudExport = (() => {
   function support({engine='frame'}={}) {
     if (!window.isSecureContext) return {ok:false,reason:'视频导出需要 HTTPS 安全连接。'};
     if(engine!=='realtime'&&frameSupport())return {ok:true,engine:'frame',mime:'video/mp4',container:'mp4',label:'MP4 / 逐帧合成，编码器将在开始时检测'};
-    if(engine!=='realtime')return {ok:false,engine:'frame',reason:'当前浏览器缺少逐帧视频编码能力，可手动选择兼容实时录制。'};
+    if(engine!=='realtime')return {ok:false,engine:'frame',reason:'当前浏览器缺少逐帧视频编码能力，请使用新版 Chrome 或 Edge，或直接下载已有原片。'};
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return {ok:false,reason:'当前浏览器不支持视频录制，请使用最新版 Chrome 或 Edge。'};
     if (!(window.AudioContext || window.webkitAudioContext)) return {ok:false,reason:'当前浏览器不支持音频合成。'};
     const mime = mediaTypes.find(type => MediaRecorder.isTypeSupported(type));
@@ -147,10 +147,10 @@ window.CloudExport = (() => {
     if(vp9&&opus)return {video:'vp9',audio:'opus'};
     if(avc&&opus)return {video:'avc',audio:'opus'};
     if(vp9&&aac)return {video:'vp9',audio:'aac'};
-    throw new Error('当前浏览器没有可用的逐帧 MP4 编码组合。请手动选择兼容实时录制，或换用支持 WebCodecs 的浏览器。');
+    throw new Error('当前浏览器没有可用的逐帧 MP4 编码组合，请换用支持 WebCodecs 的新版浏览器，或直接下载原片。');
   }
   async function recordFrames(snapshot,options={}){
-    if(!frameSupport())throw new Error('当前浏览器不支持逐帧合成，请手动选择兼容实时录制。');
+    if(!frameSupport())throw new Error('当前浏览器不支持逐帧合成，请使用新版 Chrome 或 Edge，或直接下载原片。');
     const {project,assets=[],actors=[]}=snapshot,{signal,onProgress=()=>{}}=options;
     const width=Math.round(clamp(options.width||project.width,240,1920)),height=Math.round(clamp(options.height||project.height,240,1920)),fps=Math.round(clamp(options.fps||project.fps,12,30));
     const clips=normalizedClips(project),timelineDuration=Math.max(0,...clips.map(c=>c.start+c.duration));
@@ -158,6 +158,7 @@ window.CloudExport = (() => {
     if(timelineDuration>180)throw new Error('逐帧导出目前支持最长 180 秒。');
     const frameCount=Math.ceil(timelineDuration*fps-1e-7),duration=frameCount/fps,sampleRate=48000,sampleFrames=Math.round(duration*sampleRate);
     const bitrate=Math.min(5000000,Math.max(500000,Math.floor(35*1024*1024*8/duration)-128000));
+    const effects=window.StudioEffects?.prepare(project,{duration});
     const stats={target_fps:fps,canvas_draws:0,encoded_video_frames:0,encoded_audio_packets:0,audio_sample_rate:sampleRate,audio_sample_frames:sampleFrames,total_draw_ms:0,max_draw_ms:0,max_encode_wait_ms:0,source_frame_error_max_ms:0,source_frame_error_mean_ms:0,recording_elapsed_ms:0,progress_updates:0,output_duration_seconds:duration,timeline_duration_seconds:timelineDuration};
     let output,finished=false,sourceErrorTotal=0,sourceSamples=0,lastProgress=-Infinity;
     const started=performance.now(),inputs=[],iterators=[],images=new Map(),resources=new Map(),assetMap=new Map(assets.map(a=>[a.id,a])),sceneMap=new Map((project.scenes||[]).map(s=>[s.id,s])),actorMap=new Map(actors.map(a=>[a.id,a]));
@@ -178,7 +179,7 @@ window.CloudExport = (() => {
         if(media?.kind==='video'){
           const response=await fetch(mediaUrl(url),{signal,credentials:'same-origin'});if(!response.ok)throw new Error(`视频素材读取失败（${response.status}）。`);
           const input=new library.Input({source:new library.BlobSource(await response.blob()),formats:library.ALL_FORMATS});inputs.push(input);
-          const track=await input.getPrimaryVideoTrack();if(!track||!await track.canDecode())throw new Error(`浏览器不能逐帧解码“${media.name||id}”，请尝试兼容实时录制。`);
+          const track=await input.getPrimaryVideoTrack();if(!track||!await track.canDecode())throw new Error(`浏览器不能逐帧解码“${media.name||id}”，请换用新版浏览器，或下载原片。`);
           const first=await track.getFirstTimestamp(),end=await track.computeDuration(),offset=Math.max(0,Number(clip.in??clip.trim_start)||0);
           if(!Number.isFinite(first)||!Number.isFinite(end)||end<=first||offset>=end)throw new Error(`“${media.name||id}”的源视频范围或裁剪起点无效。`);
           const times=plan.map(frame=>Math.min(Math.max(first,offset+frame.time-clip.start),end-.000001));
@@ -202,7 +203,9 @@ window.CloudExport = (() => {
         const source=offline.createBufferSource(),gain=offline.createGain();source.buffer=buffer;gain.gain.value=clamp(clip.volume??1,0,3);source.connect(gain);gain.connect(offline.destination);
         source.start(Math.round(clip.start*sampleRate)/sampleRate,offset,length);
       }
-      emit('mixing',14,'正在按固定 48 kHz 采样时间混合对白与视频原声…',true);
+      stats.effects_video_events=effects?.visualCount||0;
+      stats.effects_sound_events=effects?.scheduleAudio(offline)||0;
+      emit('mixing',14,stats.effects_sound_events?'正在保留视频原声并合成轻量提示音…':'正在按固定 48 kHz 采样时间混合对白与视频原声…',true);
       const mixed=await offline.startRendering();check(signal);
       if(mixed.length!==sampleFrames||mixed.sampleRate!==sampleRate)throw new Error('离线音频采样长度与时间轴不一致，导出已停止。');
       const target=new library.BufferTarget();output=new library.Output({format:new library.Mp4OutputFormat({fastStart:'in-memory'}),target});
@@ -220,11 +223,12 @@ window.CloudExport = (() => {
           }
           check(signal);const drawStarted=performance.now();ctx.fillStyle=clip?'#dfd4c4':'#0b0d10';ctx.fillRect(0,0,width,height);
           const image=resource?.image,sw=sample?.displayWidth||image?.naturalWidth,sh=sample?.displayHeight||image?.naturalHeight;
-          if(clip&&sw&&sh){const scale=Math.min(width/sw,height/sh)*clamp(clip.scale??1,.3,3),x=(width-sw*scale)/2+(+clip.x||0)/project.width*width,y=(height-sh*scale)/2+(+clip.y||0)/project.height*height;if(sample)sample.draw(ctx,x,y,sw*scale,sh*scale);else ctx.drawImage(image,x,y,sw*scale,sh*scale);}
-          ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);
-          if(clip)textBlock(ctx,project.script?.title||project.name,{x:width*.5,y:height*.72,width:width*.84,size:width*.065,maxLines:3,layoutCache});
+          if(clip&&sw&&sh){const scale=Math.min(width/sw,height/sh)*clamp(clip.scale??1,.3,3)*(effects?.camera(time).scale||1),x=(width-sw*scale)/2+(+clip.x||0)/project.width*width,y=(height-sh*scale)/2+(+clip.y||0)/project.height*height;if(sample)sample.draw(ctx,x,y,sw*scale,sh*scale);else ctx.drawImage(image,x,y,sw*scale,sh*scale);}
+          if(project.settings?.show_title!==false||project.settings?.auto_caption!==false){ctx.fillStyle=shade;ctx.fillRect(0,0,width,height);}
+          if(clip&&project.settings?.show_title!==false)textBlock(ctx,project.script?.title||project.name,{x:width*.5,y:height*.72,width:width*.84,size:width*.065,maxLines:3,layoutCache});
           const caption=active('text',time);if(project.settings?.auto_caption!==false&&caption?.text)textBlock(ctx,caption.text,{x:width*.5+(+caption.x||0)/project.width*width,y:height*.865+(+caption.y||0)/project.height*height,width:width*.84,size:(caption.font_size||project.settings?.subtitle_size||42)/project.width*width,color:caption.color||project.settings?.subtitle_color||'#FFFFFF',background:true,maxLines:5,layoutCache});
           const fx=active('fx',time);if(project.settings?.brand_mark||fx){ctx.fillStyle='rgba(20,32,34,.8)';ctx.fillRect(width*.06,height*.05,width*.38,width*.07);textBlock(ctx,fx?.text||fx?.title||'小都说财税',{x:width*.25,y:height*.05+width*.035,width:width*.34,size:width*.034,maxLines:1,layoutCache});}
+          effects?.draw(ctx,time,width,height);
           const drawing=performance.now()-drawStarted;stats.canvas_draws++;stats.total_draw_ms+=drawing;stats.max_draw_ms=Math.max(stats.max_draw_ms,drawing);
           const encoding=performance.now();await videoSource.add(time,1/fps);stats.max_encode_wait_ms=Math.max(stats.max_encode_wait_ms,performance.now()-encoding);
           emit('encoding',16+Math.floor((frame.index+1)/frameCount*72),`逐帧编码 ${frame.index+1} / ${frameCount} 帧 · ${codecs.video==='avc'?'H.264':'VP9'}`);
@@ -350,8 +354,8 @@ window.CloudExport = (() => {
             }
           }
         }
-        ctx.fillStyle=shade; ctx.fillRect(0,0,width,height);
-        if (c) textBlock(ctx,project.script?.title||project.name,{x:width*.5,y:height*.72,width:width*.84,size:width*.065,maxLines:3,layoutCache});
+        if(project.settings?.show_title!==false||project.settings?.auto_caption!==false){ctx.fillStyle=shade; ctx.fillRect(0,0,width,height);}
+        if (c&&project.settings?.show_title!==false) textBlock(ctx,project.script?.title||project.name,{x:width*.5,y:height*.72,width:width*.84,size:width*.065,maxLines:3,layoutCache});
         if (project.settings?.auto_caption!==false) {
           const caption = active('text',time).at(-1);
           if (caption?.text) textBlock(ctx,caption.text,{x:width*.5+(+caption.x||0)/project.width*width,y:height*.865+(+caption.y||0)/project.height*height,width:width*.84,size:(caption.font_size||project.settings?.subtitle_size||42)/project.width*width,color:caption.color||project.settings?.subtitle_color||'#FFFFFF',background:true,maxLines:5,layoutCache});
