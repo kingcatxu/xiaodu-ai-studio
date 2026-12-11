@@ -75,8 +75,8 @@ test('B generation binds each actor and complete dialogue, keeps native audio an
   let job=await call(env,'/api/jobs',{project_id:project.id,kind:'pipeline',options:{video_engine:'happywan',happywan_mode:'audio_track',video:true,voice:true,render:false}});
   assert.deepEqual(job.steps.map(s=>s.kind),['voice','video','assemble']);job=await drive(env,job);assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(seen.polls,1);assert.equal(seen.speech||0,0);
   assert.equal(seen.input.media.filter(m=>m.type==='reference_image').length,2);assert.equal(seen.input.media.filter(m=>m.type==='reference_audio').length,4);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);
-  assert.match(seen.input.prompt,/固定形象设定：小都是年轻成年女性棕熊/);
-  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_urban_v3','portrait_owner_urban_v3']);
+  assert.match(seen.input.prompt,/固定形象设定：小都是写实成年女性栏目主持/);
+  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_human_v4','portrait_owner_urban_v3']);
   const output=await CloudDB.get(env,'projects',project.id),video=output.clips.filter(c=>c.track==='video');
   assert.equal(video.length,1);assert.equal(video[0].native_audio,true);assert.equal(video[0].volume,1);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);
   assert.ok(output.clips.filter(c=>c.track==='text').every(c=>!c.enabled&&c.timing_source==='script_estimate'));assert.equal(output.settings.auto_caption,false);assert.equal(output.settings.caption_timing,'estimated');
@@ -106,6 +106,42 @@ test('queued production keeps its selected appearance when the live actor change
   assert.equal((await CloudDB.get(env,'actors','owner')).active_visual_version_id,'owner_classic_v1');
 });
 
+test('human XiaoDu production submits its frozen v4 image and fixed dialogue after the live actor switches back to bear v3',async t=>{
+  const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
+  const human=await CloudDB.get(env,'actors','xiaodu');
+  assert.equal(human.active_visual_version_id,'xiaodu_human_v4');
+  const images=[
+    ['portrait_xiaodu_human_v4','human-v4',Buffer.from([137,80,78,71,104,117,109,97,110,52])],
+    ['portrait_xiaodu_urban_v3','bear-v3',Buffer.from([137,80,78,71,98,101,97,114,51])]
+  ];
+  for(const [id,name,bytes] of images){
+    const asset=await CloudDB.get(env,'assets',id),key=`uploads/test/${name}.png`;
+    assert.ok(asset,`${id} remains available`);
+    await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'image/png'}});
+    await CloudDB.put(env,'assets',{...asset,url:'/media/'+key,mime:'image/png'});
+  }
+  const initial=await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{}});
+  const queued=await CloudDB.get(env,'jobs',initial.id);
+  assert.deepEqual(queued._draft.settings.actor_visual_snapshots.xiaodu,{
+    portrait_asset_id:'portrait_xiaodu_human_v4',visual_version_id:'xiaodu_human_v4',look:human.look
+  });
+  await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_urban_v3',expected_active_id:'xiaodu_human_v4'});
+  const job=await drive(env,initial);assert.equal(job.status,'completed',job.error);
+  const references=job.result.reference_sources.filter(item=>item.kind==='image'),submittedImages=seen.input.media.filter(item=>item.type==='reference_image');
+  assert.deepEqual(references.map(item=>item.asset_id),['portrait_xiaodu_human_v4','portrait_owner_urban_v3']);
+  assert.equal(submittedImages[0].url,`data:image/png;base64,${images[0][2].toString('base64')}`);
+  assert.notEqual(submittedImages[0].url,`data:image/png;base64,${images[1][2].toString('base64')}`);
+  assert.ok(seen.input.prompt.includes(human.look));
+  assert.match(seen.input.prompt,/固定形象设定：小都是写实成年女性栏目主持/);
+  assert.doesNotMatch(seen.input.prompt,/女性棕熊|因为熊的形象|从熊或其他人物/);
+  assert.match(seen.input.prompt,/@图1中的小都，整片声线以@音频1为声音锚/);
+  assert.deepEqual(job.result.reference_sources.filter(item=>item.kind==='dialogue_track').map(item=>item.asset_id),['brand_cache_intro','dialogue_owner','dialogue_xiaodu','brand_cache_outro']);
+  const current=await CloudDB.get(env,'actors','xiaodu');
+  assert.equal(current.active_visual_version_id,'xiaodu_urban_v3');
+  assert.deepEqual(current.voice,human.voice);assert.equal(current.sample_asset_id,human.sample_asset_id);
+  assert.equal(seen.speech||0,0);assert.equal(seen.submits,1);
+});
+
 test('empty drafts freeze default casting and the single actor option before automatic planning',async t=>{
   const {env,project}=await fixture(t);
   await call(env,'/api/settings',{tts:{api_key:'test-planning-voice'}},'PATCH');
@@ -113,7 +149,7 @@ test('empty drafts freeze default casting and the single actor option before aut
     const copy=await CloudDB.put(env,'projects',{...project,id:project.id+'_'+index,scenes:[],clips:[]});
     const created=await call(env,'/api/jobs',{project_id:copy.id,kind:'pipeline',options:{...options,regenerate_script:true,video:true,voice:true}});
     const saved=await CloudDB.get(env,'jobs',created.id);
-    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,`${id}_urban_v3`);
+    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,id==='xiaodu'?'xiaodu_human_v4':`${id}_urban_v3`);
   }
 });
 
@@ -130,7 +166,7 @@ test('B voice anchors use the longest existing dialogue per actor without exceed
   const {prompt,media}=seen.input;assert.equal(media.length,12);assert.equal(media.filter(item=>item.type==='reference_audio').length,10);assert.equal(seen.speech||0,0);
   assert.match(prompt,/@图2中的店主，整片声线以@音频2为声音锚/);assert.match(prompt,/@图1中的小都，整片声线以@音频9为声音锚/);
   assert.match(prompt,/@音频1、@音频3、@音频5、@音频7、@音频9、@音频10均是小都自己的实际对白/);
-  assert.match(prompt,/不要从熊或其他人物的外貌、体型推断声线/);assert.match(prompt,/正常原速，不变声/);
+  assert.match(prompt,/不要从角色的外貌、体型推断声线/);assert.match(prompt,/正常原速，不变声/);
   const references=job.result.reference_sources.filter(item=>item.kind==='dialogue_track');
   assert.deepEqual(references.map(item=>[item.index,item.actor_id,item.image_index]),[[1,'xiaodu',1],...scenes.map((scene,index)=>[index+2,scene.actor_id,index%2===0?2:1]),[10,'xiaodu',1]]);
   assert.deepEqual(references.filter(item=>item.voice_anchor).map(item=>item.index),[2,9]);assert.ok(references.every(item=>/^sha256:[a-f0-9]{64}$/.test(item.voice_fingerprint)));

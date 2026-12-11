@@ -1,4 +1,5 @@
 import { CloudCharacterStyles } from './character-styles.js';
+import { CloudXiaoduHuman } from './character-human.js';
 
 // Versioned character art. An appearance change never rewrites voice settings,
 // finished projects, paid task snapshots, or their review/export revisions.
@@ -45,7 +46,7 @@ export const CloudAppearance = (() => {
       fail(409,'小都形象设置同时发生更新，请重新载入后继续。');
   }
 
-  async function ensure(env, db) {
+  async function ensureUrban(env, db) {
     const rollout = 'cast_appearance_urban_v3';
     if(await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(rollout).first())return;
     await ensureLegacy(env, db);
@@ -83,6 +84,38 @@ export const CloudAppearance = (() => {
         fail(409, `${actor.name}的形象设置同时发生更新，请重新载入后继续。`);
     }
     await env.DB.prepare('INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)').bind(rollout,db.now()).run();
+  }
+
+  async function ensureHuman(env, db) {
+    const marker='xiaodu_appearance_human_v4';
+    if(await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(marker).first())return;
+    const actor=await db.get(env,'actors','xiaodu');
+    if(!actor)fail(409,'小都角色记录缺失，尚未添加写实人像。');
+    const style=CloudXiaoduHuman, stamp=db.now();
+    const current={id:style.id,label:style.label,portrait_asset_id:style.asset_id,
+      preview_asset_id:style.asset_id,portrait_url:style.url,preview_url:style.url,
+      look:style.look,created_at:stamp};
+    const versions=[...(Array.isArray(actor.visual_versions)?actor.visual_versions:[])].filter(v=>v.id!==style.id);
+    versions.push(current);
+    const updated=db.stamp({...withVersion(actor,current),visual_versions:versions});
+    const asset=db.stamp({id:style.asset_id,name:style.name,kind:'image',mime:'image/webp',url:style.url,
+      duration:0,width:style.width,height:style.height,size:style.size,sha256:style.sha256,
+      origin:'character-version',actor_id:actor.id,visual_version_id:style.id,created_at:stamp});
+    const results=await env.DB.batch([
+      db.putStatement(env,'assets',asset,true),
+      env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='actors' AND id='xiaodu' AND payload=? AND NOT EXISTS(SELECT 1 FROM metadata WHERE key=?)")
+        .bind(JSON.stringify(updated),updated.updated_at,JSON.stringify(actor),marker),
+      env.DB.prepare("INSERT OR IGNORE INTO metadata(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='actors' AND id='xiaodu' AND json_extract(payload,'$.active_visual_version_id')=?)")
+        .bind(marker,stamp,style.id)
+    ]);
+    if(results[1].meta?.changes!==1&&!await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(marker).first())
+      fail(409,'小都形象设置同时发生更新，请重新载入后继续。');
+  }
+
+  async function ensure(env, db) {
+    await ensureUrban(env, db);
+    // Independent marker: an existing v3 rollout must not skip the v4 addition.
+    await ensureHuman(env, db);
   }
 
   async function activate(env, db, actorId, payload) {

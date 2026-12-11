@@ -21,7 +21,7 @@ async function drive(env,job){for(let i=0;i<20&&['queued','running'].includes(jo
 test('new manual draft inserts exact idempotent XiaoDu bookends and uses the active visual snapshot',async t=>{
   const env=await fixture(t),old=JSON.stringify(await CloudDB.get(env,'projects','project_demo')),p=await draft(env,[story]),ctx=await context(env);
   assert.equal(p.settings.brand_bookends,true);assert.equal(p.scenes.length,3);assert.equal(p.scenes[0].text,CloudBranding.intro);assert.equal(p.scenes.at(-1).text,CloudBranding.outro);assert.ok(p.scenes.filter(s=>s.brand_role).every(s=>s.actor_id==='xiaodu'));
-  assert.equal(p.settings.actor_visual_snapshots.xiaodu.visual_version_id,'xiaodu_urban_v3');
+  assert.equal(p.settings.actor_visual_snapshots.xiaodu.visual_version_id,'xiaodu_human_v4');
   const before=JSON.stringify(p);CloudBranding.ensure(p,ctx);assert.equal(JSON.stringify(p),before);
   assert.equal(JSON.stringify(await CloudDB.get(env,'projects','project_demo')),old);
   const normalized=CloudBranding.script({hook:'小都：大家好，我是小都。',body:'小都：大家好，我是小都。\n店主：这一笔退款，咱们再认真核对一次。',cta:'小都：关注小都，企业经营不迷路。'});
@@ -34,7 +34,7 @@ test('45 second planning includes both bookends and has no millisecond overflow 
     const script={hook:'小都：'+CloudBranding.intro,body:lines.map(text=>'小都：'+text).join('\n'),cta:'小都：'+CloudBranding.outro};
     const planned=CloudJobs.storyboard({...p,script},ctx,{duration:45,actor_ids:['xiaodu']});
     assert.equal(Math.round(planned.scenes.reduce((sum,s)=>sum+s.duration,0)*1000),45000);
-    assert.equal(planned.scenes[0].duration,3);assert.equal(planned.scenes.at(-1).duration,4);assert.ok(planned.scenes.every(s=>s.asset_id==='portrait_xiaodu_urban_v3'));
+    assert.equal(planned.scenes[0].duration,3);assert.equal(planned.scenes.at(-1).duration,4);assert.ok(planned.scenes.every(s=>s.asset_id==='portrait_xiaodu_human_v4'));
     assert.equal(planned.scenes.length,lines.length+2);
   }
   const tooMany=Array.from({length:9},(_,i)=>({...story,id:'core_'+i}));

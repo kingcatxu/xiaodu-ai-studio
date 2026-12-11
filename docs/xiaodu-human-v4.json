@@ -1,0 +1,32 @@
+{
+  "version_id": "xiaodu_human_v4",
+  "actor_id": "xiaodu",
+  "label": "写实人像 · v4",
+  "date": "2026-12-11",
+  "tool": "image_gen.imagegen",
+  "source": {
+    "file_name": "1c2d958262b2b2defcf6715642165891.webp",
+    "sha256": "ab4a4f950053dff8a0f38bbdd6180e281f9df0c44fcbca234bdfc61a58a13539",
+    "width": 2048,
+    "height": 2048
+  },
+  "prompt": "Use case: identity-preserve. Asset type: a new recurring female human presenter reference for the Chinese business-finance IP 小都. Input image 1 is the user's face and hairstyle reference. Create one photorealistic full-body character portrait of the same adult woman. Preserve her recognizable facial identity very closely: softly oval face, almond-shaped dark brown eyes, neat natural eyebrows, small straight nose, rose-pink lips, fair natural skin texture, and the dark chin-length side-parted bob with the same subtle volume and side sweep. Keep her age clearly adult, around mid twenties, with natural adult body proportions and a slim but healthy build. Warm, calm, approachable expression with a small natural smile, facing almost front; relaxed confident standing posture, one hand making a modest welcoming gesture, the other relaxed. Contemporary finance and business presenter wardrobe: fitted matte graphite-black sleeveless tailored vest over a simple opaque ivory short-sleeved knit top, high-waisted charcoal straight-leg tailored trousers, clean ivory low-top sneakers, one small understated silver geometric brooch on the vest. No green or teal clothing. Premium realistic studio fashion portrait, subtle realistic skin and fabric detail, soft even illumination, no heavy beauty filter or exaggerated eyes, no plastic skin. Single figure only, complete head to shoes visible, centered vertical composition with breathing room. Genuine transparent alpha background, no backdrop or floor. Create a clean reference asset without copying screenshot labels or platform graphics: no text, no watermark, no AI-generation labels, no logos. This version is a HUMAN female presenter, with human ears and anatomy, not a bear, not a bear costume, not an animal-human hybrid and not a chibi cartoon. Keep the face and bob haircut faithful to the user's reference; outfit and full-body framing are the intended changes.",
+  "transparent_background": true,
+  "generated_source": {
+    "sha256": "1d040a32bac9765c873084058473c559069e6aefe608b65b869d246b72438576",
+    "format": "PNG",
+    "size": 1389195
+  },
+  "deployment_asset": {
+    "path": "assets/seed/actors/xiaodu-human-v4.webp",
+    "sha256": "71a443cf237a44552b1d887e0017ff83568d77f86a9c0cfc0d99271e525903b9",
+    "size": 123176,
+    "width": 1024,
+    "height": 1536,
+    "alpha": true,
+    "webp_quality": 94,
+    "alpha_quality": 100
+  },
+  "voice": "Preserve existing voice object and samples unchanged; no new voice is selected or cloned.",
+  "migration": "Independent xiaodu_appearance_human_v4 marker, preserving v1/v2/v3, other actors, jobs and historical projects."
+}
