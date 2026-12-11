@@ -134,6 +134,14 @@ window.CloudExport = (() => {
       return clip.track==='video'&&Number(clip.volume)>0&&media?.kind==='video'&&(media.pipeline_audio==='native_happywan'||clip.native_audio===true);
     });
   }
+  function prepareEffects(project,options){
+    const branded=project.settings?.brand_bookends===true&&project.settings?.brand_bookends_version===1;
+    const runtime=window.StudioEffects;
+    if(branded&&typeof runtime?.prepare!=='function')throw new Error('固定片头片尾的特效组件未加载，已停止导出。请刷新工作台后重试。');
+    const effects=typeof runtime?.prepare==='function'?runtime.prepare(project,options):null;
+    if(branded&&!effects)throw new Error('固定片头片尾的特效计划未准备好，已停止导出。请刷新作品后重试。');
+    return effects;
+  }
   let bunnyPromise;
   function loadFrameLibrary(){return window.Mediabunny?Promise.resolve(window.Mediabunny):(bunnyPromise ||= import('/vendor/mediabunny.min.mjs'));}
   async function frameCodecs(library,width,height,fps,bitrate){
@@ -158,7 +166,7 @@ window.CloudExport = (() => {
     if(timelineDuration>180)throw new Error('逐帧导出目前支持最长 180 秒。');
     const frameCount=Math.ceil(timelineDuration*fps-1e-7),duration=frameCount/fps,sampleRate=48000,sampleFrames=Math.round(duration*sampleRate);
     const bitrate=Math.min(5000000,Math.max(500000,Math.floor(35*1024*1024*8/duration)-128000));
-    const effects=window.StudioEffects?.prepare(project,{duration});
+    const effects=prepareEffects(project,{duration});
     const stats={target_fps:fps,canvas_draws:0,encoded_video_frames:0,encoded_audio_packets:0,audio_sample_rate:sampleRate,audio_sample_frames:sampleFrames,total_draw_ms:0,max_draw_ms:0,max_encode_wait_ms:0,source_frame_error_max_ms:0,source_frame_error_mean_ms:0,recording_elapsed_ms:0,progress_updates:0,output_duration_seconds:duration,timeline_duration_seconds:timelineDuration};
     let output,finished=false,sourceErrorTotal=0,sourceSamples=0,lastProgress=-Infinity;
     const started=performance.now(),inputs=[],iterators=[],images=new Map(),resources=new Map(),assetMap=new Map(assets.map(a=>[a.id,a])),sceneMap=new Map((project.scenes||[]).map(s=>[s.id,s])),actorMap=new Map(actors.map(a=>[a.id,a]));
@@ -265,6 +273,9 @@ window.CloudExport = (() => {
     const duration = Math.max(0,...clips.map(c=>c.start+c.duration));
     if (!duration) throw new Error('时间轴没有可导出的内容。');
     if (duration > 180) throw new Error('浏览器导出目前支持最长 180 秒，请缩短时间轴后再试。');
+    const effects=prepareEffects(project,{duration});
+    renderStats.effects_video_events=effects?.visualCount||0;
+    renderStats.effects_sound_events=0;
     check(signal);
     const AC = window.AudioContext || window.webkitAudioContext;
     const audioContext = options.audioContext || new AC();
@@ -349,7 +360,7 @@ window.CloudExport = (() => {
           if (source) {
             const sw = source.videoWidth || source.naturalWidth, sh = source.videoHeight || source.naturalHeight;
             if (sw && sh) {
-              const scale = Math.min(width/sw,height/sh)*clamp(c.scale??1,.3,3);
+              const scale = Math.min(width/sw,height/sh)*clamp(c.scale??1,.3,3)*(effects?.camera(time).scale||1);
               ctx.drawImage(source,(width-sw*scale)/2+(+c.x||0)/project.width*width,(height-sh*scale)/2+(+c.y||0)/project.height*height,sw*scale,sh*scale);
             }
           }
@@ -365,6 +376,7 @@ window.CloudExport = (() => {
           ctx.fillStyle='rgba(20,32,34,.8)'; ctx.fillRect(width*.06,height*.05,width*.38,width*.07);
           textBlock(ctx,fx?.text||fx?.title||'小都说财税',{x:width*.25,y:height*.05+width*.035,width:width*.34,size:width*.034,maxLines:1,layoutCache});
         }
+        effects?.draw(ctx,time,width,height);
       };
       paint(0);
       stream = canvas.captureStream(fps);
@@ -395,6 +407,7 @@ window.CloudExport = (() => {
         const source=audioContext.createBufferSource(), gain=audioContext.createGain(); source.buffer=buffer; gain.gain.value=clamp(c.volume??1,0,3); source.connect(gain); gain.connect(destination);
         source.start(base+c.start,offset,durationToPlay); sources.push(source);
       }
+      renderStats.effects_sound_events=effects?.scheduleAudio(audioContext,{destination,origin:base,onSource:source=>sources.push(source)})||0;
       onProgress({stage:'recording',progress:10,message:'正在按时间轴录制，请保持此页面在前台…',time:0,duration});
       const tick = () => {
         if (internalController.signal.aborted || signal?.aborted || recorder.state==='inactive') return;

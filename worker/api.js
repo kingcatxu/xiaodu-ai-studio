@@ -1,6 +1,8 @@
 import { CloudDB } from './db.js';
 import { CloudJobs } from './jobs.js';
 import { CloudEffects } from './effects.js';
+import { CloudBranding } from './branding.js';
+import { CloudAppearance } from './appearance.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -34,9 +36,10 @@ export const CloudAPI = (() => {
     try { const value = raw ? JSON.parse(raw) : {}; if (!object(value)) fail(400, '请求须为 JSON 对象。'); return value; }
     catch (error) { if (error.status) throw error; fail(400, 'JSON 格式无效。'); }
   }
-  async function get(env, collection, id) {
+  async function get(env, collection, id, includeDeleted = false) {
     const value = await CloudDB.get(env, collection, id);
     if (!value) fail(404, '记录不存在。');
+    if (collection === 'projects' && value.deleted_at && !includeDeleted) fail(410, '作品已移入已删除，请先恢复后再操作。');
     return value;
   }
   function refs(project) {
@@ -109,6 +112,7 @@ export const CloudAPI = (() => {
     const project = { ...base, ...fields, settings:{ ...base.settings, ...(fields.settings || {}) } };
     if (project.settings) delete project.settings.effects_plan;
     if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
     return CloudDB.put(env, 'projects', project);
@@ -232,16 +236,19 @@ export const CloudAPI = (() => {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
       const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
       const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
-      state.project = url.searchParams.get('project_id') ? await get(env,'projects',url.searchParams.get('project_id')) : state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || await newProject(env,{});
+      state.projects = state.projects.filter(project => !project.deleted_at);
+      const requested = url.searchParams.get('project_id');
+      state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || await newProject(env,{});
       if (!state.projects.length) state.projects = [state.project];
-      state.jobs = state.jobs.slice(0,100);
+      const activeProjects = new Set(state.projects.map(project => project.id));
+      state.jobs = state.jobs.filter(job => activeProjects.has(job.project_id)).slice(0,100);
       state.reviews = state.reviews.filter(row => row.project_id === state.project.id);
       state.versions = state.versions.filter(row => row.project_id === state.project.id);
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
       return json(state);
     }
     if (path === '/api/projects') {
-      if (method === 'GET') return json(await CloudDB.list(env,'projects'));
+      if (method === 'GET') { const scope = url.searchParams.get('scope') || 'active'; if (!['active','deleted'].includes(scope)) fail(400,'作品范围须为 active 或 deleted。'); return json((await CloudDB.list(env,'projects')).filter(project => Boolean(project.deleted_at) === (scope === 'deleted'))); }
       if (method === 'POST') { const payload = await body(request); allowed(payload,PROJECT_FIELDS,'项目包含未知字段。'); return json(await newProject(env,payload),201); }
     }
     if (path === '/api/projects/import' && method === 'POST') {
@@ -254,7 +261,15 @@ export const CloudAPI = (() => {
     }
     let match = /^\/api\/projects\/([^/]+)$/.exec(path);
     if (match) {
-      const current = await get(env,'projects',match[1]);
+      const current = await get(env,'projects',match[1],method === 'DELETE');
+      if (method === 'DELETE') {
+        const payload = await body(request); allowed(payload,new Set(['expected_revision']),'删除作品只接受预期版本。');
+        if (!('expected_revision' in payload)) fail(428,'删除作品需要 expected_revision。');
+        number(payload.expected_revision,'预期版本',1,100000000,true);
+        const project = await CloudDB.setProjectDeleted(env,current.id,payload.expected_revision,true);
+        const remaining = (await CloudDB.list(env,'projects')).filter(item => !item.deleted_at);
+        return json({ok:true,project,next_project_id:remaining.find(item => item.settings?.video_engine === 'happywan' && item.settings?.happywan_mode === 'audio_track')?.id || remaining[0]?.id || null});
+      }
       if (method === 'GET') return json(current);
       if (method === 'PATCH') {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
@@ -276,6 +291,13 @@ export const CloudAPI = (() => {
         if ('settings' in patch) { const old=current.settings || {},next=patch.settings,visualOnly=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']); contentChange ||= [...new Set([...Object.keys(old),...Object.keys(next)])].some(key => !visualOnly.has(key) && !same(old[key],next[key])); }
         return json(await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange));
       }
+    }
+    match = /^\/api\/projects\/([^/]+)\/restore$/.exec(path);
+    if (match && method === 'POST') {
+      const payload = await body(request); allowed(payload,new Set(['expected_revision']),'恢复作品只接受预期版本。');
+      if (!('expected_revision' in payload)) fail(428,'恢复作品需要 expected_revision。');
+      number(payload.expected_revision,'预期版本',1,100000000,true);
+      return json(await CloudDB.setProjectDeleted(env,match[1],payload.expected_revision,false));
     }
     match = /^\/api\/projects\/([^/]+)\/download$/.exec(path);
     if (match && method === 'GET') {
@@ -305,12 +327,14 @@ export const CloudAPI = (() => {
       if(!project.clips?.length&&!findings.some(row=>row.code==='NO_CLIPS'))findings.push({level:'error',code:'NO_CLIPS',message:'项目时间轴为空。'});
       if(payload.decision==='approved'&&findings.some(row=>row.level==='error'))fail(409,'存在阻断问题：'+findings.filter(row=>row.level==='error').map(row=>row.message).join('；'));
       const review=CloudDB.stamp({id:CloudDB.uid('review'),project_id:project.id,project_revision:project.revision,status:payload.decision,findings,reviewer,note});
-      const insert=env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT 'reviews',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=?)").bind(review.id,JSON.stringify(review),review.created_at,review.updated_at,project.id,project.revision);
-      const update=env.DB.prepare("UPDATE records SET payload=json_set(payload,'$.review_status',?,'$.updated_at',?),updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=?").bind(payload.decision,review.updated_at,review.updated_at,project.id,project.revision);
+      const insert=env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT 'reviews',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL)").bind(review.id,JSON.stringify(review),review.created_at,review.updated_at,project.id,project.revision);
+      const update=env.DB.prepare("UPDATE records SET payload=json_set(payload,'$.review_status',?,'$.updated_at',?),updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL").bind(payload.decision,review.updated_at,review.updated_at,project.id,project.revision);
       const results=await env.DB.batch([insert,update]);if(results[0].meta?.changes!==1||results[1].meta?.changes!==1)fail(409,'审核过程中项目已更新，请重新审核。');
       return json(review);
     }
     if(path==='/api/actors'&&method==='GET')return json(await CloudDB.list(env,'actors'));
+    match=/^\/api\/actors\/([^/]+)\/appearance$/.exec(path);
+    if(match&&method==='POST')return json(await CloudAppearance.activate(env,CloudDB,match[1],await body(request)));
     match=/^\/api\/actors\/([^/]+)$/.exec(path);
     if(match&&method==='PATCH') {
       const payload=await body(request),actor=await get(env,'actors',match[1]);

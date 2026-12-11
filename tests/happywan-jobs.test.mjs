@@ -8,6 +8,7 @@ import {createLocalEnv} from '../scripts/local-bindings.mjs';
 import {CloudDB} from '../worker/db.js';
 import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
+import {CloudBranding} from '../worker/branding.js';
 
 const endpoint='https://test-workspace.cn-beijing.maas.aliyuncs.com';
 // Exact storage hostname observed in a successful production HappyWan task.
@@ -28,7 +29,7 @@ async function fixture(t,{configured=true,tracks=true}={}){
   const project=CloudDB.createProject('退款记录的同一份剧本','情景剧');project.script.body='店主：这笔退款在哪里？\n小都：先核对对应记录。';
   project.settings={...project.settings,video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false};project.scenes=[];
   for(const [index,id]of ['owner','xiaodu'].entries()){
-    const actor=await CloudDB.get(env,'actors',id),portrait=await CloudDB.get(env,'assets',`portrait_${id}`),key=`uploads/test/${id}.png`;
+    const actor=await CloudDB.get(env,'actors',id),portrait=await CloudDB.get(env,'assets',actor.portrait_asset_id||`portrait_${id}`),key=`uploads/test/${id}.png`;
     await env.BUCKET.put(key,new Uint8Array([137,80,78,71]),{httpMetadata:{contentType:'image/png'}});
     await CloudDB.put(env,'assets',{...portrait,url:'/media/'+key,mime:'image/png'});
     const text=index?'先核对对应记录。':'这笔退款在哪里？',audioKey=`uploads/test/${id}.wav`,audioId=`dialogue_${id}`;
@@ -36,6 +37,13 @@ async function fixture(t,{configured=true,tracks=true}={}){
     const voice_profile=CloudProviders.speechProfile(ttsConfig,actor);
     await CloudDB.put(env,'assets',{id:audioId,actor_id:id,text,voice_id:actor.voice.voiceId,model:voice_profile.model,voice_profile,voice_fingerprint:profileFingerprint(voice_profile),kind:'audio',mime:'audio/wav',url:'/media/'+audioKey,duration:3,created_at:'2026-12-11T10:00:00Z'});
     project.scenes.push({id:'scene_'+index,title:index?'小都回答':'店主提问',actor_id:id,text,caption:text,prompt:'柜台前自然对话',duration:3.24,asset_id:portrait.id,...(tracks?{audio_asset_id:audioId,audio_duration:3}:{})});
+  }
+  // Production now includes mandatory bookends. These are cached test-only
+  // exact-profile references; tests below still detect unexpected TTS charges.
+  const brandActor=await CloudDB.get(env,'actors','xiaodu');
+  for(const [role,text] of [['intro',CloudBranding.intro],['outro',CloudBranding.outro]]){
+    const voice_profile=CloudProviders.speechProfile(ttsConfig,brandActor,env,role==='intro'?{silence_duration:1000}:{});
+    await CloudDB.put(env,'assets',{id:'brand_cache_'+role,actor_id:'xiaodu',text,voice_id:brandActor.voice.voiceId,model:voice_profile.model,voice_profile,voice_fingerprint:profileFingerprint(voice_profile),kind:'audio',mime:'audio/wav',url:'/media/uploads/test/xiaodu.wav',duration:3,created_at:'2026-12-11T10:00:00Z'});
   }
   project.clips=[];return {env,project:await CloudDB.put(env,'projects',project)};
 }
@@ -66,7 +74,9 @@ test('B generation binds each actor and complete dialogue, keeps native audio an
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
   let job=await call(env,'/api/jobs',{project_id:project.id,kind:'pipeline',options:{video_engine:'happywan',happywan_mode:'audio_track',video:true,voice:true,render:false}});
   assert.deepEqual(job.steps.map(s=>s.kind),['voice','video','assemble']);job=await drive(env,job);assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(seen.polls,1);assert.equal(seen.speech||0,0);
-  assert.equal(seen.input.media.filter(m=>m.type==='reference_image').length,2);assert.equal(seen.input.media.filter(m=>m.type==='reference_audio').length,2);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);
+  assert.equal(seen.input.media.filter(m=>m.type==='reference_image').length,2);assert.equal(seen.input.media.filter(m=>m.type==='reference_audio').length,4);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);
+  assert.match(seen.input.prompt,/固定形象设定：小都是年轻成年女性棕熊/);
+  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_urban_v3','portrait_owner_urban_v3']);
   const output=await CloudDB.get(env,'projects',project.id),video=output.clips.filter(c=>c.track==='video');
   assert.equal(video.length,1);assert.equal(video[0].native_audio,true);assert.equal(video[0].volume,1);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);
   assert.ok(output.clips.filter(c=>c.track==='text').every(c=>!c.enabled&&c.timing_source==='script_estimate'));assert.equal(output.settings.auto_caption,false);assert.equal(output.settings.caption_timing,'estimated');
@@ -80,27 +90,50 @@ test('complete dialogue reuses matching TTS files and retains generated audio ra
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
   const initial=await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'audio_track'}}),job=await drive(env,initial);
   assert.equal(job.status,'completed',job.error);assert.equal(seen.speech||0,0);assert.equal(seen.submits,1);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);assert.match(seen.input.prompt,/直接使用@音频2的人声音轨/);
-  const raw=await CloudDB.get(env,'jobs',job.id);assert.ok(Object.values(raw._media.voice).every(r=>r.reused));assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='dialogue_track').map(r=>r.asset_id),['dialogue_owner','dialogue_xiaodu']);
+  const raw=await CloudDB.get(env,'jobs',job.id);assert.ok(Object.values(raw._media.voice).every(r=>r.reused));assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='dialogue_track').map(r=>r.asset_id),['brand_cache_intro','dialogue_owner','dialogue_xiaodu','brand_cache_outro']);
   const output=await CloudDB.get(env,'projects',project.id);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);assert.ok(output.scenes.every(s=>s.reference_audio_asset_id&&!s.audio_asset_id));
+});
+
+test('queued production keeps its selected appearance when the live actor changes before submission',async t=>{
+  const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
+  const before=await CloudDB.get(env,'actors','owner');
+  const initial=await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{}});
+  await call(env,'/api/actors/owner/appearance',{version_id:'owner_classic_v1',expected_active_id:'owner_urban_v3'});
+  const job=await drive(env,initial);
+  assert.equal(job.status,'completed',job.error);
+  assert.ok(seen.input.prompt.includes(before.look));
+  assert.ok(job.result.reference_sources.some(r=>r.kind==='image'&&r.actor_id==='owner'&&r.asset_id==='portrait_owner_urban_v3'));
+  assert.equal((await CloudDB.get(env,'actors','owner')).active_visual_version_id,'owner_classic_v1');
+});
+
+test('empty drafts freeze default casting and the single actor option before automatic planning',async t=>{
+  const {env,project}=await fixture(t);
+  await call(env,'/api/settings',{tts:{api_key:'test-planning-voice'}},'PATCH');
+  for(const [index,options,ids] of [[0,{},['xiaodu','owner','accountantChen']],[1,{actor_id:'engineerLin'},['xiaodu','engineerLin']]]){
+    const copy=await CloudDB.put(env,'projects',{...project,id:project.id+'_'+index,scenes:[],clips:[]});
+    const created=await call(env,'/api/jobs',{project_id:copy.id,kind:'pipeline',options:{...options,regenerate_script:true,video:true,voice:true}});
+    const saved=await CloudDB.get(env,'jobs',created.id);
+    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,`${id}_urban_v3`);
+  }
 });
 
 test('B voice anchors use the longest existing dialogue per actor without exceeding ten audio references',async t=>{
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
   const scenes=[];
-  for(let index=0;index<10;index++){
-    const template=project.scenes[index%2],old=await CloudDB.get(env,'assets',template.audio_asset_id),duration=index===9?4:3;
+  for(let index=0;index<8;index++){
+    const template=project.scenes[index%2],old=await CloudDB.get(env,'assets',template.audio_asset_id),duration=index===7?4:3;
     const asset=await CloudDB.put(env,'assets',{...old,id:'ten_dialogue_'+index,duration});
     scenes.push({...template,id:'ten_scene_'+index,title:'对白 '+(index+1),duration:duration+.24,audio_asset_id:asset.id});
   }
   await CloudDB.put(env,'projects',{...project,scenes});
   const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{render:false}}));assert.equal(job.status,'completed',job.error);
   const {prompt,media}=seen.input;assert.equal(media.length,12);assert.equal(media.filter(item=>item.type==='reference_audio').length,10);assert.equal(seen.speech||0,0);
-  assert.match(prompt,/@图1中的店主，整片声线以@音频1为声音锚/);assert.match(prompt,/@图2中的小都，整片声线以@音频10为声音锚/);
-  assert.match(prompt,/@音频2、@音频4、@音频6、@音频8、@音频10均是小都自己的实际对白/);
+  assert.match(prompt,/@图2中的店主，整片声线以@音频2为声音锚/);assert.match(prompt,/@图1中的小都，整片声线以@音频9为声音锚/);
+  assert.match(prompt,/@音频1、@音频3、@音频5、@音频7、@音频9、@音频10均是小都自己的实际对白/);
   assert.match(prompt,/不要从熊或其他人物的外貌、体型推断声线/);assert.match(prompt,/正常原速，不变声/);
   const references=job.result.reference_sources.filter(item=>item.kind==='dialogue_track');
-  assert.deepEqual(references.map(item=>[item.index,item.actor_id,item.image_index]),scenes.map((scene,index)=>[index+1,scene.actor_id,index%2+1]));
-  assert.deepEqual(references.filter(item=>item.voice_anchor).map(item=>item.index),[1,10]);assert.ok(references.every(item=>/^sha256:[a-f0-9]{64}$/.test(item.voice_fingerprint)));
+  assert.deepEqual(references.map(item=>[item.index,item.actor_id,item.image_index]),[[1,'xiaodu',1],...scenes.map((scene,index)=>[index+2,scene.actor_id,index%2===0?2:1]),[10,'xiaodu',1]]);
+  assert.deepEqual(references.filter(item=>item.voice_anchor).map(item=>item.index),[2,9]);assert.ok(references.every(item=>/^sha256:[a-f0-9]{64}$/.test(item.voice_fingerprint)));
   // These assertions verify the request contract, not generated voice similarity.
   assert.equal(Object.hasOwn(seen.input,'voice_id'),false);assert.equal(Object.hasOwn(seen.input,'audio_track'),false);
 });
@@ -112,7 +145,7 @@ test('unprofiled historical and seed dialogue stays intact but is not treated as
   const before=JSON.stringify(await CloudDB.get(env,'projects',project.id)),assetBefore=JSON.stringify(await CloudDB.get(env,'assets',legacy.id));
   await assert.rejects(call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{}}),e=>e.status===400&&/配音服务/.test(e.message));
   const copied=await call(env,`/api/projects/${project.id}/happywan-b`,{expected_revision:1,request_id:'test-unprofiled-copy-b-001'});
-  assert.equal(copied.project.scenes[0].audio_asset_id,undefined);assert.equal(copied.project.scenes[1].audio_asset_id,'dialogue_xiaodu');
+  assert.equal(copied.project.scenes.find(scene=>scene.id===project.scenes[0].id).audio_asset_id,undefined);assert.equal(copied.project.scenes.find(scene=>scene.id===project.scenes[1].id).audio_asset_id,'dialogue_xiaodu');
   assert.equal(JSON.stringify(await CloudDB.get(env,'projects',project.id)),before);assert.equal(JSON.stringify(await CloudDB.get(env,'assets',legacy.id)),assetBefore);
   assert.equal(seen.speech||0,0);assert.equal(seen.submits||0,0);assert.equal((await CloudDB.list(env,'jobs')).length,0);
 });
@@ -217,7 +250,7 @@ test('new dialogue shorter than two seconds is retained and retry does not repea
   const audio=new Uint8Array(48044),view=new DataView(audio.buffer);for(const[offset,value]of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])audio.set(new TextEncoder().encode(value),offset);view.setUint32(4,audio.length-8,true);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,24000,true);view.setUint32(28,48000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);view.setUint32(40,48000,true);
   let calls=0;stub(t,{speech:async()=>{calls++;return{bytes:audio,mime:'audio/wav',duration:1,voice_id:'test-voice'};},submitHappyWan:async()=>{throw new Error('must not generate video');}});
   const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'audio_track'}}));assert.equal(job.status,'failed');assert.match(job.error,/不足.*2 秒/);assert.equal(calls,1);
-  const receipt=Object.values((await CloudDB.get(env,'jobs',job.id))._media.voice)[0];assert.equal(receipt.invalid_happywan_reference,true);assert.ok(await CloudDB.get(env,'assets',receipt.asset_id));
+  const receipt=Object.values((await CloudDB.get(env,'jobs',job.id))._media.voice).find(receipt=>receipt.invalid_happywan_reference);assert.equal(receipt.invalid_happywan_reference,true);assert.ok(await CloudDB.get(env,'assets',receipt.asset_id));
   await assert.rejects(call(env,`/api/jobs/${job.id}/retry`,{}),e=>e.status===409);await assert.rejects(call(env,`/api/jobs/${job.id}/fork`,{}),e=>e.status===409);assert.equal(calls,1);
 });
 
@@ -295,7 +328,7 @@ test('new TTS stores the actual HTTP voice profile and changing pitch creates a 
   };t.after(()=>{globalThis.fetch=previous;});
   stub(t,{submitHappyWan:async()=>{throw new Error('voice preparation must not generate a video');}});
   const options={scene_id:project.scenes[1].id},first=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'voice',options}));assert.equal(first.status,'completed',first.error);assert.equal(requests.length,1);
-  const asset=await CloudDB.get(env,'assets',first.id+'_voice_2'),request=requests[0],profile=asset.voice_profile;
+  const asset=await CloudDB.get(env,'assets',first.result.assets.find(asset=>asset.scene_id===options.scene_id).id),request=requests[0],profile=asset.voice_profile;
   assert.equal(profile.voice_id,'multi_female_yingtaowanzi_v3_uranus_bigtts');assert.equal(request.url,profile.service_url+'/api/v3/text-to-speech/'+encodeURIComponent(profile.voice_id)+'/streaming');
   assert.deepEqual(request.body,{text:project.scenes[1].text,model_id:profile.model,language_code:profile.language_code,output_format:profile.output_format,voice_settings:profile.voice_settings,enable_subtitle:profile.enable_subtitle});
   assert.deepEqual(profile.voice_settings,{speed:1.12,volume:1,pitch:0});assert.equal(asset.voice_fingerprint,profileFingerprint(profile));assert.equal(JSON.stringify(profile).includes('test-voice-profile-key'),false);
@@ -303,7 +336,7 @@ test('new TTS stores the actual HTTP voice profile and changing pitch creates a 
   const reused=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'voice',options}));assert.equal(reused.status,'completed',reused.error);assert.equal(requests.length,1);assert.equal((await CloudDB.get(env,'jobs',reused.id))._media.voice[options.scene_id].reused,true);
   actor.voice.pitch=1;await CloudDB.put(env,'actors',actor);
   const changed=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'voice',options}));assert.equal(changed.status,'completed',changed.error);assert.equal(requests.length,2);assert.equal(requests[1].body.voice_settings.pitch,1);
-  const next=await CloudDB.get(env,'assets',changed.id+'_voice_2');assert.notEqual(next.voice_fingerprint,asset.voice_fingerprint);assert.equal(JSON.stringify(await CloudDB.get(env,'assets',asset.id)),original);
+  const next=await CloudDB.get(env,'assets',changed.result.assets.find(asset=>asset.scene_id===options.scene_id).id);assert.notEqual(next.voice_fingerprint,asset.voice_fingerprint);assert.equal(JSON.stringify(await CloudDB.get(env,'assets',asset.id)),original);
 });
 
 test('B submission uses edited actor and dialogue while removing only recognized automatic prompt leftovers',async t=>{
@@ -313,18 +346,18 @@ test('B submission uses edited actor and dialogue while removing only recognized
   const boarded=await call(env,'/api/jobs',{project_id:project.id,kind:'storyboard',options:{actor_ids:['owner'],duration:12}});assert.equal(boarded.status,'completed',boarded.error);
   const current=await CloudDB.get(env,'projects',project.id),owner=await CloudDB.get(env,'actors','owner');
   assert.ok(current.scenes.every(scene=>!scene.prompt.includes('台词：')&&!scene.prompt.includes(owner.look)));
-  const oldText=current.scenes[0].text,scenes=structuredClone(current.scenes),oldPerformance='旧角色用沙哑的成年男低音说话';
+  const oldText=current.scenes[1].text,scenes=structuredClone(current.scenes),oldPerformance='旧角色用沙哑的成年男低音说话';
   // Reproduce a project generated before visual-only storyboard prompts existed.
-  scenes[0].prompt=`竖屏 9:16，中近景；${owner.look}，保持角色外观。${oldPerformance}；场景：柜台旁。右手将凭据放到桌上。台词：${oldText}；导演动作：抬起账单给镜头看。`;
-  scenes[0].actor_id='xiaodu';scenes[0].text='请逐笔核对这份退款凭据。';scenes[0].caption=scenes[0].text;
+  scenes[1].prompt=`竖屏 9:16，中近景；${owner.look}，保持角色外观。${oldPerformance}；场景：柜台旁。右手将凭据放到桌上。台词：${oldText}；导演动作：抬起账单给镜头看。`;
+  scenes[1].actor_id='xiaodu';scenes[1].text='请逐笔核对这份退款凭据。';scenes[1].caption=scenes[1].text;
   const handwritten='镜头沿柜台缓慢横移，保留店内自然光；导演动作：左手打开资料夹。';
-  scenes[1].actor_id='xiaodu';scenes[1].text='核对完成后保留原始记录。';scenes[1].caption=scenes[1].text;scenes[1].prompt=handwritten;
+  scenes[2].actor_id='xiaodu';scenes[2].text='核对完成后保留原始记录。';scenes[2].caption=scenes[2].text;scenes[2].prompt=handwritten;
   await call(env,`/api/projects/${project.id}`,{expected_revision:current.revision,scenes},'PATCH');
   const done=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{render:false}}));assert.equal(done.status,'completed',done.error);
   const prompt=seen.input.prompt;assert.equal(prompt.includes(oldText),false);assert.equal(prompt.includes(oldPerformance),false);assert.equal(prompt.includes(owner.look),false);assert.equal(prompt.includes('镜头 01 · 店主'),false);
   assert.ok(prompt.includes('右手将凭据放到桌上'));assert.ok(prompt.includes('导演动作：抬起账单给镜头看'));assert.ok(prompt.includes(handwritten));
-  assert.match(prompt,/说话人为@图1中的小都/);assert.deepEqual(spoken,scenes.map(scene=>({actor_id:'xiaodu',text:scene.text})));
-  assert.equal(seen.input.media.filter(item=>item.type==='reference_image').length,1);assert.equal(seen.input.media.filter(item=>item.type==='reference_audio').length,2);
+  assert.match(prompt,/说话人为@图1中的小都/);assert.deepEqual(spoken,scenes.filter(scene=>!scene.brand_role).map(scene=>({actor_id:'xiaodu',text:scene.text})));
+  assert.equal(seen.input.media.filter(item=>item.type==='reference_image').length,1);assert.equal(seen.input.media.filter(item=>item.type==='reference_audio').length,4);
 });
 
 test('a paid B receipt can still finish when historical references have no voice profile',async t=>{

@@ -1,0 +1,51 @@
+// Fixed IP bookends are content, not optional scene-style effects. They are
+// applied only when creating a new draft or generation; saved old films stay put.
+export const CloudBranding = (() => {
+  const intro = '大家好，我是小都。';
+  const outro = '关注小都，企业经营不迷路。';
+  const legacyIntro = '我是小都，这里是小都说财税。';
+  const normalize = value => String(value || '').trim().replace(/^【[^】]*】\s*/, '').replace(/^(?:小都|xiaodu)[：:]\s*/i, '').replace(/[\s，,。.!！?？；;：:]/g, '');
+  const role = scene => scene?.brand_role === 'intro' || scene?.brand_role === 'outro' ? scene.brand_role : normalize(scene?.text) === normalize(intro) || normalize(scene?.text) === normalize(legacyIntro) ? 'intro' : normalize(scene?.text) === normalize(outro) ? 'outro' : null;
+  const isB = project => project?.settings?.video_engine === 'happywan' && project?.settings?.happywan_mode === 'audio_track';
+  function activate(project) {
+    project.settings = { ...project.settings, brand_bookends:true, brand_bookends_version:1 };
+    return project;
+  }
+  function script(input = {}) {
+    const body = Array.isArray(input.body) ? input.body.map(item => typeof item === 'object' ? item.text || '' : item).join('\n') : input.body;
+    const lines = [input.hook, body, input.cta].filter(Boolean).join('\n').split(/[\r\n]+/).map(line => line.trim()).filter(Boolean).filter(line => !role({text:line}));
+    return {...input, hook:`小都：${intro}`, body:lines.join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
+  }
+  function snapshotVisuals(project, ctx, actorIds = []) {
+    const ids = new Set(['xiaodu', ...actorIds, ...(project.scenes || []).map(scene => scene.actor_id), ...(project.settings?.actor_ids || [])]);
+    const snapshots = {};
+    for (const actor of ctx.actors || []) if (ids.has(actor.id)) snapshots[actor.id] = {portrait_asset_id:actor.portrait_asset_id || `portrait_${actor.id}`, visual_version_id:actor.active_visual_version_id || null, look:actor.look || ''};
+    project.settings = {...project.settings, actor_visual_snapshots:snapshots};
+    return project;
+  }
+  function ensure(project, ctx = {}, {scenes = true, snapshot = false, actorIds = []} = {}) {
+    if (!isB(project)) return project;
+    activate(project);
+    if (snapshot) snapshotVisuals(project, ctx, actorIds);
+    if (!scenes || !project.scenes?.length) return project;
+    const actor = (ctx.actors || []).find(item => item.id === 'xiaodu');
+    if (!actor) throw Object.assign(new Error('固定片头片尾需要小都角色，请先恢复该角色。'), {status:400});
+    const existing = project.scenes, story = existing.filter(scene => !role(scene));
+    if (story.length > 8) throw Object.assign(new Error('固定片头片尾占 2 段对白，正文最多 8 段；请合并相邻台词后制作。'), {status:400});
+    if (snapshot) for (const scene of story) scene.asset_id = project.settings.actor_visual_snapshots?.[scene.actor_id]?.portrait_asset_id || scene.asset_id;
+    const make = which => {
+      const text = which === 'intro' ? intro : outro;
+      const previous = existing.find(scene => role(scene) === which && scene.actor_id === 'xiaodu' && scene.text === text);
+      // A candidate is only a reference here. The job layer rechecks its full
+      // speech profile/fingerprint before allowing any paid-request cache hit.
+      const cached = !previous?.audio_asset_id && (ctx.assets || []).filter(asset => asset.actor_id === 'xiaodu' && asset.text === text && asset.kind === 'audio' && asset.voice_profile && asset.voice_fingerprint).sort((a,b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0];
+      const visual = project.settings?.actor_visual_snapshots?.xiaodu;
+      return {...(previous || {}), ...(cached?{audio_asset_id:cached.id,audio_duration:cached.duration}:{}), id:previous?.id || `brand_${which}_${String(project.id).replace(/[^\w-]/g,'').slice(-80)}`, title:which === 'intro' ? '小都固定开场' : '小都固定片尾', actor_id:'xiaodu', text, caption:text, duration:Math.max(2.5, Number(previous?.duration) || Number(cached?.duration) + .24 || (which === 'intro' ? 3 : 4)), prompt:which === 'intro' ? '固定片头。小都独自面向镜头，轻快挥手，自然自我介绍；保留角色参考外观与声音。' : '固定片尾。小都独自面向镜头，微笑点头并做自然的关注手势，完整说完结束语后停留。', asset_id:visual?.portrait_asset_id || actor.portrait_asset_id || previous?.asset_id || 'portrait_xiaodu', brand_role:which, brand_bookends_version:1};
+    };
+    project.scenes = [make('intro'), ...story, make('outro')];
+    const metadata = project.script || {};
+    project.script = {...metadata, hook:`小都：${intro}`, body:story.map(scene => `${(ctx.actors || []).find(item => item.id === scene.actor_id)?.name || scene.actor_id}：${scene.text}`).join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
+    return project;
+  }
+  return {intro, outro, role, activate, script, ensure, snapshotVisuals};
+})();

@@ -71,7 +71,7 @@ test('manual dialogue can be split and reviewed while the removed template route
   await CloudDB.updateProject(env,p.id,{script},1);
   const storyboard=await api(env,'/api/jobs',{kind:'storyboard',project_id:p.id,options:{duration:30}});
   assert.equal(storyboard.status,'completed');const p3=await CloudDB.get(env,'projects',p.id);
-  assert.equal(p3.revision,3);assert.equal(p3.scenes.length,2);assert.ok(p3.clips.filter(c=>c.track==='text').every(c=>c.enabled===false));
+  assert.equal(p3.revision,3);assert.equal(p3.scenes.length,4);assert.ok(p3.clips.filter(c=>c.track==='text').every(c=>c.enabled===false));
   const review=await api(env,'/api/jobs',{kind:'review',project_id:p.id,options:{}});
   assert.equal(review.result.review.project_revision,3);assert.equal(review.result.review.status,'pending');
 });
@@ -209,7 +209,7 @@ test('B dialogue preparation registers exact-duration TTS without adding an inde
   const env=await fixture(t);await api(env,'/api/settings',{tts:{api_key:'test-tts'}},'PATCH');const project=await bSceneProject(env);const spoken=[];
   fakeProviders(t,{speech:async(config,{text,actor})=>{spoken.push({text,id:actor.id});return {bytes:wav(2.25),mime:'audio/wav',duration:1,model:config.model,voice_id:actor.voice.voiceId,request_id:'audio-'+actor.id};}});
   const job=await rawJob(env,{kind:'voice',project_id:project.id,options:{}});assert.equal(job.status,'queued');assert.equal(spoken.length,0);assert.equal(job._draft,undefined);
-  const completed=await drive(env,job);assert.equal(completed.status,'completed',completed.error);assert.equal(spoken.length,3);assert.equal(completed.result.assets.length,3);
+  const completed=await drive(env,job);assert.equal(completed.status,'completed',completed.error);assert.equal(spoken.length,4);assert.equal(completed.result.assets.length,4);
   const current=await CloudDB.get(env,'projects',project.id);assert.equal(current.revision,2);assert.ok(current.scenes.every(scene=>scene.audio_asset_id.startsWith(job.id)&&scene.duration===2.49));
   for(const asset of completed.result.assets){assert.equal(asset.duration,2.25);assert.equal(asset.metadata_status,'audio_frames');assert.ok(await env.BUCKET.head(asset.storage_key));}
   assert.equal(current.clips.filter(clip=>clip.track==='audio').length,0);assert.equal(current.settings.video_engine,'happywan');assert.equal(completed._media,undefined);
@@ -261,9 +261,9 @@ test('a true project edit blocks ordinary retry while concurrent forks reuse pai
   const batch=env.DB.batch.bind(env.DB);let transaction=Promise.resolve();env.DB.batch=statements=>{const result=transaction.then(()=>batch(statements));transaction=result.catch(()=>{});return result;};
   const recovered=await Promise.all([api(env,`/api/jobs/${source.id}/fork`,{}),api(env,`/api/jobs/${source.id}/fork`,{}),api(env,`/api/jobs/${source.id}/fork`,{})]);assert.ok(recovered.every(job=>job.id===recovered[0].id));const recovery=recovered[0];assert.notEqual(recovery.project_id,originalProject.id);assert.equal(recovery.parent_job_id,source.id);assert.equal(recovery._draft,undefined);
   assert.equal((await CloudDB.list(env,'jobs')).filter(job=>job.parent_job_id===source.id).length,1);assert.equal((await CloudDB.list(env,'projects')).filter(project=>project.recovered_from_job_id===source.id).length,1);assert.deepEqual(await CloudDB.get(env,'projects',originalProject.id),edited);
-  const retained=await CloudDB.get(env,'jobs',recovery.id);assert.equal(retained._assets[0].id,savedAsset.id);assert.equal(retained._media.voice[originalProject.scenes[0].id].completed,true);const done=await drive(env,recovery);assert.equal(done.status,'completed',done.error);assert.equal(spoken.length,originalProject.scenes.length);assert.equal(done.result.assets[0].id,savedAsset.id);
+  const retained=await CloudDB.get(env,'jobs',recovery.id);assert.equal(retained._assets[0].id,savedAsset.id);assert.equal(retained._media.voice[savedAsset.scene_id].completed,true);const done=await drive(env,recovery);assert.equal(done.status,'completed',done.error);assert.equal(spoken.length,4);assert.equal(done.result.assets[0].id,savedAsset.id);
   const parent=await CloudDB.get(env,'jobs',source.id);assert.equal(parent.status,'failed');assert.equal(parent.error,failed.error);assert.equal(parent.recovery_job_id,recovery.id);assert.equal(parent.recovery_project_id,recovery.project_id);assert.deepEqual(await CloudDB.get(env,'projects',originalProject.id),edited);await assert.rejects(api(env,`/api/jobs/${source.id}/retry`,{}),error=>error.status===409);
-  const again=await api(env,`/api/jobs/${source.id}/fork`,{});assert.equal(again.id,done.id);assert.equal(again.status,'completed');assert.equal(spoken.length,originalProject.scenes.length);
+  const again=await api(env,`/api/jobs/${source.id}/fork`,{});assert.equal(again.id,done.id);assert.equal(again.status,'completed');assert.equal(spoken.length,4);
 });
 
 test('a saved legacy provider task can still be polled and downloaded without a new submission',async t=>{

@@ -226,7 +226,7 @@ export const CloudProviders = (() => {
   }
   async function chatJSON(config,system,payload,env={}){return chat(config,system,payload,env,5000);}
   function unbase64(value){try{const raw=atob(value);return Uint8Array.from(raw,char=>char.charCodeAt(0));}catch{fail('语音流含有无效音频数据，未保存文件。',502);}}
-  function speechProfile(config,actor,env={}){
+  function speechProfile(config,actor,env={},options={}){
     // Cache identity and the HTTP request share one public, validated profile.
     // Matching existing audio does not require a currently configured API key.
     const endpoint=base('tts',config,env,false),voice=actor?.voice||{},voiceId=voice.voiceId||voice.voice_id;
@@ -239,13 +239,20 @@ export const CloudProviders = (() => {
         fail(`当前人物的${label}须为 ${min}–${max}${integer?' 的整数':' 的数值'}，请在演员设置中调整；未发送配音请求。`);
       return value;
     };
-    return {version:1,adapter:'doubao-tts-v3-streaming',service_url:endpoint,voice_id:voiceId,model,language_code:'zh',output_format:{format:'mp3',sample_rate:24000,bit_rate:160000},voice_settings:{speed:setting('speed','语速',1,.5,2),volume:setting('volume','音量',1,.5,2),pitch:setting('pitch','音调',0,-12,12,true)},enable_subtitle:true};
+    const silence=options.silence_duration;
+    if(silence!==undefined&&(typeof silence!=='number'||!Number.isFinite(silence)||silence<0||silence>30000))fail('句末停顿须为 0–30000 毫秒的数值；未发送配音请求。');
+    const profile={version:1,adapter:'doubao-tts-v3-streaming',service_url:endpoint,voice_id:voiceId,model,language_code:'zh',output_format:{format:'mp3',sample_rate:24000,bit_rate:160000},voice_settings:{speed:setting('speed','语速',1,.5,2),volume:setting('volume','音量',1,.5,2),pitch:setting('pitch','音调',0,-12,12,true)},enable_subtitle:true};
+    // Provider-supported trailing silence keeps the accepted voice unchanged.
+    // Omit the default so existing unpadded recordings retain their exact fingerprint.
+    if(silence>0)profile.silence_duration=silence;
+    return profile;
   }
-  async function speech(config,{text,actor},env={}){
-    const profile=speechProfile(config,actor,env),endpoint=base('tts',config,env),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
+  async function speech(config,{text,actor,silence_duration},env={}){
+    const profile=speechProfile(config,actor,env,{silence_duration}),endpoint=base('tts',config,env),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
     if(typeof text!=='string'||!text.trim()||text.length>10000)fail('单段配音文本须为 1–10000 字符。');
     const requested=crypto.randomUUID(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
     const body={text,model_id:model,language_code,output_format,voice_settings,enable_subtitle};
+    if(profile.silence_duration)body.silence_duration=profile.silence_duration;
     let request_id=requested;
     try{
       const response=await fetch(endpoint+'/api/v3/text-to-speech/'+encodeURIComponent(voiceId)+'/streaming',{method:'POST',redirect:'manual',signal:controller.signal,headers:{'X-Api-Key':normalizeCredential(config.api_key),'Content-Type':'application/json','X-Request-Id':requested},body:JSON.stringify(body)});

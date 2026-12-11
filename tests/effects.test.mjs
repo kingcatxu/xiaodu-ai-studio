@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CloudEffects} from '../worker/effects.js';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 const project=(style='auto')=>({name:'退款核对',settings:{video_engine:'happywan',happywan_mode:'audio_track',effects_style:style},scenes:[
   {id:'s1',actor_id:'owner',text:'小都，月底对账怎么总差一笔？',prompt:'店主坐在柜台边询问。',duration:4},
@@ -73,4 +75,55 @@ test('fixed-IP B never adds automatic voice transformations or trusts an old voi
   assert(!prompt.includes('LEGACY_VOICE_TRANSFORMATION'));
   assert(prompt.includes('不使用变声')&&prompt.includes('不从动物外形'));
   assert(!prompt.includes('仅在明确剧情中安排角色声音变化'));
+});
+
+function brandedProject(style='off'){
+  const p=project(style);p.settings.brand_bookends=true;p.settings.brand_bookends_version=1;
+  p.scenes.unshift({id:'intro',actor_id:'xiaodu',brand_role:'intro',text:'大家好，我是小都。',duration:2});
+  p.scenes.push({id:'outro',actor_id:'xiaodu',brand_role:'outro',text:'关注小都，企业经营不迷路。',duration:4});
+  return CloudEffects.apply(p);
+}
+function effectsRuntime(){const box={window:{}};vm.createContext(box);vm.runInContext(readFileSync(new URL('../web/effects.js',import.meta.url),'utf8'),box);return box.window.StudioEffects;}
+
+test('fixed bookends retain real export packaging when optional story effects are off',()=>{
+  const p=brandedProject(),plan=p.settings.effects_plan;
+  assert.equal(plan.brand_policy,'fixed_bookends');
+  assert.deepEqual(plan.scenes.map(s=>s.effects.filter(e=>e.delivery==='export').map(e=>e.kind)),[['brand_intro','whoosh'],[],[],[],['brand_outro','chime']]);
+  assert.deepEqual(plan.scenes[0].effects[0].start,0);
+  assert.equal(plan.scenes.at(-1).effects[0].start+plan.scenes.at(-1).effects[0].duration,20);
+  const prompt=CloudEffects.generationInstructions(p);
+  assert(prompt.includes('大家好，我是小都。')&&prompt.includes('关注小都，企业经营不迷路。'));
+  assert(prompt.includes('不能替代小都说出这两句完整对白'));
+  assert(prompt.includes('不使用变声'));
+  const once=JSON.stringify(p);CloudEffects.apply(p);assert.equal(JSON.stringify(p),once,'Planning is idempotent and does not insert dialogue');
+});
+
+test('brand renderer scales opening and ending to actual duration, with no brand change to historical projects',()=>{
+  const p=brandedProject(),runtime=effectsRuntime(),before=JSON.stringify(p),effects=runtime.prepare(p,{duration:30});
+  const intro=effects.events.find(e=>e.kind==='brand_intro'),outro=effects.events.find(e=>e.kind==='brand_outro');
+  assert.equal(intro.start,0);assert.equal(intro.duration,3);
+  assert.equal(outro.start,24);assert.equal(outro.duration,6);
+  assert.equal(outro.start+outro.duration,30);
+  assert.equal(effects.visualCount,2);assert.equal(effects.soundCount,2);
+  assert.equal(JSON.stringify(p),before);
+  delete p.settings.brand_bookends;delete p.settings.brand_bookends_version;
+  assert.equal(runtime.prepare(p,{duration:30}),null,'Legacy off projects acquire no new packaging');
+  const old=project('auto');old.scenes[0].brand_role='intro';old.scenes.at(-1).brand_role='outro';CloudEffects.apply(old);
+  assert(!old.settings.effects_plan.scenes.flatMap(s=>s.effects).some(e=>e.scope==='brand'),'Markers alone cannot upgrade historic work');
+});
+
+test('brand events have reserved budget and missing bookends stop a branded export',()=>{
+  const runtime=effectsRuntime(),p=brandedProject('story');
+  // Deliberately fill each ordinary per-scene budget before the bookends.
+  for(const scene of p.settings.effects_plan.scenes)scene.effects.unshift(...Array.from({length:12},(_,i)=>({kind:'tick',delivery:'export',start:scene.start+i*.01,duration:.06,gain:.02})));
+  const effects=runtime.prepare(p,{duration:20}),starts=[],gains=[];
+  const context={sampleRate:1000,destination:{},createBuffer:(_c,l)=>({getChannelData:()=>new Float32Array(l)}),createBufferSource:()=>({connect(){},start(t){starts.push(t);}}),createGain:()=>{const gain={gain:{value:0},connect(){}};gains.push(gain);return gain;}};
+  assert.equal(effects.scheduleAudio(context),12,'Two brand sounds survive outside the 10 ordinary sounds');
+  assert(starts.includes(.12)&&starts.includes(16.12));
+  assert.equal(effects.events.filter(e=>e.kind==='brand_intro'||e.kind==='brand_outro').length,2);
+  assert.equal(gains.filter(g=>g.gain.value===.016).length,2);
+  const broken=brandedProject();broken.settings.effects_plan.scenes.at(-1).effects=[];
+  assert.throws(()=>runtime.prepare(broken,{duration:20}),/片头片尾包装不完整/);
+  delete broken.settings.effects_plan;
+  assert.throws(()=>runtime.prepare(broken,{duration:20}),/包装计划尚未准备/);
 });

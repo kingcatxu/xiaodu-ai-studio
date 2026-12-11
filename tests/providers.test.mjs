@@ -182,6 +182,25 @@ test('speech profile is credential-free, preserves valid voice settings and defa
  await mocked(async()=>{throw new Error('A missing credential must never reach fetch');},async()=>{await assert.rejects(()=>CloudProviders.speech(publicConfig,{text:'测试',actor}),error=>error.status===400&&/API Key/.test(error.message));});
 });
 
+test('branded intro trailing pause is explicit, cache-distinct, and never changes approved voice or spoken text',async()=>{
+ const plain=CloudProviders.speechProfile(tts,actor),padded=CloudProviders.speechProfile(tts,actor,{}, {silence_duration:1000});
+ assert.deepEqual(CloudProviders.speechProfile(tts,actor,{}, {silence_duration:0}),plain);
+ assert.deepEqual(padded.voice_settings,plain.voice_settings);
+ assert.equal(padded.silence_duration,1000);
+ assert.notEqual(JSON.stringify(padded),JSON.stringify(plain));
+ let calls=0;
+ await mocked(async(url,init)=>{
+  calls++; const body=JSON.parse(init.body);
+  assert.equal(body.text,'大家好，我是小都。'); assert.equal(body.silence_duration,1000);
+  assert.deepEqual(body.voice_settings,{speed:1.12,volume:1,pitch:0});
+  return new Response([JSON.stringify({event:'audio',audio:btoa('ID3pause')}),JSON.stringify({event:'final',reason:'TTS_STREAM_FINAL_REASON_CLOSED'})].join('\n'));
+ },async()=>{
+  await CloudProviders.speech(tts,{text:'大家好，我是小都。',actor,silence_duration:1000});
+  for(const silence_duration of [-1,30001,'1000',null,NaN,Infinity])await assert.rejects(()=>CloudProviders.speech(tts,{text:'大家好，我是小都。',actor,silence_duration}),error=>error.status===400&&/句末停顿/.test(error.message));
+ });
+ assert.equal(calls,1,'invalid pause settings must fail before a paid request');
+});
+
 test('unsupported voice settings fail before any paid request instead of clamping or replacing zero',async()=>{
  let requests=0;
  await mocked(async()=>{requests++;throw new Error('Invalid voice settings reached fetch');},async()=>{

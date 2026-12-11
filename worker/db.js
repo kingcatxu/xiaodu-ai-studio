@@ -1,4 +1,5 @@
 import { CloudSeed } from './seed.js';
+import { CloudAppearance } from './appearance.js';
 
 // All SQL tables are provisioned by the committed Sites D1 migration.
 export const CloudDB = (() => {
@@ -56,9 +57,10 @@ export const CloudDB = (() => {
   async function updateProject(env, id, patch, expectedRevision, contentChange = true) {
     const current = await get(env, 'projects', id);
     if (!current) throw error(404, '项目不存在。');
+    if (current.deleted_at) throw error(410, '作品已移入已删除，请先恢复后再操作。');
     if (!Number.isInteger(expectedRevision) || expectedRevision !== current.revision) throw error(409, '项目已被其他操作修改，请重新载入后再保存。');
     const next = { ...current };
-    const protectedFields = new Set(['id', 'revision', 'created_at', 'updated_at', 'review_status']);
+    const protectedFields = new Set(['id', 'revision', 'created_at', 'updated_at', 'review_status', 'deleted_at']);
     for (const [key, value] of Object.entries(patch)) if (!protectedFields.has(key)) next[key] = key === 'topic_id' && !value ? null : clone(value);
     // Empty topic links and editor-only preferences do not change the produced content.
     // Keep the revision CAS above even when a client submits an equivalent full snapshot.
@@ -67,9 +69,28 @@ export const CloudDB = (() => {
       next.review_status = 'pending';
     }
     next.updated_at = now();
-    const result = await database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=?")
+    const result = await database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL")
       .bind(JSON.stringify(next), next.updated_at, id, expectedRevision).run();
     if (result.meta?.changes !== 1) throw error(409, '项目保存时发生版本冲突，请重新载入。');
+    return next;
+  }
+  async function setProjectDeleted(env, id, expectedRevision, deleted) {
+    const current = await get(env, 'projects', id);
+    if (!current) throw error(404, '作品不存在。');
+    if (!Number.isInteger(expectedRevision) || expectedRevision !== current.revision) throw error(409, '作品版本已变化，请刷新后再操作。');
+    if (Boolean(current.deleted_at) === deleted) return current;
+    // Trash is a lifecycle action, not a content edit: leave revision and review
+    // unchanged so restoring preserves every existing output/version link.
+    const next = {...current, updated_at:now()};
+    if (deleted) next.deleted_at = next.updated_at; else delete next.deleted_at;
+    const guard = deleted ? " AND NOT EXISTS (SELECT 1 FROM records AS jobs WHERE jobs.collection='jobs' AND json_extract(jobs.payload,'$.project_id')=? AND (json_extract(jobs.payload,'$.status') IN ('queued','running') OR (json_extract(jobs.payload,'$.result.awaiting_browser_render')=1 AND json_extract(jobs.payload,'$.status') NOT IN ('cancelled','failed'))))" : '';
+    const query = database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=?" + guard);
+    const args = [JSON.stringify(next),next.updated_at,id,JSON.stringify(current),...(deleted ? [id] : [])];
+    const result = await query.bind(...args).run();
+    if (result.meta?.changes !== 1) {
+      if (deleted && (await list(env,'jobs')).some(job => job.project_id === id && (['queued','running'].includes(job.status) || job.result?.awaiting_browser_render && !['cancelled','failed'].includes(job.status)))) throw error(409, '作品仍在制作或等待导出，请先完成或停止任务后再删除。');
+      throw error(409, '作品状态已变化，请刷新后再操作。');
+    }
     return next;
   }
   function createProject(name = '未命名项目', format = '口播') {
@@ -82,7 +103,7 @@ export const CloudDB = (() => {
   }
   async function ensureSeed(env) {
     const db = database(env);
-    if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) return;
+    if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) { await CloudAppearance.ensure(env, CloudDB); return; }
     const statements = [];
     for (const collection of ['actors', 'assets', 'topics', 'knowledge', 'projects']) {
       for (const value of CloudSeed[collection] || []) statements.push(putStatement(env, collection, stamp(value), true));
@@ -90,6 +111,7 @@ export const CloudDB = (() => {
     // INSERT OR IGNORE is safe when two first visits initialize concurrently.
     for (let offset = 0; offset < statements.length; offset += 35) await db.batch(statements.slice(offset, offset + 35));
     await db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES('seed_version','1')").run();
+    await CloudAppearance.ensure(env, CloudDB);
   }
   async function invalidateAffected(env, { actor_id, knowledge_id } = {}, extraStatements = []) {
     const stampTime = now();
@@ -98,5 +120,5 @@ export const CloudDB = (() => {
     if (knowledge_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(payload,'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.script.source_ids') AS s WHERE s.value=?)").bind(stampTime, stampTime, knowledge_id));
     if (statements.length) await database(env).batch(statements);
   }
-  return { get, list, put, del, batchPut, updateProject, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
+  return { get, list, put, del, batchPut, updateProject, setProjectDeleted, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
 })();
