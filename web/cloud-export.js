@@ -125,6 +125,15 @@ window.CloudExport = (() => {
     }
     return result;
   }
+  // Generated video can carry its own dialogue. Video sound is opt-in, so
+  // legacy silent pictures plus separate TTS never acquire a second voice.
+  function soundClipsFor(clips,assetMap){
+    return clips.filter(clip=>{
+      if(clip.track==='audio')return (clip.volume??1)>0;
+      const media=assetMap.get(clip.asset_id);
+      return clip.track==='video'&&Number(clip.volume)>0&&media?.kind==='video'&&(media.pipeline_audio==='native_happywan'||clip.native_audio===true);
+    });
+  }
   let bunnyPromise;
   function loadFrameLibrary(){return window.Mediabunny?Promise.resolve(window.Mediabunny):(bunnyPromise ||= import('/vendor/mediabunny.min.mjs'));}
   async function frameCodecs(library,width,height,fps,bitrate){
@@ -183,7 +192,7 @@ window.CloudExport = (() => {
       }
       const OfflineClass=window.OfflineAudioContext||window.webkitOfflineAudioContext;
       const offline=new OfflineClass(2,sampleFrames,sampleRate),audioBuffers=new Map();
-      for(const clip of clips.filter(c=>c.track==='audio'&&(c.volume??1)>0)){
+      for(const clip of soundClipsFor(clips,assetMap)){
         check(signal);const media=assetMap.get(clip.asset_id);if(!media?.url)throw new Error(`音频“${clip.title||clip.id}”的源文件已丢失。`);
         if(!audioBuffers.has(media.url)){
           const response=await fetch(mediaUrl(media.url),{signal,credentials:'same-origin'});if(!response.ok)throw new Error(`配音读取失败（${response.status}）。`);
@@ -193,7 +202,7 @@ window.CloudExport = (() => {
         const source=offline.createBufferSource(),gain=offline.createGain();source.buffer=buffer;gain.gain.value=clamp(clip.volume??1,0,3);source.connect(gain);gain.connect(offline.destination);
         source.start(Math.round(clip.start*sampleRate)/sampleRate,offset,length);
       }
-      emit('mixing',14,'正在按固定 48 kHz 采样时间混合原始配音…',true);
+      emit('mixing',14,'正在按固定 48 kHz 采样时间混合对白与视频原声…',true);
       const mixed=await offline.startRendering();check(signal);
       if(mixed.length!==sampleFrames||mixed.sampleRate!==sampleRate)throw new Error('离线音频采样长度与时间轴不一致，导出已停止。');
       const target=new library.BufferTarget();output=new library.Output({format:new library.Mp4OutputFormat({fastStart:'in-memory'}),target});
@@ -314,7 +323,7 @@ window.CloudExport = (() => {
         }
         onProgress({stage:'loading',progress:Math.round((i+1)/Math.max(1,visual.length)*8),message:`已读取 ${i+1} / ${visual.length} 个画面片段`});
       }
-      const soundClips = clips.filter(c=>c.track==='audio'&&(c.volume??1)>0);
+      const soundClips = soundClipsFor(clips,assetMap);
       for (const clip of soundClips) {
         check(signal); const media = assetMap.get(clip.asset_id);
         if (!media?.url) throw new Error(`音频片段“${clip.title||clip.id}”的源文件已丢失。`);

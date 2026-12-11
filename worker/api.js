@@ -214,6 +214,7 @@ export const CloudAPI = (() => {
     await CloudDB.ensureSeed(env);
     if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return CloudJobs.handle(request, env, ctx);
     if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return CloudJobs.handle(request, env, ctx);
+    if (/^\/api\/projects\/[^/]+\/happywan-compare$/.test(path)) return CloudJobs.handle(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
       return json({ ok:true, version:'4.0.0-sites', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务按持久步骤推进；关闭工作台后可恢复。发布排期尚未启用。' });

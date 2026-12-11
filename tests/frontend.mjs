@@ -468,3 +468,94 @@ pointerBefore=pointerStart('left');pointerMove(130);pointerMove(100);pointerEnd(
 assert.deepEqual(pointerBox.pointerState(),pointerBefore,'Dragging back to an off-grid original position must not round it or create a save');
 assert(!pointerClasses.has('dragging'));assert(!pointerEvents.has('pointermove')&&!pointerEvents.has('pointerup')&&!pointerEvents.has('pointercancel'));
 console.log('Timeline gesture regressions passed: clicks, sub-threshold jitter, one committed drag, full cancellation and return-to-origin without autosave.');
+
+// HappyWan's native audio is opt-in. Legacy video clips also store volume=1,
+// so volume alone must never turn a Seedance source into a second dialogue track.
+fixedFlags.noEncoder=false;fixedFlags.dropFrame=false;fixedVideoCalls.length=0;fixedAudioStarts.length=0;
+const nativeSnapshot={project:{name:'HappyWan 原声',width:1080,height:1920,fps:25,settings:{auto_caption:false},scenes:[],clips:[{id:'native_clip',track:'video',asset_id:'native_video',start:.08,duration:.4,in:.2,volume:.5},{id:'disabled_tts',track:'audio',asset_id:'unused_tts',start:0,duration:.48,enabled:false}]},assets:[{id:'native_video',kind:'video',url:'/media/native.mp4',has_audio:true,pipeline_audio:'native_happywan'}]};
+const nativeOutput=await fixedBox.window.CloudExport.record(nativeSnapshot);
+assert.equal(nativeOutput.duration,.48);
+assert.equal(fixedAudioStarts.length,1,'Native video contributes exactly one dialogue track, with no disabled TTS overlay');
+assert.equal(fixedAudioStarts[0][0],.08);assert.equal(fixedAudioStarts[0][1],.2);assert(Math.abs(fixedAudioStarts[0][2]-.4)<1e-8,'Native audio uses the same trim/start as the picture');
+fixedVideoCalls.length=0;fixedAudioStarts.length=0;
+const legacyVolumeSnapshot=structuredClone(fixedSnapshot);legacyVolumeSnapshot.project.clips[0].volume=1;
+await fixedBox.window.CloudExport.record(legacyVolumeSnapshot);
+assert.equal(fixedAudioStarts.length,2,'Legacy Seedance source stays silent despite its historical volume=1 field');
+const nativeRealtimeSnapshot=structuredClone(nativeSnapshot);nativeRealtimeSnapshot.project.clips[0].start=0;nativeRealtimeSnapshot.project.clips[0].duration=.4;
+const audioCountBefore=audioStarts.length;
+await renderBox.window.CloudExport.record(nativeRealtimeSnapshot,{engine:'realtime'});
+assert.equal(audioStarts.length,audioCountBefore+1,'The explicit compatibility exporter also retains native video dialogue');
+assert.equal(audioStarts.at(-1)[1],.2,'Compatibility recording retains source trim');
+console.log('HappyWan export checks passed: native dialogue retained in both exporters, exact trim/start mapping, disabled TTS excluded and legacy Seedance audio remains muted.');
+
+const happyNodes=new Map();
+const happyBox={document:{querySelector:selector=>happyNodes.get(selector)||null,querySelectorAll:()=>[]},console,crypto:globalThis.crypto,window:{},localStorage:{getItem:()=>null,setItem(){}},structuredClone,FormData:class {constructor(form){this.form=form;}entries(){return this.form.entries[Symbol.iterator]();}get(name){return this.form.entries.find(([key])=>key===name)?.[1]??null;}}};
+vm.createContext(happyBox);vm.runInContext(source,happyBox);
+vm.runInContext(`
+state.project={id:'happy_source',name:'老板与小都 <script>unsafe</script>',revision:17,format:'情景剧',fps:25,settings:{},script:{body:'核对凭据。'},scenes:[{id:'first',actor_id:'xiaodu',text:'先核对凭据。',duration:3},{id:'second',actor_id:'owner',text:'我把流水找出来。',duration:4}],clips:[]};
+state.actors=[{id:'xiaodu',name:'小都',voice:{voiceId:'fixed_xiaodu',label:'固定小都'}},{id:'owner',name:'老板',voice:{voiceId:'fixed_owner',label:'固定老板'}}];
+state.assets=[{id:'wrong_voice',kind:'audio',name:'另一个声音',actor_id:'xiaodu',voice_id:'wrong',duration:3,url:'/media/wrong.mp3',created_at:'2026-12-12'},{id:'xiaodu_voice',kind:'audio',name:'小都既有配音',actor_id:'xiaodu',voice_id:'fixed_xiaodu',duration:3,url:'/media/xiaodu.mp3',created_at:'2026-12-11'},{id:'owner_voice',kind:'audio',name:'老板既有配音',actor_id:'owner',voice_id:'fixed_owner',duration:4,url:'/media/owner.mp3'},{id:'native_video',kind:'video',url:'/media/native.mp4',pipeline_audio:'native_happywan'},{id:'legacy_video',kind:'video',url:'/media/legacy.mp4'}];
+state.settings={happywan:{base_url:'',api_key_configured:false,model:'happywan-prime',api_key:'SENTINEL-NEVER-RENDER'}};state.capabilities={happywan:{configured:false}};
+globalThis.panels=[];showDialog=(title,body,footer,options)=>panels.push({title,body,footer,options});
+globalThis.happySettingsMarkup=renderHappyWanSettings();renderHappyWanCompare();
+globalThis.automaticReference=happywanAutoReference('xiaodu')?.id;
+state.providerVerification.happywan={ok:true,level:'configuration',message:'仅格式检查'};globalThis.configStatus=providerStatusMarkup('happywan');
+globalThis.savedOnlyLabel=providerConnectionLabel('happywan');
+`,happyBox);
+assert(happyBox.happySettingsMarkup.includes('happywan-prime')&&happyBox.happySettingsMarkup.includes('happywan-prime-us'),'Official model choices are visible before a key is saved');
+assert(happyBox.happySettingsMarkup.includes('百炼业务空间服务地址'));
+assert(!happyBox.happySettingsMarkup.includes('manualModel_happywan')&&!happyBox.happySettingsMarkup.includes('SENTINEL-NEVER-RENDER'),'No manual model entry or secret reflection');
+assert(happyBox.panels.at(-1).footer.includes('disabled'),'Missing credentials block a paid comparison');
+assert(happyBox.panels.at(-1).body.includes('请先填写 HappyWan'));
+assert(!happyBox.panels.at(-1).body.includes('<script>unsafe</script>'));
+assert.equal(happyBox.automaticReference,'xiaodu_voice','Automatic reference must match the actor’s bound voice ID, not only the newest audio');
+assert(happyBox.configStatus.includes('配置格式已检查')&&!happyBox.configStatus.includes('实际生成已验证'));
+assert.equal(happyBox.savedOnlyLabel,'待配置');
+
+happyNodes.set('#sceneVideo',{volume:0,muted:true});
+vm.runInContext(`syncNativeVideoAudio({asset_id:'native_video',volume:.5});`,happyBox);
+assert.equal(happyNodes.get('#sceneVideo').volume,.5);assert.equal(happyNodes.get('#sceneVideo').muted,false);
+vm.runInContext(`state.muted=true;syncNativeVideoAudio({asset_id:'native_video',volume:1});`,happyBox);
+assert.equal(happyNodes.get('#sceneVideo').muted,true);
+vm.runInContext(`state.muted=false;syncNativeVideoAudio({asset_id:'legacy_video',volume:1});`,happyBox);
+assert.equal(happyNodes.get('#sceneVideo').volume,0);assert.equal(happyNodes.get('#sceneVideo').muted,true);
+
+// Network uncertainty retries the same comparison request; duplicate clicks do
+// not create a second paid operation, and the original project is not edited.
+happyBox.comparisonForm={entries:[['resolution','720P'],['voice_reference.xiaodu','xiaodu_voice']]};
+await vm.runInContext(`(async()=>{
+  state.settings.happywan={base_url:'https://workspace.cn-beijing.maas.aliyuncs.com',api_key_configured:true,model:'happywan-prime'};state.capabilities.happywan={configured:true};state.providerVerification.happywan=null;
+  state.jobs=[];globalThis.sourceBefore=clone(state.project);globalThis.comparisonCalls=[];globalThis.refreshes=[];
+  saveNow=async()=>{};refreshState=async include=>{refreshes.push(include);};renderJobsDialog=()=>{};toast=()=>{};advanceQueue=async()=>{};
+  renderHappyWanCompare();
+  api=async(path,options)=>{comparisonCalls.push({path,...options});throw new Error('网络中断');};
+  try{await submitHappyWanComparison(comparisonForm);}catch(error){globalThis.firstError=error.message;}
+  api=async(path,options)=>{comparisonCalls.push({path,...options});return new Promise(resolve=>globalThis.finishCompare=resolve);};
+  const one=submitHappyWanComparison(comparisonForm),two=submitHappyWanComparison(comparisonForm);await Promise.resolve();
+  finishCompare({comparison_id:'pair_one',comparisons:[{mode:'voice_reference',project:{id:'compare_A'},job:{id:'job_A',project_id:'compare_A',status:'queued'}},{mode:'audio_track',project:{id:'compare_B'},job:{id:'job_B',project_id:'compare_B',status:'queued'}}]});
+  await Promise.all([one,two]);globalThis.sourceAfter=clone(state.project);globalThis.comparisonScope=state.jobsScope;globalThis.finalJobCount=state.jobs.length;
+})()`,happyBox);
+assert.equal(happyBox.firstError,'网络中断');assert.equal(happyBox.comparisonCalls.length,2,'One failed call plus one retry; duplicate clicks are suppressed');
+assert.equal(happyBox.comparisonCalls[0].data.request_id,happyBox.comparisonCalls[1].data.request_id,'Transport retry reuses the idempotency request ID');
+assert.equal(happyBox.comparisonCalls[1].path,'/projects/happy_source/happywan-compare');
+assert.equal(happyBox.comparisonCalls[1].data.expected_revision,17);
+assert.deepEqual(JSON.parse(JSON.stringify(happyBox.comparisonCalls[1].data.options)),{voice_reference_assets:{xiaodu:'xiaodu_voice'},resolution:'720P',render:false});
+assert.deepEqual(happyBox.sourceAfter,happyBox.sourceBefore,'A/B creation never edits the source project');
+assert.equal(happyBox.finalJobCount,2);assert.equal(happyBox.comparisonScope,'all');
+console.log('HappyWan UI checks passed: automatic documented models, honest configuration status, missing-credential gate, bound-voice reference selection, native preview audio and idempotent isolated A/B submission.');
+vm.runInContext(`
+state.project.settings.caption_timing='estimated';state.project.settings.auto_caption=false;
+state.project.clips=[{id:'full_story',track:'video',asset_id:'native_video',start:0,duration:7,volume:1,native_audio:true},{id:'estimated_caption',track:'text',start:0,duration:3,text:'待核对',enabled:false}];
+globalThis.captionControl=toggle('字幕显示','auto_caption',false);
+recordEdit=mutator=>mutator(state.project);
+`,happyBox);
+assert(happyBox.captionControl.includes('已核对，启用字幕'));
+await assert.rejects(vm.runInContext(`handleAction('generate-scene-voice')`,happyBox),/连续原声整片/);
+await assert.rejects(vm.runInContext(`handleAction('generate-scene-video')`,happyBox),/连续原声整片/);
+await assert.rejects(vm.runInContext(`handleAction('rebuild-timeline')`,happyBox),/连续原声/);
+await vm.runInContext(`handleAction('enable-estimated-captions');globalThis.reviewedCaptions=clone(state.project);`,happyBox);
+assert.equal(happyBox.reviewedCaptions.settings.auto_caption,true);
+assert.equal(happyBox.reviewedCaptions.clips[1].enabled,true);
+assert.equal(happyBox.reviewedCaptions.settings.caption_timing,'estimated','Manually enabling subtitles must not fabricate verified speech timing');
+assert.equal(happyBox.reviewedCaptions.clips[0].native_audio,true);
+console.log('HappyWan editing checks passed: native story guarded against legacy per-scene reconstruction and estimated captions require explicit enablement.');

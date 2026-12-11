@@ -26,9 +26,9 @@ async function walk(dir){
 await walk(resolve(root,'assets/seed'));
 let result='// Generated deployment bundle. Authored modules are in worker/.\nconst CloudEmbedded = '+JSON.stringify(embedded)+';\n';
 // Dependency-free namespaces avoid external bundler/runtime requirements.
-for(const name of ['seed.js','db.js','providers.js','jobs.js','api.js','index.js']){
+for(const name of ['seed.js','db.js','mp4.js','providers.js','jobs.js','api.js','index.js']){
   let source=await readFile(resolve(root,'worker',name),'utf8');
-  source=source.replace(/^import\s+.*?;\s*$/gm,'').replace(/^export const /gm,'const ');
+  source=source.replace(/^import\s+.*?;\s*$/gm,'').replace(/^export (?=const |function )/gm,'');
   result+='\n/* '+name+' */\n'+source+'\n';
 }
 await writeFile(resolve(dest,'server/index.js'),result);

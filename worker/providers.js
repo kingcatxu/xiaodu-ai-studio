@@ -6,6 +6,8 @@ import { CloudSeed } from './seed.js';
  * https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh
  * https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh
  * https://docs.volcengine.com/docs/ark/get-video-generation-task-api?lang=zh
+ * https://help.aliyun.com/zh/model-studio/happywan-video-generation-api-reference
+ * https://help.aliyun.com/zh/model-studio/happywan-video-generation-prompt-guide
  * A catalogue response proves authenticated catalogue access, not paid generation
  * entitlement. Never probe an API key against unrelated providers.
  */
@@ -13,7 +15,10 @@ export const CloudProviders = (() => {
   const definitions = [
     {id:'ark',name:'火山方舟',vendor:'火山引擎',hosts:['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com'],base_url:'https://ark.cn-beijing.volces.com/api/v3',sections:['llm','video'],discovery:'remote'},
     {id:'doubao',name:'豆包语音',vendor:'火山引擎',hosts:['voice.cn-beijing.volces.com'],base_url:'https://voice.cn-beijing.volces.com',sections:['tts'],discovery:'documented'},
+    {id:'happywan',name:'HappyWan · 阿里云百炼',vendor:'阿里巴巴',hosts:[],base_url:'',sections:['happywan'],discovery:'documented'},
   ];
+  const happywanRegions=['cn-beijing','ap-southeast-1','ap-northeast-1','eu-central-1','us-east-1','cn-hongkong'];
+  const happywanModels=[{id:'happywan',name:'HappyWan 标准版'},{id:'happywan-prime',name:'HappyWan 优速版'},{id:'happywan-prime-us',name:'HappyWan 优速版 US'}];
   const clip=(value,max=500)=>String(value??'').replace(/\0/g,'').slice(0,max);
   const object=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
   const now=()=>new Date().toISOString();
@@ -65,12 +70,33 @@ export const CloudProviders = (() => {
     return text.replace(/(?:Bearer|X-Api-Key)\s*[:=]?\s*[^\s,;"']+/gi,'[凭据已隐藏]').slice(0,700);
   };
   function catalogue(){return definitions.map(({hosts,...definition})=>({...definition}));}
+  function happywanHost(host){
+    const match=/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.([a-z0-9-]+)\.maas\.aliyuncs\.com$/.exec(String(host).toLowerCase());
+    return Boolean(match&&happywanRegions.includes(match[2]));
+  }
+  function normalizeHappyWanBase(value){
+    let url;try{url=new URL(String(value||''));}catch{fail('请填写 HappyWan 所属业务空间的 HTTPS 服务地址。');}
+    if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.port&&url.port!=='443'||!happywanHost(url.hostname))fail('HappyWan 需使用对应地域的业务空间专属地址：https://业务空间ID.cn-beijing.maas.aliyuncs.com，不支持通用 DashScope 地址。');
+    const path=url.pathname.replace(/\/+$/,'');
+    if(!['','/api/v1','/api/v1/services/aigc/video-generation/video-synthesis'].includes(path))fail('HappyWan 地址请填写业务空间根域名，或官方视频生成接口地址。');
+    return url.origin;
+  }
+  function isHappyWanUrl(value){try{normalizeHappyWanBase(value);return true;}catch{return false;}}
+  function isHappyWanMediaUrl(value){
+    let url;try{url=new URL(String(value));}catch{return false;}
+    return url.protocol==='https:'&&!url.username&&!url.password&&!url.hash&&(!url.port||url.port==='443')&&/^dashscope-result(?:-[a-z0-9-]+)?\.oss-[a-z0-9-]+\.aliyuncs\.com$/i.test(url.hostname);
+  }
   function detect(raw){
     let url;try{url=new URL(String(raw));}catch{return {id:'unknown',name:'待识别服务',vendor:'',base_url:String(raw||''),sections:[],discovery:'unsupported'};}
-    const match=definitions.find(provider=>provider.hosts.includes(url.hostname.toLowerCase()));
+    const match=definitions.find(provider=>provider.hosts.includes(url.hostname.toLowerCase())||provider.id==='happywan'&&happywanHost(url.hostname));
     return match?{id:match.id,name:match.name,vendor:match.vendor,base_url:url.origin+url.pathname.replace(/\/$/,''),sections:[...match.sections],discovery:match.discovery}:{id:'openai-compatible',name:'自定义兼容接口',vendor:url.hostname,base_url:url.origin+url.pathname.replace(/\/$/,''),sections:['llm'],discovery:'remote'};
   }
   function base(section,config,env={}){
+    if(section==='happywan'){
+      const endpoint=normalizeHappyWanBase(config.base_url);
+      if(!normalizeCredential(config.api_key))fail('尚未保存 HappyWan 的 API Key。');
+      return endpoint;
+    }
     let url;try{url=new URL(String(config.base_url||''));}catch{fail('模型服务地址无效，请在服务设置中检查。');}
     if(url.protocol!=='https:'||url.username||url.password||url.hash||url.search||(url.port&&url.port!=='443'))fail('模型服务地址必须是无凭据、无查询参数的 HTTPS 地址。');
     const host=url.hostname.toLowerCase();
@@ -103,10 +129,10 @@ export const CloudProviders = (() => {
     const prefix=response.status===401?'模型服务鉴权失败，请核对 API Key':response.status===403?'模型服务拒绝访问，请检查模型或音色开通权限':response.status===429?'模型服务限流或额度不足':`模型服务请求失败（HTTP ${response.status}）`;
     fail(`${prefix}${detail?'：'+detail:'。'}`,502,{provider_status:response.status,provider_code:code,request_id:requestId(response,payload),response_content_type:clip(response.headers.get('content-type'),120),error_name:'ProviderHTTPError'});
   }
-  async function requestJSON(config,url,method='GET',payload,timeout=90000){
+  async function requestJSON(config,url,method='GET',payload,timeout=90000,extraHeaders={}){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.min(timeout,95000));
     try{
-      const response=await fetch(url,{method,redirect:'manual',signal:controller.signal,headers:{'Authorization':'Bearer '+normalizeCredential(config.api_key),'Content-Type':'application/json'},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
+      const response=await fetch(url,{method,redirect:'manual',signal:controller.signal,headers:{...extraHeaders,'Authorization':'Bearer '+normalizeCredential(config.api_key),'Content-Type':'application/json'},...(payload===undefined?{}:{body:JSON.stringify(payload)})});
       rejectRedirect(response);
       const bytes=await readBounded(response),raw=new TextDecoder().decode(bytes);let data;
       try{data=raw?JSON.parse(raw):{};}catch{if(!response.ok)providerError(response,{},config);fail(`模型服务返回非 JSON 响应（HTTP ${response.status}；${clip(response.headers.get('content-type')||'未标注内容类型',100)}），请检查接入地址。`,502,{provider_status:response.status,provider_code:'invalid_json_response',request_id:requestId(response),response_content_type:clip(response.headers.get('content-type'),120),error_name:'ProviderResponseError'});}
@@ -147,8 +173,13 @@ export const CloudProviders = (() => {
     return hasTask;
   }
   async function discover(section,config,env={}){
-    if(!['llm','tts','video'].includes(section))fail('该服务没有模型目录。');
+    if(!['llm','tts','video','happywan'].includes(section))fail('该服务没有模型目录。');
     const endpoint=base(section,config,env),provider=detect(endpoint);
+    if(section==='happywan'){
+      const models=happywanModels.map(model=>({...model,label:model.name,vendor:'阿里巴巴',domain:'VideoGeneration',task_type:['TextToVideo','ImageToVideo','MultimodalToVideo'],modalities:{input_modalities:['text','image','audio','video'],output_modalities:['video','audio']},source:'official_protocol',generation_verified:false}));
+      const selected=models.find(model=>model.id===config.model);
+      return {provider,models,recommended_model:selected?.id||'happywan-prime',selected_model:selected?.id||'',source:'official_protocol',authenticated:false,permissions_verified:false,network_tested:false,checked_at:now(),message:'已载入 HappyWan 官方支持型号；这不是账号模型枚举或鉴权验证。实际生成成功并保存后才标记生成权限已验证。'};
+    }
     if(section==='tts'){
       const voices=(CloudSeed.actors||[]).filter(a=>a.voice?.voiceId).map(a=>({id:a.voice.voiceId,name:a.voice.label||a.name,actor_id:a.id,actor_name:a.name,locked:Boolean(a.voice.locked),source:'workspace_roster',generation_verified:false}));
       return {provider,models:[{id:'doubao-seed-tts-3.0',name:'豆包语音合成 3.0',label:'豆包语音合成 3.0',domain:'Audio',task_type:['TextToSpeech'],modalities:{input_modalities:['text'],output_modalities:['audio']},source:'official_protocol',generation_verified:false}],voices,recommended_model:'doubao-seed-tts-3.0',selected_model:'doubao-seed-tts-3.0',source:'official_protocol',authenticated:false,permissions_verified:false,checked_at:now(),message:'已按豆包语音 3.0 官方接口识别模型，并载入当前 IP 的绑定音色。此服务未公开账号音色枚举接口；点击真实测试可验证配音权限。'};
@@ -265,7 +296,93 @@ export const CloudProviders = (() => {
     }
     return {id,status:data.status,url,content:{video_url:url},model:clip(data.model||config.model,200),duration:Number(data.duration)||null,fps:Number(data.framespersecond)||null,ratio:clip(data.ratio,20),resolution:clip(data.resolution,20),has_audio:Boolean(data.generate_audio),error:data.error?{code:clip(data.error.code,140),message:redact(data.error.message,config)}:null,usage:object(data.usage)?data.usage:{},request_id};
   }
+  function happywanModel(config){
+    const model=config.model||'happywan-prime';
+    if(!happywanModels.some(item=>item.id===model))fail('请选择 HappyWan 官方型号：happywan、happywan-prime 或 happywan-prime-us。');
+    return model;
+  }
+  function happywanMedia(input){
+    if(input===undefined)return [];
+    if(!Array.isArray(input)||input.length>70)fail('HappyWan 参考素材最多 70 个。');
+    const counts={reference_image:0,reference_audio:0,reference_video:0},limits={reference_image:50,reference_audio:10,reference_video:10},durations={reference_audio:0,reference_video:0};
+    let inlineBytes=0;
+    const result=input.map(item=>{
+      if(!object(item)||!Object.hasOwn(counts,item.type)||typeof item.url!=='string'||!item.url)fail('HappyWan 参考素材须为人物图片、音频或视频，并提供有效地址。');
+      if(++counts[item.type]>limits[item.type])fail('HappyWan 最多支持 50 张图片、10 段音频和 10 段视频。');
+      if(item.duration!==undefined&&item.type!=='reference_image'){
+        const duration=Number(item.duration);
+        if(!Number.isFinite(duration)||duration<2||duration>45)fail('HappyWan 单段参考音频或视频须为 2–45 秒。');
+        durations[item.type]+=duration;
+      }
+      const value=item.url;
+      if(value.startsWith('data:')){
+        const kind=item.type==='reference_image'?'image':item.type==='reference_audio'?'audio':'';
+        const match=/^data:([a-z0-9.+-]+)\/([a-z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value);
+        if(!kind||!match||match[1].toLowerCase()!==kind||match[3].length%4!==0)fail('HappyWan 只支持图片或 WAV/MP3 音频的 Base64 参考，不支持视频 Base64。');
+        if(kind==='audio'&&!['mp3','mpeg','wav','wave','x-wav'].includes(match[2].toLowerCase()))fail('HappyWan 参考音频须为 WAV 或 MP3 格式。');
+        const bytes=Math.floor(match[3].length/4)*3-(match[3].endsWith('==')?2:match[3].endsWith('=')?1:0);
+        if(bytes>(kind==='image'?30:15)*1024*1024)fail('HappyWan 单张图片最多 30 MB、单段参考音频最多 15 MB。');
+        inlineBytes+=value.length;
+      }else{
+        let url;try{url=new URL(value);}catch{fail('HappyWan 参考素材地址格式无效。');}
+        const host=url.hostname.toLowerCase();
+        const oss=url.protocol==='oss:'&&host==='dashscope-instant';
+        const publicHost=/^[a-z0-9.-]+$/.test(host)&&host.includes('.')&&!/^[\d.]+$/.test(host)&&!/(^|\.)(localhost|local|internal|test|invalid)$/.test(host);
+        if(value.length>8192||url.username||url.password||url.hash||url.port&&url.port!=='443'||!oss&&(url.protocol!=='https:'||!publicHost))fail('HappyWan 参考地址须为公开 HTTPS 或官方 OSS 临时地址。私人站点素材请通过服务端读取为 Base64。');
+      }
+      return {type:item.type,url:value};
+    });
+    if(durations.reference_audio>45.001||durations.reference_video>45.001)fail('HappyWan 所有参考音频总长和参考视频总长分别不能超过 45 秒。');
+    if(inlineBytes>40*1024*1024)fail('当前站点单次 HappyWan 内联参考素材超过 40 MB，请缩小图片或拆分任务。');
+    return result;
+  }
+  function happywanStatus(value){
+    const status={PENDING:'queued',RUNNING:'running',SUCCEEDED:'succeeded',FAILED:'failed',CANCELED:'cancelled',UNKNOWN:'expired'}[value];
+    if(!status)fail('HappyWan 返回未知任务状态，请查看服务商控制台；未自动重新提交。',502,{provider_code:'unknown_task_status'});
+    return status;
+  }
+  function happywanResponseError(data,config,request_id){
+    if(data?.code)fail('HappyWan 服务返回错误：'+redact(data.message||data.code,config),502,{provider_code:clip(redact(data.code,config),140),request_id,error_name:'ProviderResponseError'});
+  }
+  async function submitHappyWan(config,input,env={}){
+    const endpoint=base('happywan',config,env),model=happywanModel(config);
+    if(!object(input)||typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>25000)fail('HappyWan 剧本提示词须为 1–25000 字符。');
+    const prompt=input.prompt.trim(),media=happywanMedia(input.media);
+    const duration=input.duration===undefined?-1:Number(input.duration);
+    if(!Number.isInteger(duration)||duration!==-1&&(duration<2||duration>45))fail('HappyWan 视频时长须为 2–45 秒的整数，或 -1 智能时长。');
+    const ratio=input.ratio||'9:16',resolution=String(input.resolution||'1080P').toUpperCase();
+    if(!['adaptive','21:9','16:9','4:3','1:1','3:4','9:16'].includes(ratio))fail('HappyWan 视频画幅无效。');
+    if(!['480P','720P','1080P'].includes(resolution))fail('HappyWan 分辨率须为 480P、720P 或 1080P。');
+    const payload={model,input:{prompt,...(media.length?{media}:{})},parameters:{reference_task_type:media.length?'reference':'auto',duration,ratio,resolution,audio:true,output_format:'mp4',watermark:false}};
+    const {data,request_id}=await requestJSON(config,endpoint+'/api/v1/services/aigc/video-generation/video-synthesis','POST',payload,60000,{'X-DashScope-Async':'enable'});
+    happywanResponseError(data,config,request_id);
+    const id=data.output?.task_id;
+    if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,180}$/.test(id))fail('HappyWan 未返回有效任务 ID，请先查看服务商控制台确认提交状态；未自动重试。',502,{provider_code:'missing_task_id',request_id});
+    const status=happywanStatus(data.output.task_status);
+    return {id,task_id:id,model,status,duration,ratio,resolution,has_audio:true,uses_audio_reference:media.some(item=>item.type==='reference_audio'),request_id};
+  }
+  async function pollHappyWan(config,id,env={}){
+    const endpoint=base('happywan',config,env),model=happywanModel(config);
+    if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,180}$/.test(id))fail('HappyWan 任务 ID 无效。');
+    const {data,request_id}=await requestJSON(config,endpoint+'/api/v1/tasks/'+encodeURIComponent(id),'GET',undefined,25000);
+    happywanResponseError(data,config,request_id);
+    const output=data.output||{},status=happywanStatus(output.task_status),usage=object(data.usage)?data.usage:{};
+    if(output.task_id!==undefined&&output.task_id!==id)fail('HappyWan 返回的任务 ID 与查询不一致，未保存结果。',502,{provider_code:'task_id_mismatch',request_id});
+    const url=output.video_url||null;
+    if(status==='succeeded'){
+      let parsed;try{parsed=new URL(url);}catch{fail('HappyWan 任务成功但未返回有效视频地址。',502,{provider_code:'missing_video_url',request_id});}
+      if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.hash||parsed.port&&parsed.port!=='443')fail('HappyWan 返回的下载地址不安全，未保存结果。',502,{provider_code:'invalid_video_url',request_id});
+    }
+    const finite=value=>Number.isFinite(Number(value))&&Number(value)>0?Number(value):null;
+    const duration=finite(usage.output_video_duration)||finite(output.duration)||(Number(usage.input_video_duration||0)===0?finite(usage.duration):null);
+    const error=['failed','cancelled','expired'].includes(status)?{code:clip(redact(output.code||status,config),140),message:status==='expired'?'HappyWan 任务已超过查询有效期或不存在。请先核对服务商控制台，未自动重新生成。':redact(output.message||'HappyWan 视频任务未完成。',config)}:null;
+    return {id,task_id:id,status,url,content:{video_url:url},model:clip(output.model||model,200),duration,fps:finite(usage.fps),ratio:clip(usage.ratio||output.ratio,20),resolution:clip(usage.SR||output.resolution,20),width:finite(output.width),height:finite(output.height),has_audio:true,audio_source:'requested',error,usage,request_id};
+  }
   async function verify(section,config,env={},options={}){
+    if(section==='happywan'){
+      base('happywan',config,env);const model=happywanModel(config);
+      return {ok:true,configured:true,level:'configuration',network_tested:false,authenticated:false,permissions_verified:false,model,checked_at:now(),message:'HappyWan 地址、型号与密钥格式检查通过，尚未向服务商鉴权或生成。请运行生成任务；成片成功保存后才标记为已验证。'};
+    }
     if(section==='llm'){
       const result=await chat(config,'验证文字生成接口。只返回 {"ok":true}。',{task:'连接测试'},env,200);
       return {ok:true,configured:true,level:'generation',network_tested:true,authenticated:true,permissions_verified:true,model:result.model,usage:result.usage,request_id:result.request_id,checked_at:now(),message:'文本模型已通过真实生成测试，选题与脚本接口可调用。'};
@@ -281,5 +398,5 @@ export const CloudProviders = (() => {
     }
     fail('该服务不支持模型连接测试。');
   }
-  return {catalogue,detect,discover,verify,chatJSON,speech,submitVideo,pollVideo,parseJSONContent,credentialDiagnostics,normalizeCredential};
+  return {catalogue,detect,discover,verify,chatJSON,speech,submitVideo,pollVideo,submitHappyWan,pollHappyWan,isHappyWanUrl,normalizeHappyWanBase,isHappyWanMediaUrl,parseJSONContent,credentialDiagnostics,normalizeCredential};
 })();
