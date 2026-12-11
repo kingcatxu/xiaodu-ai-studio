@@ -84,7 +84,11 @@ export const CloudProviders = (() => {
   function isHappyWanUrl(value){try{normalizeHappyWanBase(value);return true;}catch{return false;}}
   function isHappyWanMediaUrl(value){
     let url;try{url=new URL(String(value));}catch{return false;}
-    return url.protocol==='https:'&&!url.username&&!url.password&&!url.hash&&(!url.port||url.port==='443')&&/^dashscope-result(?:-[a-z0-9-]+)?\.oss-[a-z0-9-]+\.aliyuncs\.com$/i.test(url.hostname);
+    // This single acceleration bucket was returned by a completed HappyWan
+    // production task on 2026-12-11. Do not trust arbitrary OSS buckets.
+    // https://help.aliyun.com/zh/oss/user-guide/transfer-acceleration
+    const knownResult=/^dashscope-result(?:-[a-z0-9-]+)?\.oss-[a-z0-9-]+\.aliyuncs\.com$/i.test(url.hostname)||url.hostname.toLowerCase()==='dashscope-a717.oss-accelerate.aliyuncs.com';
+    return url.protocol==='https:'&&!url.username&&!url.password&&!url.hash&&(!url.port||url.port==='443')&&knownResult;
   }
   function detect(raw){
     let url;try{url=new URL(String(raw));}catch{return {id:'unknown',name:'待识别服务',vendor:'',base_url:String(raw||''),sections:[],discovery:'unsupported'};}

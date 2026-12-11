@@ -22,6 +22,15 @@ async function rawJob(env,payload){return (await CloudAPI.handle(request('/api/j
 async function advance(env,id){return (await CloudAPI.handle(request(`/api/jobs/${id}/advance`,{}),env,{})).json();}
 async function drive(env,job){for(let i=0;i<40&&['queued','running'].includes(job.status);i++){job=await advance(env,job.id);}return job;}
 async function makeProject(env,name='测试项目') {return CloudDB.put(env,'projects',CloudDB.createProject(name,'情景剧'));}
+function storedZipEntries(bytes){
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),decoder=new TextDecoder(),entries=new Map();
+  for(let offset=0;offset+30<=bytes.length&&view.getUint32(offset,true)===0x04034b50;){
+    assert.equal(view.getUint16(offset+8,true),0,'test package uses uncompressed stored entries');
+    const length=view.getUint32(offset+18,true),nameLength=view.getUint16(offset+26,true),extraLength=view.getUint16(offset+28,true),start=offset+30+nameLength+extraLength;
+    entries.set(decoder.decode(bytes.subarray(offset+30,offset+30+nameLength)),decoder.decode(bytes.subarray(start,start+length)));offset=start+length;
+  }
+  return entries;
+}
 
 test('settings encrypt API keys, mask API responses, retain blank values and clear explicitly',async t=>{
   const env=await fixture(t),secret='test-only-key-not-valid';
@@ -92,6 +101,26 @@ test('review blocks unsupported policy claims and detects expired knowledge sour
   const expired=await CloudJobs.checkProject(p,env);assert.ok(expired.findings.some(x=>x.code==='SOURCE_DATE'));assert.equal(expired.blocking,true);
 });
 
+test('review recognizes actual audible native video and keeps warnings for muted, disabled or ordinary video',async t=>{
+  const env=await fixture(t),p=CloudDB.createProject('原声审核','情景剧');p.script.body='先核对退款记录。';
+  p.scenes=[{id:'scene-native',actor_id:'xiaodu',text:'先核对退款记录。',duration:5,asset_id:'native-video'}];
+  const asset={id:'native-video',kind:'video',has_audio:true,pipeline_audio:'native_happywan'};
+  const clip={id:'clip-native',track:'video',asset_id:'native-video',start:0,duration:5,volume:1,enabled:true,native_audio:true};
+  const check=async(assetChanges={},clipChanges={},extra={})=>{
+    const report=await CloudJobs.checkProject({...p,clips:[{...clip,...clipChanges}],...extra},env,{actors:[{id:'xiaodu'}],assets:[{...asset,...assetChanges},{id:'voice',kind:'audio'}],knowledge:[]});
+    return report.findings.some(item=>item.code==='NO_VOICE');
+  };
+  assert.equal(await check(),false);
+  assert.equal(await check({}, {native_audio:false}),false,'asset native-audio marker is sufficient');
+  assert.equal(await check({pipeline_audio:'separate_fixed_voice'}),false,'explicit enabled native video is audible');
+  assert.equal(await check({}, {volume:0}),true);assert.equal(await check({}, {enabled:false}),true);
+  assert.equal(await check({has_audio:false}),true);assert.equal(await check({has_audio:undefined}),true);
+  assert.equal(await check({pipeline_audio:'separate_fixed_voice'}, {native_audio:false}),true,'ordinary Seedance original audio is not mixed automatically');
+  assert.equal(await check({}, {track:'audio',asset_id:'voice',volume:1}),false);
+  assert.equal(await check({}, {track:'audio',asset_id:'voice',volume:0},{scenes:[{...p.scenes[0],audio_asset_id:'voice'}]}),true,'a muted timeline does not fall back to scene audio');
+  assert.equal(await check({}, {track:'audio',asset_id:'voice',enabled:false}),true);
+});
+
 test('documents package is a real ZIP with expected project and subtitle files',async t=>{
   const env=await fixture(t),p=await CloudDB.get(env,'projects','project_demo');
   const job=await api(env,'/api/jobs',{kind:'package',project_id:p.id,options:{}});assert.equal(job.status,'completed');assert.equal(job.result.downloads.length,3);
@@ -99,6 +128,39 @@ test('documents package is a real ZIP with expected project and subtitle files',
   const srtObject=await env.BUCKET.get(srt.url.slice('/media/'.length));const content=await srtObject.text();assert.match(content,/00:00:00,000 --> 00:00:04,000/);assert.match(content,/我是小都/);
   const object=await env.BUCKET.get(z.url.slice('/media/'.length)),zip=new Uint8Array(await object.arrayBuffer());assert.deepEqual([...zip.slice(0,4)],[0x50,0x4b,3,4]);assert.match(new TextDecoder().decode(zip),/工程\.json/);assert.match(new TextDecoder().decode(zip),/说明\.txt/);
   const end=new DataView(zip.buffer,zip.length-22);assert.equal(end.getUint32(0,true),0x06054b50);assert.equal(end.getUint16(10,true),4);
+});
+
+test('HappyWan package exports disabled estimated captions as a named nonempty draft without altering the project',async t=>{
+  const env=await fixture(t),p=await CloudDB.get(env,'projects','project_demo');
+  p.settings={...p.settings,video_engine:'happywan',caption_timing:'estimated',auto_caption:false};
+  p.clips=p.clips.map(c=>c.track==='text'?{...c,enabled:false,timing_source:'script_estimate'}:c);
+  p.clips.push({id:'unrelated-hidden-note',track:'text',start:0,duration:1,text:'不要混入的隐藏文案',enabled:false});
+  await CloudDB.put(env,'projects',p);const before=JSON.stringify(await CloudDB.get(env,'projects',p.id));
+  let calls=0;const previous=globalThis.fetch;globalThis.fetch=async()=>{calls++;throw new Error('document export must not call a model');};t.after(()=>{globalThis.fetch=previous;});
+  const job=await api(env,'/api/jobs',{kind:'package',project_id:p.id,options:{}});assert.equal(job.status,'completed',job.error);
+  const subtitle=job.result.downloads.find(x=>x.name.endsWith('_字幕草稿_待校准.srt'));
+  assert.ok(subtitle);assert.match(subtitle.url,/subtitles_draft\.srt$/);
+  const content=await(await env.BUCKET.get(subtitle.url.slice('/media/'.length))).text();
+  assert.ok(content.length>0);assert.match(content,/00:00:00,000 --> 00:00:04,000/);assert.match(content,/我是小都/);assert.doesNotMatch(content,/不要混入的隐藏文案/);
+  const zipDownload=job.result.downloads.find(x=>x.name.endsWith('.zip')),object=await env.BUCKET.get(zipDownload.url.slice('/media/'.length)),entries=storedZipEntries(new Uint8Array(await object.arrayBuffer()));
+  assert.equal(entries.get('字幕草稿_待校准.srt'),content);assert.equal(entries.has('字幕.srt'),false);assert.match(entries.get('说明.txt'),/按剧本估算/);assert.match(entries.get('说明.txt'),/未做 ASR/);
+  const snapshot=JSON.parse(entries.get('工程.json')).project;assert.equal(snapshot.settings.auto_caption,false);assert.ok(snapshot.clips.filter(c=>c.track==='text').every(c=>c.enabled===false));
+  assert.equal(JSON.stringify(await CloudDB.get(env,'projects',p.id)),before);assert.equal(calls,0);
+});
+
+test('a normal project without enabled captions creates neither an empty SRT file nor a download link',async t=>{
+  const env=await fixture(t),p=await CloudDB.get(env,'projects','project_demo');
+  p.clips=p.clips.map(c=>c.track==='text'?{...c,enabled:false}:c);await CloudDB.put(env,'projects',p);
+  const before=JSON.stringify(await CloudDB.get(env,'projects',p.id));
+  const job=await api(env,'/api/jobs',{kind:'package',project_id:p.id,options:{}});assert.equal(job.status,'completed',job.error);assert.equal(job.result.downloads.length,2);assert.equal(job.result.downloads.some(item=>item.name.endsWith('.srt')),false);
+  const zipDownload=job.result.downloads.find(x=>x.name.endsWith('.zip')),object=await env.BUCKET.get(zipDownload.url.slice('/media/'.length)),entries=storedZipEntries(new Uint8Array(await object.arrayBuffer()));
+  assert.deepEqual([...entries.keys()],['工程.json','脚本.txt','说明.txt']);assert.match(entries.get('说明.txt'),/未创建空 SRT/);
+  assert.equal(await env.BUCKET.get(`outputs/${job.id}/subtitles.srt`),null);assert.equal(JSON.stringify(await CloudDB.get(env,'projects',p.id)),before);
+});
+
+test('normal subtitle export keeps enabled captions and excludes disabled drafts',()=>{
+  const project={clips:[{track:'text',start:1,duration:2,text:'正常字幕',enabled:true},{track:'text',start:0,duration:1,text:'关闭的字幕',enabled:false,timing_source:'script_estimate'}]};
+  assert.equal(CloudJobs.subtitleText(project),'1\n00:00:01,000 --> 00:00:03,000\n正常字幕\n');
 });
 
 test('browser export rejects stale revisions and invalid media before registering jobs',async t=>{

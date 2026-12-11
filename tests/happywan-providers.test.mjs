@@ -121,3 +121,21 @@ test('HappyWan downloaded result hosts are limited to official result buckets an
  for(const value of ['https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/a.mp4?Expires=123','https://dashscope-result-us.oss-us-east-1.aliyuncs.com/a.mp4','https://dashscope-result.oss-ap-southeast-1.aliyuncs.com/a.mp4'])assert.equal(CloudProviders.isHappyWanMediaUrl(value),true,value);
  for(const value of ['https://my-bucket.oss-cn-beijing.aliyuncs.com/a.mp4','https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com.attacker.example/a.mp4','http://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/a.mp4','https://password@dashscope-result-bj.oss-cn-beijing.aliyuncs.com/a.mp4','https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com:8443/a.mp4','https://127.0.0.1/a.mp4'])assert.equal(CloudProviders.isHappyWanMediaUrl(value),false,value);
 });
+
+test('only the observed HappyWan OSS acceleration bucket is additionally trusted',()=>{
+ const origin='https://dashscope-a717.oss-accelerate.aliyuncs.com';
+ assert.equal(CloudProviders.isHappyWanMediaUrl(origin+'/video.mp4?Expires=123&Signature=example'),true);
+ assert.equal(CloudProviders.isHappyWanMediaUrl('https://DASHSCOPE-A717.OSS-ACCELERATE.ALIYUNCS.COM/video.mp4'),true);
+ for(const value of [
+  'https://another-bucket.oss-accelerate.aliyuncs.com/video.mp4',
+  'https://dashscope-a718.oss-accelerate.aliyuncs.com/video.mp4',
+  'https://dashscope-a717-extra.oss-accelerate.aliyuncs.com/video.mp4',
+  'https://extra-dashscope-a717.oss-accelerate.aliyuncs.com/video.mp4',
+  'https://extra.dashscope-a717.oss-accelerate.aliyuncs.com/video.mp4',
+  origin+'.attacker.example/video.mp4',
+  'http://dashscope-a717.oss-accelerate.aliyuncs.com/video.mp4',
+  'https://user:secret@dashscope-a717.oss-accelerate.aliyuncs.com/video.mp4',
+  origin+':8443/video.mp4',
+  origin+'/video.mp4#fragment',
+ ])assert.equal(CloudProviders.isHappyWanMediaUrl(value),false,value);
+});

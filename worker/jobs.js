@@ -311,13 +311,20 @@ export const CloudJobs = (() => {
     if(clips.length>240)add('error','TOO_MANY_CLIPS','时间轴超过 240 个片段，请拆分项目。');
     for(const clip of clips){const start=Number(clip.start),length=Number(clip.duration);if(!Number.isFinite(start)||!Number.isFinite(length)||start<0||length<=0)add('error','CLIP_TIME',`片段“${clean(clip.title,100)}”的起点或时长无效。`);else duration=Math.max(duration,start+length);if(clip.asset_id&&!ctx.assets.some(a=>a.id===clip.asset_id))add('error','MISSING_ASSET',`片段“${clean(clip.title,100)}”引用的素材已不存在。`);}
     if(duration>600)add('error','PROJECT_DURATION','单项目最长 600 秒，请拆分项目。');
-    if(scenes.length&&!scenes.some(s=>s.audio_asset_id)&&!clips.some(c=>c.track==='audio'&&c.asset_id))add('warning','NO_VOICE','尚无配音素材，浏览器导出将没有对白。');
+    const audibleAsset=id=>ctx.assets.find(asset=>asset.id===id);
+    const hasVoice=clips.length?clips.some(clip=>{
+      if(clip.enabled===false)return false;
+      const asset=audibleAsset(clip.asset_id);if(!asset)return false;
+      if(clip.track==='audio')return Number(clip.volume??1)>0&&(asset.kind==='audio'||asset.kind==='video'&&asset.has_audio===true);
+      return clip.track==='video'&&Number(clip.volume)>0&&asset.kind==='video'&&asset.has_audio===true&&(clip.native_audio===true||asset.pipeline_audio==='native_happywan');
+    }):scenes.some(scene=>{const asset=audibleAsset(scene.audio_asset_id);return asset?.kind==='audio'||asset?.kind==='video'&&asset.has_audio===true;});
+    if(scenes.length&&!hasVoice)add('warning','NO_VOICE','尚无启用且可听的配音或视频原声，浏览器导出将没有对白。');
     if(scenes.length&&!scenes.some(s=>s.asset_id))add('info','STILL_RENDER','当前画面使用固定演员图片，未生成角色动作或口型。');
     add('info','HUMAN_REVIEW','这是规则检查，不等于政策事实核验。发布前请人工检查依据、主体、地区及有效期。');
     return {id:uid('review'),project_id:project.id,project_revision:project.revision,status:'pending',findings,note:'自动规则检查完成，等待人工审阅。',reviewer:'系统规则检查',created_at:now(),blocking:findings.some(f=>f.level==='error')};
   }
   function subtitleTime(seconds){const ms=Math.max(0,Math.round(Number(seconds||0)*1000));return `${String(Math.floor(ms/3600000)).padStart(2,'0')}:${String(Math.floor(ms/60000)%60).padStart(2,'0')}:${String(Math.floor(ms/1000)%60).padStart(2,'0')},${String(ms%1000).padStart(3,'0')}`;}
-  function subtitleText(project){return (project.clips||[]).filter(c=>c.track==='text'&&c.enabled!==false&&clean(c.text||c.title)).sort((a,b)=>a.start-b.start).map((c,i)=>`${i+1}\n${subtitleTime(c.start)} --> ${subtitleTime(Number(c.start)+Number(c.duration))}\n${clean(c.text||c.title)}\n`).join('\n');}
+  function subtitleText(project,{includeEstimated=false}={}){return (project.clips||[]).filter(c=>c.track==='text'&&(includeEstimated?c.timing_source==='script_estimate':c.enabled!==false)&&clean(c.text||c.title)).sort((a,b)=>a.start-b.start).map((c,i)=>`${i+1}\n${subtitleTime(c.start)} --> ${subtitleTime(Number(c.start)+Number(c.duration))}\n${clean(c.text||c.title)}\n`).join('\n');}
   function safeFileName(name){return clean(name,80).replace(/[\/:*?"<>|\x00-\x1f]/g,'_')||'小都项目';}
   async function output(env,key,bytes,mime){if(!env.BUCKET)fail('站点文件存储尚未就绪。',503);await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:mime}});return '/media/'+key;}
   // Small stored ZIPs keep project documents together without compressing large
@@ -330,11 +337,12 @@ export const CloudJobs = (() => {
     const directorySize=directory.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,entries.length,true);e.setUint16(10,entries.length,true);e.setUint32(12,directorySize,true);e.setUint32(16,offset,true);const all=[...chunks,...directory,end],out=new Uint8Array(offset+directorySize+22);let cursor=0;for(const item of all){out.set(item,cursor);cursor+=item.length;}return out;
   }
   async function documents(env,project,jobid,withZip=true){
-    const name=safeFileName(project.name),srt=subtitleText(project),script=`${project.name}\n项目版本：${project.revision}\n内容模式：${project.script?.mode||'manual'}\n\n${scriptText(project.script)}\n\n${project.script?.notes||''}\n`;
+    const estimated=project.settings?.video_engine==='happywan'&&project.settings?.caption_timing==='estimated';
+    const name=safeFileName(project.name),srt=subtitleText(project,{includeEstimated:estimated}),subtitleName=estimated?'字幕草稿_待校准.srt':'字幕.srt',script=`${project.name}\n项目版本：${project.revision}\n内容模式：${project.script?.mode||'manual'}\n\n${scriptText(project.script)}\n\n${project.script?.notes||''}\n`;
     const prefix=`outputs/${jobid}/`,downloads=[];
-    downloads.push({name:name+'.srt',url:await output(env,prefix+'subtitles.srt',encode(srt),'application/x-subrip; charset=utf-8')});
+    if(srt.trim())downloads.push({name:estimated?name+'_'+subtitleName:name+'.srt',url:await output(env,prefix+(estimated?'subtitles_draft.srt':'subtitles.srt'),encode(srt),'application/x-subrip; charset=utf-8')});
     downloads.push({name:name+'_脚本.txt',url:await output(env,prefix+'script.txt',encode(script),'text/plain; charset=utf-8')});
-    if(withZip){const projectJSON=JSON.stringify({schema_version:1,project},null,2);const readme='小都说财税 · 私人站点资料包\n\n包含工程快照、脚本与字幕。视频文件请在任务中心单独下载，不包含在此资料压缩包内。\n固定人物图片不代表已生成动作或口型；模板草稿不等于 AI 模型输出。\n发布前请审核成片、政策依据与当前项目版本。\n';downloads.push({name:name+'_资料包.zip',url:await output(env,prefix+'documents.zip',makeZip([['工程.json',projectJSON],['字幕.srt',srt],['脚本.txt',script],['说明.txt',readme]]),'application/zip')});}
+    if(withZip){const projectJSON=JSON.stringify({schema_version:1,project},null,2);const readme=`小都说财税 · 私人站点资料包\n\n包含工程快照、脚本${srt.trim()?'与字幕资料':''}。视频文件请在任务中心单独下载，不包含在此资料压缩包内。\n${estimated?'字幕草稿的时间按剧本估算，未做 ASR 语音识别或对白时间对齐。请听取实际成片并校准时间后使用。资料导出不会启用字幕，也不会改变原视频或项目时长。\n':srt.trim()?'':'当前项目没有可导出的启用字幕，未创建空 SRT 文件。\n'}固定人物图片不代表已生成动作或口型；模板草稿不等于 AI 模型输出。\n发布前请审核成片、政策依据与当前项目版本。\n`;downloads.push({name:name+'_资料包.zip',url:await output(env,prefix+'documents.zip',makeZip([['工程.json',projectJSON],...(srt.trim()?[[subtitleName,srt]]:[]),['脚本.txt',script],['说明.txt',readme]]),'application/zip')});}
     return downloads;
   }
   async function jobIsCancelled(env,id){return (await CloudDB.get(env,'jobs',id))?.status==='cancelled';}
@@ -402,7 +410,7 @@ export const CloudJobs = (() => {
       .bind(JSON.stringify(stamped),stamped.updated_at,job.id,job._lease).run();
     if(result.meta?.changes!==1)return false;job.created_at=stamped.created_at;job.updated_at=stamped.updated_at;return true;
   }
-  function diagnostics(error){return {...Object.fromEntries(['provider_status','provider_code','request_id','response_content_type','error_name'].filter(key=>error[key]!=null).map(key=>[key,clean(error[key],300)])),...(error.revision_conflict?{revision_conflict:true,expected_revision:error.expected_revision,current_revision:error.current_revision}:{})};}
+  function diagnostics(error){return {...Object.fromEntries(['provider_status','provider_code','request_id','response_content_type','error_name','media_origin'].filter(key=>error[key]!=null).map(key=>[key,clean(error[key],300)])),...(error.revision_conflict?{revision_conflict:true,expected_revision:error.expected_revision,current_revision:error.current_revision}:{})};}
   function revisionConflict(expected,current,message){return Object.assign(new Error(message),{status:409,revision_conflict:true,expected_revision:expected,current_revision:current.revision});}
   function audioDuration(bytes,mime){
     if(bytes.length>44&&String.fromCharCode(...bytes.subarray(0,4))==='RIFF'){
@@ -500,7 +508,12 @@ export const CloudJobs = (() => {
     let url;try{url=new URL(value);}catch{fail('模型未返回有效成片地址。',502);}
     const host=url.hostname.toLowerCase(),allowed=String(env.XIAODU_ALLOWED_MEDIA_HOSTS||'').split(',').map(x=>x.trim()).filter(Boolean);
     const known=['volces.com','volcengine.com','byteimg.com','ibytedtos.com','byteicdn.com','tos-cn-beijing.volces.com'];
-    if(url.protocol!=='https:'||url.username||url.password||url.port&&url.port!=='443'||!known.some(suffix=>host===suffix||host.endsWith('.'+suffix))&&!CloudProviders.isHappyWanMediaUrl(value)&&!allowed.includes(host))fail('模型成片地址不是已支持的服务商存储域名，未下载。',502);
+    if(url.protocol!=='https:'||url.username||url.password||url.port&&url.port!=='443'||!known.some(suffix=>host===suffix||host.endsWith('.'+suffix))&&!CloudProviders.isHappyWanMediaUrl(value)&&!allowed.includes(host)){
+      // Only expose the parsed protocol and hostname. Signed file paths,
+      // credentials, query parameters and fragments never enter diagnostics.
+      const media_origin=clean(url.protocol+(host?'//'+host:''),300);
+      throw Object.assign(new Error(`模型成片地址不是已支持的服务商存储域名，未下载。返回来源：${media_origin}。任务 ID 已保留，可在支持该来源后重试转存。`),{status:502,provider_code:'unsupported_media_origin',error_name:'ProviderMediaOriginError',media_origin});
+    }
     return url.toString();
   }
   async function saveVideoResult(env,job,scene,task,index){

@@ -9,7 +9,8 @@ import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
 
 const endpoint='https://test-workspace.cn-beijing.maas.aliyuncs.com';
-const resultURL='https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/happywan-test.mp4';
+// Exact storage hostname observed in a successful production HappyWan task.
+const resultURL='https://dashscope-a717.oss-accelerate.aliyuncs.com/happywan-test.mp4?Expires=123&Signature=test-signature';
 const nativeBytes=await readFile(new URL('./fixtures/native-audio.mp4',import.meta.url));
 const silentBytes=await readFile(new URL('./fixtures/silent-video.mp4',import.meta.url));
 async function call(env,path,data,method='POST'){
@@ -107,11 +108,24 @@ test('a silent file cannot be marked as a successful HappyWan native audio resul
   const settings=await call(env,'/api/settings',null,'GET');assert.notEqual(settings.capabilities.happywan.verified,true);
 });
 
-test('a transfer retry reuses the paid provider task and does not resubmit generation',async t=>{
-  const {env,project}=await fixture(t),seen=normalProviders(t);const previous=globalThis.fetch;let downloads=0;globalThis.fetch=async()=>{downloads++;return downloads===1?new Response('temporary',{status:503}):new Response(nativeBytes);};t.after(()=>{globalThis.fetch=previous;});
+test('observed OSS acceleration transfer retry reuses the paid task without resubmitting generation',async t=>{
+  const {env,project}=await fixture(t),seen=normalProviders(t);const previous=globalThis.fetch;let downloads=0;globalThis.fetch=async(url,init)=>{downloads++;assert.equal(url,resultURL);assert.equal(init.redirect,'manual');assert.equal(init.headers,undefined);return downloads===1?new Response('temporary',{status:503}):new Response(nativeBytes);};t.after(()=>{globalThis.fetch=previous;});
   let job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'voice_reference'}}));assert.equal(job.status,'failed');assert.match(job.error,/下载失败/);
   job=await call(env,`/api/jobs/${job.id}/retry`,{});const stored=await CloudDB.get(env,'jobs',job.id);stored._media.video.happywan_story.polled_at=0;await CloudDB.put(env,'jobs',stored);job=await drive(env,job);
   assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(downloads,2);
+});
+
+test('blocked media diagnostics expose only protocol and hostname, retaining the paid task for transfer retry',async t=>{
+  const {env,project}=await fixture(t),seen=normalProviders(t);let allowedResult=false,downloads=0;
+  const blocked='https://private-user:private-password@new-happywan-result.example/private-path/video.mp4?token=sensitive-token&X-Amz-Signature=sensitive-signature#private-fragment';
+  stub(t,{pollHappyWan:async(config,id)=>{seen.polls=(seen.polls||0)+1;assert.equal(id,'provider-task');return{id,status:'succeeded',url:allowedResult?resultURL:blocked,model:config.model};}});
+  const previous=globalThis.fetch;globalThis.fetch=async(url,init)=>{downloads++;assert.equal(url,resultURL);assert.equal(init.headers,undefined);return new Response(nativeBytes);};t.after(()=>{globalThis.fetch=previous;});
+  let job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'voice_reference'}}));
+  assert.equal(job.status,'failed');assert.equal(job.diagnostics.provider_code,'unsupported_media_origin');assert.equal(job.diagnostics.media_origin,'https://new-happywan-result.example');assert.match(job.error,/https:\/\/new-happywan-result\.example/);
+  for(const secret of ['private-user','private-password','private-path','sensitive-token','sensitive-signature','private-fragment','X-Amz-Signature'])assert.equal(JSON.stringify(job).includes(secret),false,secret);
+  assert.equal(downloads,0);assert.equal(seen.submits,1);assert.equal((await CloudDB.get(env,'jobs',job.id))._media.video.happywan_story.id,'provider-task');
+  allowedResult=true;job=await call(env,`/api/jobs/${job.id}/retry`,{});const raw=await CloudDB.get(env,'jobs',job.id);raw._media.video.happywan_story.polled_at=0;await CloudDB.put(env,'jobs',raw);job=await drive(env,job);
+  assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(downloads,1);
 });
 
 test('uncertain submission stops automatic and manual replay rather than charging twice',async t=>{

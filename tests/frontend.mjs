@@ -559,3 +559,68 @@ assert.equal(happyBox.reviewedCaptions.clips[1].enabled,true);
 assert.equal(happyBox.reviewedCaptions.settings.caption_timing,'estimated','Manually enabling subtitles must not fabricate verified speech timing');
 assert.equal(happyBox.reviewedCaptions.clips[0].native_audio,true);
 console.log('HappyWan editing checks passed: native story guarded against legacy per-scene reconstruction and estimated captions require explicit enablement.');
+
+// The main preview button must expose a completed native HappyWan result,
+// choose by actual completion time, and never leak another project's output.
+const previewNodes=new Map(),previewEvents=new Map();
+const previewNode=selector=>{if(!previewNodes.has(selector))previewNodes.set(selector,{dataset:{},style:{},classList:{toggle(){},add(){},remove(){}},setAttribute(){},addEventListener(){},pause(){},getBoundingClientRect:()=>({left:0,width:1000})});return previewNodes.get(selector);};
+const previewBox={document:{hidden:false,querySelector:previewNode,querySelectorAll:()=>[],addEventListener:(name,fn)=>previewEvents.set(name,fn)},console,crypto:globalThis.crypto,window:{addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},structuredClone};
+vm.createContext(previewBox);vm.runInContext(source,previewBox);
+vm.runInContext(`
+state.project={id:'preview_current',name:'当前工程',revision:3,width:1080,height:1920,fps:25,settings:{},scenes:[{id:'preview_scene',duration:8}],clips:[{id:'preview_clip',track:'video',start:0,duration:8}]};
+state.projects=[state.project];state.actors=[];
+globalThis.nativePreview={id:'native_ready',project_id:'preview_current',kind:'pipeline',status:'completed',created_at:'2026-12-11T01:00:00Z',completed_at:'2026-12-11T01:04:00Z',options:{video_engine:'happywan'},result:{video_engine:'happywan',video_url:'/media/happywan-native.mp4',duration:8}};
+globalThis.oldExport={id:'old_export',project_id:'preview_current',kind:'render',status:'completed',created_at:'2026-12-11T01:02:00Z',completed_at:'2026-12-11T01:03:00Z',result:{video_url:'/media/older-export.mp4',duration:8}};
+globalThis.otherExport={...oldExport,id:'other_export',project_id:'another_project',completed_at:'2026-12-11T02:00:00Z',result:{video_url:'/media/another-project.mp4'}};
+state.jobs=[otherExport,nativePreview];renderHeader();globalThis.nativeOnlyButtonEnabled=!document.querySelector('#renderPreviewBtn').disabled;
+state.jobs=[otherExport,oldExport,nativePreview,{...nativePreview,id:'not_finished',status:'running',completed_at:'2026-12-11T03:00:00Z'},{...oldExport,id:'stale_export',completed_at:'2026-12-11T04:00:00Z',result:{video_url:'/media/stale.mp4',stale:true}}];
+globalThis.latestNativeChoice=latestPreviewOutput()?.id;
+pause=()=>{};initPointerTimeline=()=>{};initEvents();
+`,previewBox);
+assert.equal(previewBox.nativeOnlyButtonEnabled,true,'Completed HappyWan original enables the main preview button without a browser export');
+assert.equal(previewBox.latestNativeChoice,'native_ready','Completion time takes precedence over creation time; running, stale and unrelated output is excluded');
+const previewControl={disabled:false,dataset:{preview:'render'}};
+await previewEvents.get('click')({target:{closest:()=>previewControl},preventDefault(){}});
+assert.equal(previewNodes.get('#renderVideo').src,'/media/happywan-native.mp4','Clicking the main preview actually loads the native original');
+assert(previewNodes.get('#canvasHint').textContent.startsWith('HappyWan 原片'));
+vm.runInContext(`
+state.jobs.push({...oldExport,id:'new_export',completed_at:'2026-12-11T01:05:00Z',result:{video_url:'/media/new-export.mp4'}});state.renderJobId=null;globalThis.newExportChoice=currentRender()?.id;
+state.renderJobId='other_export';globalThis.foreignSelectionFallback=currentRender()?.id;
+state.jobs=[otherExport];renderHeader();globalThis.unrelatedOnlyButtonDisabled=document.querySelector('#renderPreviewBtn').disabled;globalThis.unrelatedResult=currentRender();
+`,previewBox);
+assert.equal(previewBox.newExportChoice,'new_export','A later browser export replaces the native original as the main preview default');
+assert.equal(previewBox.foreignSelectionFallback,'new_export','An explicit result ID from another project is rejected');
+assert.equal(previewBox.unrelatedOnlyButtonDisabled,true);assert.equal(previewBox.unrelatedResult,undefined);
+console.log('Main preview regressions passed: native-only availability, actual button playback, latest completion selection and project isolation.');
+
+// Model requests may take longer than the 2.5-second cooldown. Keep one request
+// in flight while rotating toward the least recently attempted eligible job.
+let fairClock=10000;
+const fairBox={document:{hidden:false,querySelector:()=>null,querySelectorAll:()=>[]},console,crypto:globalThis.crypto,window:{},localStorage:{getItem:()=>null,setItem(){}},structuredClone,Date:class extends Date {static now(){return fairClock;}}};
+vm.createContext(fairBox);vm.runInContext(source,fairBox);
+fairBox.advanceClock=ms=>fairClock+=ms;
+await vm.runInContext(`(async()=>{
+  globalThis.fairCalls=[];globalThis.fairWarnings=[];
+  const job=(id,created_at)=>({id,project_id:id==='A'?'project_A':'project_B',kind:'pipeline',status:'running',created_at});
+  state.project={id:'project_B'};state.jobsScope='current';state.jobs=[job('A','2026-12-11T01:00:00Z'),job('B','2026-12-11T01:01:00Z')];
+  renderStatus=()=>{};toast=message=>fairWarnings.push(message);
+  api=async path=>{const id=path.split('/')[2];fairCalls.push(id);advanceClock(3600);return state.jobs.find(job=>job.id===id);};
+  await Promise.all([advanceQueue(),advanceQueue()]);
+  state.jobs.push({...job('new_topics','2026-12-11T01:02:00Z'),kind:'topics',status:'queued'});
+  await advanceQueue();await advanceQueue();await advanceQueue();
+  globalThis.fairOrder=[...fairCalls];
+  state.browserExport={};await advanceQueue();state.browserExport=null;document.hidden=true;await advanceQueue();document.hidden=false;
+  globalThis.countAfterPauses=fairCalls.length;
+  state.advanceErrors.set('B','已有错误，等待恢复');state.advanceLast.set('new_topics',Date.now());state.advanceLast.set('A',Date.now());
+  await advanceQueue();globalThis.countDuringCooldown=fairCalls.length;
+  state.jobs=[job('conflict','2026-12-11T02:00:00Z')];state.advanceLast=new Map();state.advanceErrors=new Map();
+  api=async()=>{throw Object.assign(new Error('正在锁定'),{status:423});};await advanceQueue();globalThis.lockWasPaused=state.advanceErrors.has('conflict');
+  advanceClock(3000);api=async()=>{throw Object.assign(new Error('网络故障'),{status:502});};await advanceQueue();globalThis.networkWasPaused=state.advanceErrors.get('conflict');globalThis.fairLockReleased=!state.advanceBusy;
+})()`,fairBox);
+assert.deepEqual(Array.from(fairBox.fairOrder),['A','B','new_topics','A'],'A slow oldest job cannot starve B or a newly queued topic task');
+assert.equal(fairBox.countAfterPauses,4,'Exporting and hidden pages still pause all advancement');
+assert.equal(fairBox.countDuringCooldown,4,'Per-job cooldown and explicit paused errors are preserved');
+assert.equal(fairBox.lockWasPaused,false,'A backend lease conflict remains retryable');
+assert.equal(fairBox.networkWasPaused,'网络故障','Other transport errors still require user recovery');
+assert.equal(fairBox.fairLockReleased,true,'The single-flight guard always releases on failure');
+console.log('Fair queue regressions passed: slow A/B requests, newly queued topics, stable creation ordering, single-flight, cooldown, hidden/export pauses and unchanged error recovery.');
