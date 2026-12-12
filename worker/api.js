@@ -218,7 +218,7 @@ export const CloudAPI = (() => {
     const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('brand-intro:'+requestId)));
     const id='project_brand_'+Array.from(hash).slice(0,16).map(v=>v.toString(16).padStart(2,'0')).join('');
     const previous=await CloudDB.get(env,'projects',id);if(previous){if(previous.deleted_at)fail(410,'本次创建的品牌作品已移入已删除，请先恢复或重新创建。');return previous;}
-    const lines=['这里是深圳市子都信息咨询有限公司。','我们专注财税代理和工商代办，陪你理清经营难题。','经营中遇到财税和工商问题，先把事情弄明白，才能少走弯路。','小都说财税，把财税讲明白，让经营少走弯路。'];
+    const lines=['这里是深圳市子都信息咨询有限公司。','我们提供财税代理和工商代办服务。','经营遇到难题，别让专业问题绕着你。','我是小都，把财税讲明白，让经营少走弯路。'];
     return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'',body:lines.map(line=>'小都：'+line).join('\n'),cta:'',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，精致中国数字漫剧风格，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与漫剧身份',effect_hint:index===3?'蓝色 Logo 小署名与自然留白收尾':'自然光与稳定构图，保留人物和环境空间',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人漫剧口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。品牌定位：把财税讲明白，让经营少走弯路。专业准确是底线，表达顺序服从观众理解；不强制固定开场和关注口播。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:false,brand_motto:false}}, {idempotentId:id});
   }
   function validateTopic(value, partial = false) {
