@@ -10,7 +10,10 @@ test('brand facts are user supplied and do not imply professional qualifications
   assert.equal(BRAND_PROFILE.brand.motto,'先说条件，再说财税');
   assert.equal(BRAND_PROFILE.visual.asset_status,'candidate_not_approved');
   assert.equal(BRAND_PROFILE.visual.logo_anchor,'wearer_left_chest');
-  assert.equal(BRAND_PROFILE.visual.logo_url,'/media/seed/brand/zidu-logo-v1.webp');
+  assert.equal(BRAND_PROFILE.visual.logo_url,'/brand/logo.webp');
+  assert.equal(BRAND_PROFILE.presentation.logo_url,BRAND_PROFILE.visual.logo_url);
+  assert.equal(BRAND_PROFILE.presentation.version,3);
+  assert.equal(BRAND_PROFILE.presentation.decorative_ai_label,false);
   assert.equal(BRAND_PROFILE.voice.policy,'preserve_configured_actor_voice');
   assert.equal(BRAND_PROFILE.publishing.automatic_publish_enabled,false);
 });
@@ -54,6 +57,17 @@ test('three content types have distinct writing and evidence requirements',()=>{
   assert.match(knowledge.writing_rules.join(''),/适用主体、地区、事项、期间、必要条件和例外/);
   assert.match(intro.writing_rules.join(''),/小都单人/);
   assert.match(intro.writing_rules.join(''),/不得为通过知识类检查伪造/);
+});
+
+test('director brand context has adaptive endings while legacy context preserves only its saved dialogue',()=>{
+  const modern=buildBrandContext({story_workflow_version:2,opening_strategy:'cold_open',ending_strategy:'reflection'}),legacy=buildBrandContext();
+  assert.deepEqual(modern.bookends,{mode:'adaptive',opening_strategy:'cold_open',ending_strategy:'reflection',fixed_dialogue:false});
+  assert.match(modern.writing_rules.join(''),/不强加固定问好或关注口播/);
+  assert.ok(!modern.writing_rules.join('').includes('原固定片头片尾保留'));
+  assert.equal(legacy.bookends.intro,BRAND_PROFILE.bookends.intro);
+  assert.equal(legacy.bookends.outro,BRAND_PROFILE.bookends.outro);
+  assert.match(legacy.writing_rules.join(''),/旧稿已有的首尾对白保留为自然表演/);
+  assert.match(legacy.writing_rules.join(''),/不额外追加/);
 });
 
 test('invalid type or region is rejected rather than silently losing evidence or locality restrictions',()=>{

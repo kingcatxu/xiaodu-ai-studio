@@ -9,8 +9,8 @@ await mkdir(resolve(dest,'.openai'),{recursive:true});
 await cp(resolve(root,'.openai/hosting.json'),resolve(dest,'.openai/hosting.json'));
 await cp(resolve(root,'drizzle'),resolve(dest,'.openai/drizzle'),{recursive:true});
 const embedded={};
-const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.mp3':'audio/mpeg','.svg':'image/svg+xml'};
-for(const name of ['index.html','app.js','effects.js','cloud-export.js','vendor/mediabunny.min.mjs','vendor/mediabunny.LICENSE.txt']){
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.txt':'text/plain; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.mp3':'audio/mpeg','.svg':'image/svg+xml'};
+for(const name of ['index.html','studio.css','app.js','effects.js','presentation-preview.js','cloud-export.js','brand/logo.webp','vendor/mediabunny.min.mjs','vendor/mediabunny.LICENSE.txt']){
   const bytes=await readFile(resolve(root,'web',name));
   embedded[name==='index.html'?'/':'/'+name]={type:mime[extname(name)],b64:bytes.toString('base64'),size:bytes.length};
 }

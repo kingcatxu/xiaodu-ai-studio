@@ -16,6 +16,46 @@ function harness(){
   return {run:code=>vm.runInContext(code,box),plain:code=>JSON.parse(JSON.stringify(vm.runInContext(code,box))),box,nodes};
 }
 
+test('a late project load cannot replace the more recently selected work',async()=>{
+  const h=harness();
+  h.run(`
+    globalThis.loads={};globalThis.savedProject=clone(state.project);
+    api=path=>new Promise(resolve=>loads[path]=resolve);
+    globalThis.oldLoad=boot('old-work',{preserveTheme:true});
+    globalThis.newLoad=boot('new-work',{preserveTheme:true});
+    loads['/bootstrap?project_id=new-work']({project:{...savedProject,id:'new-work'},projects:[],jobs:[],settings:{}});
+  `);
+  await h.run('newLoad');
+  assert.equal(h.run('state.project.id'),'new-work');
+  h.run(`loads['/bootstrap?project_id=old-work']({project:{...savedProject,id:'old-work'},projects:[],jobs:[],settings:{}})`);
+  await h.run('oldLoad');
+  assert.equal(h.run('state.project.id'),'new-work');
+});
+
+test('declining project switch preserves an unsaved actor form and restores the selected work',async()=>{
+  const h=harness();
+  h.run(`state.dialogDirty=true;state.dialogView='actor';globalThis.reads=0;api=async()=>{reads++;throw new Error('must not load');};confirmAction=async()=>false;`);
+  await h.run(`selectProject('another-work')`);
+  assert.equal(h.run('reads'),0);
+  assert.equal(h.run('state.dialogDirty'),true);
+  assert.equal(h.run('state.dialogView'),'actor');
+  assert.equal(h.nodes.get('#projectSelect').value,'director');
+  assert.equal(h.nodes.get('#projectSelect').disabled,false);
+});
+
+test('rapid stage navigation after a pending save opens only the latest requested stage',async()=>{
+  const h=harness();
+  h.run(`
+    globalThis.navigationRenders=[];renderCreatePage=()=>navigationRenders.push(state.step);
+    globalThis.pendingSave=new Promise(resolve=>globalThis.finishSave=resolve);saveNow=()=>pendingSave;
+    globalThis.firstStage=openStage('storyboard');globalThis.lastStage=openStage('edit');finishSave();
+  `);
+  await h.run('Promise.all([firstStage,lastStage])');
+  assert.equal(h.run('state.step'),'edit');
+  assert.deepEqual(h.plain('navigationRenders'),['edit']);
+  assert.equal(h.nodes.get('#pageScroll').scrollTop,0);
+});
+
 test('director UI exposes six editable stages, adaptive packaging and explicit cast/blocking',()=>{
   const h=harness();assert.equal(h.run('canEditCurrent()'),true);assert.equal(h.run('directorStages.length'),6);assert.equal(h.run('dialogueBudget().budget'),105);
   for(const step of ['topic','dialogue','storyboard','generate','edit','finish']){h.run(`state.step='${step}';renderCreatePage()`);const html=h.nodes.get('#pageContent').innerHTML;assert(html.length>200);assert(!html.includes('<script>unsafe</script>'));assert(!html.includes('<img onerror=evil>'));assert(!html.includes('NaN'));}

@@ -3,6 +3,7 @@ import {Readable} from 'node:stream';
 import {createLocalEnv} from './local-bindings.mjs';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
+import {readFile} from 'node:fs/promises';
 const root=resolve(import.meta.dirname,'..');
 execFileSync(process.execPath,[resolve(root,'scripts/build.mjs')],{cwd:root,stdio:'inherit'});
 const worker=(await import('../dist/server/index.js')).default;
@@ -11,6 +12,10 @@ const index=process.argv.indexOf('--port');
 const port=Number(index>=0?process.argv[index+1]:(process.env.PORT||3000));
 const server=createServer(async(req,res)=>{
   try{
+    if(req.url==='/__qa/responsive'){
+      res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+      res.end(await readFile(resolve(root,'scripts/qa-responsive.html')));return;
+    }
     const proto=req.headers['x-forwarded-proto']||'http';
     const url=`${proto}://${req.headers.host}${req.url}`;
     const options={method:req.method,headers:req.headers};

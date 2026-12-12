@@ -3,6 +3,8 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const encoderSource=readFileSync(new URL('../web/cloud-export.js',import.meta.url),'utf8');
+const effectsSource=readFileSync(new URL('../web/effects.js',import.meta.url),'utf8');
+class BrandImage{constructor(){this.kind='logo';this.naturalWidth=750;this.naturalHeight=750;}set src(value){this.url=value;queueMicrotask(()=>this.onload?.());}}
 // Run the real recorder loop against a controlled 60 Hz clock, video and audio graph.
 // This measures scheduling/work only; it deliberately makes no claim about encoded frame rate.
 let renderClock=0,renderFrameId=0,measureCalls=0,gradientCreates=0,canvasPaints=0;
@@ -36,18 +38,18 @@ class FakeRecorder {
   start(){this.state='recording';}
   stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable({data:new Blob([new Uint8Array(2048)],{type:this.mimeType})});this.onstop();});}
 }
-const fakeCanvasContext={font:'',save(){},restore(){},fillRect(...args){paintRects.push({style:this.fillStyle,args});},fillText(value){paintTexts.push(value);},drawImage(){canvasPaints++;},measureText(value){measureCalls++;return {width:value.length*18};},createLinearGradient(){gradientCreates++;return {addColorStop(){}};}};
+const fakeCanvasContext={font:'',save(){},restore(){},fillRect(...args){paintRects.push({style:this.fillStyle,args});},fillText(value){paintTexts.push(value);},drawImage(image){if(image.kind!=='logo')canvasPaints++;},measureText(value){measureCalls++;return {width:value.length*18};},createLinearGradient(){gradientCreates++;return {addColorStop(){}};}};
 const fakeCanvas={getContext:()=>fakeCanvasContext,captureStream:()=>({addTrack(){},getTracks:()=>[{stop(){}}]})};
-const renderBox={window:{isSecureContext:true,MediaRecorder:FakeRecorder,AudioContext:FakeAudioContext},MediaRecorder:FakeRecorder,HTMLCanvasElement:{prototype:{captureStream(){}}},Blob,AbortController,DOMException,performance:{now:()=>renderClock*1000},setTimeout,clearTimeout,
+const renderBox={window:{Image:BrandImage,isSecureContext:true,MediaRecorder:FakeRecorder,AudioContext:FakeAudioContext},MediaRecorder:FakeRecorder,HTMLCanvasElement:{prototype:{captureStream(){}}},Blob,AbortController,DOMException,performance:{now:()=>renderClock*1000},setTimeout,clearTimeout,
   document:{hidden:false,fonts:{ready:Promise.resolve()},addEventListener(){},removeEventListener(){},createElement:kind=>kind==='canvas'?fakeCanvas:new FakeVideo()},
   fetch:async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}),
   requestAnimationFrame:callback=>{const id=++renderFrameId;queueMicrotask(()=>{if(!cancelledFrames.has(id)){renderClock+=1/60;callback(renderClock*1000);}});return id;},cancelAnimationFrame:id=>cancelledFrames.add(id)};
-vm.createContext(renderBox);vm.runInContext(encoderSource,renderBox);
+vm.createContext(renderBox);vm.runInContext(effectsSource,renderBox);vm.runInContext(encoderSource,renderBox);
 const simulated=await renderBox.window.CloudExport.record({project:{name:'测试片',width:1080,height:1920,fps:25,script:{title:'核对凭证'},settings:{brand_mark:true},scenes:[{id:'scene_render'}],clips:[{id:'video_render',track:'video',asset_id:'video_source',scene_id:'scene_render',start:0,duration:2.4},{id:'voice_render',track:'audio',asset_id:'voice_source',start:0,duration:2.4,volume:1},{id:'caption_render',track:'text',text:'核对银行流水和发票信息，保留完整凭证。',start:0,duration:2.4}]},assets:[{id:'video_source',kind:'video',url:'/media/source.mp4'},{id:'voice_source',kind:'audio',url:'/media/voice.mp3'}]}, {engine:'realtime',onProgress:detail=>renderProgress.push(detail)});
 assert.equal(simulated.target_fps,25);
 assert(simulated.render_stats.canvas_draws>=59&&simulated.render_stats.canvas_draws<=62,'60 Hz callbacks must preserve a 25 FPS drawing grid, not quantize it to 20 FPS');
 assert.equal(canvasPaints,simulated.render_stats.canvas_draws+1,'Diagnostics count recording draws separately from the prepared first frame');
-assert.equal(gradientCreates,1,'The static gradient must not be rebuilt every frame');
+assert.equal(gradientCreates,0,'Default subtitles and signatures do not darken the scene with a full-frame gradient');
 assert(measureCalls<100,'Repeated static captions/title must reuse measured text layouts');
 assert(simulated.render_stats.progress_updates<=12,'Recording progress updates should remain approximately 4 Hz including final update');
 assert.equal(simulated.render_stats.progress_updates,renderProgress.filter(p=>p.stage==='recording').length);
@@ -115,16 +117,16 @@ class FixedOutput {
 }
 const fixedLibrary={canEncodeVideo:async codec=>!fixedFlags.noEncoder&&codec==='vp9',canEncodeAudio:async codec=>!fixedFlags.noEncoder&&codec==='opus',Input:FixedInput,BlobSource:class{},ALL_FORMATS:[],VideoSampleSink:FixedSink,BufferTarget:class{constructor(){this.buffer=null;}},Output:FixedOutput,Mp4OutputFormat:class{},CanvasSource:FixedCanvasSource,AudioBufferSource:FixedAudioSource};
 class CountedRealtimeRecorder extends FakeRecorder {constructor(...args){super(...args);frameFallbackCalls++;}}
-const fixedBox={...renderBox,window:{isSecureContext:true,VideoEncoder:function(){},VideoDecoder:function(){},AudioEncoder:function(){},OfflineAudioContext:FixedOfflineAudio,AudioContext:FakeAudioContext,MediaRecorder:CountedRealtimeRecorder,Mediabunny:fixedLibrary},MediaRecorder:CountedRealtimeRecorder,performance:{now:()=>fixedWall},fetch:async()=>({ok:true,blob:async()=>new Blob([new Uint8Array(8)]),arrayBuffer:async()=>new ArrayBuffer(8)})};
-vm.createContext(fixedBox);vm.runInContext(encoderSource,fixedBox);
-const fixedSnapshot={project:{name:'确定性时间轴',width:1080,height:1920,fps:25,settings:{},script:{title:'固定采样测试'},scenes:[{id:'fixed_scene'}],clips:[{id:'fixed_video',track:'video',asset_id:'fixed_source',scene_id:'fixed_scene',start:0,duration:1.2},{id:'fixed_tts_1',track:'audio',asset_id:'fixed_tts',start:0,duration:.48,in:.02},{id:'fixed_tts_2',track:'audio',asset_id:'fixed_tts',start:.6,duration:.6},{id:'fixed_text',track:'text',start:0,duration:1.2,text:'保留原配音'}]},assets:[{id:'fixed_source',kind:'video',url:'/media/fixed.mp4'},{id:'fixed_tts',kind:'audio',url:'/media/fixed.mp3'}]};
+const fixedBox={...renderBox,window:{Image:BrandImage,isSecureContext:true,VideoEncoder:function(){},VideoDecoder:function(){},AudioEncoder:function(){},OfflineAudioContext:FixedOfflineAudio,AudioContext:FakeAudioContext,MediaRecorder:CountedRealtimeRecorder,Mediabunny:fixedLibrary},MediaRecorder:CountedRealtimeRecorder,performance:{now:()=>fixedWall},fetch:async()=>({ok:true,blob:async()=>new Blob([new Uint8Array(8)]),arrayBuffer:async()=>new ArrayBuffer(8)})};
+vm.createContext(fixedBox);vm.runInContext(effectsSource,fixedBox);vm.runInContext(encoderSource,fixedBox);
+const fixedSnapshot={project:{name:'确定性时间轴',width:1080,height:1920,fps:25,settings:{show_title:true},script:{title:'固定采样测试'},scenes:[{id:'fixed_scene'}],clips:[{id:'fixed_video',track:'video',asset_id:'fixed_source',scene_id:'fixed_scene',start:0,duration:1.2},{id:'fixed_tts_1',track:'audio',asset_id:'fixed_tts',start:0,duration:.48,in:.02},{id:'fixed_tts_2',track:'audio',asset_id:'fixed_tts',start:.6,duration:.6},{id:'fixed_text',track:'text',start:0,duration:1.2,text:'保留原配音'}]},assets:[{id:'fixed_source',kind:'video',url:'/media/fixed.mp4'},{id:'fixed_tts',kind:'audio',url:'/media/fixed.mp3'}]};
 assert.equal(fixedBox.window.CloudExport.support().engine,'frame');
 assert.equal(fixedBox.window.CloudExport.support({engine:'realtime'}).engine,'realtime');
 assert.equal(renderBox.window.CloudExport.support().ok,false,'Missing frame APIs must not silently select realtime recording');
 await assert.rejects(renderBox.window.CloudExport.record(fixedSnapshot),/新版 Chrome 或 Edge/);
 const fixedOutput=await fixedBox.window.CloudExport.record(fixedSnapshot);
 assert.equal(fixedOutput.renderer,'browser-frame-mp4');
-assert(paintTexts.includes('固定采样测试'),'Historical projects without show_title keep their existing title overlay');
+assert(paintTexts.includes('固定采样测试'),'An explicitly requested title is drawn by the shared presentation renderer');
 assert.equal(fixedOutput.export_engine,'frame');
 assert.equal(fixedOutput.label,'MP4 / VP9 + Opus');
 assert.equal(fixedOutput.render_stats.encoded_video_frames,30);
@@ -175,14 +177,13 @@ console.log('HappyWan export checks passed: native dialogue retained in both exp
 
 // The production effects runtime is used by the real exporter. Keep the native
 // audio schedule intact and add only the explicitly planned small accent.
-const effectsSource=readFileSync(new URL('../web/effects.js',import.meta.url),'utf8');
 vm.runInContext(effectsSource,fixedBox);
 const fxSnapshot=structuredClone(nativeSnapshot);
 fxSnapshot.project.settings.effects_style='auto';
-fxSnapshot.project.settings.effects_plan={version:1,style:'auto',scenes:[{scene_id:'native_scene',effects:[
-  {kind:'push_in',delivery:'export',start:.08,duration:.24,amount:.03},
-  {kind:'keyword',delivery:'export',start:.12,duration:.2,text:'核对记录'},
-  {kind:'tick',delivery:'export',start:.2,duration:.08,gain:.02},
+fxSnapshot.project.settings.effects_plan={version:2,style:'auto',scenes:[{scene_id:'native_scene',effects:[
+  {kind:'push_in',explicit:true,delivery:'export',start:.08,duration:.24,amount:.03},
+  {kind:'keyword',explicit:true,delivery:'export',start:.12,duration:.2,text:'核对记录'},
+  {kind:'tick',explicit:true,delivery:'export',start:.2,duration:.08,gain:.02},
   {kind:'glitch',delivery:'generation',start:0,duration:.2}
 ]}]};
 const unchangedFxInput=JSON.stringify(fxSnapshot);

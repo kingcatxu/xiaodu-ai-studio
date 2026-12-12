@@ -20,8 +20,25 @@ export const CloudAPI = (() => {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function publicData(value) {
     if (Array.isArray(value)) return value.map(publicData);
-    if (object(value)) return Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('_') && !['path', 'api_key', 'token', 'secret', 'credentials'].includes(key)).map(([key, child]) => [key, publicData(child)]));
+    if (object(value)) return Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('_') && !['path', 'api_key', 'token', 'secret', 'credentials'].includes(key)).map(([key, child]) => [key, key==='brand_ai_label'?false:publicData(child)]));
     return value;
+  }
+  function publicPresentation(value) {
+    if(Array.isArray(value))return value.map(publicPresentation);
+    if(object(value))return Object.fromEntries(Object.entries(value)
+      .filter(([key,child])=>!key.startsWith('_')&&(!['path','api_key','token','secret','credentials'].includes(key)||['api_key','token'].includes(key)&&child===''))
+      .map(([key,child])=>[key,key==='brand_ai_label'?false:publicPresentation(child)]));
+    return value;
+  }
+  async function jobResponse(request,env,ctx) {
+    const response=await CloudJobs.handle(request,env,ctx);
+    if(!response?.headers.get('content-type')?.includes('application/json'))return response;
+    // Delegated caption/recovery routes can return old project snapshots too.
+    // Use the same effective public settings without rewriting their storage.
+    const headers=new Headers(response.headers);headers.delete('content-length');
+    // Keep intentional empty credential placeholders while also protecting
+    // nested old snapshots and cancelled-job records at the public boundary.
+    return new Response(JSON.stringify(publicPresentation(await response.json())),{status:response.status,statusText:response.statusText,headers});
   }
   function text(value, label, max = 100000, required = false) {
     if (typeof value !== 'string' || value.length > max || value.includes('\0') || (required && !value.trim())) fail(400, `${label}须为有效文本（最多 ${max} 字符）。`);
@@ -86,7 +103,7 @@ export const CloudAPI = (() => {
       if ('effects_brief' in settings) text(settings.effects_brief, '特效要求', 1000);
       if ('subtitle_size' in settings) number(settings.subtitle_size, '字幕字号', 20, 100);
       if ('subtitle_color' in settings && !/^#[0-9a-f]{6}$/i.test(settings.subtitle_color)) fail(400, '字幕颜色须为六位十六进制颜色。');
-      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'show_title', 'library_collapsed', 'script_needs_rewrite']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
+      for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'brand_motto', 'brand_ai_label', 'show_title', 'library_collapsed', 'script_needs_rewrite']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
     }
     let references;
     if ('scenes' in patch || 'clips' in patch) {
@@ -134,11 +151,14 @@ export const CloudAPI = (() => {
   const projectFields = value => Object.fromEntries(Object.entries(value).filter(([key]) => PROJECT_FIELDS.has(key)));
   async function newProject(env, payload, { historicalImport = false, idempotentId = null } = {}) {
     const fields = projectFields(payload);
+    if(fields.settings!==undefined&&!object(fields.settings))fail(400,'项目设置须为对象。');
+    for(const flag of ['brand_ai_label','brand_motto'])if(fields.settings&&flag in fields.settings&&typeof fields.settings[flag]!=='boolean')fail(400,`${flag} 须为布尔值。`);
     if (!historicalImport && (fields.settings?.video_engine && fields.settings.video_engine !== 'happywan' || fields.settings?.happywan_mode && fields.settings.happywan_mode !== 'audio_track')) fail(410, '工作台已统一为 HappyWan B 完整对白制作；历史作品可查看或另存为 B 版。');
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
     const project = { ...base, ...fields, ...(idempotentId?{id:idempotentId}:{}), settings:{ ...base.settings, ...(fields.settings || {}) } };
     if (project.settings) delete project.settings.effects_plan;
-    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:true,brand_motto:true, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:false,brand_motto:fields.settings?.brand_motto??false, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    CloudBranding.presentation(project);
     if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
@@ -147,7 +167,7 @@ export const CloudAPI = (() => {
   }
   async function brandProfile(env){
     const host=await CloudDB.get(env,'actors','xiaodu');
-    return {...BRAND_PROFILE,logo_url:'/media/seed/brand/zidu-logo-v1.webp',current_host:host?{actor_id:host.id,name:host.name,visual_version_id:host.active_visual_version_id,portrait_url:host.portrait_url,voice_label:host.voice?.label||null,voice_id:host.voice?.voiceId||null,voice_model:host.voice?.model||null,voice_locked:Boolean(host.voice?.locked),appearance_status:'trial_ready'}:null};
+    return {...BRAND_PROFILE,logo_url:BRAND_PROFILE.visual.logo_url,current_host:host?{actor_id:host.id,name:host.name,visual_version_id:host.active_visual_version_id,portrait_url:host.portrait_url,voice_label:host.voice?.label||null,voice_id:host.voice?.voiceId||null,voice_model:host.voice?.model||null,voice_locked:Boolean(host.voice?.locked),appearance_status:'trial_ready'}:null};
   }
   async function newBrandIntro(env,requestId){
     text(requestId,'创建请求编号',128,true);
@@ -155,7 +175,7 @@ export const CloudAPI = (() => {
     const id='project_brand_'+Array.from(hash).slice(0,16).map(v=>v.toString(16).padStart(2,'0')).join('');
     const previous=await CloudDB.get(env,'projects',id);if(previous){if(previous.deleted_at)fail(410,'本次创建的品牌作品已移入已删除，请先恢复或重新创建。');return previous;}
     const lines=['这里是深圳市子都信息咨询有限公司。','我们专注财税代理和工商代办，陪你理清经营难题。','先问清主体、地区和时间，再查依据、说清方法。','小都说财税，先说条件，再说财税。'];
-    return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'小都：大家好，我是小都。',body:lines.map(line=>'小都：'+line).join('\n'),cta:'小都：关注小都，企业经营不迷路。',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，精致中国数字漫剧风格，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与漫剧身份',effect_hint:index===3?'固定品牌格言收尾卡':'克制关键词提示',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人漫剧口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。固定品牌格言：先说条件，再说财税。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:true,brand_motto:true}}, {idempotentId:id});
+    return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'',body:lines.map(line=>'小都：'+line).join('\n'),cta:'',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，精致中国数字漫剧风格，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与漫剧身份',effect_hint:index===3?'蓝色 Logo 小署名与自然留白收尾':'自然光与稳定构图，保留人物和环境空间',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人漫剧口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。品牌理念：先说条件，再说财税。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:false,brand_motto:false}}, {idempotentId:id});
   }
   function validateTopic(value, partial = false) {
     allowed(value, new Set(['title', 'angle', 'format', 'audience', 'status', 'source_ids']), '未知选题字段。');
@@ -264,9 +284,9 @@ export const CloudAPI = (() => {
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
     await CloudDB.ensureSeed(env);
-    if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return CloudJobs.handle(request, env, ctx);
-    if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return CloudJobs.handle(request, env, ctx);
-    if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return CloudJobs.handle(request, env, ctx);
+    if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return jobResponse(request, env, ctx);
+    if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return jobResponse(request, env, ctx);
+    if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
@@ -374,6 +394,20 @@ export const CloudAPI = (() => {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
         const { expected_revision,...patch } = payload; await validateProject(env,patch);
+        const nonCreativeSettings=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed','brand_ai_label','effects_plan']);
+        // Old read projections already disable the retired label. Echoing that
+        // effective value or refreshing a derived plan alone must not make an
+        // in-flight creative job stale. Real export choices still count.
+        const contentChange=Object.entries(patch).some(([key,value])=>key==='settings'
+          ?Object.entries(value).some(([setting,item])=>!nonCreativeSettings.has(setting)&&!same(item,current.settings?.[setting]))
+          :!same(key==='topic_id'?value||null:value,key==='topic_id'?current[key]||null:current[key]));
+        // A small preferences PATCH must not drop the director workflow,
+        // provider mode, reviewed visual snapshots or other saved settings.
+        if(patch.settings)patch.settings={...current.settings,...patch.settings};
+        if(patch.settings||current.settings?.brand_ai_label!==undefined){
+          patch.settings={...current.settings,...patch.settings};
+          CloudBranding.presentation(patch);
+        }
         // Story identity is authoritative on the server too: an older open tab
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
@@ -386,7 +420,9 @@ export const CloudAPI = (() => {
           delete patch.settings.effects_plan;
           if (current.settings?.effects_plan) patch.settings.effects_plan = current.settings.effects_plan;
         }
-        const effectInputsChanged = 'scenes' in patch && !same(patch.scenes,current.scenes) || 'script' in patch && !same(patch.script,current.script) || patch.settings && ['effects_style','effects_brief'].some(key => key in patch.settings && !same(patch.settings[key],current.settings?.[key]));
+        // Rebuild when creative inputs change, not merely because an older
+        // plan exists: a theme-only save must not invalidate an in-flight job.
+        const effectInputsChanged = 'scenes' in patch && !same(patch.scenes,current.scenes) || 'script' in patch && !same(patch.script,current.script) || patch.settings && ['effects_style','effects_brief','brand_bookends','brand_bookends_version','brand_ai_label'].some(key => key in patch.settings && !same(patch.settings[key],current.settings?.[key]));
         if (current.settings?.video_engine === 'happywan' && current.settings?.happywan_mode === 'audio_track' && effectInputsChanged) {
           const planned = { ...current, ...patch, settings:{ ...current.settings, ...(patch.settings || {}) } };
           if(CloudWorkflow.enabled(planned)) {
@@ -397,8 +433,6 @@ export const CloudAPI = (() => {
           CloudEffects.apply(planned); patch.settings = planned.settings;
         }
         await validateProject(env,projectFields({...current,...patch}),true);
-        let contentChange = Object.entries(patch).some(([key,value]) => key !== 'settings' && !same(value,current[key]));
-        if ('settings' in patch) { const old=current.settings || {},next=patch.settings,visualOnly=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']); contentChange ||= [...new Set([...Object.keys(old),...Object.keys(next)])].some(key => !visualOnly.has(key) && !same(old[key],next[key])); }
         return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange)));
       }
     }
@@ -424,7 +458,10 @@ export const CloudAPI = (() => {
     if (match && method === 'POST') {
       const payload=await body(request),version=await get(env,'versions',match[2]); if(version.project_id!==match[1])fail(404,'该版本不属于当前项目。');
       if(!('expected_revision' in payload))fail(428,'恢复版本需要 expected_revision。');number(payload.expected_revision,'预期版本',1,100000000,true);
-      const patch=projectFields(version.snapshot);await validateProject(env,patch,true);return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,match[1],patch,payload.expected_revision)));
+      const patch=projectFields(version.snapshot);CloudBranding.presentation(patch);await validateProject(env,patch,true);
+      // Historical plans are derived output, not immutable executable input.
+      if(patch.settings?.video_engine==='happywan'&&patch.settings?.happywan_mode==='audio_track')CloudEffects.apply(patch);
+      return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,match[1],patch,payload.expected_revision)));
     }
     match = /^\/api\/projects\/([^/]+)\/review$/.exec(path);
     if (match && method === 'POST') {

@@ -59,6 +59,29 @@ test('new director projects use adaptive bookends and paid steps require reviewe
   assert.ok((await CloudDB.list(env,'versions')).some(version=>version.project_id===project.id&&version.project_revision===approved.revision));
 });
 
+test('brand and caption toggles persist as export choices without discarding media or bypassing paid review',async t=>{
+  const {env,project}=await fixture(t);
+  let current=await api(env,`/api/projects/${project.id}`,{expected_revision:project.revision,clips:[{id:'review_caption',track:'text',scene_id:project.scenes[0].id,text:project.scenes[0].text,start:0,duration:4,enabled:false,timing_source:'manual'}]},'PATCH');
+  current=await approve(env,current);
+  const scenes=structuredClone(current.scenes),visuals=structuredClone(current.settings.actor_visual_snapshots),assets=await CloudDB.list(env,'assets');
+  const fingerprints=await Promise.all(['script','storyboard'].map(stage=>CloudWorkflow.fingerprint(current,stage)));
+  for(const enabled of [true,false]){
+    const previousRevision=current.revision,previousFinal=await CloudWorkflow.fingerprint(current,'final');
+    current=await api(env,`/api/projects/${current.id}`,{expected_revision:current.revision,settings:{brand_mark:!enabled,auto_caption:enabled},clips:current.clips.map(clip=>clip.track==='text'?{...clip,enabled}:clip)},'PATCH');
+    assert.equal(current.revision,previousRevision+1,'Brand and caption output changes advance the content revision');
+    assert.equal(current.settings.brand_mark,!enabled);assert.equal(current.settings.auto_caption,enabled);assert.equal(current.clips[0].enabled,enabled);
+    assert.equal(current.settings.story_workflow_version,2);assert.equal(current.workflow.stages.script.status,'approved');assert.equal(current.workflow.stages.storyboard.status,'approved');
+    assert.deepEqual(current.scenes,scenes);assert.deepEqual(current.settings.actor_visual_snapshots,visuals);assert.deepEqual(await CloudDB.list(env,'assets'),assets);
+    assert.deepEqual(await Promise.all(['script','storyboard'].map(stage=>CloudWorkflow.fingerprint(current,stage))),fingerprints);
+    assert.notEqual(await CloudWorkflow.fingerprint(current,'final'),previousFinal);
+    const fetched=await api(env,`/api/projects/${current.id}`);assert.equal(fetched.settings.brand_mark,!enabled);assert.equal(fetched.settings.auto_caption,enabled);
+    await CloudWorkflow.requireApproved(current);
+  }
+  current=await api(env,`/api/projects/${current.id}/workflow`,{expected_revision:current.revision,stage:'storyboard',action:'reopen'});
+  await assert.rejects(api(env,'/api/jobs',{project_id:current.id,expected_revision:current.revision,kind:'video',options:{}}),error=>error.status===409&&/审阅/.test(error.message));
+  assert.equal((await CloudDB.list(env,'jobs')).length,0);
+});
+
 test('individual shots submit multiple visible actors, keep takes, and replace only the requested shot',async t=>{
   const f=await fixture(t),{env}=f;let {project,seen}=await mediaFixture(t,env,f.project);
   const options={generation_scope:'scenes',scene_ids:project.scenes.map(scene=>scene.id),render:false};
@@ -120,7 +143,7 @@ test('global effects run only on the first shot and invalidate its take when cha
   project=await api(env,`/api/projects/${project.id}`,{expected_revision:project.revision,settings:{...project.settings,effects_brief:'烟雾转场'}},'PATCH');
   assert.equal(project.workflow.stages.script.status,'approved');assert.equal(project.workflow.stages.storyboard.status,'stale');project=await approve(env,project);
   const job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'video',options:{scene_ids:project.scenes.map(scene=>scene.id)}}));
-  assert.equal(job.status,'completed',job.error);assert.equal(seen.submits.length,2);assert.match(seen.submits[0].prompt,/用一次短促烟雾/);assert.doesNotMatch(seen.submits[1].prompt,/用一次短促烟雾/);
+  assert.equal(job.status,'completed',job.error);assert.equal(seen.submits.length,2);assert.match(seen.submits[0].prompt,/用一次柔和烟雾遮挡/);assert.doesNotMatch(seen.submits[1].prompt,/用一次柔和烟雾遮挡/);
   project=await api(env,`/api/projects/${project.id}`);
   project=await api(env,`/api/projects/${project.id}`,{expected_revision:project.revision,settings:{...project.settings,effects_brief:'动作换装'}},'PATCH');
   assert.equal(project.workflow.stages.storyboard.status,'stale');assert.equal(project.scenes[0].media_stale,true);assert.equal(project.scenes[1].media_stale,false);

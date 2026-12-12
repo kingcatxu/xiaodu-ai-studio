@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作台响应式检查 · 仅本地</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#e7ebf2;color:#182338;font:14px/1.5 system-ui,sans-serif}
+  header{display:flex;gap:14px;align-items:center;padding:12px 20px;background:#fff;border-bottom:1px solid #cbd4e2;position:sticky;top:0;z-index:1}
+  select,button{font:inherit;padding:8px 12px;border:1px solid #a6b3c8;border-radius:6px;background:white}
+  main{padding:22px;display:flex;justify-content:center;min-width:max-content}
+  iframe{border:1px solid #8e9db5;border-radius:12px;background:#111318;box-shadow:0 12px 38px #142b4726;width:375px;height:820px}
+</style>
+<header><strong>响应式实机布局检查</strong><label>视口宽度 <select id="width"><option value="375">375 px · 手机</option><option value="768">768 px · 平板</option><option value="1440">1440 px · 桌面</option></select></label><label>视口高度 <select id="height"><option value="820">820 px</option><option value="940">940 px</option></select></label><span>运行真实工作台 · 仅本地开发</span></header>
+<main><iframe title="工作台测试视口" src="/"></iframe></main>
+<script>
+  const frame=document.querySelector('iframe');
+  for(const dimension of ['width','height'])document.getElementById(dimension).addEventListener('change',event=>frame.style[dimension]=event.target.value+'px');
+</script>
+</html>

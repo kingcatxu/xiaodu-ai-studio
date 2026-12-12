@@ -9,7 +9,14 @@ export const CloudBranding = (() => {
   const normalize = value => String(value || '').trim().replace(/^【[^】]*】\s*/, '').replace(/^(?:小都|xiaodu)[：:]\s*/i, '').replace(/[\s，,。.!！?？；;：:]/g, '');
   const role = scene => scene?.brand_role === 'intro' || scene?.brand_role === 'outro' ? scene.brand_role : normalize(scene?.text) === normalize(intro) || normalize(scene?.text) === normalize(legacyIntro) ? 'intro' : normalize(scene?.text) === normalize(outro) ? 'outro' : null;
   const isB = project => project?.settings?.video_engine === 'happywan' && project?.settings?.happywan_mode === 'audio_track';
+  // Retired display preference: old snapshots may carry true, but it no
+  // longer enables a decoration in any newly prepared or exported project.
+  function presentation(project) {
+    if(project.settings && Object.hasOwn(project.settings,'brand_ai_label'))project.settings={...project.settings,brand_ai_label:false};
+    return project;
+  }
   function activate(project) {
+    presentation(project);
     if (CloudStoryCraft.modern(project)) {
       project.settings = {...project.settings, brand_bookends:false, brand_bookends_version:2};
       return project;
@@ -43,6 +50,7 @@ export const CloudBranding = (() => {
     return project;
   }
   function ensure(project, ctx = {}, {scenes = true, snapshot = false, actorIds = []} = {}) {
+    presentation(project);
     if (!isB(project)) return project;
     activate(project);
     if (snapshot) {
@@ -72,12 +80,12 @@ export const CloudBranding = (() => {
       // speech profile/fingerprint before allowing any paid-request cache hit.
       const cached = !previous?.audio_asset_id && (ctx.assets || []).filter(asset => asset.actor_id === 'xiaodu' && asset.text === text && asset.kind === 'audio' && asset.voice_profile && asset.voice_fingerprint).sort((a,b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0];
       const visual = project.settings?.actor_visual_snapshots?.xiaodu;
-      return {...(previous || {}), ...(cached?{audio_asset_id:cached.id,audio_duration:cached.duration}:{}), id:previous?.id || `brand_${which}_${String(project.id).replace(/[^\w-]/g,'').slice(-80)}`, title:which === 'intro' ? '小都固定开场' : '小都固定片尾', actor_id:'xiaodu', text, caption:text, duration:Math.max(2.5, Number(previous?.duration) || Number(cached?.duration) + .24 || (which === 'intro' ? 3 : 4)), prompt:which === 'intro' ? '固定片头。小都独自面向镜头，轻快挥手，自然自我介绍；保留角色参考外观与声音。' : '固定片尾。小都独自面向镜头，微笑点头并做自然的关注手势，完整说完结束语后停留。', asset_id:visual?.portrait_asset_id || actor.portrait_asset_id || previous?.asset_id || 'portrait_xiaodu', brand_role:which, brand_bookends_version:1};
+      return {...(previous || {}), ...(cached?{audio_asset_id:cached.id,audio_duration:cached.duration}:{}), id:previous?.id || `brand_${which}_${String(project.id).replace(/[^\w-]/g,'').slice(-80)}`, title:which === 'intro' ? '小都固定开场' : '小都固定片尾', actor_id:'xiaodu', text, caption:text, duration:Math.max(2.5, Number(previous?.duration) || Number(cached?.duration) + .24 || (which === 'intro' ? 3 : 4)), prompt:which === 'intro' ? '保留旧稿开场对白。小都面向镜头自然点头介绍，手势克制；保持参考外观与声音，画面边缘为后期蓝色 Logo 小署名保留留白。' : '保留旧稿结束语。小都完整说完后自然收势，目光停留片刻；保持原场景与声音，蓝色 Logo 小署名随留白收尾，不额外指向按钮或做促销手势。', asset_id:visual?.portrait_asset_id || actor.portrait_asset_id || previous?.asset_id || 'portrait_xiaodu', brand_role:which, brand_bookends_version:1};
     };
     project.scenes = [make('intro'), ...story, make('outro')];
     const metadata = project.script || {};
     project.script = {...metadata, hook:`小都：${intro}`, body:story.map(scene => `${(ctx.actors || []).find(item => item.id === scene.actor_id)?.name || scene.actor_id}：${scene.text}`).join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
     return project;
   }
-  return {intro, outro, role, activate, script, ensure, snapshotVisuals, retainVisuals};
+  return {intro, outro, role, activate, script, ensure, snapshotVisuals, retainVisuals, presentation};
 })();

@@ -10,29 +10,52 @@ const project=(style='auto')=>({name:'退款核对',settings:{video_engine:'happ
   {id:'s3',actor_id:'owner',text:'找到了，退款凭据在这里！',prompt:'店主找到遗漏的凭据。',duration:4},
 ]});
 
-test('scene planning adds restrained accents for bookkeeping, not unrelated transformations',()=>{
+test('ordinary dialogue retains the full composition without automatic zooms, labels or sounds',()=>{
   const p=project(),before=JSON.stringify(p.scenes);CloudEffects.apply(p);
   assert.equal(JSON.stringify(p.scenes),before);
   assert.equal(p.settings.effects_plan.duration,14);
   assert.deepEqual(p.settings.effects_plan.scenes.map(s=>s.start),[0,4,10]);
   const events=p.settings.effects_plan.scenes.flatMap(s=>s.effects);
-  assert(events.some(e=>e.kind==='push_in'&&e.delivery==='export'));
-  assert(events.some(e=>e.kind==='keyword'&&e.delivery==='export'));
+  assert(!events.some(e=>e.delivery==='export'));
   assert(!events.some(e=>['outfit','portal','clone','voice_character','reverse','whoosh'].includes(e.kind)));
   assert.equal(p.settings.effects_plan.timing,'script_estimate');
+  assert.equal(p.settings.effects_plan.version,2);assert.equal(p.settings.effects_plan.presentation_version,3);
 });
 
 test('explicit scene actions become model directions; concrete packaging remains separate',()=>{
-  const p=project('story');p.scenes[1].text='走进门下一秒出现在海边，通过传送门完成瞬移。';
-  p.scenes[2].text='找到了，搜索框显示退款提示。';
+  const p=project('story');p.scenes[1].direction={action:'走进门下一秒出现在海边，通过传送门完成瞬移。',effect_hint:'转场节点使用一次轻气流音效'};
+  p.scenes[2].direction={effect_hint:'搜索框显示「退款凭据」'};
   CloudEffects.apply(p);
   assert(p.settings.effects_plan.scenes[1].effects.some(e=>e.kind==='portal'&&e.delivery==='model'));
   assert(p.settings.effects_plan.scenes[1].effects.some(e=>e.kind==='whoosh'&&e.delivery==='export'));
   assert(p.settings.effects_plan.scenes[2].effects.some(e=>e.kind==='search_box'&&e.delivery==='export'));
   const prompt=CloudEffects.generationInstructions(p);
   assert(prompt.includes('烟雾')&&prompt.includes('不改变人声音轨的速度和方向'));
-  assert(prompt.includes('关键词与轻提示音由工作台导出时添加'));
+  assert(prompt.includes('只有明确要求的文字和独立音效由工作台导出时添加'));
   assert(!prompt.includes('已经完成')&&!prompt.includes('验收通过'));
+});
+
+test('spoken effect names are not stage instructions and shared shots are never cropped in post',()=>{
+  const p=project('story');p.scenes[0].text='原来系统报错了，别急，搜索框里找到了退款提示。';
+  p.scenes[1].text='传送门、机器人音和闪光都是对方提出的要求。';
+  p.scenes[0].visible_actor_ids=['owner','xiaodu'];p.scenes[0].direction={camera:'明确安排轻推镜，观察两人的反应'};
+  const planned=CloudEffects.plan(p),events=planned.scenes.flatMap(scene=>scene.effects);
+  assert(!events.some(event=>event.delivery==='export'));
+  assert(!events.some(event=>['portal','voice_character','glitch'].includes(event.kind)));
+  const move=planned.scenes[0].effects.find(event=>event.kind==='push_in');
+  assert.equal(move.delivery,'model');assert.equal(move.explicit,true);assert.match(move.description,/不裁掉任何同镜人物/);
+  assert.match(CloudEffects.generationInstructions(p),/保留全部可见演员和关键道具/);
+});
+
+test('explicit typography, transition and sound requests use a whole-film budget',()=>{
+  const p=project('story');
+  for(const scene of p.scenes)scene.direction={effect_hint:'关键词提示「核对日期」，一次轻提示音，柔光过渡'};
+  const events=CloudEffects.plan(p).scenes.flatMap(scene=>scene.effects).filter(event=>event.delivery==='export');
+  assert.equal(events.filter(event=>event.kind==='keyword').length,2);
+  assert.equal(events.filter(event=>event.kind==='chime').length,1);
+  assert.equal(events.filter(event=>event.kind==='light_flash').length,1);
+  assert(events.every(event=>event.explicit===true));
+  assert(events.filter(event=>event.gain).every(event=>event.gain<=.012));
 });
 
 test('disabling effects removes every post event and every creative generation direction',()=>{
@@ -88,7 +111,9 @@ function effectsRuntime(){const box={window:{}};vm.createContext(box);vm.runInCo
 test('fixed bookends retain real export packaging when optional story effects are off',()=>{
   const p=brandedProject(),plan=p.settings.effects_plan;
   assert.equal(plan.brand_policy,'fixed_bookends');
-  assert.deepEqual(plan.scenes.map(s=>s.effects.filter(e=>e.delivery==='export').map(e=>e.kind)),[['brand_intro','whoosh'],[],[],[],['brand_outro','chime']]);
+  assert.deepEqual(plan.scenes.map(s=>s.effects.filter(e=>e.delivery==='export').map(e=>e.kind)),[['brand_intro'],[],[],[],['brand_outro']]);
+  assert(plan.scenes.flatMap(s=>s.effects).filter(e=>e.delivery==='export').every(e=>e.logo_url==='/brand/logo.webp'&&e.presentation_version===3));
+  assert(!plan.scenes.flatMap(s=>s.effects).filter(e=>e.delivery==='export').some(e=>/关注|提示音|贴纸/.test(e.text||'')));
   assert.deepEqual(plan.scenes[0].effects[0].start,0);
   assert.equal(plan.scenes.at(-1).effects[0].start+plan.scenes.at(-1).effects[0].duration,20);
   const prompt=CloudEffects.generationInstructions(p);
@@ -104,7 +129,7 @@ test('brand renderer scales opening and ending to actual duration, with no brand
   assert.equal(intro.start,0);assert.equal(intro.duration,3);
   assert.equal(outro.start,24);assert.equal(outro.duration,6);
   assert.equal(outro.start+outro.duration,30);
-  assert.equal(effects.visualCount,2);assert.equal(effects.soundCount,2);
+  assert.equal(effects.visualCount,2);assert.equal(effects.soundCount,0);
   assert.equal(JSON.stringify(p),before);
   delete p.settings.brand_bookends;delete p.settings.brand_bookends_version;
   assert.equal(runtime.prepare(p,{duration:30}),null,'Legacy off projects acquire no new packaging');
@@ -112,16 +137,16 @@ test('brand renderer scales opening and ending to actual duration, with no brand
   assert(!old.settings.effects_plan.scenes.flatMap(s=>s.effects).some(e=>e.scope==='brand'),'Markers alone cannot upgrade historic work');
 });
 
-test('brand events have reserved budget and missing bookends stop a branded export',()=>{
+test('old implicit sounds cannot revive through snapshots and missing bookends stop a branded export',()=>{
   const runtime=effectsRuntime(),p=brandedProject('story');
   // Deliberately fill each ordinary per-scene budget before the bookends.
   for(const scene of p.settings.effects_plan.scenes)scene.effects.unshift(...Array.from({length:12},(_,i)=>({kind:'tick',delivery:'export',start:scene.start+i*.01,duration:.06,gain:.02})));
   const effects=runtime.prepare(p,{duration:20}),starts=[],gains=[];
   const context={sampleRate:1000,destination:{},createBuffer:(_c,l)=>({getChannelData:()=>new Float32Array(l)}),createBufferSource:()=>({connect(){},start(t){starts.push(t);}}),createGain:()=>{const gain={gain:{value:0},connect(){}};gains.push(gain);return gain;}};
-  assert.equal(effects.scheduleAudio(context),12,'Two brand sounds survive outside the 10 ordinary sounds');
-  assert(starts.includes(.12)&&starts.includes(16.12));
+  assert.equal(effects.scheduleAudio(context),0,'Historical implicit sounds are retired');
+  assert.deepEqual(starts,[]);
   assert.equal(effects.events.filter(e=>e.kind==='brand_intro'||e.kind==='brand_outro').length,2);
-  assert.equal(gains.filter(g=>g.gain.value===.016).length,2);
+  assert.equal(gains.length,0);
   const broken=brandedProject();broken.settings.effects_plan.scenes.at(-1).effects=[];
   assert.throws(()=>runtime.prepare(broken,{duration:20}),/片头片尾包装不完整/);
   delete broken.settings.effects_plan;

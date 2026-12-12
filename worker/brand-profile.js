@@ -72,7 +72,7 @@ export const BRAND_REGIONS=freezeBrandValue({
 });
 
 export const BRAND_PROFILE=freezeBrandValue({
-  version:'1.0.0',
+  version:'1.1.0',
   company:{
     name:'深圳市子都信息咨询有限公司',
     services:['财税代理','工商代办'],
@@ -90,9 +90,16 @@ export const BRAND_PROFILE=freezeBrandValue({
   visual:{
     direction:'refined_chinese_digital_comic',
     asset_status:'candidate_not_approved',
-    logo_url:'/media/seed/brand/zidu-logo-v1.webp',
+    logo_url:'/brand/logo.webp',
     logo_anchor:'wearer_left_chest',
     rules:['沿用当前已配置的漫剧参考资产及角色版本，不回退到旧写实形象。','工服使用原蓝色公司 Logo，保持图形和颜色，不镜像；画面角落水印不能代替佩戴者左胸 Logo。','Logo 跟踪、成片人物一致性与素材定稿需要真实检查，不能仅凭提示词标为通过。']
+  },
+  presentation:{
+    version:3,
+    style:'logo_signature',
+    logo_url:'/brand/logo.webp',
+    decorative_ai_label:false,
+    rules:['使用原蓝色 Logo 的透明素材，以小尺寸署名与自然留白收束，不用厚重遮挡人物的卡片。','普通对白保持稳定构图，不为突出说话人裁掉同框听者；文字、转场和音效只在明确叙事动机下使用。','不自动添加关注按钮、促销贴饰、重复关键词或提示音。']
   },
   voice:{
     policy:'preserve_configured_actor_voice',
@@ -118,12 +125,14 @@ export function buildBrandContext(options={}){
   const content_type=brandChoice(input.content_type,BRAND_CONTENT_TYPES,'business_story','内容类型');
   const content_region=brandChoice(input.content_region,BRAND_REGIONS,'national','内容地区');
   const type=BRAND_CONTENT_TYPES[content_type],region=BRAND_REGIONS[content_region];
+  const modern=Number(input.story_workflow_version)>=2;
   return {
     profile_version:BRAND_PROFILE.version,
     content_type,content_type_label:type.label,content_region,content_region_label:region.label,
-    company:BRAND_PROFILE.company,brand:BRAND_PROFILE.brand,bookends:BRAND_PROFILE.bookends,
-    visual:BRAND_PROFILE.visual,voice:BRAND_PROFILE.voice,
-    writing_rules:[...type.rules,'原固定片头片尾保留；栏目格言可用文字品牌卡呈现，不以格言替换片头片尾或擅自增加对白时长。'],
+    company:BRAND_PROFILE.company,brand:BRAND_PROFILE.brand,
+    bookends:modern?{mode:'adaptive',opening_strategy:input.opening_strategy||'auto',ending_strategy:input.ending_strategy||'auto',fixed_dialogue:false}:BRAND_PROFILE.bookends,
+    visual:BRAND_PROFILE.visual,voice:BRAND_PROFILE.voice,presentation:BRAND_PROFILE.presentation,
+    writing_rules:[...type.rules,modern?'本稿按题材与开收尾策略创作，不强加固定问好或关注口播。品牌通过原 Logo 与克制署名表达，结尾先完成故事或答案。':'旧稿已有的首尾对白保留为自然表演，不额外追加关注手势、促销卡片或提示音；新包装使用原 Logo 署名与自然留白。'],
     jurisdiction:{name:region.jurisdiction,rules:[...region.rules]},
     evidence_policy:{
       require_evidence_package:type.require_evidence_package,

@@ -1377,7 +1377,10 @@ export const CloudJobs = (() => {
     if(!isObject(metadata)||!['browser-webm','browser-mp4','browser-frame-mp4'].includes(metadata.renderer))fail('仅接受浏览器实际合成或录制的 WebM 或 MP4 视频文件。');
     const exportEngine=metadata.renderer==='browser-frame-mp4'?'frame':'realtime',renderMode=exportEngine==='frame'?'frame-by-frame':'realtime';
     if(metadata.export_engine!==undefined&&metadata.export_engine!==exportEngine)fail('导出引擎与视频合成方式不一致。');
-    const engineMetadata={renderer:metadata.renderer,export_engine:exportEngine,render_mode:renderMode};
+    if(metadata.presentation_version!==undefined&&(!Number.isInteger(metadata.presentation_version)||metadata.presentation_version<1||metadata.presentation_version>100))fail('包装渲染版本须为 1–100 的整数。');
+    // This records the client's renderer declaration, not a claim that the
+    // uploaded pixels were inspected or that branding quality passed review.
+    const engineMetadata={renderer:metadata.renderer,export_engine:exportEngine,render_mode:renderMode,...(metadata.presentation_version===undefined?{}:{presentation_version:metadata.presentation_version,presentation_version_source:'client_declared'})};
     const container=metadata.renderer==='browser-webm'?'webm':'mp4',mime=container==='mp4'?'video/mp4':'video/webm';
     const codecMetadata=Object.fromEntries(['mime','requested_mime','recorder_mime','chunk_mime','video_codec','audio_codec','codec_source'].filter(key=>typeof metadata[key]==='string').map(key=>[key,clean(metadata[key],180)]));
     const countStats=new Set(['encoded_video_frames','encoded_audio_packets','audio_sample_rate','audio_sample_frames']);
