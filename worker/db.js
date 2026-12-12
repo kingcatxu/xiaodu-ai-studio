@@ -72,12 +72,16 @@ export const CloudDB = (() => {
       next.review_status = 'pending';
     }
     next.updated_at = now();
-    const update = database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL")
-      .bind(JSON.stringify(next), next.updated_at, id, expectedRevision);
+    // Review decisions have their own lifecycle and may change without a new
+    // creative revision. A whole-project save must not resurrect a withdrawn
+    // approval or overwrite a concurrently accepted rewrite requirement.
+    const currentPayload=JSON.stringify(current);
+    const update = database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL AND payload=?")
+      .bind(JSON.stringify(next), next.updated_at, id, expectedRevision, currentPayload);
     let result;
     if(changed && CloudWorkflow.enabled(current)) {
       const version=stamp({id:`${id}_auto_r${current.revision}`,project_id:id,project_revision:current.revision,label:`自动保存 · 第 ${current.revision} 稿`,snapshot:current,automatic:true});
-      const archive=database(env).prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'versions',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL)").bind(version.id,JSON.stringify(version),version.created_at,version.updated_at,id,expectedRevision);
+      const archive=database(env).prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'versions',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL AND payload=?)").bind(version.id,JSON.stringify(version),version.created_at,version.updated_at,id,expectedRevision,currentPayload);
       const results=await database(env).batch([archive,update]);result=results[1];
     } else result=await update.run();
     if (result.meta?.changes !== 1) throw error(409, '项目保存时发生版本冲突，请重新载入。');

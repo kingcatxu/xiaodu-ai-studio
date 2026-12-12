@@ -5,6 +5,8 @@ import { CloudBranding } from './branding.js';
 import { CloudAppearance } from './appearance.js';
 import { BRAND_PROFILE } from './brand-profile.js';
 import { CloudWorkflow } from './workflow.js';
+import { CloudStoryCraft } from './story-craft.js';
+import { CloudProductionReview } from './production-review.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -78,6 +80,7 @@ export const CloudAPI = (() => {
       for (const key of ['title', 'hook', 'body', 'cta', 'note']) if (key in script) text(script[key], `脚本 ${key}`, 50000);
       if (script.source_ids && (!Array.isArray(script.source_ids) || script.source_ids.length > 100 || script.source_ids.some(id => typeof id !== 'string' || id.length > 128))) fail(400, '脚本来源须为 ID 列表。');
       if (!['local', 'ai', 'manual'].includes(script.mode || 'local')) fail(400, '未知脚本来源。');
+      if ('story_design' in script) script.story_design=CloudStoryCraft.design(script.story_design,{status:400});
       if ('casting' in script) {
         const casting=script.casting;
         if(!object(casting)||!['auto','manual'].includes(casting.mode)||casting.source!=='llm'||!Array.isArray(casting.actor_ids)||!casting.actor_ids.length||casting.actor_ids.length>(casting.mode==='auto'?3:10)||new Set(casting.actor_ids).size!==casting.actor_ids.length||!casting.actor_ids.includes('xiaodu'))fail(400,'脚本选角记录格式无效。');
@@ -92,6 +95,7 @@ export const CloudAPI = (() => {
       if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
       if ('casting_mode' in settings && !['auto','manual'].includes(settings.casting_mode)) fail(400,'选角模式须为 auto 或 manual。');
       if ('story_workflow_version' in settings && settings.story_workflow_version!==2) fail(400,'导演工作台版本须为 2。');
+      if ('editorial_brief' in settings) settings.editorial_brief=CloudStoryCraft.editorialBrief(settings.editorial_brief,{status:400});
       for(const [key,values] of Object.entries({opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary']}))if(key in settings&&!values.includes(settings[key]))fail(400,`${key} 设置无效。`);
       if ('content_type' in settings && !['business_story','knowledge_explainer','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、知识讲解或品牌介绍。');
       if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
@@ -178,7 +182,8 @@ export const CloudAPI = (() => {
     return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'',body:lines.map(line=>'小都：'+line).join('\n'),cta:'',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，精致中国数字漫剧风格，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与漫剧身份',effect_hint:index===3?'蓝色 Logo 小署名与自然留白收尾':'自然光与稳定构图，保留人物和环境空间',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人漫剧口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。品牌理念：先说条件，再说财税。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:false,brand_motto:false}}, {idempotentId:id});
   }
   function validateTopic(value, partial = false) {
-    allowed(value, new Set(['title', 'angle', 'format', 'audience', 'status', 'source_ids']), '未知选题字段。');
+    allowed(value, new Set(['title', 'angle', 'format', 'audience', 'status', 'source_ids', 'editorial_brief']), '未知选题字段。');
+    if ('editorial_brief' in value) value.editorial_brief=CloudStoryCraft.editorialBrief(value.editorial_brief,{status:400});
     if (!partial || 'title' in value) text(value.title, '选题标题', 300, true);
     for (const key of ['angle', 'audience']) if (key in value) text(value[key], key, 10000);
     if ('format' in value && !FORMATS.has(value.format)) fail(400, '不支持的内容形式。');
@@ -278,6 +283,55 @@ export const CloudAPI = (() => {
     try { return json(await CloudDB.put(env, 'assets', record), 201); }
     catch (error) { await env.BUCKET.delete(key); throw error; }
   }
+  function productionReviewState(project,record){
+    if(record==null)return {issues:[],revision:0};
+    // A damaged saved review must never turn into an empty, approved review.
+    // Removed scene/clip anchors remain valid historical notes and are checked
+    // by projectIssues rather than discarded here.
+    const validText=value=>typeof value==='string'&&value.trim()&&value.length<=2000&&!value.includes('\0');
+    if(!object(record)||record.id!==project.id||record.project_id!==project.id||!Number.isInteger(record.revision)||record.revision<1||!Array.isArray(record.issues)||
+      record.issues.some(issue=>!object(issue)||typeof issue.id!=='string'||!issue.id||issue.id.length>128||!Object.hasOwn(CloudProductionReview.STAGES,issue.stage)||!['open','resolved'].includes(issue.status)||!['must_fix','note'].includes(issue.severity)||!validText(issue.message))||
+      new Set(record.issues.map(issue=>issue.id)).size!==record.issues.length)fail(400,'审片记录格式异常，不能确认成片；请重新载入并检查已保存的记录。');
+    return {issues:record.issues,revision:record.revision};
+  }
+  async function productionReviewResponse(env,project,record){
+    const {issues,revision}=productionReviewState(project,record),assets=await CloudDB.list(env,'assets');
+    return {project_id:project.id,project_revision:project.revision,review_revision:revision,
+      issues:await CloudProductionReview.projectIssues(project,issues),
+      report:await CloudProductionReview.report(project,{assets,issues}),workflow:await CloudWorkflow.describe(project)};
+  }
+  async function updateProductionReview(env,project,payload){
+    allowed(payload,new Set(['expected_revision','expected_review_revision','action','issue','issue_id','resolution']),'审片记录参数无效。');
+    number(payload.expected_revision,'作品版本',1,100000000,true);
+    number(payload.expected_review_revision,'审片记录版本',0,100000000,true);
+    if(payload.expected_revision!==project.revision)fail(409,'作品已变化，请保存并重新载入当前作品后再记录审片意见。');
+    if(!['add','resolve','reopen'].includes(payload.action))fail(400,'请选择新增、解决或重新打开审片问题。');
+    const previous=await CloudDB.get(env,'production_reviews',project.id),state=productionReviewState(project,previous);
+    if(state.revision!==payload.expected_review_revision)fail(409,'审片记录已有更新，请重新载入后再操作。');
+    const issues=structuredClone(state.issues),stamp=CloudDB.now();let changed;
+    if(payload.action==='add'){
+      if(payload.issue_id!==undefined||payload.resolution!==undefined)fail(400,'新增问题无需问题编号或处理说明。');
+      if(issues.length>=200)fail(400,'本作品已达到 200 条审片记录，请在已有问题中继续处理。');
+      changed=await CloudProductionReview.createIssue(payload.issue,project,{id:CloudDB.uid('issue'),now:stamp});issues.push(changed);
+    }else{
+      if(payload.issue!==undefined)fail(400,'处理已有问题无需重新提交问题内容。');
+      text(payload.issue_id,'问题编号',128,true);
+      const index=issues.findIndex(issue=>issue.id===payload.issue_id);if(index<0)fail(404,'审片问题不存在。');
+      changed=await CloudProductionReview.transitionIssue(issues[index],payload.action,{resolution:payload.resolution},project,{now:stamp});issues[index]=changed;
+    }
+    const record={id:project.id,project_id:project.id,revision:state.revision+1,issues,created_at:previous?.created_at||stamp,updated_at:stamp},serialized=JSON.stringify(record);
+    const projectGuard="EXISTS(SELECT 1 FROM records AS p WHERE p.collection='projects' AND p.id=? AND CAST(json_extract(p.payload,'$.revision') AS INTEGER)=? AND json_extract(p.payload,'$.deleted_at') IS NULL)";
+    const write=previous
+      ?env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='production_reviews' AND id=? AND payload=? AND "+projectGuard).bind(serialized,stamp,project.id,JSON.stringify(previous),project.id,project.revision)
+      :env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'production_reviews',?,?,?,? WHERE "+projectGuard).bind(project.id,serialized,stamp,stamp,project.id,project.revision);
+    const statements=[write];
+    // Review notes have their own revision. A required correction withdraws
+    // final approval atomically, without invalidating paid generation inputs.
+    if(changed.severity==='must_fix'&&payload.action!=='resolve')statements.push(env.DB.prepare("UPDATE records SET payload=json_set(json_remove(payload,'$.workflow.approvals.final'),'$.updated_at',?),updated_at=? WHERE collection='projects' AND id=? AND EXISTS(SELECT 1 FROM records AS r WHERE r.collection='production_reviews' AND r.id=? AND r.payload=?)").bind(stamp,stamp,project.id,project.id,serialized));
+    const results=await env.DB.batch(statements);
+    if(results[0].meta?.changes!==1)fail(409,'作品或审片记录刚有更新，请重新载入后再操作。');
+    return productionReviewResponse(env,await get(env,'projects',project.id),record);
+  }
   async function handle(request, env, ctx) {
     const url = new URL(request.url), path = decodeURIComponent(url.pathname), method = request.method;
     if (!path.startsWith('/api/') && !/^\/media\/(uploads|outputs)\//.test(path)) return null;
@@ -327,6 +381,12 @@ export const CloudAPI = (() => {
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
       return json(await newProject(env,fields,{historicalImport:true}),201);
     }
+    const productionReviewMatch=/^\/api\/projects\/([^/]+)\/production-review$/.exec(path);
+    if(productionReviewMatch){
+      const project=await get(env,'projects',productionReviewMatch[1]);
+      if(method==='GET')return json(await productionReviewResponse(env,project,await CloudDB.get(env,'production_reviews',project.id)));
+      if(method==='POST')return json(await updateProductionReview(env,project,await body(request)));
+    }
     let workflowMatch=/^\/api\/projects\/([^/]+)\/workflow$/.exec(path);
     if(workflowMatch) {
       const project=await get(env,'projects',workflowMatch[1]);
@@ -341,6 +401,7 @@ export const CloudAPI = (() => {
         const acknowledging=payload.acknowledge_requirements===true&&project.settings?.script_needs_rewrite===true;
         const reviewed=acknowledging?{...project,settings:{...project.settings,script_needs_rewrite:false}}:project;
         const note=text(payload.note||'','审阅意见',2000),workflow=await CloudWorkflow.describe(reviewed);
+        let reviewRecord;
         if(payload.action==='approve') {
           if(workflow.stages[payload.stage].status==='empty')fail(409,'这个阶段还没有内容，请先准备内容再审阅。');
           if(reviewed.settings?.script_needs_rewrite)fail(409,'故事要求已变化，请先完成新稿，或明确确认已按新的创作要求手工改稿并核对。');
@@ -351,8 +412,11 @@ export const CloudAPI = (() => {
           if(payload.stage!=='script')failures.push(...workflow.quality.findings.filter(item=>item.level==='error'));
           if(payload.stage==='final') {
             if(project.scenes.some(scene=>scene.media_stale||!scene.generated_video))failures.push({message:'尚有未生成或已过期的镜头，请先完成镜头制作。'});
-            const assets=new Map((await CloudDB.list(env,'assets')).map(asset=>[asset.id,asset]));
+            const allAssets=await CloudDB.list(env,'assets'),assets=new Map(allAssets.map(asset=>[asset.id,asset]));
             if(!(project.clips||[]).some(clip=>clip.track==='video'&&clip.enabled!==false)||project.clips.some(clip=>clip.track==='video'&&clip.enabled!==false&&assets.get(clip.asset_id)?.kind!=='video'))failures.push({message:'时间轴仍包含占位图片，请换成实际视频并预览。'});
+            reviewRecord=await CloudDB.get(env,'production_reviews',project.id);
+            const production=await CloudProductionReview.report(reviewed,{assets:allAssets,issues:productionReviewState(reviewed,reviewRecord).issues});
+            failures.push(...production.findings.filter(item=>item.level==='error'));
           }
           if(failures.length)fail(422,failures.map(item=>item.message).join('；'));
         }
@@ -360,7 +424,12 @@ export const CloudAPI = (() => {
         if(payload.action==='approve')approvals[payload.stage]={status:'approved',fingerprint:await CloudWorkflow.fingerprint(reviewed,payload.stage),approved_at:CloudDB.now(),project_revision:project.revision,note,reviewer:'站点所有者',...(acknowledging?{requirements_reviewed:true}:{})};
         else for(const stage of ['script','storyboard','final'].slice(['script','storyboard','final'].indexOf(payload.stage)))delete approvals[stage];
         const next={...reviewed,workflow:{version:2,approvals},updated_at:CloudDB.now()};
-        const result=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=?").bind(JSON.stringify(next),next.updated_at,project.id,JSON.stringify(project)).run();
+        let approvalSQL="UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=?",approvalArgs=[JSON.stringify(next),next.updated_at,project.id,JSON.stringify(project)];
+        if(payload.action==='approve'&&payload.stage==='final'){
+          approvalSQL+=reviewRecord?" AND EXISTS(SELECT 1 FROM records AS r WHERE r.collection='production_reviews' AND r.id=? AND r.payload=?)":" AND NOT EXISTS(SELECT 1 FROM records AS r WHERE r.collection='production_reviews' AND r.id=?)";
+          approvalArgs.push(project.id);if(reviewRecord)approvalArgs.push(JSON.stringify(reviewRecord));
+        }
+        const result=await env.DB.prepare(approvalSQL).bind(...approvalArgs).run();
         if(result.meta?.changes!==1)fail(409,'审阅期间作品已变化，请重新载入后再操作。');
         return json(await CloudWorkflow.enrich(next));
       }
@@ -412,7 +481,7 @@ export const CloudAPI = (() => {
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
         const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
-        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
         if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
         // Effect plans are derived by the server. A client may choose style/brief,
         // but cannot inject a different executable plan through a project save.

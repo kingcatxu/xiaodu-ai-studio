@@ -202,3 +202,25 @@ test('informational modes still reject duplicate titles, angles and historical r
     const missing=informationTopics(content_type);delete missing[1].conflict;catches(()=>validateTopicBatch(missing,{},options),/问题\/介绍焦点/);
   }
 });
+
+test('a topic keeps a bounded editorial proposal without inventing fields for old results',()=>{
+  const raw=varied(),brief={audience_situation:'交付当天，负责人怕让步后还要无限加需求',viewer_question:'这次让一步，事情会结束吗？',opening_image:'客户把新增需求纸贴到已打包的成品上',turn_or_change:'双方发现争的是使用场景，而非交付数量',payoff:'客户撤下新增清单，双方重写一条用途说明',production_note:'客户与负责人在同一桌边，保留递纸与收回的反应',invented_confidence:99};
+  raw[0].editorial_brief=brief;
+  const saved=validateTopicBatch(raw);
+  assert.deepEqual(saved[0].editorial_brief,Object.fromEntries(Object.entries(brief).filter(([key])=>key!=='invented_confidence')));
+  assert.equal(Object.hasOwn(saved[1],'editorial_brief'),false,'older output is not padded with invented audience or payoff');
+  assert.equal(brief.invented_confidence,99,'normalization does not mutate the model result');
+  for(const content_type of ['business_story','knowledge_explainer','brand_intro']){
+    const request=buildTopicRequest({}, {content_type});
+    assert.match(request.task,/editorial_brief.*audience_situation.*production_note/);
+    assert.ok(request.diversity_requirements.editorial_brief);
+  }
+  assert.match(buildTopicRequest({}, {content_type:'knowledge_explainer'}).diversity_requirements.editorial_brief,/不编人物冲突/);
+});
+
+test('supplied malformed editorial proposals fail before any topic persistence',()=>{
+  for(const editorial_brief of [null,[],{payoff:42},{opening_image:'长'.repeat(601)},{production_note:'空\0字'}]){
+    const raw=varied();raw[0].editorial_brief=editorial_brief;
+    catches(()=>validateTopicBatch(raw),/创作提案/);
+  }
+});

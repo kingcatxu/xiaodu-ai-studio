@@ -5,6 +5,9 @@ export const CloudStoryCraft = (() => {
   const FORMATS = ['漫剧','短剧','情景剧','口播','小故事'];
   const OPENINGS = ['auto','cold_open','question','brand_intro','none'];
   const ENDINGS = ['auto','payoff','cliffhanger','reflection','soft_cta','none'];
+  const BRIEF_FIELDS = Object.freeze(['audience_situation','viewer_question','opening_image','turn_or_change','payoff','production_note']);
+  const DESIGN_FIELDS = Object.freeze(['premise','stake','hook','setup','turn','payoff','ending','viewer_promise','audience_situation']);
+  const BEAT_ROLES = Object.freeze(['hook','setup','pressure','turn','payoff','bridge']);
   const STYLES = {
     grounded:{label:'生活质感',direction:'真实工作场所、具体小事与人物利益，口语有分寸，靠行动和细节推进；避免霸总式逆袭、吼叫、说教与无来由的羞辱。'},
     warm:{label:'温情余味',direction:'让人物的难处和体面都被看见，情感通过具体动作表达，结尾留一个可以回味的选择；不煽情绑架。'},
@@ -45,29 +48,108 @@ export const CloudStoryCraft = (() => {
       direction.beat?`本镜叙事任务：${text(direction.beat,160)}`:'',direction.setup?`本镜铺垫：${text(direction.setup,400)}`:'',direction.payoff?`本镜兑现：${text(direction.payoff,400)}`:'',direction.continuity?`连续性：${text(direction.continuity,300)}`:'',direction.scene_cut?'这是换场或时间跳转，重新建立空间，不强接上一镜构图':'',direction.effect_hint?`特效意图：${text(direction.effect_hint,250)}`:'',
       '以上为导演说明，不作为台词朗读。'].filter(Boolean).join('；');
   }
-  function design(raw={}) {
-    const value=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
-    return Object.fromEntries(['premise','stake','hook','setup','turn','payoff','ending','viewer_promise'].map(key=>[key,text(value[key],800)]));
+  const object = value => value!==null&&typeof value==='object'&&!Array.isArray(value);
+  function invalid(message,status) { throw Object.assign(new Error(message),{status,code:'EDITORIAL_SCHEMA'}); }
+  function editorialBrief(raw,{status=502}={}) {
+    if(raw===undefined)return {};
+    if(!object(raw))invalid('选题创作提案须为文本字段对象。',status);
+    const result={};
+    for(const field of BRIEF_FIELDS)if(field in raw){
+      if(typeof raw[field]!=='string'||raw[field].length>600||raw[field].includes('\0'))invalid(`选题创作提案 ${field} 须为最多 600 字的文本。`,status);
+      result[field]=text(raw[field],600);
+    }
+    return result;
+  }
+  function design(raw={}, {status=502,lineCount}={}) {
+    if(!object(raw))invalid('故事设计须为对象。',status);
+    const result={};
+    for(const field of DESIGN_FIELDS){
+      if(field in raw&&(typeof raw[field]!=='string'||raw[field].length>800||raw[field].includes('\0')))invalid(`故事设计 ${field} 须为最多 800 字的文本。`,status);
+      result[field]=text(raw[field],800);
+    }
+    // A missing beat sheet belongs to an older or unfinished draft. It is not
+    // fabricated from dialogue. A supplied malformed sheet is never discarded.
+    if('beats' in raw){
+      if(!Array.isArray(raw.beats)||raw.beats.length>10)invalid('因果节拍须为最多 10 项的数组。',status);
+      const seen=new Set();
+      result.beats=raw.beats.map((beat,index)=>{
+        if(!object(beat)||!Number.isInteger(beat.line)||beat.line<1||beat.line>60||seen.has(beat.line))invalid(`第 ${index+1} 个因果节拍的对白行号无效或重复。`,status);
+        if(Number.isInteger(lineCount)&&beat.line>lineCount)invalid(`因果节拍引用第 ${beat.line} 句，但正文只有 ${lineCount} 句。`,status);
+        if(!BEAT_ROLES.includes(beat.role))invalid(`第 ${index+1} 个因果节拍的叙事作用无效。`,status);
+        seen.add(beat.line);
+        const clean={line:beat.line,role:beat.role};
+        for(const field of ['action','change','because']){
+          if(field in beat&&(typeof beat[field]!=='string'||beat[field].length>600||beat[field].includes('\0')))invalid(`因果节拍 ${field} 须为最多 600 字的文本。`,status);
+          clean[field]=text(beat[field],600);
+        }
+        return clean;
+      }).sort((a,b)=>a.line-b.line);
+    }
+    return result;
+  }
+  function writingGuide(project={},options={}) {
+    const p=policy(project,options);
+    return {
+      purpose:p.content_type==='brand_intro'?'用已给品牌事实回答一个具体认识问题；用明确展示、解释范围与自然收束建立认识。':p.content_type==='knowledge_explainer'?'围绕一个问题，先交代适用条件，再展示依据能支持的解释与可执行下一步。':p.narrative?'用人物的行动和后果兑现观众的期待；每句对白至少完成索取、拒绝、试探、选择或回应中的一件事。':'围绕一个具体经营处境讲清发生了什么、人物如何选择和结果如何改变；单人讲述也要有可见细节，不把经营故事自动改成政策课堂。',
+      audience:'把“企业经营者”落到一个此刻的处境：他正在等什么、担心失去什么，为什么会认出画面里的小事。',
+      causality:p.narrative?'先写可见的触发动作，再写人物的选择与后果；because 指向此前实际出现的动作或信息。转折使用已埋的线索，结尾用动作、关系或理解的变化兑现。':p.content_type==='business_story'?'通过同一经营事件的触发、行动和结果回应开头的问题。单人讲述允许用道具与小动作呈现变化，不为凑结构编政策结论或增加配角。':'先提出需要认识或解释的点，再交代条件、信息或品牌事实，最后给出与开头对应的回答；不要强加冲突、反转或配角。',
+      dialogue:'优先自然口语和不同人物立场；可以有短回答、停顿和未说满的话，不为字数把每句撑成完整演讲。短反应与相邻对白/动作共同成立，不把所有信息塞进小都总结。',
+      silence:'停顿、看向道具、递物、收回手或欲言又止写在 action；不要把导演说明塞进朗读台词。留白应改变人物反应或观众理解，不用空镜填时长。',
+      style:p.direction,
+      beat_contract:'beats 只标有作用的正文行；line 从 1 起且不重复。role 为 hook/setup/pressure/turn/payoff/bridge，action 写可见行动或展示，change 写这一句之后新增的信息/结果，because 写承接的前因（首句或过渡可空）。钩子、铺垫和兑现必须在实际正文及 scene_directions 中发生，不能只写在故事设计里。',
+      shot_translation:'逐行把 beat.action 落到同一 line 的 scene_directions.action，把 change 落到人物可见反应、道具状态或信息展示，把 because 对应的前文线索保留在可回看的镜头里。站位、视线、递物和停顿服务这个变化；不要只有角色同框而无人回应，也不要把节拍标签当作实际动作。',
+      review:'这是一份创作提案和可定位的结构记录，不是观看效果或爆款概率。未提供的用户、客户经历、事实、政策与数据不得补造。'
+    };
   }
   function quality(project={}) {
     const p=policy(project),scenes=project.scenes||[],story=project.script?.story_design||{},checks=[];
-    const add=(code,severity,message,extra={})=>checks.push({code,severity,message,...extra});
+    const add=(code,severity,message,extra={})=>checks.push({code,severity,message,stage:'script',...extra});
     if(!modern(project))return {version:1,checks,assessment:'legacy',forecast:false};
-    if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
+    if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
       const multi=scenes.filter(scene=>visibleIds(scene).length>=2);
-      if(scenes.length&&!multi.length)add('CRAFT_NO_RELATION_SHOT','error','剧情分镜没有多人同框的关系镜头。',{evidence:'所有镜头的可见角色都少于 2 人。',suggestion:'在开场、冲突或转折处安排双人/群像镜头，写清共同空间、站位和互动。'});
-      else if(multi.length)add('CRAFT_RELATION_SHOTS','info',`已安排 ${multi.length} 个多人同镜分镜；实际生成后仍需逐镜核对。`,{evidence:multi.map(scene=>scene.title||scene.id).join('、')});
-      for(const scene of multi){const d=scene.direction||{};if(!text(d.blocking||scene.blocking)||!text(d.interaction||scene.interaction))add('CRAFT_BLOCKING_MISSING','warning','多人镜头还缺少站位或角色互动说明。',{scene_id:scene.id,suggestion:'写清谁在前景/后景、谁看谁、谁递物或作出反应，避免只列人物名字。'});}
-      if(!text(story.stake))add('CRAFT_STAKES_MISSING','warning','尚未说明人物得失，冲突可能显得空泛。',{suggestion:'用具体的时间、关系、承诺、机会或经营处境说明为什么人物现在必须行动。'});
-      if(text(story.turn)&&!text(story.setup))add('CRAFT_TURN_WITHOUT_SETUP','warning','写了转折，但还没有明确前文伏笔。',{suggestion:'让观众在转折前看见可回溯的动作、物件或信息；不要临时添加解决一切的人物或证据。'});
-      if(!text(story.turn)&&!text(story.payoff))add('CRAFT_NO_CHANGE','warning','尚未描述转折或结尾兑现。',{suggestion:'说明结尾改变了什么；温情、纪实也可以用行动或理解的变化兑现，不必强做惊天反转。'});
+      if(scenes.length&&!multi.length)add('CRAFT_NO_RELATION_SHOT','error','剧情分镜没有多人同框的关系镜头。',{stage:'storyboard',field:'scenes',evidence:'所有镜头的可见角色都少于 2 人。',suggestion:'在开场、冲突或转折处安排双人/群像镜头，写清共同空间、站位和互动。'});
+      else if(multi.length)add('CRAFT_RELATION_SHOTS','info',`已安排 ${multi.length} 个多人同镜分镜；实际生成后仍需逐镜核对。`,{stage:'storyboard',evidence:multi.map(scene=>scene.title||scene.id).join('、')});
+      for(const scene of multi){const d=scene.direction||{};if(!text(d.blocking||scene.blocking)||!text(d.interaction||scene.interaction))add('CRAFT_BLOCKING_MISSING','warning','多人镜头还缺少站位或角色互动说明。',{stage:'storyboard',field:'direction.blocking',scene_id:scene.id,suggestion:'写清谁在前景/后景、谁看谁、谁递物或作出反应，避免只列人物名字。'});}
+      if(!text(story.stake))add('CRAFT_STAKES_MISSING','warning','尚未说明人物得失，冲突可能显得空泛。',{field:'story_design.stake',suggestion:'用具体的时间、关系、承诺、机会或经营处境说明为什么人物现在必须行动。'});
+      if(text(story.turn)&&!text(story.setup))add('CRAFT_TURN_WITHOUT_SETUP','warning','写了转折，但还没有明确前文伏笔。',{field:'story_design.setup',suggestion:'让观众在转折前看见可回溯的动作、物件或信息；不要临时添加解决一切的人物或证据。'});
+      if(!text(story.turn)&&!text(story.payoff))add('CRAFT_NO_CHANGE','warning','尚未描述转折或结尾兑现。',{field:'story_design.payoff',suggestion:'说明结尾改变了什么；温情、纪实也可以用行动或理解的变化兑现，不必强做惊天反转。'});
     }
-    if(!text(story.hook)&&scenes.length)add('CRAFT_HOOK_UNREVIEWED','warning','尚未记录开场钩子给观众的问题或期待。',{suggestion:'写清第一画面/第一句话让观众想知道什么，结尾如何回应。'});
+    if(!text(story.hook)&&scenes.length)add('CRAFT_HOOK_UNREVIEWED','warning','尚未记录开场钩子给观众的问题或期待。',{field:'story_design.hook',suggestion:'写清第一画面/第一句话让观众想知道什么，结尾如何回应。'});
     const flat=scenes.map(scene=>text(scene.text)).join(' ');
     if(/(?:震惊|不看后悔|百分之百|百分百|稳赚|必爆|保证爆款|三天暴富|年入千万)/.test(flat))add('CRAFT_CLICHE_PROMISE','warning','对白含有夸张承诺或陈旧的吸引注意话术。',{evidence:flat.match(/(?:震惊|不看后悔|百分之百|百分百|稳赚|必爆|保证爆款|三天暴富|年入千万)/)?.[0],suggestion:'改成场景中的具体事实、人物代价或可验证的问题。'});
+    const brief=object(project.settings?.editorial_brief)?project.settings.editorial_brief:{};
+    const lines=String(project.script?.body||'').split(/[\r\n]+/).map(line=>line.trim()).filter(Boolean);
+    const lineCount=lines.length||scenes.length;
+    const hasDraft=Boolean(lines.length||scenes.length);
+    const rawBeats=Array.isArray(story.beats)?story.beats:[];
+    const beats=rawBeats.filter(beat=>object(beat)&&Number.isInteger(beat.line)&&beat.line>0&&BEAT_ROLES.includes(beat.role)).slice().sort((a,b)=>a.line-b.line);
+    const locate=line=>{
+      const scene=scenes.find(item=>item.direction?.line===line)||(!scenes.some(item=>Number.isInteger(item.direction?.line))&&scenes.length===lineCount?scenes[line-1]:null);
+      return {line,...(scene?.id?{scene_id:scene.id}:{}),evidence:text(lines[line-1]||scene?.text,400)};
+    };
+    if(hasDraft&&!text(story.audience_situation)&&!text(brief.audience_situation))add('CRAFT_AUDIENCE_UNCLEAR','warning','还没有写清观众此刻的具体处境。',{stage:'topic',field:'settings.editorial_brief.audience_situation',suggestion:'说明谁正遇到这件小事、担心失去什么，以及他为什么会认出这个场景。'});
+    const promise=text(story.viewer_promise)||text(brief.viewer_question);
+    if(hasDraft&&promise&&!text(story.payoff)&&!text(story.ending))add('CRAFT_PROMISE_WITHOUT_PAYOFF','warning','已经记录观众期待，但没有记录结尾如何回应。',{field:'story_design.payoff',evidence:promise,suggestion:p.narrative?'把答案落到人物最后的动作、选择或关系变化里。':'用已给事实或适用依据回答开头的问题，不用关注口播代替答案。'});
+    if(hasDraft&&!rawBeats.length)add('CRAFT_BEATS_UNREVIEWED','warning','关键句的因果节拍尚未标注，暂不能追踪铺垫与兑现。',{field:'story_design.beats',suggestion:'给关键对白行标记叙事作用、可见动作和新变化；旧稿可以逐步补充，不会自动改写。'});
+    for(const beat of beats){
+      const location=locate(beat.line);
+      if(beat.line>lineCount){add('CRAFT_BEAT_LINE_MISSING','warning',`因果节拍仍引用第 ${beat.line} 句，当前正文只有 ${lineCount} 句。`,{field:'story_design.beats',line:beat.line,suggestion:'对白已调整，请重新关联这个节拍的行号，或移除不再使用的记录。'});continue;}
+      if(!text(beat.action))add('CRAFT_BEAT_ACTION_MISSING','warning',`第 ${beat.line} 句只有节拍标签，还没有可见动作或展示。`,{field:'story_design.beats',...location,suggestion:'写出观众能看见的动作、物件、反应或信息展示，避免只写“推进剧情”。'});
+      if(beat.role!=='bridge'&&!text(beat.change))add('CRAFT_BEAT_CHANGE_MISSING','warning',`第 ${beat.line} 句之后新增了什么信息或结果，还没有写清。`,{field:'story_design.beats',...location,suggestion:'说清这句话改变了谁的判断、筹码、行动或观众理解；没有变化时考虑合并。'});
+      if(p.narrative&&beat.line>1&&['turn','payoff'].includes(beat.role)&&!text(beat.because))add('CRAFT_BEAT_CAUSE_MISSING','warning',`第 ${beat.line} 句的${beat.role==='turn'?'转折':'兑现'}还没有关联前因。`,{field:'story_design.beats',...location,suggestion:'指出前面已经出现的动作、信息或选择；让结尾可以回看，而不是临时增加答案。'});
+    }
+    const mapped=beats.filter(beat=>beat.line<=lineCount),firstHook=mapped.find(beat=>beat.role==='hook'),firstSetup=mapped.find(beat=>beat.role==='setup'),firstTurn=mapped.find(beat=>beat.role==='turn'),lastPayoff=mapped.filter(beat=>beat.role==='payoff').at(-1);
+    if(firstHook?.line>1)add('CRAFT_HOOK_LATE','warning',`钩子当前标在第 ${firstHook.line} 句，请确认第一画面已经给出继续看的理由。`,{field:'story_design.beats',...locate(firstHook.line),suggestion:'可以前移异常、问题或动作，也可以明确保留铺垫；不要为了提前钩子删除必要条件。'});
+    if(p.narrative&&firstTurn?.line>1&&firstSetup&&firstSetup.line>firstTurn.line)add('CRAFT_SETUP_AFTER_TURN','warning','当前节拍把伏笔安排在转折之后。',{field:'story_design.beats',...locate(firstTurn.line),suggestion:'若不是有意倒叙，把可观察线索放在转折前；结果先行也应在后续补全因果。'});
+    if(mapped.length&&p.ending!=='none'&&!lastPayoff)add('CRAFT_PAYOFF_BEAT_MISSING','warning','已有节拍表，但尚未标出回应开头的结尾。',{field:'story_design.beats',suggestion:p.narrative?'将最后的选择、动作或情绪落点标为兑现；连载也先交付本集的一点变化。':'将最后的答案、条件归纳或真实品牌信息标为兑现，不必编造反转。'});
+    for(let i=0;i<mapped.length;i++)for(let j=i+1;j<mapped.length;j++){
+      const a=mapped[i],b=mapped[j],compact=value=>text(value,600).replace(/[\p{P}\s]/gu,'');
+      if(compact(a.change).length>=8&&compact(a.change)===compact(b.change)&&compact(a.action).length>=6&&compact(a.action)===compact(b.action))add('CRAFT_REPEATED_BEAT','warning',`第 ${a.line}、${b.line} 句记录了相同动作和结果。`,{field:'story_design.beats',...locate(b.line),suggestion:'检查是否只是在重复解释；需要停顿时标为过渡并写明反应的作用，否则合并或增加新的阻力。'});
+    }
+    for(const [index,scene]of scenes.entries())if(/^(?:人物根据本句对白自然交流|说话者推动本句行动)/.test(text(scene.direction?.action)))add('CRAFT_GENERIC_ACTION','warning',`镜头 ${index+1} 仍在使用通用动作说明。`,{stage:'storyboard',field:'direction.action',scene_id:scene.id,line:scene.direction?.line||index+1,evidence:text(scene.direction.action,400),suggestion:'改成当前故事里的具体动作与对手反应，让镜头真正承接这一句的因果。'});
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
-    return {version:2,style:p.style,opening:p.opening,ending:p.ending,checks,assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
+    return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,modern,narrative,policy,visibleIds,directionPrompt,design,quality};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality};
 })();

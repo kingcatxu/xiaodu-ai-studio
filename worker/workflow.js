@@ -1,4 +1,5 @@
 import { CloudStoryCraft } from './story-craft.js';
+import { CloudProductionReview } from './production-review.js';
 
 // Review decisions describe an exact creative input, independently of media and
 // timeline revisions. A successful generation never silently approves a story.
@@ -17,9 +18,9 @@ export const CloudWorkflow = (() => {
   });
   const sceneSignature = scene => stable(sceneInput(scene));
   const mediaInput = (scene,project) => {
-    const settings=project.settings || {},cast=new Set([scene.actor_id,...(scene.visible_actor_ids || scene.direction?.visible_actor_ids || [])]);
+    const settings=project.settings || {},cast=new Set([scene.actor_id,...(scene.visible_actor_ids || scene.direction?.visible_actor_ids || [])]),beat=project.script?.story_design?.beats?.find(item=>item.line===scene.direction?.line);
     return {scene:sceneInput(scene),format:project.format,width:project.width,height:project.height,
-      style:settings.narrative_style || 'grounded',effects_style:settings.effects_style || 'auto',
+      style:settings.narrative_style || 'grounded',effects_style:settings.effects_style || 'auto',...(beat?{story_beat:beat}:{}),
       effects_brief:project.scenes?.[0]?.id===scene.id?(settings.effects_brief || ''):'',
       visuals:Object.fromEntries(Object.entries(settings.actor_visual_snapshots || {}).filter(([id])=>cast.has(id)))};
   };
@@ -27,7 +28,7 @@ export const CloudWorkflow = (() => {
   function input(project, stage) {
     const settings=project.settings || {}, script=project.script || {};
     const story={name:project.name,format:project.format,topic_id:project.topic_id || null,
-      settings:Object.fromEntries(['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].map(key => [key, settings[key]])),
+      settings:{...Object.fromEntries(['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].map(key => [key, settings[key]])),...(settings.editorial_brief?{editorial_brief:settings.editorial_brief}:{})},
       script:Object.fromEntries(['title','hook','body','cta','source_ids','story_design','casting'].map(key => [key, script[key]]))};
     if(stage==='script')return story;
     const cast=new Set((project.scenes||[]).flatMap(scene=>[scene.actor_id,...(scene.visible_actor_ids||scene.direction?.visible_actor_ids||[])]));
@@ -78,5 +79,6 @@ export const CloudWorkflow = (() => {
     });
     return next;
   }
-  return {enabled,stable,sceneInput,sceneSignature,mediaSignature,fingerprint,quality,describe,enrich,requireApproved,reconcile};
+  const productionReport=(project,context)=>CloudProductionReview.report(project,context);
+  return {enabled,stable,sceneInput,sceneSignature,mediaSignature,fingerprint,quality,describe,enrich,requireApproved,reconcile,productionReport};
 })();
