@@ -757,6 +757,32 @@ assert.deepEqual(plain(chatRefresh.box.refreshWrites),{page:0,result:0,messages:
 assert.deepEqual(plain(chatRefresh.box.refreshedComposer),{value:'下一句还没有发',caret:4,focused:true});
 console.log('Chat refresh preserves the existing player, focused composer and caret, even when browser HTML serialization differs.');
 
+const terminalAhead=environment();
+await terminalAhead.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.script={};state.project.scenes=[];state.project.clips=[];state.view='create';state.chatResultView='script';
+  renderSimpleCreatePage();document.querySelector('#simpleChatMessages').dataset.projectId=state.project.id;
+  const input=document.querySelector('#simpleChatInput');input.value='下一句先留在这里';state.chatDrafts[state.project.id]=input.value;input.selectionStart=3;input.selectionEnd=3;document.activeElement=input;
+  globalThis.savedScript={title:'已经保存的新文案',body:'小都：先确认服务范围，再聊费用。'};
+  state.jobs=[{id:'completed_before_bootstrap',project_id:state.project.id,kind:'script',status:'completed',result:{output_revision:5,project_patch:{script:savedScript}},live_preview:{phase:'saved',title:savedScript.title,body:savedScript.body}}];
+  refreshChatFragments();globalThis.syncResult=chatResultMarkup();globalThis.syncSubmit=chatSubmitMarkup();globalThis.beforeSync=clone(state.project);
+  await sendChatMessage('按这版生成视频');globalThis.pendingMessages=state.chatPending.length;
+  try{await simpleGenerateVideo();}catch(error){globalThis.syncVideoError=error.message;}
+  api=async()=>new Promise(resolve=>globalThis.finishBootstrap=resolve);globalThis.syncingRead=refreshState(true);await Promise.resolve();globalThis.duringSync=clone(state.project);
+  finishBootstrap({project:{...clone(state.project),revision:5,script:savedScript},jobs:clone(state.jobs)});await syncingRead;
+  globalThis.afterSync={revision:state.project.revision,body:state.project.script.body,pending:Boolean(pendingScriptSync()),button:chatSubmitMarkup(),result:chatResultMarkup(),value:input.value,caret:input.selectionStart,placeholder:input.placeholder,focused:document.activeElement===input};
+})()`);
+assert(terminalAhead.box.syncResult.includes('已经保存的新文案')&&terminalAhead.box.syncResult.includes('正在同步已保存文案'));
+assert(!terminalAhead.box.syncResult.includes('文案会写在这里'));
+assert(/data-message="按这版生成视频" disabled/.test(terminalAhead.box.syncResult));
+assert(terminalAhead.box.syncSubmit.includes('disabled')&&terminalAhead.box.syncSubmit.includes('同步中'));
+assert.equal(terminalAhead.box.pendingMessages,0);assert.match(terminalAhead.box.syncVideoError,/正在同步/);
+assert.deepEqual(terminalAhead.box.duringSync,terminalAhead.box.beforeSync,'A terminal task must not fabricate the local project revision');
+assert.equal(terminalAhead.box.afterSync.revision,5);assert.equal(terminalAhead.box.afterSync.pending,false);
+assert(!terminalAhead.box.afterSync.button.includes('disabled')&&!terminalAhead.box.afterSync.result.includes('正在同步已保存文案'));
+assert.equal(terminalAhead.box.afterSync.value,'下一句先留在这里');assert.equal(terminalAhead.box.afterSync.caret,3);assert.equal(terminalAhead.box.afterSync.focused,true);
+assert(terminalAhead.box.afterSync.placeholder.includes('告诉我怎么改'));
+console.log('Terminal script arriving before bootstrap retains verified copy, blocks new actions until the real revision loads, and preserves the next typed message.');
+
 const cachedReply=environment();
 await cachedReply.run(`(async()=>{
   globalThis.cachedBubble=chatAssistantMarkup({id:'saved_text',kind:'script',status:'failed',text_response_saved:true,error:'scene_cut 须为布尔值。'});
