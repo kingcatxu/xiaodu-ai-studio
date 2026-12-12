@@ -198,7 +198,7 @@ function detectedProvider(key){
   const d=state.providerDiscovery[key]||state.settings?.discoveries?.[key];
   if(d?.provider)return typeof d.provider==='string'?d.provider:(d.provider.name||d.provider.label||d.provider.id);
   const address=state.settings?.[key]?.base_url||'';
-  if(key==='happywan')return /\.maas\.aliyuncs\.com(?:\/|$)/.test(address)?'阿里云百炼 · HappyWan':'HappyWan · 待填写业务空间地址';
+  if(key==='happywan')return /\.maas\.aliyuncs\.com(?:\/|$)/.test(address)?'阿里云百炼 · HappyWan':'待填写业务空间 ID';
   if(address.includes('ark.'))return '火山引擎 · 方舟';
   if(address.includes('voice.')||address.includes('openspeech.'))return '火山引擎 · 豆包语音';
   return address?'兼容模型服务':'尚未识别';
@@ -267,6 +267,34 @@ function keyPlaceholder(key){
   return hasProviderKey(key)?'留空保留原密钥':'输入 API Key';
 }
 function renderHappyWanSettings(){return connectionCard('happywan');}
+// ID-only input selects Beijing. Keep the entire host for other saved regions.
+function workspaceFieldValue(address=''){
+  return address.match(/^https:\/\/((?:ws|llm)-[a-z0-9-]+)\.cn-beijing\.maas\.aliyuncs\.com\/?$/i)?.[1]||address;
+}
+function happyWanWorkspace(value){
+  const raw=value.trim();
+  if(!raw)return '';
+  if(/^(?:ws|llm)-[a-z0-9][a-z0-9-]{0,57}$/i.test(raw))return 'https://'+raw.toLowerCase()+'.cn-beijing.maas.aliyuncs.com';
+  if(!/^(?:https:\/\/)?[a-z0-9][a-z0-9-]*\.[a-z0-9-]+\.maas\.aliyuncs\.com(?::443)?(?:\/[^?#\\\s]*)?$/i.test(raw))
+    throw new Error('请填写百炼业务空间 ID（如 ws-xxx），或粘贴不含查询参数的专属接口地址。');
+  return new URL(/^https:\/\//i.test(raw)?raw:'https://'+raw).origin;
+}
+function checkHappyWanAddress(form,key){
+  const field=form.querySelector('#providerUrl_happywan'),alert=form.querySelector('#workspaceUrlError');
+  if(!field)return '';
+  try{
+    const origin=happyWanWorkspace(field.value);
+    if(!origin&&key)throw new Error('请先填写 API Key 对应的百炼业务空间 ID。');
+    if(origin)field.value=workspaceFieldValue(origin);
+    return origin;
+  }catch(error){
+    field.closest('[data-provider-section]').open=true;
+    field.setAttribute('aria-invalid','true');
+    alert.hidden=false;alert.textContent=error.message;
+    field.focus();
+    throw error;
+  }
+}
 function connectionCard(key){
   const config=state.settings[key]||{},spec=serviceInputs[key],saved=hasProviderKey(key),video=key==='happywan';
   return `<details class="provider-block connection-card" data-provider-section="${key}"${key==='llm'?' open':''}>
@@ -277,7 +305,7 @@ function connectionCard(key){
       <span class="connection-toggle">${icon('chevron-right')}</span>
     </summary>
     <div class="connection-details">
-      ${video?`<div class="field"><label for="providerUrl_${key}">百炼业务空间服务地址</label><input id="providerUrl_${key}" type="url" name="${key}.base_url" value="${esc(config.base_url||'')}" placeholder="https://你的业务空间ID.cn-beijing.maas.aliyuncs.com"></div>`:''}
+      ${video?`<div class="field"><label for="providerUrl_${key}">业务空间 ID</label><input id="providerUrl_${key}" type="text" autocapitalize="none" autocomplete="off" spellcheck="false" aria-describedby="workspaceUrlError" name="${key}.base_url" value="${esc(workspaceFieldValue(config.base_url||''))}" placeholder="ws-xxx"><span class="danger" id="workspaceUrlError" role="alert" hidden></span></div>`:''}
       <div class="provider-control">
         <label for="providerKey_${key}">API Key <span id="keyState_${key}" class="key-state">${saved?'已保存':'待填写'}</span></label>
         <div class="provider-row">
@@ -345,7 +373,7 @@ function refreshProviderUI(key){
   const select=$(`#modelSelect_${key}`),config=state.settings[key]||{};
   if(section?.dataset.dirty!=='true'){
     if(select)select.innerHTML=modelOptions(key,$(`[data-model-search="${key}"]`)?.value||'',config.model);
-    const address=$(`#providerUrl_${key}`);if(address)address.value=config.base_url||'';
+    const address=$(`#providerUrl_${key}`);if(address)address.value=key==='happywan'?workspaceFieldValue(config.base_url||''):config.base_url||'';
     const model=$(`#providerModel_${key}`);if(model)model.textContent=config.model||'';
     const title=$(`#providerName_${key}`);if(title)title.textContent=detectedProvider(key);
     const count=$(`#modelCount_${key}`);if(count)count.textContent=modelCountText(key);
@@ -355,6 +383,10 @@ function refreshProviderUI(key){
 function handleProviderEdit(el){
   const block=el.closest('[data-provider-section]'),key=block?.dataset.providerSection;
   if(!serviceKeys.includes(key))return;
+  if(key==='happywan'&&(el.id==='providerUrl_happywan'||el.id==='providerKey_happywan')){
+    $('#providerUrl_happywan').removeAttribute('aria-invalid');
+    $('#workspaceUrlError').hidden=true;
+  }
   const select=$(`#modelSelect_${key}`),manual=$(`#manualModel_${key}`),secret=$(`#providerKey_${key}`),clear=$(`#clearKey_${key}`);
   const config=state.settings[key]||{};
   if(el.dataset.modelSearch){
@@ -365,7 +397,8 @@ function handleProviderEdit(el){
   if(el===clear&&clear.checked)secret.value='';
   const model=manual?.value.trim()||select.value;
   const title=$(`#providerModel_${key}`);if(title)title.textContent=model;
-  block.dataset.dirty=String(Boolean(secret.value.trim()||clear?.checked||model!==(config.model||'')||$(`#providerUrl_${key}`).value.trim()!==(config.base_url||'')));
+  const initialAddress=key==='happywan'?workspaceFieldValue(config.base_url||''):config.base_url||'';
+  block.dataset.dirty=String(Boolean(secret.value.trim()||clear?.checked||model!==(config.model||'')||$(`#providerUrl_${key}`).value.trim()!==initialAddress));
   state.pageDirty=Boolean($('#settingsForm').querySelector('[data-dirty="true"]'));
   syncProviderStatus(key);
 }
@@ -437,6 +470,7 @@ async function saveSettingsForm(form,rerender=true,{only,discover=true}={}){
     if(manual)fields.model=manual;
     if(only&&fields.api_key_clear)throw new Error('请先保存或取消清除密钥。');
     if(fields.api_key_clear)delete fields.api_key;
+    if(provider==='happywan'&&Object.hasOwn(fields,'base_url'))fields.base_url=checkHappyWanAddress(form,fields.api_key);
   }
   settingsSaving=true;
   serviceKeys.forEach(syncProviderStatus);
