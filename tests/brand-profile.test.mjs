@@ -7,6 +7,7 @@ test('brand facts are user supplied and do not imply professional qualifications
   assert.deepEqual(BRAND_PROFILE.company.services,['财税代理','工商代办']);
   assert.equal(BRAND_PROFILE.company.statement_source,'user_provided');
   assert.equal(BRAND_PROFILE.company.qualification_status,'not_verified');
+  assert.equal(BRAND_PROFILE.version,'2.0.0');
   assert.equal(BRAND_PROFILE.brand.motto,'把财税讲明白，让经营少走弯路');
   assert.equal(BRAND_PROFILE.brand.positioning,'把财税讲明白，让经营少走弯路。');
   assert.ok(BRAND_PROFILE.brand.editorial_principles.some(rule=>rule.includes('不规定固定口播顺序')));
@@ -67,6 +68,7 @@ test('director brand context has adaptive endings while legacy context preserves
   const modern=buildBrandContext({story_workflow_version:2,opening_strategy:'cold_open',ending_strategy:'reflection'}),legacy=buildBrandContext({legacy_brand_bookends:true}),fresh=buildBrandContext();
   assert.deepEqual(modern.bookends,{mode:'adaptive',opening_strategy:'cold_open',ending_strategy:'reflection',fixed_dialogue:false});
   assert.deepEqual(fresh.bookends,{mode:'adaptive',opening_strategy:'auto',ending_strategy:'auto',fixed_dialogue:false});
+  assert.ok(!fresh.writing_rules.join('').includes('先说条件，再说财税'));
   assert.match(modern.writing_rules.join(''),/不强加固定问好或关注口播/);
   assert.ok(!modern.writing_rules.join('').includes('原固定片头片尾保留'));
   assert.equal(legacy.bookends.intro,BRAND_PROFILE.bookends.intro);
