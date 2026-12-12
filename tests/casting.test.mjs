@@ -8,17 +8,18 @@ import {CloudDB} from '../worker/db.js';
 import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
 import {variedTopics} from './casting-topic-fixtures.mjs';
+import {asLegacyProject} from './legacy-fixtures.mjs';
 
 async function call(env,path,data={},method='POST') {
   const response=await CloudAPI.handle(new Request('https://studio.example'+path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)}),env,{});
   return response.json();
 }
-async function fixture(t,{format='情景剧',settings={}}={}) {
+async function fixture(t,{format='情景剧',settings={},legacy=true}={}) {
   const directory=await mkdtemp(join(tmpdir(),'xiaodu-casting-')),env=await createLocalEnv({directory,memory:true});
   t.after(async()=>{env.DB.close();await rm(directory,{recursive:true,force:true});});await CloudDB.ensureSeed(env);
   await call(env,'/api/settings',{llm:{model:'casting-test-model',api_key:'test-casting-key'}},'PATCH');
   const project=await call(env,'/api/projects',{name:'按故事自动匹配演员',format,settings});
-  return {env,project};
+  return {env,project:legacy?await asLegacyProject(env,project):project};
 }
 function stub(t,methods) {for(const [name,method]of Object.entries(methods)){const previous=CloudProviders[name];CloudProviders[name]=method;t.after(()=>{CloudProviders[name]=previous;});}}
 async function advance(env,job){return call(env,`/api/jobs/${job.id}/advance`);}
@@ -48,7 +49,7 @@ test('same-plot topic responses fail atomically and do not append a partial batc
 });
 
 test('new projects default to auto without adding the former three-person cast',async t=>{
-  const {env,project}=await fixture(t);
+  const {env,project}=await fixture(t,{legacy:false});
   assert.equal(project.settings.casting_mode,'auto');assert.equal(project.settings.cast_actor_ids,undefined);
   assert.deepEqual(Object.keys(project.settings.actor_visual_snapshots),['xiaodu']);
   await assert.rejects(call(env,`/api/projects/${project.id}`,{expected_revision:project.revision,settings:{...project.settings,casting_mode:'random'}},'PATCH'),error=>error.status===400&&/选角模式/.test(error.message));

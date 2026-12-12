@@ -1,5 +1,7 @@
-// Fixed IP bookends are content, not optional scene-style effects. They are
-// applied only when creating a new draft or generation; saved old films stay put.
+import { CloudStoryCraft } from './story-craft.js';
+
+// Legacy drafts retain their original fixed bookends. Version 2 keeps brand
+// identity while allowing each story to earn its own opening and ending.
 export const CloudBranding = (() => {
   const intro = '大家好，我是小都。';
   const outro = '关注小都，企业经营不迷路。';
@@ -8,16 +10,25 @@ export const CloudBranding = (() => {
   const role = scene => scene?.brand_role === 'intro' || scene?.brand_role === 'outro' ? scene.brand_role : normalize(scene?.text) === normalize(intro) || normalize(scene?.text) === normalize(legacyIntro) ? 'intro' : normalize(scene?.text) === normalize(outro) ? 'outro' : null;
   const isB = project => project?.settings?.video_engine === 'happywan' && project?.settings?.happywan_mode === 'audio_track';
   function activate(project) {
+    if (CloudStoryCraft.modern(project)) {
+      project.settings = {...project.settings, brand_bookends:false, brand_bookends_version:2};
+      return project;
+    }
     project.settings = { ...project.settings, brand_bookends:true, brand_bookends_version:1 };
     return project;
   }
-  function script(input = {}) {
+  function script(input = {}, project = {}) {
     const body = Array.isArray(input.body) ? input.body.map(item => typeof item === 'object' ? item.text || '' : item).join('\n') : input.body;
     const lines = [input.hook, body, input.cta].filter(Boolean).join('\n').split(/[\r\n]+/).map(line => line.trim()).filter(Boolean).filter(line => !role({text:line}));
+    if (CloudStoryCraft.modern(project)) {
+      const spoken=[];
+      for (const line of lines) if (!spoken.length || spoken[spoken.length-1]!==line) spoken.push(line);
+      return {...input, hook:'', body:spoken.join('\n'), cta:'', story_workflow_version:2, brand_bookends_version:2};
+    }
     return {...input, hook:`小都：${intro}`, body:lines.join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
   }
   function snapshotVisuals(project, ctx, actorIds = []) {
-    const ids = new Set(['xiaodu', ...actorIds, ...(project.scenes || []).map(scene => scene.actor_id), ...(project.settings?.actor_ids || [])]);
+    const ids = new Set(['xiaodu', ...actorIds, ...(project.scenes || []).flatMap(scene => [scene.actor_id,...CloudStoryCraft.visibleIds(scene)]), ...(project.settings?.actor_ids || [])]);
     const snapshots = {};
     for (const actor of ctx.actors || []) if (ids.has(actor.id)) snapshots[actor.id] = {portrait_asset_id:actor.portrait_asset_id || `portrait_${actor.id}`, visual_version_id:actor.active_visual_version_id || null, look:actor.look || ''};
     project.settings = {...project.settings, actor_visual_snapshots:snapshots};
@@ -34,8 +45,21 @@ export const CloudBranding = (() => {
   function ensure(project, ctx = {}, {scenes = true, snapshot = false, actorIds = []} = {}) {
     if (!isB(project)) return project;
     activate(project);
-    if (snapshot) snapshotVisuals(project, ctx, actorIds);
+    if (snapshot) {
+      const reviewed=CloudStoryCraft.modern(project)&&scenes?project.settings?.actor_visual_snapshots:null;
+      snapshotVisuals(project, ctx, actorIds);
+      if(reviewed)project.settings.actor_visual_snapshots={...project.settings.actor_visual_snapshots,...reviewed};
+    }
     if (!scenes || !project.scenes?.length) return project;
+    if (CloudStoryCraft.modern(project)) {
+      const story=project.scenes.filter(scene=>!['intro','outro'].includes(scene.brand_role));
+      const removedLegacyBookends=story.length!==project.scenes.length;
+      if(story.length>10)throw Object.assign(new Error('每段制作最多 10 段对白，请分段安排。'),{status:400});
+      project.scenes=story.map(scene=>{const next={...scene};delete next.brand_role;delete next.brand_bookends_version;return next;});
+      if(snapshot)for(const scene of project.scenes)if(!scene.generated_video)scene.asset_id=project.settings.actor_visual_snapshots?.[scene.actor_id]?.portrait_asset_id||scene.asset_id;
+      project.script={...(project.script||{}),...(removedLegacyBookends?{hook:'',body:project.scenes.map(scene=>`${(ctx.actors||[]).find(item=>item.id===scene.actor_id)?.name||scene.actor_id}：${scene.text}`).join('\n'),cta:''}:{}),story_workflow_version:2,brand_bookends_version:2};
+      return project;
+    }
     const actor = (ctx.actors || []).find(item => item.id === 'xiaodu');
     if (!actor) throw Object.assign(new Error('固定片头片尾需要小都角色，请先恢复该角色。'), {status:400});
     const existing = project.scenes, story = existing.filter(scene => !role(scene));

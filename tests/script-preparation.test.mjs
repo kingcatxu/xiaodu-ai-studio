@@ -10,6 +10,7 @@ import {CloudProviders} from '../worker/providers.js';
 import {CloudBranding} from '../worker/branding.js';
 import {CloudJobs} from '../worker/jobs.js';
 import {variedTopics} from './casting-topic-fixtures.mjs';
+import {asLegacyProject} from './legacy-fixtures.mjs';
 
 async function call(env,path,data={},method='POST'){
   return(await CloudAPI.handle(new Request('https://studio.example'+path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)}),env,{})).json();
@@ -21,7 +22,7 @@ async function fixture(t,{pending=true,configured=false}={}){
   await CloudDB.put(env,'knowledge',{id:'appointment_context',title:'诊所预约测试资料',content:'本测试仅涉及预约沟通，不陈述政策结论。',status:'verified'});
   const actor=await CloudDB.get(env,'actors','xiaodu');
   const project=await call(env,'/api/projects',{name:'诊所预约的误会',format:'情景剧',settings:{planned_duration:30,production_brief:'诊所前台，两位客户被安排到同一时段，小都协调医生重新安排预约。',script_needs_rewrite:pending},script:{body:'小都：这一版旧稿和原有配音应该一直保留到新稿完整成功。',mode:'manual',source_ids:[]},scenes:[{id:'preserved_old_scene',actor_id:'xiaodu',text:'这一版旧稿和原有配音应该一直保留到新稿完整成功。',caption:'保留旧稿',duration:6,asset_id:actor.portrait_asset_id}],clips:[]});
-  return {env,project};
+  return {env,project:await asLegacyProject(env,project)};
 }
 function stub(t,methods){for(const[name,method]of Object.entries(methods)){const before=CloudProviders[name];CloudProviders[name]=method;t.after(()=>{CloudProviders[name]=before;});}}
 async function advance(env,job){return call(env,`/api/jobs/${job.id}/advance`);}

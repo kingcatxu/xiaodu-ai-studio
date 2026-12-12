@@ -7,6 +7,7 @@ import {createLocalEnv} from '../scripts/local-bindings.mjs';
 import {CloudDB} from '../worker/db.js';
 import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
+import {asLegacyProject} from './legacy-fixtures.mjs';
 
 async function call(env,path,data={},method='POST'){
   return(await CloudAPI.handle(new Request('https://studio.example'+path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)}),env,{})).json();
@@ -16,7 +17,7 @@ async function fixture(t,settings={}){
   t.after(async()=>{env.DB.close();await rm(directory,{recursive:true,force:true});});await CloudDB.ensureSeed(env);
   await call(env,'/api/settings',{llm:{api_key:'test-budget-text',model:'test-budget-model'}},'PATCH');
   const project=await call(env,'/api/projects',{name:'预算边界测试',format:'情景剧',settings,script:{body:'小都：这是保留下来的旧稿，不应被超长结果覆盖。',mode:'manual'}});
-  return{env,project};
+  return{env,project:await asLegacyProject(env,project)};
 }
 function stub(t,methods){for(const[name,method]of Object.entries(methods)){const previous=CloudProviders[name];CloudProviders[name]=method;t.after(()=>{CloudProviders[name]=previous;});}}
 async function drive(env,job){for(let n=0;n<20&&['queued','running'].includes(job.status);n++)job=await call(env,`/api/jobs/${job.id}/advance`);return job;}

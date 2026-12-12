@@ -72,8 +72,8 @@ async function smokeProductionBundle(worker) {
           cta:"小都：关注小都，企业经营不迷路。",
           casting:[{actor_id:"xiaodu",reason:"固定主持人推进问题。"},{actor_id:"doctorTang",reason:"诊所负责人适合设备维修的经营场景。"}],
           scene_directions:[
-            {line:1,actor_id:"doctorTang",setting:"诊所前台，待维修设备旁",action:"唐医生指向刚停机的设备",camera:"中景切设备特写",effect_hint:"设备指示灯短暂闪烁"},
-            {line:2,actor_id:"xiaodu",setting:"诊所前台，待维修设备旁",action:"小都示意暂停操作并查看维修约定",camera:"稳定双人中景",effect_hint:"克制推近"}
+            {line:1,actor_id:"doctorTang",visible_actor_ids:["doctorTang","xiaodu"],setting:"诊所前台，待维修设备旁",action:"唐医生指向刚停机的设备",camera:"中景切设备特写",blocking:"唐医生左侧，小都右侧共同看设备",interaction:"唐医生递出维修单，小都接住",effect_hint:"设备指示灯短暂闪烁"},
+            {line:2,actor_id:"xiaodu",visible_actor_ids:["doctorTang","xiaodu"],setting:"诊所前台，待维修设备旁",action:"小都示意暂停操作并查看维修约定",camera:"稳定双人中景",blocking:"两人保持相同左右关系",interaction:"小都展开单据，唐医生指向背面",effect_hint:"克制推近"}
           ],
           source_ids:[]
         };
@@ -119,11 +119,21 @@ async function smokeProductionBundle(worker) {
     state = await api(`/api/bootstrap?project_id=${project.id}`);
     assert.deepEqual(state.project.script.casting.actor_ids, ["xiaodu", "doctorTang"]);
     assert.deepEqual(state.project.settings.cast_actor_ids, ["xiaodu", "doctorTang"]);
-    assert.deepEqual(state.project.scenes.map(scene => scene.actor_id), ["xiaodu", "doctorTang", "xiaodu", "xiaodu"]);
+    assert.deepEqual(state.project.scenes.map(scene => scene.actor_id), ["doctorTang", "xiaodu"]);
+    assert.equal(state.project.settings.story_workflow_version, 2);
+    assert.equal(state.project.settings.brand_bookends, false);
+    assert.ok(state.project.scenes.every(scene => scene.visible_actor_ids.length === 2));
     assert.equal(Boolean(state.project.settings.script_needs_rewrite), false);
     const bodyScenes = state.project.scenes.filter(scene => !scene.brand_role);
     assert.ok(bodyScenes.every(scene => scene.prompt.includes("诊所前台") && !scene.prompt.includes("财税咨询工作室")), "Packaged storyboard must preserve the plot setting");
     assert.ok(bodyScenes.every(scene => scene.direction?.action && !scene.text.includes(scene.direction.action)), "Direction must remain separate from spoken dialogue");
+    let reviewed = await api(`/api/projects/${project.id}/workflow`, "POST", {expected_revision:state.project.revision,stage:"script",action:"approve"});
+    reviewed = await api(`/api/projects/${project.id}/workflow`, "POST", {expected_revision:reviewed.revision,stage:"storyboard",action:"approve"});
+    assert.equal(reviewed.workflow.stages.storyboard.status, "approved");
+    reviewed.scenes[0].prompt += " 镜头缓慢拉远。";
+    reviewed = await api(`/api/projects/${project.id}`, "PATCH", {expected_revision:reviewed.revision,scenes:reviewed.scenes});
+    assert.equal(reviewed.workflow.stages.script.status, "approved");
+    assert.equal(reviewed.workflow.stages.storyboard.status, "stale");
     assert.equal(topicCalls, 1);
     assert.equal(scriptCalls, 1);
   } finally {
@@ -134,4 +144,4 @@ async function smokeProductionBundle(worker) {
 }
 
 await smokeProductionBundle(workerModule.default);
-console.log("Artifact is valid ESM; packaged API passed topic-batch, automatic-casting and storyboard smoke checks with network blocked");
+console.log("Artifact is valid ESM; packaged API passed topic-batch, multi-character storyboard and versioned review smoke checks with network blocked");

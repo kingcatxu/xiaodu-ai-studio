@@ -9,16 +9,17 @@ import {CloudJobs} from '../worker/jobs.js';
 import {CloudBranding} from '../worker/branding.js';
 import {CloudProviders} from '../worker/providers.js';
 import {createLocalEnv} from '../scripts/local-bindings.mjs';
+import {asLegacyProject} from './legacy-fixtures.mjs';
 
 async function fixture(t){const directory=await mkdtemp(join(tmpdir(),'xiaodu-brand-')),env=await createLocalEnv({directory,memory:true});t.after(async()=>{env.DB.close();await rm(directory,{recursive:true,force:true});});await CloudDB.ensureSeed(env);return env;}
 async function api(env,path,data,method='POST'){const response=await CloudAPI.handle(new Request('https://studio.example'+path,{method,headers:{'content-type':'application/json'},...(method==='GET'?{}:{body:JSON.stringify(data||{})})}),env,{});return response.json();}
-async function draft(env,scenes=[]){return api(env,'/api/projects',{name:'片头片尾与删除验收',format:'情景剧',scenes});}
+async function draft(env,scenes=[]){return asLegacyProject(env,await api(env,'/api/projects',{name:'片头片尾与删除验收',format:'情景剧',scenes}));}
 const story = {id:'core_dialogue',title:'正文',actor_id:'xiaodu',text:'先把每一笔退款和到账记录逐项核对清楚。',caption:'先把每一笔退款和到账记录逐项核对清楚。',duration:6,asset_id:'portrait_xiaodu'};
 async function context(env){return {actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')};}
 function wav(seconds=3){const data=new Uint8Array(44+Math.round(48000*seconds)),view=new DataView(data.buffer);for(const [offset,text] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])data.set(new TextEncoder().encode(text),offset);view.setUint32(4,data.length-8,true);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,24000,true);view.setUint32(28,48000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);view.setUint32(40,data.length-44,true);return data;}
 async function drive(env,job){for(let i=0;i<20&&['queued','running'].includes(job.status);i++)job=await api(env,`/api/jobs/${job.id}/advance`,{});return job;}
 
-test('new manual draft inserts exact idempotent XiaoDu bookends and uses the active visual snapshot',async t=>{
+test('historical manual draft retains exact idempotent XiaoDu bookends and uses the active visual snapshot',async t=>{
   const env=await fixture(t),old=JSON.stringify(await CloudDB.get(env,'projects','project_demo')),p=await draft(env,[story]),ctx=await context(env);
   assert.equal(p.settings.brand_bookends,true);assert.equal(p.scenes.length,3);assert.equal(p.scenes[0].text,CloudBranding.intro);assert.equal(p.scenes.at(-1).text,CloudBranding.outro);assert.ok(p.scenes.filter(s=>s.brand_role).every(s=>s.actor_id==='xiaodu'));
   assert.equal(p.settings.actor_visual_snapshots.xiaodu.visual_version_id,'xiaodu_comic_v5');

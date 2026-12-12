@@ -4,11 +4,12 @@ import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
 import { CloudAppearance } from './appearance.js';
 import { BRAND_PROFILE } from './brand-profile.js';
+import { CloudWorkflow } from './workflow.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
   const MAX_JSON = 4 * 1024 * 1024;
-  const FORMATS = new Set(['口播', '情景剧', '短剧', '小故事']);
+  const FORMATS = new Set(['口播', '漫剧', '情景剧', '短剧', '小故事']);
   const PROJECT_FIELDS = new Set(['name', 'format', 'topic_id', 'width', 'height', 'fps', 'script', 'scenes', 'clips', 'settings']);
   const TRACKS = new Set(['video', 'text', 'audio', 'fx']);
   const MIME = { png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',avif:'image/avif',bmp:'image/bmp',mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',flac:'audio/flac',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',mkv:'video/x-matroska',m4v:'video/mp4' };
@@ -73,6 +74,8 @@ export const CloudAPI = (() => {
       if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(Object.fromEntries(Object.entries(settings).filter(([key])=>key!=='effects_plan'))).length > 10000) fail(400, '项目设置无效或过大。');
       if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
       if ('casting_mode' in settings && !['auto','manual'].includes(settings.casting_mode)) fail(400,'选角模式须为 auto 或 manual。');
+      if ('story_workflow_version' in settings && settings.story_workflow_version!==2) fail(400,'导演工作台版本须为 2。');
+      for(const [key,values] of Object.entries({opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary']}))if(key in settings&&!values.includes(settings[key]))fail(400,`${key} 设置无效。`);
       if ('content_type' in settings && !['business_story','knowledge_explainer','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、知识讲解或品牌介绍。');
       if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
       if ('cast_actor_ids' in settings) {
@@ -99,7 +102,16 @@ export const CloudAPI = (() => {
         text(item.id, '片段 ID', 128, true); if (ids.has(item.id)) fail(400, '片段 ID 重复。'); ids.add(item.id);
         for (const key of ['title', 'text', 'caption', 'prompt']) if (key in item) text(item[key], key, 20000);
         number(item.duration, '时长', .04, collection === 'scenes' ? 120 : 600);
-        if (collection === 'scenes') { if (!references.actor_ids.has(item.actor_id)) fail(400, '镜头引用了不存在的演员。'); }
+        if (collection === 'scenes') {
+          if (!references.actor_ids.has(item.actor_id)) fail(400, '镜头引用了不存在的演员。');
+          for(const source of [item,item.direction].filter(Boolean)) {
+            if(!object(source))fail(400,'镜头调度须为对象。');
+            if(source.visible_actor_ids!==undefined&&(!Array.isArray(source.visible_actor_ids)||source.visible_actor_ids.length>10||!source.visible_actor_ids.length||new Set(source.visible_actor_ids).size!==source.visible_actor_ids.length||source.visible_actor_ids.some(id=>!references.actor_ids.has(id))))fail(400,'同镜演员须为 1–10 位已存在且不重复的演员。');
+            if(source.visible_actor_ids&&!source.visible_actor_ids.includes(item.actor_id))fail(400,'当前发言人须包含在本镜可见演员中。');
+            for(const key of ['blocking','interaction','shot_size','beat','setup','payoff','continuity','setting','action','camera','effect_hint'])if(key in source)text(source[key],`镜头 ${key}`,3000);
+            if('scene_cut' in source&&typeof source.scene_cut!=='boolean')fail(400,'换场标记须为布尔值。');
+          }
+        }
         else {
           if (!TRACKS.has(item.track)) fail(400, '未知轨道。');
           number(item.start ?? 0, '起始时间', 0, 600);
@@ -126,7 +138,7 @@ export const CloudAPI = (() => {
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
     const project = { ...base, ...fields, ...(idempotentId?{id:idempotentId}:{}), settings:{ ...base.settings, ...(fields.settings || {}) } };
     if (project.settings) delete project.settings.effects_plan;
-    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:true,brand_motto:true, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:true,brand_motto:true, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
     if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
@@ -263,7 +275,7 @@ export const CloudAPI = (() => {
     if (path === '/api/brand-profile' && method === 'GET') return json(await brandProfile(env));
     if (path === '/api/projects/brand-intro' && method === 'POST') {
       const payload=await body(request);allowed(payload,new Set(['request_id']),'品牌介绍创建仅接受请求编号。');
-      return json(await newBrandIntro(env,payload.request_id),201);
+      return json(await CloudWorkflow.enrich(await newBrandIntro(env,payload.request_id)),201);
     }
     if (path === '/api/bootstrap' && method === 'GET') {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
@@ -279,11 +291,13 @@ export const CloudAPI = (() => {
       state.versions = state.versions.filter(row => row.project_id === state.project.id);
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
       state.brand_profile = await brandProfile(env);
+      state.project=await CloudWorkflow.enrich(state.project);
+      state.jobs=state.jobs.map(job=>job.result?{...job,result:{...job.result,stale:Boolean(job.result.stale||job.project_id===state.project.id&&job.result.output_revision&&job.result.output_revision!==state.project.revision)}}:job);
       return json(state);
     }
     if (path === '/api/projects') {
       if (method === 'GET') { const scope = url.searchParams.get('scope') || 'active'; if (!['active','deleted'].includes(scope)) fail(400,'作品范围须为 active 或 deleted。'); return json((await CloudDB.list(env,'projects')).filter(project => Boolean(project.deleted_at) === (scope === 'deleted'))); }
-      if (method === 'POST') { const payload = await body(request); allowed(payload,PROJECT_FIELDS,'项目包含未知字段。'); return json(await newProject(env,payload),201); }
+      if (method === 'POST') { const payload = await body(request); allowed(payload,PROJECT_FIELDS,'项目包含未知字段。'); return json(await CloudWorkflow.enrich(await newProject(env,payload)),201); }
     }
     if (path === '/api/projects/import' && method === 'POST') {
       let form; try { form = await request.formData(); } catch { fail(400,'请上传工程 JSON 文件。'); }
@@ -292,6 +306,57 @@ export const CloudAPI = (() => {
       if (!object(payload) || !object(payload.project || payload)) fail(400,'工程格式无效。');
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
       return json(await newProject(env,fields,{historicalImport:true}),201);
+    }
+    let workflowMatch=/^\/api\/projects\/([^/]+)\/workflow$/.exec(path);
+    if(workflowMatch) {
+      const project=await get(env,'projects',workflowMatch[1]);
+      if(!CloudWorkflow.enabled(project))fail(409,'请先另存为导演稿，再使用分阶段审阅。');
+      if(method==='GET')return json(await CloudWorkflow.describe(project));
+      if(method==='POST') {
+        const payload=await body(request);
+        allowed(payload,new Set(['expected_revision','action','stage','note','acknowledge_requirements']),'阶段审阅参数无效。');
+        if(payload.expected_revision!==project.revision)fail(409,'内容已变化，请保存并重新载入后再审阅。');
+        if(!['approve','reopen'].includes(payload.action)||!['script','storyboard','final'].includes(payload.stage))fail(400,'请选择有效的审阅阶段与操作。');
+        if('acknowledge_requirements' in payload&&(typeof payload.acknowledge_requirements!=='boolean'||payload.stage!=='script'||payload.action!=='approve'))fail(400,'新的创作要求只能在明确确认剧本时接受。');
+        const acknowledging=payload.acknowledge_requirements===true&&project.settings?.script_needs_rewrite===true;
+        const reviewed=acknowledging?{...project,settings:{...project.settings,script_needs_rewrite:false}}:project;
+        const note=text(payload.note||'','审阅意见',2000),workflow=await CloudWorkflow.describe(reviewed);
+        if(payload.action==='approve') {
+          if(workflow.stages[payload.stage].status==='empty')fail(409,'这个阶段还没有内容，请先准备内容再审阅。');
+          if(reviewed.settings?.script_needs_rewrite)fail(409,'故事要求已变化，请先完成新稿，或明确确认已按新的创作要求手工改稿并核对。');
+          if(payload.stage!=='script'&&workflow.stages.script.status!=='approved')fail(409,'请先通过当前剧本。');
+          if(payload.stage==='final'&&workflow.stages.storyboard.status!=='approved')fail(409,'请先通过当前分镜。');
+          const contentReport=await CloudJobs.checkProject(reviewed,env);
+          const failures=contentReport.findings.filter(item=>item.level==='error'&&(!['NO_RELATION_SHOT'].includes(item.code)||payload.stage!=='script'));
+          if(payload.stage!=='script')failures.push(...workflow.quality.findings.filter(item=>item.level==='error'));
+          if(payload.stage==='final') {
+            if(project.scenes.some(scene=>scene.media_stale||!scene.generated_video))failures.push({message:'尚有未生成或已过期的镜头，请先完成镜头制作。'});
+            const assets=new Map((await CloudDB.list(env,'assets')).map(asset=>[asset.id,asset]));
+            if(!(project.clips||[]).some(clip=>clip.track==='video'&&clip.enabled!==false)||project.clips.some(clip=>clip.track==='video'&&clip.enabled!==false&&assets.get(clip.asset_id)?.kind!=='video'))failures.push({message:'时间轴仍包含占位图片，请换成实际视频并预览。'});
+          }
+          if(failures.length)fail(422,failures.map(item=>item.message).join('；'));
+        }
+        const approvals={...(project.workflow?.approvals||{})};
+        if(payload.action==='approve')approvals[payload.stage]={status:'approved',fingerprint:await CloudWorkflow.fingerprint(reviewed,payload.stage),approved_at:CloudDB.now(),project_revision:project.revision,note,reviewer:'站点所有者',...(acknowledging?{requirements_reviewed:true}:{})};
+        else for(const stage of ['script','storyboard','final'].slice(['script','storyboard','final'].indexOf(payload.stage)))delete approvals[stage];
+        const next={...reviewed,workflow:{version:2,approvals},updated_at:CloudDB.now()};
+        const result=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=?").bind(JSON.stringify(next),next.updated_at,project.id,JSON.stringify(project)).run();
+        if(result.meta?.changes!==1)fail(409,'审阅期间作品已变化，请重新载入后再操作。');
+        return json(await CloudWorkflow.enrich(next));
+      }
+    }
+    const takeMatch=/^\/api\/projects\/([^/]+)\/takes$/.exec(path);
+    if(takeMatch&&method==='POST') {
+      const project=await get(env,'projects',takeMatch[1]),payload=await body(request);
+      allowed(payload,new Set(['expected_revision','scene_id','take_id']),'镜头版本参数无效。');
+      if(!CloudWorkflow.enabled(project)||payload.expected_revision!==project.revision)fail(409,'请保存并重新载入当前导演稿。');
+      if((await CloudDB.list(env,'jobs')).some(job=>job.project_id===project.id&&['queued','running'].includes(job.status)))fail(409,'请先完成或停止当前制作任务再切换镜头版本。');
+      const draft=structuredClone(project),scene=draft.scenes.find(scene=>scene.id===payload.scene_id),take=scene?.takes?.find(take=>take.id===payload.take_id);
+      if(!take)fail(404,'镜头版本不存在。');
+      const asset=await get(env,'assets',take.asset_id);if(asset.kind!=='video')fail(400,'此版本不是视频。');
+      scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;scene.video_duration=asset.duration;scene.duration=asset.duration;scene.active_take_id=take.id;scene.media_stale=take.source_signature!==CloudWorkflow.mediaSignature(scene,draft);
+      CloudJobs.assembleShots(draft,{assets:await CloudDB.list(env,'assets')},new Set([scene.id]));
+      return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,project.id,{scenes:draft.scenes,clips:draft.clips,settings:draft.settings},payload.expected_revision,true)));
     }
     let match = /^\/api\/projects\/([^/]+)$/.exec(path);
     if (match) {
@@ -304,7 +369,7 @@ export const CloudAPI = (() => {
         const remaining = (await CloudDB.list(env,'projects')).filter(item => !item.deleted_at);
         return json({ok:true,project,next_project_id:remaining.find(item => item.settings?.video_engine === 'happywan' && item.settings?.happywan_mode === 'audio_track')?.id || remaining[0]?.id || null});
       }
-      if (method === 'GET') return json(current);
+      if (method === 'GET') return json(await CloudWorkflow.enrich(current));
       if (method === 'PATCH') {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
@@ -313,7 +378,7 @@ export const CloudAPI = (() => {
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
         const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
-        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','planned_duration','content_type','content_region'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
         if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
         // Effect plans are derived by the server. A client may choose style/brief,
         // but cannot inject a different executable plan through a project save.
@@ -324,12 +389,17 @@ export const CloudAPI = (() => {
         const effectInputsChanged = 'scenes' in patch && !same(patch.scenes,current.scenes) || 'script' in patch && !same(patch.script,current.script) || patch.settings && ['effects_style','effects_brief'].some(key => key in patch.settings && !same(patch.settings[key],current.settings?.[key]));
         if (current.settings?.video_engine === 'happywan' && current.settings?.happywan_mode === 'audio_track' && effectInputsChanged) {
           const planned = { ...current, ...patch, settings:{ ...current.settings, ...(patch.settings || {}) } };
+          if(CloudWorkflow.enabled(planned)) {
+            const retained=planned.settings.actor_visual_snapshots||{};
+            CloudBranding.snapshotVisuals(planned,{actors:await CloudDB.list(env,'actors')});
+            planned.settings.actor_visual_snapshots={...planned.settings.actor_visual_snapshots,...retained};
+          }
           CloudEffects.apply(planned); patch.settings = planned.settings;
         }
         await validateProject(env,projectFields({...current,...patch}),true);
         let contentChange = Object.entries(patch).some(([key,value]) => key !== 'settings' && !same(value,current[key]));
         if ('settings' in patch) { const old=current.settings || {},next=patch.settings,visualOnly=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']); contentChange ||= [...new Set([...Object.keys(old),...Object.keys(next)])].some(key => !visualOnly.has(key) && !same(old[key],next[key])); }
-        return json(await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange));
+        return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange)));
       }
     }
     match = /^\/api\/projects\/([^/]+)\/restore$/.exec(path);
@@ -337,7 +407,7 @@ export const CloudAPI = (() => {
       const payload = await body(request); allowed(payload,new Set(['expected_revision']),'恢复作品只接受预期版本。');
       if (!('expected_revision' in payload)) fail(428,'恢复作品需要 expected_revision。');
       number(payload.expected_revision,'预期版本',1,100000000,true);
-      return json(await CloudDB.setProjectDeleted(env,match[1],payload.expected_revision,false));
+      return json(await CloudWorkflow.enrich(await CloudDB.setProjectDeleted(env,match[1],payload.expected_revision,false)));
     }
     match = /^\/api\/projects\/([^/]+)\/download$/.exec(path);
     if (match && method === 'GET') {
@@ -354,7 +424,7 @@ export const CloudAPI = (() => {
     if (match && method === 'POST') {
       const payload=await body(request),version=await get(env,'versions',match[2]); if(version.project_id!==match[1])fail(404,'该版本不属于当前项目。');
       if(!('expected_revision' in payload))fail(428,'恢复版本需要 expected_revision。');number(payload.expected_revision,'预期版本',1,100000000,true);
-      const patch=projectFields(version.snapshot);await validateProject(env,patch,true);return json(await CloudDB.updateProject(env,match[1],patch,payload.expected_revision));
+      const patch=projectFields(version.snapshot);await validateProject(env,patch,true);return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,match[1],patch,payload.expected_revision)));
     }
     match = /^\/api\/projects\/([^/]+)\/review$/.exec(path);
     if (match && method === 'POST') {

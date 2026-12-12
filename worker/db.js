@@ -1,5 +1,6 @@
 import { CloudSeed } from './seed.js';
 import { CloudAppearance } from './appearance.js';
+import { CloudWorkflow } from './workflow.js';
 
 // All SQL tables are provisioned by the committed Sites D1 migration.
 export const CloudDB = (() => {
@@ -60,17 +61,25 @@ export const CloudDB = (() => {
     if (current.deleted_at) throw error(410, '作品已移入已删除，请先恢复后再操作。');
     if (!Number.isInteger(expectedRevision) || expectedRevision !== current.revision) throw error(409, '项目已被其他操作修改，请重新载入后再保存。');
     const next = { ...current };
-    const protectedFields = new Set(['id', 'revision', 'created_at', 'updated_at', 'review_status', 'deleted_at']);
+    const protectedFields = new Set(['id', 'revision', 'created_at', 'updated_at', 'review_status', 'deleted_at', 'workflow']);
     for (const [key, value] of Object.entries(patch)) if (!protectedFields.has(key)) next[key] = key === 'topic_id' && !value ? null : clone(value);
     // Empty topic links and editor-only preferences do not change the produced content.
     // Keep the revision CAS above even when a client submits an equivalent full snapshot.
-    if (contentChange && projectContent(next) !== projectContent(current)) {
+    CloudWorkflow.reconcile(current,next);
+    const changed = contentChange && projectContent(next) !== projectContent(current);
+    if (changed) {
       next.revision += 1;
       next.review_status = 'pending';
     }
     next.updated_at = now();
-    const result = await database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL")
-      .bind(JSON.stringify(next), next.updated_at, id, expectedRevision).run();
+    const update = database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL")
+      .bind(JSON.stringify(next), next.updated_at, id, expectedRevision);
+    let result;
+    if(changed && CloudWorkflow.enabled(current)) {
+      const version=stamp({id:`${id}_auto_r${current.revision}`,project_id:id,project_revision:current.revision,label:`自动保存 · 第 ${current.revision} 稿`,snapshot:current,automatic:true});
+      const archive=database(env).prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'versions',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL)").bind(version.id,JSON.stringify(version),version.created_at,version.updated_at,id,expectedRevision);
+      const results=await database(env).batch([archive,update]);result=results[1];
+    } else result=await update.run();
     if (result.meta?.changes !== 1) throw error(409, '项目保存时发生版本冲突，请重新载入。');
     return next;
   }
@@ -116,8 +125,8 @@ export const CloudDB = (() => {
   async function invalidateAffected(env, { actor_id, knowledge_id } = {}, extraStatements = []) {
     const stampTime = now();
     const statements = [...extraStatements];
-    if (actor_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(payload,'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.scenes') AS s WHERE json_extract(s.value,'$.actor_id')=?)").bind(stampTime, stampTime, actor_id));
-    if (knowledge_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(payload,'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.script.source_ids') AS s WHERE s.value=?)").bind(stampTime, stampTime, knowledge_id));
+    if (actor_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(json_remove(payload,'$.workflow.approvals.storyboard','$.workflow.approvals.final'),'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.scenes') AS s WHERE json_extract(s.value,'$.actor_id')=? OR EXISTS(SELECT 1 FROM json_each(s.value,'$.visible_actor_ids') AS visible WHERE visible.value=?) OR EXISTS(SELECT 1 FROM json_each(s.value,'$.direction.visible_actor_ids') AS visible WHERE visible.value=?))").bind(stampTime, stampTime, actor_id, actor_id, actor_id));
+    if (knowledge_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(json_remove(payload,'$.workflow.approvals'),'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.script.source_ids') AS s WHERE s.value=?)").bind(stampTime, stampTime, knowledge_id));
     if (statements.length) await database(env).batch(statements);
   }
   return { get, list, put, del, batchPut, updateProject, setProjectDeleted, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
