@@ -376,6 +376,59 @@ export const CloudJobs = (() => {
     if(short>=0)reject(`模型第 ${short+1} 段正文只有 ${counts[short]} 净字，每段至少需 ${budget.minimum_segment_characters} 净字；请合并短句后重新生成。`,details);
     return details;
   }
+  // Failed scripts from older releases already carry a measured budget and both
+  // paid replies. Derive the choice at read time without migrating those jobs.
+  function scriptRecovery(job){
+    const cache=job._script_responses,attempts=job.model_usage?.attempts;
+    if(job.status!=='failed'||job.recovery_job_id||job._external_inflight||job.diagnostics?.uncertain_external_request||
+      !['script','pipeline'].includes(job.kind)||job.steps?.[job.step_index]?.kind!=='script'||
+      !isBProject(job._draft)||!Array.isArray(attempts)||!isObject(cache?.initial))return null;
+    let index=attempts.length-1,response=cache.budget_repair;
+    // If an explicit compression failed in transport or validation, the last
+    // usable draft is still available for extension without a new text call.
+    if(cache.choice?.action==='shorten'&&(!response||attempts[index]?.validation?.ok!==false)){
+      index=cache.choice.index;response=cache.choice.input;
+    }
+    const attempt=attempts[index],v=attempt?.validation;
+    if(!isObject(response)||!isObject(response._generation)||attempt?.kind!=='budget_repair'||
+      v?.ok!==false||!Number.isInteger(v.body_characters)||!(v.body_characters>v.body_character_budget)||
+      !Array.isArray(v.segment_characters)||!v.segment_characters.length||
+      v.segment_characters.reduce((n,k)=>n+k,0)!==v.body_characters)return null;
+    const target=v.target_duration_seconds;
+    if(!(target>=15&&target<=45)||target!==Number(job.options?.duration??job._draft.settings.planned_duration??30))return null;
+    const budget=scriptBudget(job._draft,{...job.options,duration:target});
+    if(budget.body_character_budget!==v.body_character_budget)return null;
+    let extend=null;
+    for(let secs=(Math.floor(target/5)+1)*5;secs<=45;secs+=5){
+      const next=scriptBudget(job._draft,{...job.options,duration:secs});
+      if(v.body_characters<=next.body_character_budget&&v.segment_characters.length<=next.body_segment_limit&&
+         v.segment_characters.length>=(next.minimum_body_segments||1)&&v.segment_characters.every(n=>n>=next.minimum_segment_characters)){
+        extend=secs;break;
+      }
+    }
+    return {response,index,info:{target_seconds:target,body_characters:v.body_characters,budget_characters:v.body_character_budget,extend_seconds:extend}};
+  }
+  function applyScriptChoice(source,job,input){
+    const choice=scriptRecovery(source),action=input.script_action;
+    if(!choice&&!Object.hasOwn(input,'script_action'))return;
+    if(!choice)fail('当前任务没有可调整时长的文案，请刷新后查看最新结果。',409);
+    if(!action)fail('请先选择继续精简文案或保留文案并延长时长。',409);
+    if(!['shorten','extend'].includes(action))fail('不支持的文案调整方式。');
+    if(Object.hasOwn(input,'expected_retry_count')&&input.expected_retry_count!==(source.retry_count||0))
+      fail('这份文案刚刚调整过，请先查看最新版本。',409);
+    const duration=action==='extend'?choice.info.extend_seconds:choice.info.target_seconds;
+    if(!duration)fail('这版文案无法在 45 秒内完整讲完，请继续精简。',409);
+    const cache=job._script_responses;
+    // Select the precise revision the user saw, even if the original response
+    // would also fit a longer duration. A fresh repair slot is used only once.
+    cache.choice={action,input:choice.response,index:choice.index,attempts:clone(source.model_usage.attempts)};
+    delete cache.budget_repair;
+    job.options.duration=duration;
+    job._draft.settings.planned_duration=duration;job._settings_changed=true;
+    const step=job.steps[job.step_index];
+    step.message=job.message=action==='extend'?`保留当前文案，按 ${duration} 秒整理分镜`:`继续精简到 ${duration} 秒`;
+    if(job.live_preview)Object.assign(job.live_preview,{phase:'validating',activity:job.message});
+  }
   function fallbackDirection(project,ctx,options,line,actorId) {
     const brief=clean(options.angle||project.settings?.production_brief||selectedTopic(project,ctx,options).angle||project.name,600);
     const brandIntro=(options.content_type||project.settings?.content_type)==='brand_intro';
@@ -596,9 +649,10 @@ export const CloudJobs = (() => {
     }
     if(clean(options.user_message)){requestPayload.user_message=clean(options.user_message,2000);requestPayload.task+=' user_message 是用户本次完整原话，revision_note 可能只是快捷摘要；涉及本次具体要求时以完整原话为准。';}
     if(options.conversation_context?.length){requestPayload.conversation_context=clone(options.conversation_context);requestPayload.task+=' conversation_context 只用于理解“按刚才建议”等指代；未获用户采纳的建议不是已经确认的事实，不新增其中未经提供的品牌事实或政策结论。';}
-    const attempts=[];
-    const generation=()=>{
-      const latest=attempts.at(-1)||{},usage={};let hasUsage=false;
+    const choice=savedResponses.choice;
+    const attempts=choice?clone(choice.attempts):[];
+    const generation=(latest=attempts.at(-1)||{})=>{
+      const usage={};let hasUsage=false;
       for(const attempt of attempts)if(isObject(attempt.usage))for(const[key,value]of Object.entries(attempt.usage))if(typeof value==='number'&&Number.isFinite(value)){usage[key]=(usage[key]||0)+value;hasUsage=true;}
       return {model:latest.model||null,usage:hasUsage?usage:null,request_id:latest.request_id||null,repair_count:attempts.filter(item=>item.kind==='budget_repair').length,attempts:clone(attempts)};
     };
@@ -650,12 +704,18 @@ export const CloudJobs = (() => {
       const response=scriptResponseSnapshot(raw);if(onResponse)await onResponse(kind,response);return response;
     };
     try{
-      const raw=await requestText('initial',requestPayload);const prepared=normalize(raw);
-      try{attempts[0].validation={ok:true,...validateScriptBudget(prepared,policy,format,budget)};return {...prepared,generation:generation()};}
+      const raw=choice?clone(choice.input):await requestText('initial',requestPayload);
+      const prepared=normalize(raw),current=attempts[choice?.index??0];
+      try{current.validation={ok:true,...validateScriptBudget(prepared,policy,format,budget)};return {...prepared,generation:generation(current)};}
       catch(error){
-        if(!error.script_budget_violation)throw error;
-        attempts[0].validation={ok:false,...error.budget_feedback};
-        if(onRepair)await onRepair({message:'脚本长度未达标，正在自动精简一次（1/1）；暂不准备配音。',generation:generation(),feedback:error.budget_feedback});
+        if(!error.script_budget_violation||choice?.action==='extend')throw error;
+        current.validation={ok:false,...error.budget_feedback};
+        if(onRepair)await onRepair({message:choice?'正在精简当前文案，保留原来的时长。':'脚本长度未达标，正在自动精简一次（1/1）；暂不准备配音。',generation:generation(),feedback:error.budget_feedback});
+        if(choice){
+          const target=budget.recommended_body_characters||Math.floor(budget.body_character_budget*.85);
+          requestPayload.revision_note=`只精简当前稿，保持 ${budget.target_duration_seconds} 秒。现有 ${error.budget_feedback.body_characters} 净字，请改到约 ${target} 净字，最多 ${budget.body_character_budget} 净字。优先删掉重复观点、套话与不必要的修饰，保留关键事实、条件和结论。`;
+          requestPayload.requirements+=' '+requestPayload.revision_note;
+        }
         attempts.push({kind:'budget_repair',model:raw._generation.model,usage:null,request_id:null,status:'running'});
         const repairedRaw=await requestText('budget_repair',{...requestPayload,task:'仅修订这份剧本的对白长度与分句，不重新选题或选角。输出与原任务相同的完整 JSON 结构。最多自动修订一次。'+writing.visual,original_script:prepared,repair:{attempt:1,max_attempts:1,reason:error.message,measured:error.budget_feedback},repair_requirements:(modern?'保留 story_design 中所有已填写的设定字段原文（除 beats 的行号与对应行动可随合句重排）；不得改变冲突代价、反转或结尾承诺。beats 必须重新对应修订后的 body 行号，铺垫不能因压缩丢掉。自然短接话不需要扩写。':'')+writing.repair+'保留原 casting 的实际参演角色以及每个角色的发言，保留全部 source_ids；不得添加新演员、新政策结论或新数字。只压缩措辞或合并相邻同一演员对白；仅在语义不完整时补足语义，不能增加重复解释。按实际修订后的正文行号重排 scene_directions，场景与动作仍然独立，不能混入台词。输出前核算每句和总净字数，必须符合 speech_budget。'});
         const repaired=normalize(repairedRaw);
@@ -663,11 +723,11 @@ export const CloudJobs = (() => {
         if(stableJSON([...repaired.source_ids].sort())!==stableJSON([...prepared.source_ids].sort()))fail('自动精简改变了引用资料，结果未写入项目，请重新生成。',502);
         if(modern)for(const key of CloudStoryCraft.DESIGN_FIELDS)if(prepared.story_design[key]&&prepared.story_design[key]!==repaired.story_design[key])fail('自动精简改变了已确定的剧情设计（'+key+'），结果未覆盖原稿；请手工压缩或重新生成。',502);
         repaired.title=prepared.title;
-        try{attempts[1].validation={ok:true,...validateScriptBudget(repaired,policy,format,budget)};}
-        catch(repairError){attempts[1].validation={ok:false,...repairError.budget_feedback};if(repairError.script_budget_violation)repairError.message='已进行 1 次字数修订，仍未满足时长要求：'+repairError.message;throw repairError;}
+        try{attempts.at(-1).validation={ok:true,...validateScriptBudget(repaired,policy,format,budget)};}
+        catch(repairError){attempts.at(-1).validation={ok:false,...repairError.budget_feedback};if(repairError.script_budget_violation&&!choice)repairError.message='已进行 1 次字数修订，仍未满足时长要求：'+repairError.message;throw repairError;}
         return {...repaired,generation:generation()};
       }
-    }catch(error){if(attempts.at(-1)?.status==='running')attempts.at(-1).status='failed';if(attempts.some(item=>item.kind==='budget_repair')&&!error.message.startsWith('已进行 1 次字数修订'))error.message='已进行 1 次字数修订：'+error.message;if(attempts.length)error.model_usage=generation();throw error;}
+    }catch(error){if(attempts.at(-1)?.status==='running')attempts.at(-1).status='failed';if(!choice&&attempts.some(item=>item.kind==='budget_repair')&&!error.message.startsWith('已进行 1 次字数修订'))error.message='已进行 1 次字数修订：'+error.message;if(attempts.length)error.model_usage=generation();throw error;}
   }
 
   function topicResponseSnapshot(raw){
@@ -913,6 +973,12 @@ export const CloudJobs = (() => {
     if(isObject(job.live_preview))result.live_preview={phase:['streaming','validating','saved','failed','stale'].includes(job.live_preview.phase)?job.live_preview.phase:'validating',...Object.fromEntries([['assistant_note',160],['title',160],['body',10000],['activity',80]].filter(([key])=>typeof job.live_preview[key]==='string').map(([key,max])=>[key,clean(job.live_preview[key],max)]))};
     else delete result.live_preview;
     if(isObject(job._script_responses?.initial)||isObject(job._discussion_response)||isObject(job._creative_response)||isObject(job._topics_response))result.text_response_saved=true;
+    const choice=scriptRecovery(job);
+    if(choice){
+      result.script_recovery=choice.info;
+      const {title,body,assistant_note}=choice.response;
+      if(typeof body==='string')result.live_preview={phase:'failed',activity:'请选择如何调整时长',title:clean(title,160),body:clean(body,10000),assistant_note:clean(assistant_note,160)};
+    }
     return result;
   }
   const unfinished=job=>['queued','running'].includes(job?.status);
@@ -1540,7 +1606,7 @@ export const CloudJobs = (() => {
         if(script.casting){draft.settings={...draft.settings,casting_mode:script.casting.mode,content_type:script.content_type||draft.settings?.content_type||'business_story',content_region:script.content_region||draft.settings?.content_region||'national'};CloudBranding.retainVisuals(draft,script.casting.actor_ids);job._settings_changed=true;}
         if(simpleCreator(draft,options)&&script.editorial_brief){draft.settings={...draft.settings,editorial_brief:script.editorial_brief};job._settings_changed=true;}
         if(simpleCreator(draft,options)&&script.title&&/^(?:我的新视频|未命名(?:视频|作品|项目)?|新(?:视频|作品|项目))$/.test(draft.name||'')){draft.name=script.title;job._name_changed=true;}
-        step.message=(script.casting?.mode==='auto'?'已按剧情选角并生成脚本':'脚本已生成')+(script.generation?.repair_count?'；已进行 1 次字数修订':'');job.model_usage=script.generation||null;
+        step.message=(script.casting?.mode==='auto'?'已按剧情选角并生成脚本':'脚本已生成')+(script.generation?.repair_count?`，已进行 ${script.generation.repair_count} 次字数修订`:'');job.model_usage=script.generation||null;
       }else if(step.kind==='storyboard'){Object.assign(draft,storyboard(draft,ctx,options));if(job.steps.some(item=>item.kind==='script'&&item.status==='completed'))draft.settings={...draft.settings,script_needs_rewrite:false};job._settings_changed=true;step.message=`已拆分 ${draft.scenes.length} 个分镜，场景与动作已同步`;}
       else if(step.kind==='voice'){complete=await mediaVoiceStep(env,job,step);if(isBJob(job)){CloudEffects.apply(draft);job._settings_changed=true;}}
       else if(step.kind==='video')complete=usesHappyWan(job.kind,options)?await mediaHappyWanStep(env,job,step):await mediaVideoStep(env,job,step);
@@ -1586,7 +1652,7 @@ export const CloudJobs = (() => {
       return publicJob(persist.meta?.changes===1?stopped:await CloudDB.get(env,'jobs',id));
     }
   }
-  async function resumeJob(env,job){
+  async function resumeJob(env,job,input={}){
     const previous=JSON.stringify(job);
     if(!['failed','cancelled'].includes(job.status))fail('只能重试失败或已取消的任务。');
     if(job.recovery_job_id)fail('此任务已保留产物并另存新工程，请打开恢复工程继续。',409);
@@ -1595,6 +1661,7 @@ export const CloudJobs = (() => {
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.video||{}).some(receipt=>['expired','unknown'].includes(receipt.status)))fail('HappyWan 原任务已超过查询期限；任务 ID 已保留，不能通过重试自动创建第二个付费任务。请先在服务商核对原成片；确需重做时请新建制作任务。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference))fail('已生成的对白不足 2 秒，直接重试不能修复且可能重复计费。请另存 B 版并扩写该句后重新制作。',409);
     if(job.kind==='publish')fail('B 版工作台已移除外部发布，请下载成片后按需发布。',410);if(job.kind==='render')fail('请在导出面板重新合成成片。');
+    if(!job.steps&&Object.hasOwn(input,'script_action'))fail('这条任务没有可调整的脚本。',409);
     if(!job.steps)return submitJob(env,{kind:job.kind,project_id:job.project_id,options:job.options||{}});
     const project=await requireProject(env,job.project_id);if(project.revision!==job.project_revision)throw revisionConflict(job.project_revision,project,'项目版本已变化，请保留产物另存新项目后继续；原工程和已有产物不会被覆盖。');
     upgradeScriptSteps(job,job._draft||project);
@@ -1603,13 +1670,15 @@ export const CloudJobs = (() => {
     // A failed terminal storage transaction can leave all steps complete.
     // Re-enter the last text/local stage using its retained paid response.
     if(savedText&&job.steps.length&&job.step_index>=job.steps.length)job.step_index=job.steps.length-1;
-    const step=job.steps[job.step_index];if(step)step.status='pending';job.status='queued';job.error=null;job.message='等待从未完成步骤继续';job.retry_count=(job.retry_count||0)+1;delete job._lease;delete job._lease_until;delete job._external_inflight;delete job.completed_at;
+    job.message='等待从未完成步骤继续';
+    applyScriptChoice(job,job,input);
+    const step=job.steps[job.step_index];if(step)step.status='pending';job.status='queued';job.error=null;job.retry_count=(job.retry_count||0)+1;delete job._lease;delete job._lease_until;delete job._external_inflight;delete job.completed_at;
     const stamped=CloudDB.stamp(job);
     const saved=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=? AND EXISTS(SELECT 1 FROM records AS project WHERE project.collection='projects' AND project.id=? AND CAST(json_extract(project.payload,'$.revision') AS INTEGER)=? AND json_extract(project.payload,'$.deleted_at') IS NULL) AND NOT EXISTS(SELECT 1 FROM records AS other WHERE other.collection='jobs' AND other.id<>? AND json_extract(other.payload,'$.project_id')=? AND json_extract(other.payload,'$.status') IN ('queued','running'))").bind(JSON.stringify(stamped),stamped.updated_at,job.id,previous,project.id,project.revision,job.id,project.id).run();
     if(saved.meta?.changes!==1)fail('作品或任务状态已变化，或已有制作任务，请刷新后再继续。',409);
     return publicJob(stamped);
   }
-  async function forkJob(env,source){
+  async function forkJob(env,source,input={}){
     await requireProject(env,source.project_id);
     if(source.recovery_job_id){const existing=await CloudDB.get(env,'jobs',source.recovery_job_id);if(existing)return publicJob(existing);fail('恢复任务记录不完整，请刷新后重试。',409);}
     if(!['pipeline','voice','video','script'].includes(source.kind)||!['failed','cancelled'].includes(source.status)||!source._draft||!Array.isArray(source.steps))fail('仅已暂停且保留了制作草稿的生产任务可以另存继续。',409);
@@ -1623,6 +1692,7 @@ export const CloudJobs = (() => {
     const steps=upgraded.steps;steps[stepIndex].status='pending';steps[stepIndex].message='等待继续未完成步骤';
     const recoveredDraft=clone(project);for(const key of ['_casting_candidates','_casting_pending'])if(draft[key]!==undefined)recoveredDraft[key]=clone(draft[key]);
     const job=CloudDB.stamp({id:uid('job'),project_id:project.id,project_revision:project.revision,kind:source.kind,options:clone(source.options||{}),status:'queued',progress:source.progress||0,message:'已保留已生成产物，从未完成步骤继续制作',error:null,result:null,parent_job_id:source.id,recovery:{source_project_id:source.project_id,source_project_revision:source.project_revision,resumed_step:stepIndex},steps,step_index:stepIndex,phase:'queued',provider_tasks:clone(source.provider_tasks||[]),_draft:recoveredDraft,_media:clone(source._media||{voice:{},video:{}}),_script_responses:clone(source._script_responses||{}),_assets:clone(source._assets||[]),_topics:clone(source._topics||[]),model_usage:clone(source.model_usage||null)});
+    applyScriptChoice(source,job,input);
     const stampedProject=CloudDB.stamp(project),previous=JSON.stringify(source),parent=CloudDB.stamp({...source,recovery_job_id:job.id,recovery_project_id:project.id});
     const claim=env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=? AND EXISTS(SELECT 1 FROM records AS project WHERE project.collection='projects' AND project.id=? AND json_extract(project.payload,'$.deleted_at') IS NULL)").bind(JSON.stringify(parent),parent.updated_at,source.id,previous,source.project_id);
     const insert=(collection,record)=>env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='jobs' AND id=? AND json_extract(payload,'$.recovery_job_id')=?)").bind(collection,record.id,JSON.stringify(record),record.created_at,record.updated_at,source.id,job.id);
@@ -1873,8 +1943,11 @@ export const CloudJobs = (() => {
         if(!unfinished(job))return json(publicJob(job));if(job.kind==='publish')fail('发布请求可能已发送，不能可靠撤销。请检查目标平台。',409);
         const at=now();await env.DB.prepare("UPDATE records SET payload=json_set(payload,'$.status','cancelled','$.phase','cancelled','$.message',?,'$.updated_at',?),updated_at=? WHERE collection='jobs' AND id=? AND json_extract(payload,'$.status') IN ('queued','running')").bind('已停止后续步骤；服务商已提交的任务不会撤销，任务 ID 与已生成素材已保留。',at,at,job.id).run();return json(publicJob(await CloudDB.get(env,'jobs',job.id)));
       }
-      if(method==='POST'&&match[2]==='retry')return json(await resumeJob(env,job),201);
-      if(method==='POST'&&match[2]==='fork')return json(await forkJob(env,job),201);
+      if(method==='POST'&&['retry','fork'].includes(match[2])){
+        const input=await body(request);
+        if(Object.keys(input).some(k=>!['script_action','expected_retry_count'].includes(k)))fail('重试参数无效。');
+        return json(await (match[2]==='retry'?resumeJob:forkJob)(env,job,input),201);
+      }
     }
     if(path==='/api/batches'){if(method==='GET')return json(await batchStatus(env));if(method==='POST')fail('批量生产入口已移除，请从创作页制作单条 B 版作品。',410);}
     if(path==='/api/publications'){if(method==='GET')return json(await CloudDB.list(env,'publications'));if(method==='POST')fail('外部发布入口已移除，请下载成片后按需发布。',410);}

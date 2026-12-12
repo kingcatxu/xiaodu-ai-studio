@@ -347,6 +347,10 @@ body {
 .creative-canvas-status {background: #211b2b;border-color: #3e314a;color: #b9a8cc;}
 .chat-conversation {border-color: #3a3a51;background: linear-gradient(160deg, #20212d, #1b1c27);}
 .creative-chat-heading {background: linear-gradient(100deg, #292239, #202936);border-color: #3c354d;}
+.script-recovery-actions {display: flex;flex-wrap: wrap;gap: 8px;max-width: 360px;}
+.script-recovery-actions .btn {flex: 1 0 auto;max-width: 100%;white-space: normal;min-height: 42px;line-height: 1.45;}
+.chat-recovery.script-recovery > p {font-size: 14px;color: var(--text-primary);line-height: 1.65;}
+.simple-task .script-recovery {padding-top: 0;}
 .chat-message.user .chat-bubble {
   background: linear-gradient(135deg, #46345e, #343857);
   color: #f7edff;
