@@ -206,3 +206,38 @@ assert.deepEqual(fixedAudioStarts,[baselineNativeStart],'Off retains only the sa
 assert(!paintTexts.includes('核对记录'));
 assert(fixedDrawSizes.every(width=>width===1080),'Off removes camera emphasis');
 console.log('Scene effects checks passed: scheduled visual/camera accents, one quiet extra sound, unchanged native audio and complete off behavior.');
+
+// Export all five parts on a single clock. The mock decoder supplies one
+// native recording per shot and a planned effect after the old 180s cutoff.
+const drama=structuredClone(fxSnapshot);
+const shotTimes=Array.from({length:50},(_,i)=>i%2?4:5);
+const dramaParts=Array.from({length:5},(_,i)=>({first_line:1+10*i,last_line:10*(i+1),duration_seconds:45}));
+let nextStart=0;
+const shots=shotTimes.map((duration,i)=>{
+  const start=nextStart;nextStart+=duration;
+  return {track:'video',id:'clip_'+i,scene_id:'shot_'+i,asset_id:'video_'+i,start,duration,volume:1};
+});
+Object.assign(drama.project,{format:'短剧',fps:12,scenes:shots.map(s=>({id:s.scene_id})),clips:shots,
+  script:{drama_plan:{line_seconds:shotTimes,duration_seconds:nextStart,parts:dramaParts}},
+  settings:{creator_mode:'simple',story_workflow_version:2,content_type:'business_story',effects_style:'auto',
+    effects_plan:{version:2,style:'auto',scenes:[{scene_id:'shot_49',effects:[
+      {kind:'keyword',explicit:true,delivery:'export',start:223,duration:1,text:'结尾的最后一张小票'}
+    ]}]}}});
+drama.assets=shots.map(s=>({id:s.asset_id,url:'/media/'+s.id+'.mp4',kind:'video',pipeline_audio:'native_happywan'}));
+fixedLibrary.Input=class extends FixedInput {
+  async getPrimaryVideoTrack(){return {...await super.getPrimaryVideoTrack(),computeDuration:async()=>5};}
+};
+fixedBox.window.OfflineAudioContext=class extends FixedOfflineAudio {async decodeAudioData(){return {duration:5};}};
+fixedVideoCalls.length=0;fixedAudioStarts.length=0;paintTexts.length=0;
+const dramaOutput=await fixedBox.window.CloudExport.record(drama);
+assert.equal(dramaOutput.duration,225);
+assert.equal(dramaOutput.render_stats.encoded_video_frames,225*12);
+assert.equal(dramaOutput.render_stats.audio_sample_frames,225*48000);
+assert.deepEqual(fixedAudioStarts,shots.map(s=>[s.start,0,s.duration]));
+assert.equal(fixedVideoConfigs.at(-1).bitrate,Math.floor(86*1024*1024*8/225)-128000);
+assert.ok(paintTexts.includes('结尾的最后一张小票'));
+drama.project.format='口播';
+for(const engine of ['frame','realtime'])await assert.rejects(fixedBox.window.CloudExport.record(drama,{engine}),/180 秒/);
+drama.project.format='短剧';drama.project.clips.at(-1).duration=401;
+for(const engine of ['frame','realtime'])await assert.rejects(fixedBox.window.CloudExport.record(drama,{engine}),/600 秒/);
+console.log('Multipart drama export passed: 50 native clips, 5 parts, 225 seconds, 1 MP4 with final effects.');

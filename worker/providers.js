@@ -280,7 +280,7 @@ export const CloudProviders = (() => {
     catch(error){error.request_id=request_id;error.response_content_type=response_content_type;error.error_name='ProviderContentError';error.provider_code||='invalid_model_content';throw error;}
     return {data:result,model:clip(data.model||config.model,200),usage:object(data.usage)?data.usage:{},request_id,response_content_type};
   }
-  async function chatJSON(config,system,payload,env={},options={}){return chat(config,system,payload,env,5000,options);}
+  async function chatJSON(config,system,payload,env={},options={}){return chat(config,system,payload,env,payload?.drama_production?.multipart===true?12000:5000,options);}
   function unbase64(value){try{const raw=atob(value);return Uint8Array.from(raw,char=>char.charCodeAt(0));}catch{fail('语音流含有无效音频数据，未保存文件。',502);}}
   function speechProfile(config,actor,env={},options={}){
     // Cache identity and the HTTP request share one public, validated profile.

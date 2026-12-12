@@ -85,7 +85,7 @@ window.StudioEffects = (() => {
     }
     const storyOff=plan.style==='off'||project.settings?.effects_style==='off';
     if(storyOff&&!isBranded)return null;
-    const total=clamp(duration,.04,180),events=[],brandKeys=new Set();
+    const total=clamp(duration,.04,600),events=[],brandKeys=new Set();
     const ratio=isBranded&&Number(plan.duration)>0?total/Number(plan.duration):1;
     for(const scene of (Array.isArray(plan.scenes)?plan.scenes:[]).slice(0,60)){
       const rawEvents=Array.isArray(scene.effects)?scene.effects:[];

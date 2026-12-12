@@ -54,6 +54,8 @@ export const CloudStoryCraft = (() => {
   const text = (value,max=1000) => typeof value === 'string' ? value.replace(/\0/g,'').trim().slice(0,max) : '';
   const modern = project => Number(project?.settings?.story_workflow_version || project?.script?.story_workflow_version) >= 2;
   const narrative = (project,options={}) => (options.content_type || project?.settings?.content_type || project?.script?.content_type || 'business_story') === 'business_story' && (options.format || project?.format || '情景剧') !== '口播';
+  const flexibleDrama = (project,options={}) => modern(project) && narrative(project,options) &&
+    (options.creator_mode||project?.settings?.creator_mode)==='simple' && ['短剧','情景剧','漫剧'].includes(options.format||project?.format);
   function policy(project={},options={}) {
     const settings={...project.settings,...options},format=options.format||project.format||'情景剧',type=settings.content_type||project.script?.content_type||'business_story';
     const style=Object.hasOwn(STYLES,settings.narrative_style)?settings.narrative_style:'grounded';
@@ -105,7 +107,7 @@ export const CloudStoryCraft = (() => {
     // A missing beat sheet belongs to an older or unfinished draft. It is not
     // fabricated from dialogue. A supplied malformed sheet is never discarded.
     if('beats' in raw){
-      if(!Array.isArray(raw.beats)||raw.beats.length>10)invalid('因果节拍须为最多 10 项的数组。',status);
+      if(!Array.isArray(raw.beats)||raw.beats.length>60)invalid('因果节拍须为最多 60 项的数组。',status);
       const seen=new Set();
       result.beats=raw.beats.map((beat,index)=>{
         if(!object(beat)||!Number.isInteger(beat.line)||beat.line<1||beat.line>60||seen.has(beat.line))invalid(`第 ${index+1} 个因果节拍的对白行号无效或重复。`,status);
@@ -186,5 +188,5 @@ export const CloudStoryCraft = (() => {
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
     return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
 })();

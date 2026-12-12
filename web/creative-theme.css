@@ -351,6 +351,23 @@ body {
 .script-recovery-actions .btn {flex: 1 0 auto;max-width: 100%;white-space: normal;min-height: 42px;line-height: 1.45;}
 .chat-recovery.script-recovery > p {font-size: 14px;color: var(--text-primary);line-height: 1.65;}
 .simple-task .script-recovery {padding-top: 0;}
+.drama-summary {
+  display: grid;gap: 4px;padding: 11px 14px;margin-block: 16px;
+  background: rgb(161 115 226 / 10%);border-radius: 8px;
+  font-size: 14px;line-height: 1.65;color: var(--text-primary);
+}
+.drama-summary strong {font-size: 15px;}
+.drama-summary .drama-restored {padding-top: 7px;border-top: 1px solid var(--border-subtle);}
+.drama-part {
+  display: flex;flex-wrap: wrap;align-items: baseline;gap: 4px 12px;
+  margin: 22px 0 12px;padding-top: 12px;border-top: 1px solid var(--border-subtle);
+  font-size: 16px;line-height: 1.5;
+}
+.drama-part:first-child {margin-top: 0;border-top: 0;}
+.drama-part span,.drama-action {font-size: 14px;font-weight: 400;color: #c2b6d1;line-height: 1.75;}
+.drama-action {padding-left: 12px;border-left: 2px solid #9574bc;white-space: pre-wrap;overflow-wrap: anywhere;}
+.chat-message .original-drama {margin-top: 10px;}
+body[data-theme="light"] .drama-part span,body[data-theme="light"] .drama-action {color: #655578;}
 .chat-message.user .chat-bubble {
   background: linear-gradient(135deg, #46345e, #343857);
   color: #f7edff;

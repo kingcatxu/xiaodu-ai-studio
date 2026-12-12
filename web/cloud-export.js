@@ -3,6 +3,17 @@
 window.CloudExport = (() => {
   const mediaTypes = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42001E,mp4a.40.2', 'video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   const clamp = (n, a, b) => Math.min(b, Math.max(a, Number(n) || 0));
+  // Match the server's render allowance. A scene request still carries just
+  // one clip, while the browser exports all the parts on one continuous clock.
+  function renderBudget(project,duration){
+    const settings=project.settings||{},script=project.script||{};
+    const drama=Number(settings.story_workflow_version||script.story_workflow_version)>=2&&
+      (settings.content_type||script.content_type||'business_story')==='business_story'&&
+      settings.creator_mode==='simple'&&['短剧','情景剧','漫剧'].includes(project.format);
+    const seconds=drama?600:180;
+    if(duration>seconds+1e-7)throw new Error(`浏览器导出目前支持最长 ${seconds} 秒。`);
+    return {limitMB:drama?96:40,budgetMB:drama?86:35};
+  }
   const abortError = () => new DOMException('导出已取消', 'AbortError');
   const check = signal => { if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : abortError(); };
   const mediaUrl = value => {
@@ -128,9 +139,9 @@ window.CloudExport = (() => {
     const width=Math.round(clamp(options.width||project.width,240,1920)),height=Math.round(clamp(options.height||project.height,240,1920)),fps=Math.round(clamp(options.fps||project.fps,12,30));
     const clips=normalizedClips(project),timelineDuration=Math.max(0,...clips.map(c=>c.start+c.duration));
     if(!timelineDuration)throw new Error('时间轴没有可导出的内容。');
-    if(timelineDuration>180)throw new Error('逐帧导出目前支持最长 180 秒。');
+    const {limitMB,budgetMB}=renderBudget(project,timelineDuration);
     const frameCount=Math.ceil(timelineDuration*fps-1e-7),duration=frameCount/fps,sampleRate=48000,sampleFrames=Math.round(duration*sampleRate);
-    const bitrate=Math.min(5000000,Math.max(500000,Math.floor(35*1024*1024*8/duration)-128000));
+    const bitrate=Math.min(5000000,Math.max(500000,Math.floor(budgetMB*1024*1024*8/duration)-128000));
     const effects=await preparePresentation(project,{duration,signal});
     const stats={presentation_version:effects.version,target_fps:fps,canvas_draws:0,encoded_video_frames:0,encoded_audio_packets:0,audio_sample_rate:sampleRate,audio_sample_frames:sampleFrames,total_draw_ms:0,max_draw_ms:0,max_encode_wait_ms:0,source_frame_error_max_ms:0,source_frame_error_mean_ms:0,recording_elapsed_ms:0,progress_updates:0,output_duration_seconds:duration,timeline_duration_seconds:timelineDuration};
     let output,finished=false,sourceErrorTotal=0,sourceSamples=0,lastProgress=-Infinity;
@@ -208,7 +219,7 @@ window.CloudExport = (() => {
       check(signal);emit('finalizing',90,'正在封装固定时间戳的 MP4 文件…',true);await output.finalize();check(signal);
       if(stats.encoded_video_frames!==frameCount||encodedTimes.size!==frameCount)throw new Error(`编码帧数不完整：应为 ${frameCount} 帧，实际 ${stats.encoded_video_frames} 帧。文件未登记为成片。`);
       for(let index=0;index<frameCount;index++){const expected=Math.round(index/fps*1e6);if(!encodedTimes.has(expected)&&!encodedTimes.has(expected-1)&&!encodedTimes.has(expected+1))throw new Error('编码时间戳与目标帧网格不一致，文件未登记为成片。');}
-      const mime=await output.getMimeType(),blob=new Blob([target.buffer],{type:mime});if(blob.size<1024||blob.size>40*1024*1024)throw new Error('生成文件为空或超过 40 MB，请调整分辨率或时长。');
+      const mime=await output.getMimeType(),blob=new Blob([target.buffer],{type:mime});if(blob.size<1024||blob.size>limitMB*1024*1024)throw new Error(`生成文件为空或超过 ${limitMB} MB，请调整分辨率或时长。`);
       stats.recording_elapsed_ms=performance.now()-started;stats.source_frame_error_mean_ms=sourceSamples?sourceErrorTotal/sourceSamples:0;for(const key of Object.keys(stats))if(key.endsWith('_ms'))stats[key]=Math.round(stats[key]*1000)/1000;
       finished=true;emit('recorded',92,`逐帧合成完成：${frameCount} 帧，正在保存…`,true);
       return {...describeEncoding(mime),blob,width,height,fps,target_fps:fps,duration,timeline_duration:timelineDuration,container:'mp4',renderer:'browser-frame-mp4',export_engine:'frame',presentation_version:effects.version,codec_source:'webcodecs-encoded-packets',render_stats:stats,size:blob.size};
@@ -232,7 +243,7 @@ window.CloudExport = (() => {
     const clips = normalizedClips(project);
     const duration = Math.max(0,...clips.map(c=>c.start+c.duration));
     if (!duration) throw new Error('时间轴没有可导出的内容。');
-    if (duration > 180) throw new Error('浏览器导出目前支持最长 180 秒，请缩短时间轴后再试。');
+    const {limitMB,budgetMB}=renderBudget(project,duration);
     const effects=await preparePresentation(project,{duration,signal});
     renderStats.presentation_version=effects.version;
     renderStats.effects_video_events=effects?.visualCount||0;
@@ -333,7 +344,7 @@ window.CloudExport = (() => {
       const silence = audioContext.createOscillator(), silenceGain=audioContext.createGain(); silenceGain.gain.value=0;
       silence.connect(silenceGain); silenceGain.connect(destination); silence.start(); sources.push(silence);
       destination.stream.getAudioTracks().forEach(track=>stream.addTrack(track));
-      const budgetBits = Math.floor(36*1024*1024*8/duration) - 96000;
+      const budgetBits = Math.floor((limitMB===40?36:budgetMB)*1024*1024*8/duration) - 96000;
       const videoBitsPerSecond = Math.min(3600000,Math.max(500000,budgetBits));
       recorder = new MediaRecorder(stream,{mimeType:capability.mime,videoBitsPerSecond,audioBitsPerSecond:96000});
       const chunks=[];
@@ -405,7 +416,7 @@ window.CloudExport = (() => {
       renderStats.presented_lag_mean_ms=renderStats.presented_frame_samples?presentedLagTotal/renderStats.presented_frame_samples:0;
       for(const key of Object.keys(renderStats))if(key.endsWith('_ms'))renderStats[key]=Math.round(renderStats[key]*1000)/1000;
       if(blob.size<1024)throw new Error('导出文件为空，请重试。');
-      if(blob.size>40*1024*1024)throw new Error('导出文件超过 40 MB，请降低分辨率或缩短时长后重试。');
+      if(blob.size>limitMB*1024*1024)throw new Error(`导出文件超过 ${limitMB} MB，请降低分辨率或缩短时长后重试。`);
       onProgress({stage:'recorded',progress:92,message:`录制完成 · ${encoding.label}，准备保存…`});
       return {...encoding,blob,width,height,fps,target_fps:fps,duration,export_engine:'realtime',presentation_version:effects.version,render_stats:renderStats,renderer:'browser-'+encoding.container,size:blob.size};
     } finally {

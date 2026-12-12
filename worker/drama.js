@@ -1,0 +1,139 @@
+// Keep the source scene separate from the words sent to each voice. A part is
+// a consecutive range of finished shots, never a summary of the source.
+export const CloudDrama=(()=>{
+  const net=value=>String(value||'').replace(/[\p{P}\s]/gu,'');
+  const count=text=>Array.from(net(text)).length;
+  const name=value=>String(value||'').replace(/[（(][^）)]*[）)]/g,'').trim().replace(/^xiaodu$/,'小都');
+  const field=/^(?:剧名|标题|片名|剧本|剧情|.*短剧|角色|人物|人物介绍|角色介绍|地点|时间|场景|场次|画面|动作|镜头|分镜|音效|字幕|旁白|导演|说明|道具|台词|对白|开场|开头|转场|结尾|尾声|片尾|备注|建议|创作思路|核心冲突|冲突|反转|主题|主角|配角|剧情主线|故事梗概|内容风格|转化设计|单集结构|第[一二三四五六七八九十\d]+幕)[一二三四五六七八九十\d]*$/u;
+  const movement=/^(?:一愣|愣住|愣了|走到|走向|快步|拿起|放下|指着|低头|抬头|点头|推门|转身|伸手|掏出|拍了拍|凑近|看了看|看向|互看|对视|沉默|擦着)/;
+  function parse(text){
+    const raw=String(text||'').replace(/\*\*|__|\x60/g,'')
+      .replace(/\*([^*\n]+)\*/g,'$1')
+      .replace(/^[ \t]*(?:[>#*+-]+|\d+[.、])[ \t]*/gm,'')
+      .replace(/【([^：:\n】]{1,16})】(?=\s*[：:])/g,'$1');
+    // Chat replies may contain newlines, markdown, or a whole scene on one line.
+    const labels=[...raw.matchAll(/(?<![^\s。！？!?…；;】”」])([\p{Script=Han}·]{1,7}|[a-zA-Z][\w-]{0,79})[ \t]*(?:[（(][^）)\r\n]{1,50}[）)][ \t]*)?[：:]/gu)];
+    const names=new Set(labels.map(m=>m[1]).filter(label=>!field.test(label)));
+    const lines=[];
+    for(const [i,m] of labels.entries()){
+      if(!names.has(m[1]))continue;
+      let words=raw.slice(m.index+m[0].length,labels[i+1]?.index).trim()
+        .replace(/^(?:[（(【][^）)】\n]+[）)】]\s*)+/u,'');
+      // A separate stage direction often follows the last spoken sentence.
+      for(const cut of words.matchAll(/(?<=[。！？!?…])\s*|\s{2,}|\r?\n/g)){
+        const rest=words.slice(cut.index+cut[0].length).trimStart();
+        if(/^[（(【＊*]|^(?:镜头|画面)(?:切|定格|推近|转|落在)/.test(rest)||
+           /^(?:两人|二人)(?:同时|相视|同框|对视)/.test(rest)||
+           [...names].some(who=>rest.startsWith(who)&&movement.test(rest.slice(who.length)))){
+          words=words.slice(0,cut.index);break;
+        }
+      }
+      words=words.trim().replace(/\s*[\r\n]+\s*/g,' ');
+      if(net(words))lines.push({speaker:name(m[1]),text:words});
+    }
+    return lines;
+  }
+
+  const MAX_LINE=50,MAX_SHOTS=60,MAX_TOTAL=600;
+  const reject=message=>{throw Object.assign(new Error(message),{status:502,drama_requires_rewrite:true});};
+  function split(lines){
+    const output=[];
+    for(const line of lines){
+      const text=line.text;
+      const starts=Array.from(text.matchAll(/[^\p{P}\s]/gu),m=>m.index);
+      if(!starts.length)reject('短剧有空台词，请补上对白或改为镜头动作。');
+      if(output.length+Math.ceil(starts.length/MAX_LINE)>MAX_SHOTS)reject('完整短剧超过 60 个镜头，请分集制作。原稿已保留。');
+      let offset=0,from=0;
+      // Minimize the size of the tail while preferring punctuation. Slice the
+      // original UTF-16 ranges so concatenating the shots restores every byte.
+      while(starts.length-offset>MAX_LINE){
+        const left=starts.length-offset,shots=Math.ceil(left/MAX_LINE),target=left/shots;
+        let best=Infinity,chosen=0;
+        const min=Math.max(Math.ceil(target/2),left-MAX_LINE*(shots-1));
+        for(let n=min;n<=Math.min(MAX_LINE,left-min);n++){
+          const end=starts[offset+n],gap=text.slice(starts[offset+n-1],end);
+          const punctuation=/[。！？!?…；;]/.test(gap)?30:/[，,、\s]/.test(gap)?15:0;
+          const decimal=/\d[.]?$/.test(gap)&&/\d/.test(text[end]);
+          const cost=Math.abs(target-n)-punctuation+(decimal?40:0);
+          if(cost<best){best=cost;chosen=n;}
+        }
+        offset+=chosen;
+        const end=starts[offset];
+        output.push({...line,text:text.slice(from,end)});from=end;
+      }
+      output.push({...line,text:text.slice(from)});
+    }
+    return output;
+  }
+  function plan(lines){
+    if(!lines.length)reject('请先写出短剧对白。');
+    if(lines.length>MAX_SHOTS)reject('完整短剧超过 60 个镜头，请分集制作。原稿已保留。');
+    const line_seconds=lines.map(({text},index)=>{
+      const n=count(text);
+      if(!n||n>MAX_LINE)reject('第 '+(index+1)+' 句需要按原文分镜，每镜保留 1 至 50 个净字。');
+      return Math.max(2,Math.ceil(n/3.5+0.5));
+    });
+    const duration_seconds=line_seconds.reduce((a,b)=>a+b,0);
+    if(duration_seconds>MAX_TOTAL)reject('完整短剧预计超过 600 秒，请分集制作。原稿已保留。');
+    // Among plans with the fewest parts, prefer balanced lengths. Avoid
+    // splitting one person's turn across two parts when alternatives exist.
+    const best=[{parts:[],score:0}];
+    for(let end=1;end<=lines.length;end++){
+      let duration=0;
+      for(let start=end-1;start>=Math.max(end-10,0);start--){
+        duration+=line_seconds[start];
+        if(duration>45)break;
+        const prev=best[start],incumbent=best[end];
+        const same=start>0&&lines[start-1].speaker===lines[start].speaker;
+        const score=prev.score+duration**2+(same?40:0);
+        if(!incumbent||prev.parts.length+1<incumbent.parts.length||
+           prev.parts.length+1===incumbent.parts.length&&score<incumbent.score)
+          best[end]={score,parts:[...prev.parts,{first_line:start+1,last_line:end,duration_seconds:duration}]};
+      }
+    }
+    return {duration_seconds,parts:best.at(-1).parts,line_seconds};
+  }
+
+  // Preserve business details when the model spells numbers out for speech.
+  function facts(value){
+    const text=value.normalize('NFKC').replace(/\s+/g,'').replace(/两/g,'二').replace(/〇/g,'零')
+      .replace(/百分之([零一二三四五六七八九十百千\d]+(?:[.点][零一二三四五六七八九\d]+)?)/g,'$1%')
+      .replace(/[零一二三四五六七八九十百千]+/g,token=>{
+        let sum=0,digit=0;
+        for(const char of token){
+          const unit={十:10,百:100,千:1000}[char];
+          if(unit){sum+=(digit||1)*unit;digit=0;}
+          else digit=digit*10+'零一二三四五六七八九'.indexOf(char);
+        }
+        return String(sum+digit);
+      }).replace(/(\d+)(?:块|元)(\d+)(?:角|毛)?/g,'$1.$2元')
+      .replace(/(\d+)点(\d+)/g,'$1.$2')
+      .replace(/(\d+)成/g,(_,n)=>Number(n)*10+'%');
+    const values=new Set();
+    for(const m of text.matchAll(/(\d+(?:\.\d+)?)(%|单|斤|份|块|元|折|万|亿|件|公斤|克)/g)){
+      if(Number(m[1])!==1||m[2]==='%')values.add(String(Number(m[1]))+(m[2]==='%'?'%':''));
+    }
+    return values;
+  }
+  function check(original,lines){
+    const source=parse(original),bad=reason=>({ok:false,reason});
+    if(source.length){
+      const speakers=rows=>new Set(rows.map(r=>name(r.speaker)).filter(Boolean)).size;
+      if(speakers(lines)<Math.min(3,speakers(source)))return bad('原稿有角色的对白被删掉，请保留各自发言和回应。');
+      const text=rows=>rows.map(r=>r.text).join('\n');
+      const before=text(source),after=text(lines);
+      if(count(after)<0.8*count(before))return bad('对白比原稿缩短过多，请保留完整冲突、关键细节与收尾，按需要增加分镜。');
+      const supplied=facts(after),missing=[...facts(before)].filter(n=>!supplied.has(n));
+      if(missing.length)return bad('请核对并保留原稿中的业务数字（'+missing.join('、')+'）及对应细节。');
+      const turns=rows=>rows.filter((r,i)=>!i||name(r.speaker)!==name(rows[i-1].speaker)).length;
+      if(turns(lines)<turns(source)*2/3)return bad('原稿中的对话轮次减少过多，请保留人物之间的追问与回应。');
+      // Catch an unrelated replacement even if it has a similar word count.
+      const phrases=new Set(Array.from(net(before).matchAll(/(?=(\p{Script=Han}{2}))/gu),m=>m[1]));
+      const result=net(after);
+      if(phrases.size>=30&&[...phrases].filter(piece=>result.includes(piece)).length<phrases.size*0.18)
+        return bad('改写与原稿内容相差过大，请沿用原来的人物、事件和结局。');
+    }
+    return {ok:true,reason:''};
+  }
+  return {parse,split,plan,check};
+})();

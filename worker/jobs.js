@@ -6,6 +6,8 @@ import { inspectMP4 } from './mp4.js';
 import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
 import { CloudStoryCraft } from './story-craft.js';
+import { CloudDrama } from './drama.js';
+import { CloudDramaWriting } from './drama-writing.js';
 import { CloudProductionReview } from './production-review.js';
 import { buildTopicRequest, validateTopicBatch, TOPIC_SYSTEM_PROMPT } from './topic-planning.js';
 import { buildBrandContext, buildBrandPublicationDraft } from './brand-profile.js';
@@ -455,7 +457,8 @@ export const CloudJobs = (() => {
   function normalizeSceneDirections(raw,script,policy,format,project,ctx,options) {
     const lines=dialogueLines({body:script.body},policy.candidates,{allowedIds:script.casting.actor_ids,format,status:502}),byLine=new Map();
     if(raw!==undefined){
-      if(!Array.isArray(raw)||raw.length>10)fail('模型场景说明须为最多 10 项的 scene_directions 数组。',502);
+      const max=CloudStoryCraft.flexibleDrama(project,options)?60:10;
+      if(!Array.isArray(raw)||raw.length>max)fail('模型场景说明须为最多 '+max+' 项的 scene_directions 数组。',502);
       for(const [index,item] of raw.entries()){
         const line=item?.line??index+1;
         if(!isObject(item)||!Number.isInteger(line)||line<1||line>lines.length||byLine.has(line))fail('模型场景说明的对白行号无效或重复，未写入项目。',502);
@@ -505,7 +508,12 @@ export const CloudJobs = (() => {
       let line=input;const push=text=>{split.push(text);speakers.push(speaker);directions.push(direction);};
       while(line.length>120&&!(policy&&project.script?.mode==='ai'&&Array.isArray(project.script?.generation?.attempts))) { let cut=Math.max(...['，','。','；','、'].map(c=>line.lastIndexOf(c,110)));cut=cut>=40?cut+1:100;push(line.slice(0,cut));line=line.slice(cut); }if(line)push(line);
     }
-    if(split.length>(isBProject(project)?10:60)) fail(isBProject(project)?'B 版最多 10 段对白，请合并同一角色的相邻台词。':'单项目最多 60 个分镜，请拆分项目。');
+    const flexible=CloudStoryCraft.flexibleDrama(project,options);
+    if(split.length>60)fail('单项目最多 60 个分镜，请拆分项目。');
+    if(isBProject(project)&&!flexible&&split.length>10)fail('B 版最多 10 段对白，请合并同一角色的相邻台词。');
+    // A manual edit can invalidate old cut points. Rebuild from the actual
+    // spoken lines, never from the default duration on the project form.
+    const plan=flexible&&isBProject(project)?CloudDrama.plan(split.map((text,i)=>({speaker:speakers[i].id,text}))):null;
     const wanted=policy?.actor_ids||options.actor_ids||(options.actor_id?[options.actor_id]:['xiaodu','owner','accountantChen']);
     let cast=wanted.map(id=>ctx.actors.find(a=>a.id===id)).filter(Boolean); if(!cast.length)cast=ctx.actors.slice(0,3);
     if(!cast.length)fail('没有可用演员。');
@@ -529,7 +537,12 @@ export const CloudJobs = (() => {
       const prepared={...project,scenes,clips,settings:{...project.settings,casting_mode:policy.mode}};CloudBranding.ensure(prepared,ctx);CloudBranding.retainVisuals(prepared,prepared.scenes.flatMap(scene=>[scene.actor_id,...CloudStoryCraft.visibleIds(scene)]));
       for(const scene of prepared.scenes)if(scene.brand_role)scene.duration=scene.audio_duration?Math.max(2.5,Number(scene.audio_duration)+.24):scene.brand_role==='intro'?3:4;
       const core=prepared.scenes.filter(scene=>!scene.brand_role),bookends=prepared.scenes.filter(scene=>scene.brand_role).reduce((sum,scene)=>sum+scene.duration,0),total=core.reduce((sum,scene)=>sum+scene.duration,0),available=Math.max(core.length*2,Math.min(45,Number(options.duration)||duration)-bookends);
-      let remaining=Math.round(available*1000);for(const [index,scene] of core.entries()){const millis=index===core.length-1?remaining:Math.round(available*scene.duration/Math.max(1,total)*1000);scene.duration=millis/1000;remaining-=millis;}
+      if(plan){
+        prepared.script={...prepared.script,drama_plan:plan};
+        core.forEach((scene,i)=>{scene.duration=plan.line_seconds[i];});
+      }else{
+        let remaining=Math.round(available*1000);for(const [index,scene] of core.entries()){const millis=index===core.length-1?remaining:Math.round(available*scene.duration/Math.max(1,total)*1000);scene.duration=millis/1000;remaining-=millis;}
+      }
       buildTimeline(prepared,ctx);prepared.clips=prepared.clips.map(clip=>clip.track==='text'?{...clip,enabled:false,timing_source:'script_estimate'}:clip);CloudEffects.apply(prepared);
       return {script:prepared.script,scenes:prepared.scenes,clips:prepared.clips,settings:prepared.settings};
     }
@@ -620,7 +633,12 @@ export const CloudJobs = (() => {
       requestPayload.requirements=`目标 ${budget?.target_duration_seconds||30} 秒，不预留固定首尾；所有实际对白（开场与收尾都在body）合计最多 ${budget?.body_character_budget||105} 净字、最多 ${budget?.body_segment_limit||8} 段，建议全片约 ${budget?.recommended_body_characters||78} 净字，给反应与动作留时间。净字不含角色名、标点与空白；允许1–11字的自然短接话，不为最低字数扩写。每个音频镜头至少2秒，短句后的停顿用于听话者反应，不能补无用台词；全片实际音频仍须校验。`+writing.direction+' '+craft.direction+' 每行用已提供演员的姓名或 actor_id 加冒号开头，导演说明不进台词。标题、人物行动、道具和结尾都落在具体经营生活里；不用统一对账/补材料/老师总结模板。每一个转折在前文有可回溯伏笔，结尾兑现开场承诺，不强加与题材不符的反转。'+(craft.narrative?'至少安排一个明确的双人或多人关系镜，冲突与转折处优先保持人物在同一画面互动；其余可用反应特写、物件插入和单人近景。不要每句对白都切成孤立的单人头像。blocking 写观众画面左右/前中后景、视线方向和道具归属，interaction 写说话者的行动与听话者可见反应；换场/时间跳跃标 scene_cut=true，不能盲目沿用上一镜构图。':'口播或品牌介绍允许单人，知识内容不虚构冲突，不为凑人数增加配角。');
       requestPayload.casting_requirements=brandContext.content_type==='brand_intro'?requestPayload.casting_requirements:craft.narrative?(policy.mode==='auto'?'小都为固定主角，从已给演员中按职业、人物目标和关系选择1–2位配角；每位角色须实际发言或有明确可见的剧情行动，不能只列名不出场。':'仅使用手动名单中的演员，小都为固定主角；演员可通过发言或无声反应参与，不增加名单外角色。'):'小都主讲，可按内容需要加入一位提问者；纯口播可只有小都，不虚构演员资产。';
     }
-    const drama=simple&&modern&&craft.narrative&&['短剧','情景剧','漫剧'].includes(format);
+    const drama=CloudStoryCraft.flexibleDrama(project,options);
+    const originalDrama=drama?options.original_drama_text||'':'';
+    // Respect an explicit short cut. The duration field itself is always sent
+    // by legacy clients, including when the author specified no duration.
+    const fixedCut=/(?:压缩到|精简到|控制在|不超过|限定|只要|只做|做成|改成|限制在)\s*(?:[1-3]\d|4[0-5])\s*秒/.test(project._drama_request||options.user_message||'');
+    const multipart=drama&&!savedResponses.choice&&!fixedCut;
     requestPayload.output_schema=scriptOutputSchema(policy,{modern,simple,host});
     requestPayload.requirements+=' scene_cut 是 JSON 布尔值：只写 true 或 false，不带引号，不写数字或 null；同一场景连续讲述用 false。';
     if(simple){
@@ -637,7 +655,7 @@ export const CloudJobs = (() => {
         requestPayload.writing_guide={purpose:'帮助观众听懂一个具体经营问题，带走一种判断或下一步行动；品牌介绍则说明已提供的真实服务范围。',audience:'从用户需求识别谁此刻会遇到这个问题，举一个他听得懂的日常小例子，不伪装为本公司的真实客户案例。',dialogue:'以正常口播的 2–4 个完整自然段组织，每段可含两三句。开头说观众正在遇到的具体问题，中间给有用解释或经营建议，最后回应开头并自然结束。不要按短接话、问答角色或一句一镜来写。',silence:'停顿用于让观众理解，动作写在 scene_directions；不要为了填满时长补无用台词。',shot_translation:'每段对应一个连续的讲述画面，段内句子共用同一方向与机位，物件和手势服务该段内容；只有真正换场或跳时才 scene_cut=true。',internal_plan:'story_design 与 editorial_brief 记录这份实际文案的问题、解释和收束。beats 按段记录新增信息；没有戏剧反转时不编造冲突或伏笔。'};
       }
     }
-    if(drama){
+    if(drama&&!originalDrama){
       const dialogue='这是'+format+'。承接用户确认的上一轮故事方案，开头让当事人正在做一件具体的事，小都通过追问或行动介入，对方必须有回应，结尾由人物作出选择。body 至少有两位实际说话人，包含小都和一名对手角色。每句单独一行，以所给演员的 actor_id 加中文冒号开头，不要用单人旁白转述其他角色。镜头动作、说话人和同框关系逐句对应。';
       scriptSystemPrompt+=' '+dialogue;
       requestPayload.requirements+=' '+dialogue;
@@ -657,6 +675,7 @@ export const CloudJobs = (() => {
     }
     if(clean(options.user_message)){requestPayload.user_message=clean(options.user_message,2000);requestPayload.task+=' user_message 是用户本次完整原话，revision_note 可能只是快捷摘要；涉及本次具体要求时以完整原话为准。';}
     if(options.conversation_context?.length){requestPayload.conversation_context=clone(options.conversation_context);requestPayload.task+=' conversation_context 只用于理解“按刚才建议”等指代；未获用户采纳的建议不是已经确认的事实，不新增其中未经提供的品牌事实或政策结论。';}
+    if(multipart)scriptSystemPrompt+=' '+CloudDramaWriting.configure(requestPayload,originalDrama);
     const choice=savedResponses.choice;
     const attempts=choice?clone(choice.attempts):[];
     const generation=(latest=attempts.at(-1)||{})=>{
@@ -708,13 +727,24 @@ export const CloudJobs = (() => {
         prepared.editorial_brief=Object.fromEntries(CloudStoryCraft.BRIEF_FIELDS.map(key=>[key,clean(supplied[key]||existing[key]||derived[key],600)]));
         prepared.editorial_brief_source=raw.editorial_brief?'model':'derived_from_script';
       }
+      if(multipart){
+        const lines=spokenLines(prepared);
+        if(originalDrama){
+          const fidelity=CloudDramaWriting.check(originalDrama,lines,policy.candidates);
+          if(!fidelity.ok)throw Object.assign(new Error(fidelity.reason||'打磨稿删去了原稿中的剧情。'),{status:502,drama_requires_rewrite:true,abridged:true});
+        }
+        CloudDramaWriting.prepare(prepared,lines);
+      }
       return prepared;
     };
+    function spokenLines(script){
+      return dialogueLines({body:script.body},policy.candidates,{allowedIds:script.casting.actor_ids,format,status:502})
+        .map(({actor,text})=>({speaker:actor.id,text}));
+    }
     function checkDialogue(script){
       if(!drama)return;
-      const lines=dialogueLines({body:script.body},policy.candidates,{allowedIds:script.casting.actor_ids,format,status:502});
-      const speakers=new Set(lines.map(line=>line.actor.id));
-      if(speakers.size<2||!speakers.has('xiaodu'))
+      const speakers=new Set(spokenLines(script).map(line=>line.speaker));
+      if(speakers.size<2||!originalDrama&&!speakers.has('xiaodu'))
         throw Object.assign(new Error('这次只写出了单人讲解。请重新写成小都和另一位角色互相回应的短剧。'),{status:502,drama_requires_rewrite:true});
     }
     const record=(raw,kind)=>{const item={kind,model:raw._generation.model,usage:raw._generation.usage,request_id:raw._generation.request_id,status:'completed'};if(attempts.at(-1)?.kind===kind&&attempts.at(-1)?.status==='running')attempts[attempts.length-1]=item;else attempts.push(item);};
@@ -729,19 +759,32 @@ export const CloudJobs = (() => {
       try{prepared=normalize(raw);}
       catch(error){
         if(choice||!error.drama_requires_rewrite)throw error;
-        if(onRepair)await onRepair({message:'正在把单人讲解调整为人物对话。',generation:generation()});
+        if(onRepair)await onRepair({message:originalDrama?'正在对照原稿补回遗漏的情节和对白。':'正在把单人讲解调整为人物对话。',generation:generation()});
         const original=scriptResponseSnapshot(raw);
         delete original._generation;
-        raw=await requestText('dialogue_repair',{...requestPayload,original_script:original,
-          task:'上一稿缺少有效对手戏。根据本集原始方案和事实重写为一场对话，补齐另一位角色的台词和动作。小都和对方都必须实际说话，逐行使用给定演员 ID。按原 JSON 结构同步更新选角、剧情节拍与镜头。',
-          repair:{attempt:1,max_attempts:1,reason:'missing_dialogue'}});
+        raw=await requestText('dialogue_repair',{...requestPayload,original_script:originalDrama?requestPayload.original_script:original,
+          task:originalDrama?requestPayload.task+' 上一稿遗漏内容。请以原稿为底稿，逐句保留、自然润色和补全。不得用摘要代替对白。': '上一稿缺少有效对手戏。根据本集原始方案和事实重写为一场对话，补齐另一位角色的台词和动作。小都和对方都必须实际说话，逐行使用给定演员 ID。按原 JSON 结构同步更新选角、剧情节拍与镜头。',
+          repair:{attempt:1,max_attempts:1,reason:error.abridged?'lost_story':'missing_dialogue',detail:clean(error.message,300)}});
         try{
           prepared=normalize(raw);
           if(stableJSON([...prepared.source_ids].sort())!==stableJSON([...normalizedSources(original.source_ids||[],ctx)].sort()))
             fail('改写对话时引用资料发生了变化，未采用这份改写。',502);
-        }catch(problem){problem.drama_requires_rewrite=true;throw problem;}
+        }catch(problem){
+          // If the model keeps summarising, an unambiguous original cast lets
+          // us keep every spoken word without another request or an invented role.
+          const exact=originalDrama&&problem.drama_requires_rewrite&&CloudDramaWriting.exactCast(originalDrama,policy.candidates);
+          if(!exact){problem.drama_requires_rewrite=true;throw problem;}
+          prepared=normalize({body:exact.map(line=>line.speaker+'：'+line.text).join('\n'),title:original.title||project.name,
+            source_ids:original.source_ids||[],assistant_note:'打磨稿遗漏了剧情，已沿用完整原版对白。请在制作前确认分镜。'});
+          prepared.original_dialogue_restored=true;
+        }
       }
       const current=attempts[choice?.index??attempts.length-1];
+      if(multipart){
+        const plan=prepared.drama_plan;
+        current.validation={ok:true,parts:plan.parts.length,duration_seconds:plan.duration_seconds,original_dialogue_restored:!!prepared.original_dialogue_restored};
+        return {...prepared,generation:generation(current)};
+      }
       try{current.validation={ok:true,...validateScriptBudget(prepared,policy,format,budget)};return {...prepared,generation:generation(current)};}
       catch(error){
         if(!error.script_budget_violation||choice?.action==='extend')throw error;
@@ -1006,6 +1049,7 @@ export const CloudJobs = (() => {
     const hidden=new Set(['api_key','token','secret','credentials','path','reasoning','reasoning_content','reasoning_details','thinking','analysis','chain_of_thought','raw_response']);
     const safe=value=>Array.isArray(value)?value.map(safe):isObject(value)?Object.fromEntries(Object.entries(value).filter(([key])=>!key.startsWith('_')&&!hidden.has(key)).map(([key,child])=>[key,safe(child)])):value;
     const result=safe(job);
+    if(job.kind==='creative'&&job.status==='completed')result.has_original_drama=!job.result?.stale&&CloudDramaWriting.isDraft(job.result?.reply);
     if(isObject(job.live_preview))result.live_preview={phase:['streaming','validating','saved','failed','stale'].includes(job.live_preview.phase)?job.live_preview.phase:'validating',...Object.fromEntries([['assistant_note',160],['title',160],['body',10000],['activity',80]].filter(([key])=>typeof job.live_preview[key]==='string').map(([key,max])=>[key,clean(job.live_preview[key],max)]))};
     else delete result.live_preview;
     if(isObject(job._script_responses?.initial)||isObject(job._discussion_response)||isObject(job._creative_response)||isObject(job._topics_response))result.text_response_saved=true;
@@ -1292,7 +1336,12 @@ export const CloudJobs = (() => {
     if(!config.api_key||!config.base_url||!config.model)fail('请先在模型设置中保存 HappyWan 的百炼业务空间地址和 API Key。');
     CloudProviders.normalizeHappyWanBase(config.base_url);CloudProviders.normalizeCredential(config.api_key);
     if(!['happywan','happywan-prime','happywan-prime-us'].includes(config.model))fail('HappyWan 模型不在官方支持列表中，请从模型设置重新选择。');
-    const scenes=draft.scenes||[],mode=options.happywan_mode||'voice_reference';
+    const mode=options.happywan_mode||'voice_reference';
+    // The full director draft is checked at submission and before paid steps.
+    // Each individual shot is still submitted as one bounded HappyWan call.
+    const segmentedDrama=options.generation_scope==='scenes'&&mode==='audio_track'&&CloudStoryCraft.flexibleDrama(draft);
+    const allScenes=draft.scenes||[],chosen=segmentedDrama&&options.scene_ids?.length?new Set(options.scene_ids):null;
+    const scenes=chosen?allScenes.filter(scene=>chosen.has(scene.id)):allScenes;
     if(requireScenes&&!scenes.length)fail('请先生成剧本和分镜，再用 HappyWan 制作。');
     if(options.scene_id)fail('HappyWan 按整段故事生成；请另存需要的分镜为新项目。');
     const plannedIds=draft._casting_pending?(options.casting_mode==='manual'?options.actor_ids:['xiaodu']):draft.script?.casting?.actor_ids;
@@ -1323,13 +1372,22 @@ export const CloudJobs = (() => {
     if(!requireScenes)return {config,settings,ctx,actors,images,voiceReferences,mode,scenes};
     if(scenes.some(s=>!clean(s.text)))fail('HappyWan 分镜包含空台词，请先补齐。');
     const duration=scenes.reduce((sum,s)=>sum+Number(s.duration||0),0);
-    if(!Number.isFinite(duration)||duration<2||Math.round(duration*1000)>45000)fail('HappyWan 整段故事须为 2–45 秒（含固定片头片尾）；请缩短正文或拆分工程。');
+    if(segmentedDrama){
+      if(allScenes.length>60)fail('每部短剧最多 60 个分镜。');
+      // A retake starts from the approved plan, not the returned file's
+      // duration. Once the reference track exists, its measured time wins.
+      const seconds=s=>Number(s.generated_video&&!s.audio_asset_id?s.planned_duration??s.duration:s.duration);
+      const invalid=scenes.find(scene=>!Number.isFinite(seconds(scene))||seconds(scene)<2||Math.round(seconds(scene)*1000)>45000);
+      if(invalid)fail(`第 ${allScenes.indexOf(invalid)+1} 个镜头须为 2–45 秒，请单独调整这句对白的分镜。`);
+      const estimate=allScenes.reduce((sum,s)=>sum+(chosen&&!chosen.has(s.id)?Number(s.duration):Math.ceil(Math.round(seconds(s)*1000)/1000)),0);
+      if(!Number.isFinite(estimate)||estimate>600)fail('按镜头实际时长计算，合成后将超过 10 分钟，请分成两集。');
+    }else if(!Number.isFinite(duration)||duration<2||Math.round(duration*1000)>45000)fail('HappyWan 整段故事须为 2–45 秒（含固定片头片尾）；请缩短正文或拆分工程。');
     const dialogue=[];
     if(mode==='audio_track'){
-      if(scenes.length>10)fail('完整对白模式一次最多 10 段台词音频，请合并或拆分分镜。');
+      if(!segmentedDrama&&scenes.length>10)fail('完整对白模式一次最多 10 段台词音频，请合并或拆分分镜。');
       for(const scene of scenes){const actor=actors.find(a=>a.id===scene.actor_id),existing=ctx.assets.find(a=>a.id===(scene.audio_asset_id||scene.reference_audio_asset_id));dialogue.push({scene,actor,asset:await reusableDialogue(existing,scene,actor,settings.tts,env,draft)?existing:null});}
       if(dialogue.some(item=>!item.asset)&&(!settings.tts.api_key||!settings.tts.model))fail('完整对白模式需要现有匹配音轨，或先配置固定音色配音服务。');
-      if(dialogue.filter(item=>item.asset).reduce((sum,item)=>sum+Number(item.asset.duration),0)>45)fail('对白音频总时长超过 45 秒，请拆分故事。');
+      if(!segmentedDrama&&dialogue.filter(item=>item.asset).reduce((sum,item)=>sum+Number(item.asset.duration),0)>45)fail('对白音频总时长超过 45 秒，请拆分故事。');
     }
     return {config,settings,ctx,actors,images,voiceReferences,dialogue,mode,scenes,duration};
   }
@@ -1343,7 +1401,7 @@ export const CloudJobs = (() => {
   }
   function assembleShots(draft,ctx,changedIds=new Set()) {
     const old=draft.clips||[],sceneMap=new Map((draft.scenes||[]).map(scene=>[scene.id,scene]));
-    const oldVideos=old.filter(clip=>clip.track==='video').sort((a,b)=>Number(a.start)-Number(b.start)),videos=[],adjustments=[],newCaptions=[];
+    const oldVideos=old.filter(clip=>clip.track==='video').sort((a,b)=>Number(a.start)-Number(b.start)),videos=[],adjustments=[],captionTargets=[];
     const used=new Set();let shift=0,cursor=0;
     const make=(scene,previous,start,split=false)=>{
       const media=ctx.assets.find(asset=>asset.id===(scene.video_asset_id||scene.asset_id)),native=media?.kind==='video'&&(scene.generated_video||media.pipeline_audio==='native_happywan');
@@ -1357,13 +1415,24 @@ export const CloudJobs = (() => {
       const split=scene&&oldVideos.filter(clip=>clip.scene_id===scene.id).length>1;
       const clip=replace?make(scene,previous,start,split):{...previous,start};videos.push(clip);if(scene)used.add(scene.id);
       const delta=clip.duration-Number(previous.duration);adjustments.push({start:Number(previous.start),end:Number(previous.start)+Number(previous.duration),delta});shift+=delta;cursor=Math.max(cursor,start+Number(clip.duration));
-      if(replace)newCaptions.push(...captionClips(scene.caption||scene.text,start,clip.duration,scene.id).map(item=>({...item,enabled:false,timing_source:'script_estimate'})));
+      if(replace)captionTargets.push({scene,clip});
     }
     for(const scene of draft.scenes||[])if(!used.has(scene.id)){
-      const clip=make(scene,null,cursor);videos.push(clip);newCaptions.push(...captionClips(scene.caption||scene.text,cursor,clip.duration,scene.id).map(item=>({...item,enabled:false,timing_source:'script_estimate'})));cursor+=clip.duration;
+      const clip=make(scene,null,cursor);videos.push(clip);captionTargets.push({scene,clip});cursor+=clip.duration;
     }
     const shifted=time=>Math.max(0,Number(time)+adjustments.reduce((sum,item)=>sum+(Number(time)>=item.end-.001?item.delta:0),0));
-    const retained=old.filter(clip=>clip.track!=='video'&&!(clip.track==='text'&&changedIds.has(clip.scene_id))).map(clip=>({...clip,start:shifted(clip.start)}));
+    const retained=old.filter(clip=>{
+      if(clip.track==='video')return false;
+      if(!changedIds.has(clip.scene_id))return true;
+      // A finished native shot replaces its own guide voice, never the music.
+      if(clip.track==='audio'&&clip.asset_id&&clip.asset_id===sceneMap.get(clip.scene_id)?.reference_audio_asset_id)return false;
+      return clip.track!=='text';
+    }).map(clip=>({...clip,start:shifted(clip.start)}));
+    // Group caption text to fit the remaining timeline slots. Never discard
+    // speech or shorten a shot to make a long episode fit the editor.
+    const slots=240-retained.length-videos.length,perClip=Math.floor(slots/Math.max(1,captionTargets.length));
+    if(slots<captionTargets.length)fail('自定义时间轴已没有足够位置放置新字幕，请整理片段后重试，已生成的镜头会保留。');
+    const newCaptions=captionTargets.flatMap(({scene,clip})=>captionClips(scene.caption||scene.text,clip.start,clip.duration,scene.id,perClip).map(item=>({...item,enabled:false,timing_source:'script_estimate'})));
     const captionDraft={settings:draft.settings,clips:newCaptions};CloudCreative.captions(captionDraft);
     captionDraft.clips=captionDraft.clips.map(clip=>videos.some(video=>video.scene_id===clip.scene_id&&video.enabled!==false)?clip:{...clip,enabled:false});
     draft.clips=[...videos,...retained,...captionDraft.clips];
@@ -1400,7 +1469,7 @@ export const CloudJobs = (() => {
       const currentContext=await context(env);let bodyLine=0;
       if(!CloudStoryCraft.modern(draft))for(const scene of draft.scenes||[]){scene.prompt=happywanVisualPrompt(scene);if(!CloudBranding.role(scene)){bodyLine++;if(!scene.prompt){const direction=fallbackDirection(draft,currentContext,options,bodyLine,scene.actor_id);scene.direction=direction;scene.prompt=directionPrompt(direction);}}}
       CloudEffects.apply(draft);
-      const plan=await happywanPlan(env,draft,options),media=[],references=[],speakerLines=[];
+      const plan=await happywanPlan(env,draft,segmented?{...options,generation_scope:'whole'}:options),media=[],references=[],speakerLines=[];
       const imageIndexes=new Map(plan.images.map(({actor},index)=>[actor.id,index+1]));
       for(const [index,{actor,asset}] of plan.images.entries()){media.push({type:'reference_image',url:await mediaDataURI(env,asset)});references.push({kind:'image',actor_id:actor.id,asset_id:asset.id,index:index+1});speakerLines.push(`角色 ${actor.name} 的外观、服装和形象参考@图${index+1}。固定形象设定：${clean(actor.look,700)}。${clean(actor.performance,200)}`);}
       const referenceImageIds=[...new Set(plan.scenes.flatMap(scene=>scene.reference_asset_ids||[]))];
@@ -1468,6 +1537,13 @@ export const CloudJobs = (() => {
     step.message=job.message;job.provider_tasks=Object.entries(job._media.video).map(([key,item])=>({id:item.id,provider:'happywan',status:item.status,mode:item.mode,...(segmented?{scene_id:key}:{})}));
     await checkpoint(env,job);return segmented?step.completed===step.total:Boolean(receipt.completed);
   }
+  function dialogueDuration(draft,scene,seconds,reused=false){
+    const padded=Math.round((seconds+.24)*1000)/1000;
+    // The silence at the end is optional. Keep the whole spoken reference
+    // even when its measured length leaves less than 240 ms of headroom.
+    if(CloudStoryCraft.flexibleDrama(draft))return Math.min(45,padded);
+    return reused?Math.max(Number(scene.duration)||0,padded):padded;
+  }
   async function mediaVoiceStep(env,job,step){
     const draft=job._draft,options=job.options||{},scenes=(draft.scenes||[]).filter(scene=>(!options.scene_id||scene.id===options.scene_id)&&(!options.scene_ids||options.scene_ids.includes(scene.id)));
     if(!scenes.length)fail('请先生成分镜，再为台词配音。');
@@ -1479,9 +1555,9 @@ export const CloudJobs = (() => {
     const voiceText=spokenText(scene,actor);if(!voiceText)fail('分镜台词为空。');
     if(isBJob(job))await checkBeforeMedia(env,job);
     if(isBJob(job)){
-      if(usesHappyWan(job.kind,options))await happywanPlan(env,draft,options);
+      // Advance already validated the full plan for this voice step.
       const sourceAudioId=scene.audio_asset_id||scene.reference_audio_asset_id,existing=sourceAudioId&&await CloudDB.get(env,'assets',sourceAudioId);
-      if(await reusableDialogue(existing,scene,actor,config,env,draft)){scene.audio_asset_id=existing.id;scene.audio_duration=Number(existing.duration);scene.duration=Math.max(Number(scene.duration)||0,Number(existing.duration)+.24);job._media.voice[scene.id]={completed:true,asset_id:existing.id,duration:Number(existing.duration),voice_fingerprint:existing.voice_fingerprint,reused:true};const count=scenes.filter(s=>job._media.voice[s.id]?.completed).length;step.completed=count;step.total=scenes.length;step.message=`已准备 ${count}/${scenes.length} 段对白（复用匹配音轨）`;job.message=step.message;await checkpoint(env,job);return count===scenes.length;}
+      if(await reusableDialogue(existing,scene,actor,config,env,draft)){scene.audio_asset_id=existing.id;scene.audio_duration=Number(existing.duration);scene.duration=dialogueDuration(draft,scene,scene.audio_duration,true);job._media.voice[scene.id]={completed:true,asset_id:existing.id,duration:Number(existing.duration),voice_fingerprint:existing.voice_fingerprint,reused:true};const count=scenes.filter(s=>job._media.voice[s.id]?.completed).length;step.completed=count;step.total=scenes.length;step.message=`已准备 ${count}/${scenes.length} 段对白（复用匹配音轨）`;job.message=step.message;await checkpoint(env,job);return count===scenes.length;}
     }
     if(!isBJob(job))retiredProduction();
     if(!config.api_key||!config.model)fail('请先保存配音服务密钥并获取模型。');
@@ -1493,10 +1569,14 @@ export const CloudJobs = (() => {
     const url=await output(env,key,data,audio.mime||'audio/mpeg');
     const asset=await CloudDB.put(env,'assets',{id:`${job.id}_voice_${index+1}`,name:`${actor.name}_${String(index+1).padStart(2,'0')}_固定音色.${ext}`,kind:'audio',mime:audio.mime||'audio/mpeg',url,storage_key:key,duration,width:0,height:0,size:data.length,origin:'ai-voice',actor_id:actor.id,scene_id:scene.id,project_id:job.project_id,text:voiceText,voice_id:audio.voice_id,model:audio.model||voice_profile.model,voice_profile,voice_fingerprint,request_id:audio.request_id,metadata_status:measured?'audio_frames':'provider_duration',created_at:now()});
     if(!await freshActive(env,job))return false;
-    scene.text=voiceText;scene.caption=voiceText;scene.audio_asset_id=asset.id;scene.audio_duration=duration;scene.duration=Math.round((duration+.24)*1000)/1000;
+    scene.text=voiceText;scene.caption=voiceText;scene.audio_asset_id=asset.id;scene.audio_duration=duration;scene.duration=dialogueDuration(draft,scene,duration);
     job._media.voice[scene.id]={completed:true,asset_id:asset.id,duration,voice_fingerprint,request_id:audio.request_id,usage:audio.usage||null};job._assets ||= [];job._assets.push(asset);delete job._external_inflight;
     const complete=scenes.filter(item=>job._media.voice[item.id]?.completed).length;step.message=`已生成 ${complete}/${scenes.length} 段真实配音`;step.completed=complete;step.total=scenes.length;job.message=step.message;await checkpoint(env,job);
     if(isBJob(job)&&duration<2){job._media.voice[scene.id].invalid_happywan_reference=true;await checkpoint(env,job);fail('此段配音不足 HappyWan 要求的 2 秒，已保存音频且不会自动重做。请调整该句或句尾停顿后只重做此镜头配音，再检查真实时长。');}
+    if(isBJob(job)&&duration>45&&CloudStoryCraft.flexibleDrama(draft)){
+      job._media.voice[scene.id].invalid_happywan_reference=true;await checkpoint(env,job);
+      fail(`第 ${index+1} 句实测配音超过 45 秒。已保留音频，请把这句分成同一人物连续说的两个镜头。`);
+    }
     return complete===scenes.length;
   }
   async function mediaVideoStep(env,job,step){
@@ -1697,6 +1777,7 @@ export const CloudJobs = (() => {
     if(job.drama_requires_rewrite)fail('上一稿没有通过短剧对白检查，请重新写双人短剧。',409);
     if(job._external_inflight||job.diagnostics?.uncertain_external_request)fail('上次媒体服务提交结果尚未确认，请先核对服务商记录，不能直接重复提交。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.video||{}).some(receipt=>['expired','unknown'].includes(receipt.status)))fail('HappyWan 原任务已超过查询期限；任务 ID 已保留，不能通过重试自动创建第二个付费任务。请先在服务商核对原成片；确需重做时请新建制作任务。',409);
+    if(job.options?.video_engine==='happywan'&&Object.values(job._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference&&receipt.duration>45))fail('有一句配音超过 45 秒，直接重试不能修复。请把这句分成两个镜头后重新制作。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference))fail('已生成的对白不足 2 秒，直接重试不能修复且可能重复计费。请另存 B 版并扩写该句后重新制作。',409);
     if(job.kind==='publish')fail('B 版工作台已移除外部发布，请下载成片后按需发布。',410);if(job.kind==='render')fail('请在导出面板重新合成成片。');
     if(!job.steps&&Object.hasOwn(input,'script_action'))fail('这条任务没有可调整的脚本。',409);
@@ -1721,6 +1802,7 @@ export const CloudJobs = (() => {
     if(source.recovery_job_id){const existing=await CloudDB.get(env,'jobs',source.recovery_job_id);if(existing)return publicJob(existing);fail('恢复任务记录不完整，请刷新后重试。',409);}
     if(!['pipeline','voice','video','script'].includes(source.kind)||!['failed','cancelled'].includes(source.status)||!source._draft||!Array.isArray(source.steps))fail('仅已暂停且保留了制作草稿的生产任务可以另存继续。',409);
     if(source._external_inflight||source.diagnostics?.uncertain_external_request)fail('上次付费调用结果仍未确认，请先核对服务商任务，避免重复生成。',409);
+    if(source.options?.video_engine==='happywan'&&Object.values(source._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference&&receipt.duration>45))fail('有一句配音超过 45 秒，保留原步骤继续不能修复。请把这句分成两个镜头后重新制作。',409);
     if(source.options?.video_engine==='happywan'&&Object.values(source._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference))fail('此任务含不足 2 秒的对白，保留原步骤继续不能修复。请另存 B 版并扩写台词后重新制作。',409);
     const upgraded={kind:source.kind,steps:clone(source.steps)};upgradeScriptSteps(upgraded,source._draft);
     const stepIndex=Number(source.step_index)||0;if(stepIndex>=upgraded.steps.length)fail('所有生成步骤已经完成，请直接导出已有项目。',409);
@@ -1775,6 +1857,11 @@ export const CloudJobs = (() => {
   }
   function bOptions(kind,input={}) {
     const options=validateOptions(clone(input));
+    if(options.original_drama_job_id!==undefined||options.original_drama_text!==undefined){
+      if(kind!=='script'||options.source_creative_job_id||options.original_drama_text!==undefined&&options.original_drama_job_id!==undefined)fail('只能选择一份短剧原稿来写剧本。');
+      if(options.original_drama_job_id!==undefined&&!/^[\w-]{1,128}$/.test(typeof options.original_drama_job_id==='string'?options.original_drama_job_id:''))fail('短剧原稿编号无效。');
+      if(options.original_drama_text!==undefined&&(typeof options.original_drama_text!=='string'||options.original_drama_text.length>4000||!options.original_drama_text.trim()||options.original_drama_text.includes('\0')))fail('短剧原稿须为 1–4000 字的完整文本。');
+    }
     if(options.video_engine&&options.video_engine!=='happywan'||options.happywan_mode&&options.happywan_mode!=='audio_track'||options.voice_reference_assets)fail('工作台已统一为 HappyWan B 完整对白制作；旧引擎与 A 模式不再创建新任务。',410);
     if(['topics','script','discussion','creative','pipeline'].includes(kind)){
       if(options.mode==='local')fail('模板生成入口已移除，请使用 AI 创作或直接编辑对白。',410);
@@ -1836,10 +1923,19 @@ export const CloudJobs = (() => {
     if(payload.expected_revision!==undefined&&payload.expected_revision!==project.revision)throw revisionConflict(payload.expected_revision,project,'项目已变化，请保存后重新制作。');
     // Resolve the text job, never media permissions, from the adopted parent
     // turn. Do this before casting: a host-only snapshot cannot add a co-star.
+    if(options.original_drama_job_id||options.original_drama_text){
+      if(!simpleCreator(project,options))fail('请在简洁创作中使用短剧原稿。');
+      if(options.original_drama_job_id){
+        const original=await CloudDB.get(env,'jobs',options.original_drama_job_id);
+        if(!original||original.project_id!==project.id||original.kind!=='creative'||original.status!=='completed'||original.result?.stale||!original.result?.reply)fail('原稿不属于这个作品或已经不可用。',409);
+        options.original_drama_text=original.result.reply;
+      }
+      if(!CloudDramaWriting.isDraft(options.original_drama_text))fail('这份回复没有完整的角色对白，请选择原版剧本。',409);
+    }
     if(simpleCreator(project,options)&&['script','topics'].includes(payload.kind)){
       const parent=source?.options;
       const history=parent?.conversation_context?.length?parent.conversation_context:options.conversation_context;
-      const requested=CloudStoryCraft.requestedFormat({
+      const requested=options.original_drama_text?'短剧':CloudStoryCraft.requestedFormat({
         user_message:parent?.user_message||options.user_message,
         conversation_context:history,
         revision_note:source?.result?.next_action?.options?.revision_note||options.revision_note
@@ -1852,6 +1948,11 @@ export const CloudJobs = (() => {
       if(requested)options.format=requested;
       if(payload.kind==='script'&&options.format)project.format=options.format;
       if(['短剧','情景剧','漫剧'].includes(requested))options.content_type='business_story';
+      if(payload.kind==='script'&&CloudStoryCraft.flexibleDrama(project,options)&&!options.original_drama_text){
+        if(parent?.user_message)project._drama_request=parent.user_message;
+        const adopted=CloudDramaWriting.adopt(source,options);
+        if(adopted)options.original_drama_text=adopted;
+      }
     }
     const scopeOverrides=contentScopeOverrides(project,options);
     if(Object.keys(scopeOverrides).length){
@@ -1889,7 +1990,8 @@ export const CloudJobs = (() => {
     }
     if(payload.kind==='voice'){
       const scenes=(project.scenes||[]).filter(scene=>!options.scene_id||scene.id===options.scene_id);
-      if(!scenes.length||scenes.length>10)fail('请准备 1–10 段角色对白后再生成参考配音。');
+      const limit=CloudStoryCraft.flexibleDrama(project)?60:10;
+      if(!scenes.length||scenes.length>limit)fail('请准备 1–'+limit+' 段角色对白后再生成参考配音。');
       if(scenes.some(scene=>!clean(scene.text)))fail('请补齐每段对白。');
       const configured=(await rawSettings(env)).tts;
       const ctx=await context(env),matching=await Promise.all(scenes.map(scene=>{const actor=CloudCreative.actorFor(project,ctx.actors.find(a=>a.id===scene.actor_id));if(actor)CloudProviders.speechProfile(configured,actor,env);return reusableDialogue(ctx.assets.find(a=>a.id===(scene.audio_asset_id||scene.reference_audio_asset_id)),scene,actor,configured,env,project);})),missing=matching.some(match=>!match);
@@ -1938,9 +2040,9 @@ export const CloudJobs = (() => {
     return result(saved);
   }
   async function clientRender(env,request) {
-    if(Number(request.headers.get('content-length')||0)>42*1024*1024)fail('导出文件超过 40 MB，请降低分辨率或拆分项目。',413);
+    if(Number(request.headers.get('content-length')||0)>97*1024*1024)fail('导出文件超过 96 MB，请调整导出分辨率。',413);
     const form=await request.formData(),file=form.get('file'),id=String(form.get('project_id')||''),expected=Number(form.get('expected_revision'));
-    if(!file||typeof file.arrayBuffer!=='function'||!file.size||file.size>40*1024*1024)fail('请上传 40 MB 以内的实际视频文件。',413);
+    if(!file||typeof file.arrayBuffer!=='function'||!file.size||file.size>96*1024*1024)fail('请上传 96 MB 以内的实际视频文件。',413);
     let metadata;try{metadata=JSON.parse(String(form.get('metadata')||'{}'));}catch{fail('导出参数格式无效。');}
     if(!isObject(metadata)||!['browser-webm','browser-mp4','browser-frame-mp4'].includes(metadata.renderer))fail('仅接受浏览器实际合成或录制的 WebM 或 MP4 视频文件。');
     const exportEngine=metadata.renderer==='browser-frame-mp4'?'frame':'realtime',renderMode=exportEngine==='frame'?'frame-by-frame':'realtime';
@@ -1954,6 +2056,7 @@ export const CloudJobs = (() => {
     const countStats=new Set(['encoded_video_frames','encoded_audio_packets','audio_sample_rate','audio_sample_frames']);
     const renderStats=Object.fromEntries(['target_fps','canvas_draws','total_draw_ms','max_draw_ms','seek_count','recording_elapsed_ms','progress_updates','video_warmup_ms','first_video_start_wait_ms','max_video_start_wait_ms','initial_video_lead_ms','total_seek_wait_ms','max_seek_wait_ms','max_video_clock_drift_ms','presented_frame_samples','presented_lag_mean_ms','presented_lag_max_ms','presented_lead_max_ms','sync_threshold_ms','encoded_video_frames','encoded_audio_packets','audio_sample_rate','audio_sample_frames','max_encode_wait_ms','source_frame_error_max_ms','source_frame_error_mean_ms','output_duration_seconds','timeline_duration_seconds'].filter(key=>typeof metadata.render_stats?.[key]==='number'&&Number.isFinite(metadata.render_stats[key])&&metadata.render_stats[key]>=0&&metadata.render_stats[key]<=1e9&&(!countStats.has(key)||Number.isInteger(metadata.render_stats[key]))).map(key=>[key,metadata.render_stats[key]])),renderDiagnostics=Object.keys(renderStats).length?{render_stats:renderStats}:{};
     const project=await requireProject(env,id);if(!Number.isInteger(expected)||project.revision!==expected)fail('导出期间项目已变更。文件未登记到当前版本，请保存本地副本或重新导出。',409);
+    if(file.size>40*1024*1024&&!CloudStoryCraft.flexibleDrama(project))fail('请上传 40 MB 以内的实际视频文件。',413);
     const bytes=new Uint8Array(await file.arrayBuffer());
     const webm=bytes.length>=4&&bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3,mp4=bytes.length>=12&&String.fromCharCode(...bytes.subarray(4,8))==='ftyp';
     if(container==='webm'?!webm:!mp4)fail('上传文件格式与声明的导出容器不一致。');

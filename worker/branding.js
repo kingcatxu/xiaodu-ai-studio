@@ -62,7 +62,8 @@ export const CloudBranding = (() => {
     if (CloudStoryCraft.modern(project)) {
       const story=project.scenes.filter(scene=>!['intro','outro'].includes(scene.brand_role));
       const removedLegacyBookends=story.length!==project.scenes.length;
-      if(story.length>10)throw Object.assign(new Error('每段制作最多 10 段对白，请分段安排。'),{status:400});
+      const limit=CloudStoryCraft.flexibleDrama(project)?60:10;
+      if(story.length>limit)throw Object.assign(new Error(limit===60?'每部短剧最多 60 个分镜。':'每段制作最多 10 段对白，请分段安排。'),{status:400});
       project.scenes=story.map(scene=>{const next={...scene};delete next.brand_role;delete next.brand_bookends_version;return next;});
       if(snapshot)for(const scene of project.scenes)if(!scene.generated_video)scene.asset_id=project.settings.actor_visual_snapshots?.[scene.actor_id]?.portrait_asset_id||scene.asset_id;
       project.script={...(project.script||{}),...(removedLegacyBookends?{hook:'',body:project.scenes.map(scene=>`${(ctx.actors||[]).find(item=>item.id===scene.actor_id)?.name||scene.actor_id}：${scene.text}`).join('\n'),cta:''}:{}),story_workflow_version:2,brand_bookends_version:2};

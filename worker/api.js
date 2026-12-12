@@ -249,8 +249,9 @@ export const CloudAPI = (() => {
     const origin = request.headers.get('origin');
     if ((origin && origin !== new URL(request.url).origin) || request.headers.get('sec-fetch-site') === 'cross-site') fail(403, '已阻止跨站写入请求。');
     const size = Number(request.headers.get('content-length')) || 0;
-    const limit = request.headers.get('content-type')?.includes('multipart/form-data') ? MAX_UPLOAD + 1024 * 1024 : MAX_JSON;
-    if (size > limit) fail(413, `请求过大，单文件最多 ${MAX_UPLOAD / 1024 / 1024} MB。`);
+    const maxFile = new URL(request.url).pathname==='/api/jobs/client-render' ? 96*1024*1024 : MAX_UPLOAD;
+    const limit = request.headers.get('content-type')?.includes('multipart/form-data') ? maxFile + 1024 * 1024 : MAX_JSON;
+    if (size > limit) fail(413, `请求过大，单文件最多 ${maxFile / 1024 / 1024} MB。`);
   }
   async function media(request, env, path) {
     if (!['GET', 'HEAD'].includes(request.method)) return json({ detail:'请求方法不受支持。' }, 405);
@@ -396,7 +397,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.5',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.6',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

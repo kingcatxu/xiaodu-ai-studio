@@ -197,6 +197,9 @@ export const CloudCreative = (() => {
     if(!quotes.length&&selected?.type!=='scene'&&!payload.keep_script_unchanged){
       const format=CloudStoryCraft.requestedFormat(options);
       if(format)payload.requested_format=format;
+      if(['短剧','情景剧','漫剧'].includes(format||project.format)){
+        payload.task+=' 写短剧时在 body 给出可直接排演的完整原稿。每句用演员姓名加冒号单独起行，场景和动作另起一行。先写人物想要的结果，让一个具体物件或数字引出分歧，在追问、反驳和选择中揭开原因，结尾回收细节。用户指定两人就只用两人，不额外安排总结者。时长随剧情分段，不要受默认30秒限制。next_action 选 script 时后续会沿用本文全文，revision_note 只说明要如何打磨。讨论或咨询仍然只回答问题。';
+      }
       payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。短剧中每个主要角色须实际开口回应，不能变成单人讲解。';
     }
     return payload;
