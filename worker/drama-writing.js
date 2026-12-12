@@ -1,4 +1,6 @@
 import { CloudDrama } from './drama.js';
+import { CloudGuestCast } from './guest-cast.js';
+import { CloudStoryCraft } from './story-craft.js';
 
 // Text-only preparation. The story is fixed before any shot is timed, and
 // preparing it never grants permission to submit a voice or video job.
@@ -24,8 +26,16 @@ export const CloudDramaWriting = (() => {
     for(const key of ['shot_count','speech_budget','target_duration_seconds'])delete payload[key];
     payload.drama_production={multipart:true,max_lines:60,part_max_seconds:45,part_max_shots:10,one_continuous_story:true};
     const instructions='先完成有来有回的一场戏，时长由实际对白决定，系统会自动分段再合成一条成片。单段限制只约束制作，不限制全剧。不要把对白缩成结论、口号或提纲。让两个人在同一画面互动，给动作和反应留时间，保留动机、争执、证据、算账的过程和人物自己作出的决定。用人物的动作和最后一次回应收尾。每句按自然呼吸分行，角色 ID 加冒号，导演动作只写在镜头说明。每镜只写一个可见动作和人物反应，跨镜保持位置、道具与情绪。';
-    payload.requirements=instructions+' '+payload.craft_policy.direction+' '+payload.conversion_requirements;
+    payload.requirements=[instructions,payload.craft_policy.direction,payload.conversion_requirements].filter(Boolean).join(' ');
     payload.task+=' '+instructions;
+    if(payload.series_context?.series){
+      payload.drama_production.episode=payload.series_context.episode;
+      payload.task+=' 同一集的分段是拍摄安排，不能每段重新开场。保持人物身份、关系、已经知道的信息以及道具去向。续集从前情造成的新变化进入，核对本集已确认的事实和未解线索。';
+      if(CloudStoryCraft.dualEnding(payload.series_context.series)){
+        payload.drama_production.dual_ending=true;
+        payload.task+=' 两条路合成同一集，逐句演出两次选择和后果。在 story_design.beats 中保持共同起点、payoff、bridge、payoff 的顺序。bridge 对应的分镜标明 scene_cut=true，重置到同一抉择前。';
+      }
+    }
     if(original){
       payload.original_drama_text=original;
       payload.original_script={body:original};
@@ -51,7 +61,7 @@ export const CloudDramaWriting = (() => {
   function exactCast(original,actors){
     const lines=CloudDrama.parse(original);
     const mapped=lines.map(({speaker,text})=>{
-      const matches=actors.filter(actor=>[actor.id,actor.name,short(actor.name)].includes(speaker));
+      const matches=actors.filter(actor=>[actor.id,actor.name,short(actor.name),...CloudGuestCast.aliases(actor.id)].includes(speaker));
       return matches.length===1?{speaker:matches[0].id,text}:null;
     });
     return mapped.length&&mapped.every(Boolean)?mapped:null;

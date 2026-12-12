@@ -23,8 +23,8 @@ test('private studio validates the shot editor, keeps profile previews transient
  }
  const state=await call('bootstrap');
  assert.deepEqual(state.acting_emotions,CloudPerformance.emotions);
- assert.equal(state.actors.filter(a=>a.active_visual_version_id.endsWith('_cinema_v6')).length,5);
- assert.equal(new Set(state.actors.map(a=>a.acting_profile.voice)).size,18);
+ assert.equal(state.actors.filter(a=>a.active_visual_version_id.endsWith('_cinema_v6')).length,12);
+ assert.equal(new Set(state.actors.map(a=>a.acting_profile.voice)).size,25);
  const scene={id:'scene_test',actor_id:'doctorTang',visible_actor_ids:['doctorTang','xiaodu'],text:'请再看一眼。',duration:4,
    direction:{emotion:'担忧',intensity:3,motivation:'想提醒小都核对名单'}};
  for(const invalid of [{emotion:'未知'},{intensity:6},{intensity:0},{intensity:2.5},{intensity:'1'},{motivation:'字'.repeat(101)}]){

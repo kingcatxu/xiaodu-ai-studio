@@ -212,7 +212,7 @@ test('TTS discovery keeps live actor bindings and official unbound options disti
   const vivi={id:'zh_female_vv_uranus_bigtts',name:'Vivi 2.0',model:'doubao-seed-tts-2.0',source:'official_protocol',generation_verified:false};
   fakeProviders(t,{discover:async()=>({models:[{id:'doubao-seed-tts-3.0'},{id:'doubao-seed-tts-2.0'}],official_voices:[vivi],voices:[],source:'official_protocol',authenticated:false,permissions_verified:false})});
   let discovery=await api(env,'/api/settings/discover',{provider:'tts'});
-  assert.equal(discovery.voices.filter(v=>v.source==='workspace_roster').length,18);assert.deepEqual(discovery.voices.find(v=>v.id===vivi.id),vivi);
+  assert.equal(discovery.voices.filter(v=>v.source==='workspace_roster').length,25);assert.deepEqual(discovery.voices.find(v=>v.id===vivi.id),vivi);
   const actor=await CloudDB.get(env,'actors','xiaodu');actor.voice={...actor.voice,voiceId:vivi.id,model:vivi.model,label:'小都 Vivi'};await CloudDB.put(env,'actors',actor);
   discovery=await api(env,'/api/settings/discover',{provider:'tts'});
   assert.equal(discovery.voices.filter(v=>v.id===vivi.id).length,1);const bound=discovery.voices.find(v=>v.id===vivi.id);

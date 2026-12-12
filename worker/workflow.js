@@ -40,7 +40,7 @@ export const CloudWorkflow = (() => {
       visuals:Object.fromEntries(Object.entries(settings.actor_visual_snapshots||{}).filter(([id])=>cast.has(id)))};
     if(stage==='storyboard')return board;
     return {board,width:project.width,height:project.height,fps:project.fps,clips:project.clips || [],
-      settings:Object.fromEntries(Object.entries(settings).filter(([key]) => !['theme','safe_area','timeline_zoom','playhead','library_collapsed'].includes(key)))};
+      settings:Object.fromEntries(Object.entries(settings).filter(([key]) => !['theme','safe_area','timeline_zoom','playhead','library_collapsed','series','series_version'].includes(key)))};
   }
   async function fingerprint(project,stage) {
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable(input(project,stage))));

@@ -1,3 +1,5 @@
+import { CloudGuestCast } from './guest-cast.js';
+import { CloudSeries } from './series.js';
 import { CloudDB } from './db.js';
 import { CloudJobs } from './jobs.js';
 import { CloudEffects } from './effects.js';
@@ -66,10 +68,10 @@ export const CloudAPI = (() => {
     if (collection === 'projects' && value.deleted_at && !includeDeleted) fail(410, '作品已移入已删除，请先恢复后再操作。');
     return value;
   }
-  const actorPresentation=actor=>({...actor,acting_profile:CloudPerformance.profile(actor.id)});
+  const actorPresentation=actor=>({...actor,aliases:CloudGuestCast.aliases(actor.id),relationship:CloudSeries.relationship(actor.id),acting_profile:CloudPerformance.profile(actor.id)});
   async function projectPresentation(env, project) {
     const [enriched,conversation,actors]=await Promise.all([CloudWorkflow.enrich(project),CloudDB.get(env,'conversation_metadata',project.id),CloudDB.list(env,'actors')]);
-    return {...CloudJobs.withPerformance(enriched,actors),...CloudDB.conversationFields(conversation)};
+    return {...CloudJobs.withPerformance(enriched,actors),series_memory:await historyFor(env,project),...CloudDB.conversationFields(conversation)};
   }
   async function projectListPresentation(env, projects) {
     const conversations=new Map((await CloudDB.list(env,'conversation_metadata')).map(row=>[row.project_id||row.id,row]));
@@ -115,7 +117,7 @@ export const CloudAPI = (() => {
       if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
       if ('cast_actor_ids' in settings) {
         const ids=new Set((await CloudDB.list(env,'actors')).map(actor=>actor.id));
-        if(!Array.isArray(settings.cast_actor_ids)||settings.cast_actor_ids.length>18||settings.cast_actor_ids.some(id=>typeof id!=='string'||!ids.has(id))||new Set(settings.cast_actor_ids).size!==settings.cast_actor_ids.length)fail(400,'手动参演名单包含未知或重复演员。');
+        if(!Array.isArray(settings.cast_actor_ids)||settings.cast_actor_ids.length>25||settings.cast_actor_ids.some(id=>typeof id!=='string'||!ids.has(id))||new Set(settings.cast_actor_ids).size!==settings.cast_actor_ids.length)fail(400,'手动参演名单包含未知或重复演员。');
       }
       if ('effects_style' in settings && !['auto','subtle','story','off'].includes(settings.effects_style)) fail(400, '未知的场景特效风格。');
       if ('effects_brief' in settings) text(settings.effects_brief, '特效要求', 1000);
@@ -125,7 +127,7 @@ export const CloudAPI = (() => {
         const actors=new Map((await CloudDB.list(env,'actors')).map(actor=>[actor.id,actor]));
         if('presenter_actor_id'in settings&&!actors.has(settings.presenter_actor_id))fail(400,'主讲人物不存在。');
         if('actor_voice_overrides'in settings){
-          if(!object(settings.actor_voice_overrides)||Object.keys(settings.actor_voice_overrides).length>18)fail(400,'本片声音配置无效。');
+          if(!object(settings.actor_voice_overrides)||Object.keys(settings.actor_voice_overrides).length>25)fail(400,'本片声音配置无效。');
           for(const[id,voice]of Object.entries(settings.actor_voice_overrides)){
             if(!actors.has(id))fail(400,'本片声音引用了未知人物。');allowed(voice,new Set(['label','voiceId','model','speed','volume','pitch']),'本片声音配置包含未知字段。');
             for(const key of ['label','voiceId','model'])if(key in voice)text(voice[key],'声音参数',200);
@@ -133,7 +135,7 @@ export const CloudAPI = (() => {
             if('pitch'in voice)number(voice.pitch,'声音音调',-12,12);
           }
         }
-        if('actor_performance_overrides'in settings){if(!object(settings.actor_performance_overrides)||Object.keys(settings.actor_performance_overrides).length>18)fail(400,'本片表演配置无效。');for(const[id,value]of Object.entries(settings.actor_performance_overrides)){if(!actors.has(id))fail(400,'本片表演引用了未知人物。');text(value,'表演要求',600);}}
+        if('actor_performance_overrides'in settings){if(!object(settings.actor_performance_overrides)||Object.keys(settings.actor_performance_overrides).length>25)fail(400,'本片表演配置无效。');for(const[id,value]of Object.entries(settings.actor_performance_overrides)){if(!actors.has(id))fail(400,'本片表演引用了未知人物。');text(value,'表演要求',600);}}
       }
       if ('subtitle_color' in settings && !/^#[0-9a-f]{6}$/i.test(settings.subtitle_color)) fail(400, '字幕颜色须为六位十六进制颜色。');
       for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'brand_motto', 'brand_ai_label', 'show_title', 'library_collapsed', 'script_needs_rewrite']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
@@ -186,9 +188,82 @@ export const CloudAPI = (() => {
     return patch;
   }
   const projectFields = value => Object.fromEntries(Object.entries(value).filter(([key]) => PROJECT_FIELDS.has(key)));
-  async function newProject(env, payload, { historicalImport = false, idempotentId = null } = {}) {
+  function episodeFields(value){
+    if(value===null)return null;
+    allowed(value,new Set(['id','episode','parent_id','facts','threads','branch']),'系列设定包含未知字段。');
+    if(!CloudSeries.find(value.id))fail(400,'请选择现有系列。');
+    const {id,episode=1,parent_id=null,facts='',threads=''}=value;
+    number(episode,'集数',1,99999,true);
+    if(episode>1)text(parent_id,'前作编号',128,true);
+    else if(parent_id!==null)fail(400,'首集不能指定前作。');
+    if(value.branch!==undefined&&(id!=='fork'||!parent_id||!['A','B'].includes(value.branch)))fail(400,'请选择有效的前集结局。');
+    return {id,episode,parent_id,...(value.branch?{branch:value.branch}:{}),facts:text(facts,'本集事实',600).trim(),threads:text(threads,'待收伏笔',600).trim()};
+  }
+  const historyFor=(env,project)=>CloudSeries.memory(project,id=>CloudDB.get(env,'projects',id));
+  function seriesRevision(current,expected){
+    if(expected!==undefined&&expected!==(current.settings?.series_version||0))fail(409,'系列设定已经变更，请重新打开后再编辑。');
+  }
+  async function nextEpisode(env,sourceId,input){
+    allowed(input,new Set(['request_id','expected_revision','expected_series_version','series_id','branch']),'续集参数无效。');
+    if(typeof input.request_id!=='string'||!/^[-\w]{1,128}$/.test(input.request_id))fail(400,'缺少续集请求编号。');
+    const source=await get(env,'projects',sourceId),prior=source.settings?.series;
+    const series=CloudSeries.find(input.series_id??prior?.id);
+    if(!series||prior&&series.id!==prior.id)fail(400,'请选择与前作相同的系列。');
+    if(prior?.id==='fork'?!['A','B'].includes(input.branch):input.branch!==undefined)fail(400,'双结局续集需要指定从前作的结局甲或乙延续。');
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([sourceId,input.request_id])));
+    const id='project_episode_'+Array.from(new Uint8Array(hash).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');
+    const ensureReplay=project=>{
+      if(project.deleted_at)fail(410,'续集已删除，请先恢复。');
+      if(project.settings?.series?.parent_id!==sourceId||project.settings.series.id!==series.id||project.settings.series.branch!==input.branch)fail(409,'本次续集请求与原请求不一致。');
+      return project;
+    };
+    const existing=await CloudDB.get(env,'projects',id);
+    if(existing)return ensureReplay(existing);
+    if(input.expected_revision!==source.revision)fail(409,'前作已有改动，请重新打开后再续写。');
+    seriesRevision(source,input.expected_series_version);
+    if(![source.script?.body,source.script?.hook,source.script?.cta,prior?.facts,prior?.threads].some(s=>typeof s==='string'&&s.trim())&&!source.scenes?.length)
+      fail(400,'前作还没有剧情，先写正文或填入本集事实、伏笔。');
+    const episode=(prior?.episode||1)+1;
+    const settings={creator_mode:'simple',content_type:'business_story',content_region:source.settings?.content_region||'national',
+      narrative_style:source.settings?.narrative_style||'grounded',opening_strategy:'auto',ending_strategy:'auto',
+      production_brief:'续写《'+series.title+'》第'+episode+'集。接住前作留下的选择和代价，延续人物关系，演完这集的新冲突。',
+      series:{id:series.id,episode,parent_id:source.id,...(input.branch?{branch:input.branch}:{}),facts:'',threads:''}};
+    const draft=await newProject(env,{name:series.title+' · 第'+episode+'集',format:'短剧',settings,width:source.width,height:source.height,fps:source.fps},{idempotentId:id,episodeSource:source});
+    return ensureReplay(draft);
+  }
+  async function applySeriesEdit(env,current,patch,expected){
+    const s=patch.settings;
+    if(!s)return;
+    if('series_version' in s){
+      if(s.series_version!==(current.settings?.series_version||0))fail(409,'系列设定已变更，请刷新作品。');
+      delete s.series_version;
+    }
+    if(!('series' in s))return;
+    const next=episodeFields(s.series),prior=current.settings?.series||null;
+    if(same(next,prior)){delete s.series;return;}
+    if(expected===undefined&&current.settings?.series_version)fail(428,'请刷新后再编辑系列设定。');
+    seriesRevision(current,expected);
+    if((next?.episode||1)!==(prior?.episode||1)||(next?.parent_id||null)!==(prior?.parent_id||null)||prior?.branch!==next?.branch||(prior?.parent_id&&prior.id!==next?.id))
+      fail(400,'只能通过续写下一集关联前作，请勿改动已有分支。');
+    if(next?.id!==prior?.id){
+      const children=(await CloudDB.list(env,'projects')).filter(p=>!p.deleted_at&&p.settings?.series?.parent_id===current.id);
+      if(children.some(p=>p.settings.series.id!==next?.id))fail(409,'这部作品已有续集，请保留原系列，避免中断续集记忆。');
+    }
+    s.series=next;
+    s.series_version=(current.settings?.series_version||0)+1;
+  }
+  async function newProject(env, payload, { historicalImport = false, idempotentId = null, episodeSource = null } = {}) {
     const fields = projectFields(payload);
     if(fields.settings!==undefined&&!object(fields.settings))fail(400,'项目设置须为对象。');
+    if(fields.settings){
+      delete fields.settings.series_version;
+      if('series' in fields.settings){
+        const series=episodeFields(fields.settings.series);
+        if(series?.parent_id&&!episodeSource&&!historicalImport)fail(400,'请通过续写下一集关联前作。');
+        // Never follow a project identifier embedded in an uploaded file.
+        fields.settings.series=historicalImport&&series?{id:series.id,episode:1,parent_id:null,facts:series.facts,threads:series.threads}:series;
+      }
+    }
     for(const flag of ['brand_ai_label','brand_motto'])if(fields.settings&&flag in fields.settings&&typeof fields.settings[flag]!=='boolean')fail(400,`${flag} 须为布尔值。`);
     if (!historicalImport && (fields.settings?.video_engine && fields.settings.video_engine !== 'happywan' || fields.settings?.happywan_mode && fields.settings.happywan_mode !== 'audio_track')) fail(410, '工作台已统一为 HappyWan B 完整对白制作；历史作品可查看或另存为 B 版。');
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
@@ -203,6 +278,14 @@ export const CloudAPI = (() => {
     if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
+    if(episodeSource){
+      const record=CloudDB.stamp(project);
+      await env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'projects',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND payload=? AND json_extract(payload,'$.deleted_at') IS NULL)")
+        .bind(record.id,JSON.stringify(record),record.created_at,record.updated_at,episodeSource.id,JSON.stringify(episodeSource)).run();
+      const saved=await CloudDB.get(env,'projects',record.id);
+      if(!saved)fail(409,'前作已变更，请刷新再续写。');
+      return saved;
+    }
     if(idempotentId){const record=CloudDB.stamp(project);await CloudDB.putStatement(env,'projects',record,true).run();const saved=await CloudDB.get(env,'projects',idempotentId);if(saved.deleted_at)fail(410,'本次创建的作品已移入已删除，请先恢复或重新创建。');return saved;}
     return CloudDB.put(env, 'projects', project);
   }
@@ -391,7 +474,7 @@ export const CloudAPI = (() => {
       // GETs, link previews and prefetches must never trigger model charges.
       if (method !== 'POST') return json({detail:'请通过灵感参考生成新内容。'},405,{Allow:'POST'});
       const input=await body(request);
-      allowed(input,new Set(['avoid']),'灵感请求参数无效。');
+      allowed(input,new Set(['avoid','series_id']),'灵感请求参数无效。');
       return json(await CloudInspiration.feed(env,input));
     }
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
@@ -402,7 +485,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.7',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.8',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -426,8 +509,13 @@ export const CloudAPI = (() => {
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
       state.brand_profile = await brandProfile(env);
       state.acting_emotions=CloudPerformance.emotions;
+      state.series_catalog=CloudSeries.catalog;
       state.actors=state.actors.map(actorPresentation);
       if(state.project)state.project=CloudJobs.withPerformance(await CloudWorkflow.enrich(state.project),state.actors);
+      if(state.project){
+        const byId=new Map(state.projects.map(row=>[row.id,row]));
+        state.project.series_memory=await CloudSeries.memory(state.project,id=>byId.get(id));
+      }
       state.jobs=state.jobs.map(job=>job.result?{...job,result:{...job.result,stale:Boolean(job.result.stale||state.project&&job.project_id===state.project.id&&job.result.output_revision&&job.result.output_revision!==state.project.revision)}}:job);
       return json(state);
     }
@@ -443,6 +531,8 @@ export const CloudAPI = (() => {
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
       return json(await projectPresentation(env,await newProject(env,fields,{historicalImport:true})),201);
     }
+    const episodeMatch=/^\/api\/projects\/([^/]+)\/next-episode$/.exec(path);
+    if(episodeMatch&&method==='POST')return json(await projectPresentation(env,await nextEpisode(env,episodeMatch[1],await body(request))),201);
     const conversationMatch=/^\/api\/projects\/([^/]+)\/conversation$/.exec(path);
     if(conversationMatch&&method==='PATCH'){
       const payload=await body(request);
@@ -586,8 +676,11 @@ export const CloudAPI = (() => {
       if (method === 'PATCH') {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
-        const { expected_revision,...patch } = payload; await validateProject(env,patch);
-        const nonCreativeSettings=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed','brand_ai_label','effects_plan']);
+        const { expected_revision,expected_series_version,...patch } = payload;
+        await validateProject(env,patch);
+        await applySeriesEdit(env,current,patch,expected_series_version);
+        const editingSeries=Boolean(patch.settings&&'series_version' in patch.settings);
+        const nonCreativeSettings=new Set(['series','series_version','theme','safe_area','timeline_zoom','playhead','library_collapsed','brand_ai_label','effects_plan']);
         // Old read projections already disable the retired label. Echoing that
         // effective value or refreshing a derived plan alone must not make an
         // in-flight creative job stale. Real export choices still count.
@@ -626,7 +719,7 @@ export const CloudAPI = (() => {
           CloudEffects.apply(planned); patch.settings = planned.settings;
         }
         await validateProject(env,projectFields({...current,...patch}),true);
-        return json(await projectPresentation(env,await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange)));
+        return json(await projectPresentation(env,await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange,editingSeries)));
       }
     }
     match = /^\/api\/projects\/([^/]+)\/restore$/.exec(path);

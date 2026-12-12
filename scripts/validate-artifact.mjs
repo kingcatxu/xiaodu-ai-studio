@@ -68,7 +68,7 @@ async function smokeProductionBundle(worker) {
         scriptCalls++;
         assert.equal(scriptCalls, 1, "Casting and writing must share one model request");
         assert.equal(payload.casting_mode, "auto");
-        assert.equal(payload.actors.length, 18);
+        assert.equal(payload.actors.length, 25);
         assert.ok(payload.actors.some(actor => actor.id === "doctorTang"));
         data = {
           title:"诊所设备维修的误会",

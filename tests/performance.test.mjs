@@ -7,8 +7,8 @@ const {actors}=CloudSeed;
 const shot=(actor_id,text,direction={},visible_actor_ids=[actor_id])=>({actor_id,text,direction,visible_actor_ids});
 const plan=(scenes,settings)=>performance.plan(scenes,actors,settings);
 
-test('all eighteen cast members have distinct acting, movement and vocal habits',()=>{
-  assert.equal(actors.length,18);
+test('all 25 cast members have distinct acting, movement and vocal habits',()=>{
+  assert.equal(actors.length,25);
   for(const field of ['trait','gesture','restraint','voice']){
     const values=actors.map(({id})=>performance.profile(id)[field]);
     assert.ok(values.every(value=>value?.length>4));

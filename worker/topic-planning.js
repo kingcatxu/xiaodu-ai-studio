@@ -1,5 +1,6 @@
 import {buildBrandContext} from './brand-profile.js';
 import {CloudStoryCraft} from './story-craft.js';
+import {CloudSeries} from './series.js';
 
 // Topic planning has a separate creative brief from policy-sensitive script
 // writing. The checks below detect measurable near-duplicates, not all semantic
@@ -43,9 +44,11 @@ function repeatsHistoricalPlot(item,old){
 }
 
 export function buildTopicRequest(ctx={},options={}){
-  const count=countFor(options),scope=scopeFor(options),direction=directionFor(options);
+  const count=countFor(options),direction=directionFor(options);
   const brand_context=buildBrandContext(options);
   const business=brand_context.content_type==='business_story',knowledge=brand_context.content_type==='knowledge_explainer',simpleTalk=simpleTalkFor(options);
+  const series=business&&!simpleTalk&&ctx.series_context?.series;
+  const scope=series?'focused':scopeFor(options);
   const historical=(Array.isArray(ctx.topics)?ctx.topics:[]).filter(item=>item&&text(item.title)).slice(0,100);
   const request={
     task:(business?'创作一批具有不同剧情冲突的经营故事选题。':knowledge?'创作一批先说适用条件、以真实依据为基础的知识选题，每集只解释一个问题。':'围绕已给出的公司、服务与格言创作不同品牌介绍角度，小都单人主讲，不编造情节或案例。')+'输出 JSON {topics:[{title,angle,format,audience,source_ids,category,conflict,story_structure,hook_type,cast_hint,editorial_brief:{audience_situation,viewer_question,opening_image,turn_or_change,payoff,production_note}}]}。editorial_brief 六项均为简短文本，每项不超过 600 字。',
@@ -75,6 +78,16 @@ export function buildTopicRequest(ctx={},options={}){
     existing_topics:historical.map(item=>({title:text(item.title,160),angle:text(item.angle,600),category:text(item.category,80),conflict:text(item.conflict,240),story_structure:text(item.story_structure,80),hook_type:text(item.hook_type,80)})),
     knowledge:(Array.isArray(ctx.knowledge)?ctx.knowledge:[]).slice(0,20).map(item=>({id:item.id,title:text(item.title,160),content:text(item.content,2000),status:item.status,region:item.region,effective_date:item.effective_date,expiry_date:item.expiry_date}))
   };
+  if(series){
+    request.series_context=ctx.series_context;
+    request.task+=' '+CloudSeries.instructions;
+    request.task+=' 这批是同一集的备选故事，各自独立。每个都能承接已确定的关系或上一集造成的后果，不能把其他选题、后续提纲或尚未发生的猜测当成前情。';
+    request.diversity_requirements.cast='cast_hint 用 1 至 3 个中文角色名或职业，结合角色之间已经存在的关系和眼下的利益选人。推荐搭档可调整，不必全员出场。公职、律师等角色只在相关场景出现，不用身份替代证据或冒充官方答复。';
+    if(CloudStoryCraft.dualEnding(series)){
+      request.diversity_requirements.scene_detail+=' '+CloudStoryCraft.forkDirection;
+      request.diversity_requirements.story_structures+=' story_structure 用每个故事引出选择的不同方式，不要给六个故事都标 parallel。';
+    }
+  }
   if(simpleTalk){
     request.creator_mode='simple';request.business_goal=text(options.business_goal||'吸引有需要的客户咨询',600);
     request.simple_creator_brief='用户只说了一句话。你负责找到值得讲的角度：具体是哪类老板遇到什么事、他为什么愿意听、这一集能带走什么方法或新的理解。小都单人自然口播，可借物件和简短例子解释，不安排问答配角。不要给用户返回待填写的导演问卷，不把每个问题都写成补单据、对流水。';
@@ -120,7 +133,7 @@ export function validateTopicBatch(rawTopics,ctx={},options={}){
     return {title,angle,format:simpleTalk?'口播':formats.has(raw.format)?raw.format:formats.has(options.format)?options.format:business?'情景剧':'口播',audience:text(raw.audience||options.audience||'小微企业经营者',120),content_type:brand_context.content_type,content_region:brand_context.content_region,source_ids:Array.isArray(source_ids)?[...new Set(source_ids)]:[],category,conflict,story_structure,hook_type,cast_hint:simpleTalk?['小都']:cast_hint,...(editorial_brief?{editorial_brief}:{})};
   });
   if(issues.length)reject(issues);
-  if(dramatic&&scopeFor(options)==='broad'&&new Set(batch.map(item=>item.category)).size<Math.min(count,6))issues.push(`业务处境重复，本批需要覆盖至少 ${Math.min(count,6)} 个不同业务轴`);
+  if(dramatic&&!ctx.series_context?.series&&scopeFor(options)==='broad'&&new Set(batch.map(item=>item.category)).size<Math.min(count,6))issues.push(`业务处境重复，本批需要覆盖至少 ${Math.min(count,6)} 个不同业务轴`);
   if(dramatic&&new Set(batch.map(item=>item.story_structure)).size<Math.min(count,4))issues.push(`故事结构集中在同一种套路，需要至少 ${Math.min(count,4)} 种`);
   if(new Set(batch.map(item=>item.hook_type)).size<Math.min(count,simpleTalk?2:4))issues.push(`开场方式集中在同一种套路，需要至少 ${Math.min(count,simpleTalk?2:4)} 种`);
   if(count>1&&batch.filter(item=>/^小都说财税\s*(?:之|[:：·—-])/u.test(item.title)).length>1)issues.push('多条标题重复添加栏目名前缀，请直接写具体选题标题');

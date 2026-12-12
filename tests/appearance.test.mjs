@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {CloudDB} from '../worker/db.js';
 import {CloudSeed} from '../worker/seed.js';
+import {CloudGuestCast} from '../worker/guest-cast.js';
 import {CloudAppearance} from '../worker/appearance.js';
 import {CloudCharacterStyles} from '../worker/character-styles.js';
 import {CloudXiaoduHuman} from '../worker/character-human.js';
@@ -20,7 +21,7 @@ async function fixture(){
  return {env,close:async()=>{env.DB.close?.();await rm(directory,{recursive:true,force:true});}};
 }
 
-test('all 18 appearance upgrades keep historical projects, every voice and original art; run only once',async()=>{
+test('legacy appearance upgrades preserve the seven new portraits, history, voices and original art',async()=>{
  const f=await fixture();try{
   const original=await CloudDB.get(f.env,'actors','xiaodu');
   const originals=await CloudDB.list(f.env,'actors');
@@ -38,9 +39,13 @@ test('all 18 appearance upgrades keep historical projects, every voice and origi
   assert.deepEqual(await CloudDB.get(f.env,'assets','portrait_xiaodu'),oldArt);
   assert.equal(actor.visual_versions.length,6);
   assert.match(actor.visual_versions.find(v=>v.id==='xiaodu_urban_v3').look,/女性棕熊/);
-  assert.deepEqual(CloudCharacterStyles.map(s=>s.id).sort(),CloudSeed.actors.map(a=>a.id).sort());
+  assert.deepEqual([...CloudCharacterStyles,...CloudGuestCast.actors].map(s=>s.id).sort(),CloudSeed.actors.map(a=>a.id).sort());
   for(const before of originals){
    const after=await CloudDB.get(f.env,'actors',before.id);
+   if(CloudGuestCast.actors.some(a=>a.id===before.id)){
+    assert.deepEqual(after,before);
+    continue;
+   }
    const recast=['doctorTang','producerSong','foremanDeng','growerDu'].includes(before.id);
    assert.equal(after.active_visual_version_id,before.id==='xiaodu'||recast?before.id+'_cinema_v6':`${before.id}_urban_v3`);
    assert.deepEqual(after.voice,before.voice);
@@ -59,7 +64,7 @@ test('all 18 appearance upgrades keep historical projects, every voice and origi
  }finally{await f.close();}
 });
 
-for(const style of [CloudXiaoduCinema,...CloudSupportingCinema])test(style.id+' is a full resolution RGBA PNG served with matching metadata',async()=>{
+for(const style of [CloudXiaoduCinema,...CloudSupportingCinema,...CloudGuestCast.assets])test(style.id+' is a full resolution RGBA PNG served with matching metadata',async()=>{
  const bytes=await readFile(new URL('../assets/seed/'+style.url.slice('/media/seed/'.length),import.meta.url));
  assert.equal(createHash('sha256').update(bytes).digest('hex'),style.sha256);
  assert.equal(style.mime,'image/png');

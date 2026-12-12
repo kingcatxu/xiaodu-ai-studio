@@ -1,4 +1,5 @@
 import { CloudSeed } from './seed.js';
+import { CloudGuestCast } from './guest-cast.js';
 import { CloudAppearance } from './appearance.js';
 import { CloudWorkflow } from './workflow.js';
 
@@ -55,7 +56,7 @@ export const CloudDB = (() => {
     const stable = item => Array.isArray(item) ? item.map(stable) : item && typeof item === 'object' ? Object.fromEntries(Object.keys(item).sort().map(key => [key,stable(item[key])])) : item;
     return JSON.stringify(stable(value));
   }
-  async function updateProject(env, id, patch, expectedRevision, contentChange = true) {
+  async function updateProject(env, id, patch, expectedRevision, contentChange = true, seriesEdit = false) {
     const current = await get(env, 'projects', id);
     if (!current) throw error(404, '项目不存在。');
     if (current.deleted_at) throw error(410, '作品已移入已删除，请先恢复后再操作。');
@@ -63,6 +64,17 @@ export const CloudDB = (() => {
     const next = { ...current };
     const protectedFields = new Set(['id', 'revision', 'created_at', 'updated_at', 'review_status', 'deleted_at', 'workflow']);
     for (const [key, value] of Object.entries(patch)) if (!protectedFields.has(key)) next[key] = key === 'topic_id' && !value ? null : clone(value);
+    // Story notes have an independent revision. A restore, media edit or
+    // older tab can change the work without reverting its series lineage.
+    if(seriesEdit){
+      if(patch.settings?.series_version!==(current.settings?.series_version||0)+1)
+        throw error(409,'系列设定已变更，请刷新再保存。');
+    }else if(patch.settings){
+      for(const key of ['series','series_version']){
+        if(Object.hasOwn(current.settings||{},key))next.settings[key]=clone(current.settings[key]);
+        else delete next.settings[key];
+      }
+    }
     // Empty topic links and editor-only preferences do not change the produced content.
     // Keep the revision CAS above even when a client submits an equivalent full snapshot.
     CloudWorkflow.reconcile(current,next);
@@ -172,9 +184,28 @@ export const CloudDB = (() => {
       review_status: 'pending', created_at: now(), updated_at: now()
     };
   }
+  const guestMarker='cast_recurring_guests_v1';
+  async function ensureGuestCast(env) {
+    // The old seed marker already exists in established studios. Add only
+    // the seven new actor/portrait pairs and a marker in one transaction.
+    // Keeping existing IDs intact also protects an interrupted rollout or
+    // a user-edited voice when two bootstrap requests arrive together.
+    const db=database(env);
+    if(await db.prepare('SELECT value FROM metadata WHERE key=?').bind(guestMarker).first())return;
+    const statements=[];
+    for(const collection of ['assets','actors']){
+      for(const row of CloudGuestCast[collection])statements.push(putStatement(env,collection,stamp(row),true));
+    }
+    statements.push(db.prepare('INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)').bind(guestMarker,now()));
+    await db.batch(statements);
+  }
   async function ensureSeed(env) {
     const db = database(env);
-    if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) { await CloudAppearance.ensure(env, CloudDB); return; }
+    if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) {
+      await ensureGuestCast(env);
+      await CloudAppearance.ensure(env, CloudDB);
+      return;
+    }
     const statements = [];
     for (const collection of ['actors', 'assets', 'topics', 'knowledge', 'projects']) {
       // Private server starts with the reference cast and no demo conversations.
@@ -183,7 +214,11 @@ export const CloudDB = (() => {
     }
     // INSERT OR IGNORE is safe when two first visits initialize concurrently.
     for (let offset = 0; offset < statements.length; offset += 35) await db.batch(statements.slice(offset, offset + 35));
-    await db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES('seed_version','1')").run();
+    // A new studio has already received the expanded CloudSeed.
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES('seed_version','1')"),
+      db.prepare('INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)').bind(guestMarker,now())
+    ]);
     await CloudAppearance.ensure(env, CloudDB);
   }
   async function invalidateAffected(env, { actor_id, knowledge_id } = {}, extraStatements = []) {

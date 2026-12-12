@@ -792,3 +792,64 @@ body[data-theme="light"] .live-ideas .idea-summary {color: #5a5361;}
 }
 @media (max-width: 980px) {.creative-gallery-grid.live-ideas {grid-template-columns: repeat(2,minmax(0,1fr));}}
 @media (max-width: 520px) {.creative-gallery-grid.live-ideas {grid-template-columns: minmax(0,1fr);gap: 10px;}.live-ideas .inspiration-card {padding: 14px;gap: 4px;}}
+
+/* Series selection, cast and episode notes */
+.chat-composer-tools,#seriesHomeControl,.series-home-trigger {min-width: 0;}
+.series-home-trigger {
+  max-width: 100%;display: flex;align-items: center;gap: 7px;
+  padding: 7px 10px;border-radius: 9px;color: var(--accent);background: var(--accent-soft);
+}
+.series-home-trigger svg {width: 16px;height: 16px;flex: none;}
+.series-home-trigger:hover,.series-actions .series-edit:hover {box-shadow: inset 0 0 0 1px var(--accent);}
+.series-home-trigger span,.series-edit > span {overflow: hidden;white-space: nowrap;text-overflow: ellipsis;}
+.creative-gallery .series-idea-heading {align-items: center;flex-wrap: wrap;}
+.series-idea-heading h2 {margin-right: auto;white-space: nowrap;}
+.series-idea-heading .series-filter {font-size: 14px;min-height: 36px;height: 36px;padding: 5px 9px;max-width: 50%;text-overflow: ellipsis;}
+.series-actions {display: flex;align-items: center;gap: 9px;min-width: 0;}
+.series-actions:empty {display: none;}
+.series-actions .series-edit {flex: 0 1 auto;min-width: 0;background: var(--accent-soft);color: var(--accent);border-color: transparent;}
+.series-actions .series-edit svg {flex: none;}
+.project-card .series-actions {margin: auto 18px 0;padding-top: 16px;flex-wrap: wrap;}
+.project-card .series-actions + .card-actions {padding-top: 0;margin-top: 12px;}
+.creative-work-heading .series-actions {max-width: 53%;flex-shrink: 0;}
+.creative-workspace.has-session .creative-work-title h1 {overflow: hidden;text-overflow: ellipsis;white-space: nowrap;}
+#seriesForm,.series-start {overflow-wrap: anywhere;}
+#seriesForm > h3,.series-start > h3,.series-memory > h3 {margin: 0 0 14px;font-size: 18px;font-weight: 600;}
+#seriesForm textarea {min-height: 76px;}
+#seriesForm .field {gap: 6px;margin-bottom: 14px;}
+#seriesNote {color: var(--text-secondary);line-height: 1.7;margin: 0 0 12px;}
+.series-start .btn {margin-top: 16px;}
+.series-intro,.series-memory {
+  padding: 18px;border-radius: 14px;line-height: 1.7;font-size: 14px;margin-top: 16px;
+  background: linear-gradient(135deg,var(--accent-soft),transparent),var(--bg-elevated);
+}
+.series-intro h3,.series-memory h3 {font-size: 16px;color: var(--text-primary);font-weight: 600;}
+.series-intro p {color: var(--text-secondary);margin: 6px 0 0;}
+.series-intro h4 {margin: 16px 0 8px;font-size: 14px;color: var(--accent);}
+.series-team {display: grid;gap: 10px;padding: 0;margin: 0;list-style: none;}
+.series-team li {display: flex;gap: 12px;align-items: center;}
+.series-team li img {flex: none;width: 50px;height: 58px;object-fit: cover;object-position: center top;border-radius: 10px;background: #eee2d7;}
+.series-team li p {margin: 0;}
+.series-intro details,.series-memory details {border-top: 1px solid var(--border-strong);padding-top: 12px;margin-top: 12px;}
+.series-intro summary,.series-memory summary {cursor: pointer;font-weight: 500;color: var(--text-primary);}
+.series-intro details :is(ol,ul) {margin: 8px 0 0;padding-left: 22px;color: var(--text-secondary);}
+.series-start .series-intro li,.series-start .series-memory dd {font-size: 14px;}
+.series-fork {display: grid;gap: 6px 14px;grid-template-columns: auto 1fr;margin-top: 12px;align-items: center;}
+.series-fork strong {grid-row: 1 / 3;color: var(--accent);}
+.series-fork span {border-left: 2px solid var(--creative-violet);padding-left: 12px;}
+.series-fork span:last-child {border-color: var(--creative-cyan);}
+@media (max-width: 760px) {
+  .creative-work-heading {gap: 6px;}
+  .creative-work-heading .series-actions {max-width: 58%;gap: 6px;}
+  .creative-work-heading .series-actions .btn {font-size: 13px;padding-inline: 7px;}
+  .creative-work-heading .series-actions svg {display: none;}
+  .series-intro,.series-memory {padding: 12px;}
+  .series-home-trigger {padding-inline: 7px;gap: 5px;}
+  .series-idea-heading .series-filter {max-width: 42%;}
+}
+@media (max-width: 500px) {
+  .series-idea-heading .series-filter {order: 3;width: 100%;max-width: 100%;height: 40px;}
+  .creative-work-heading .series-actions {max-width: 63%;}
+  .creative-work-heading .series-actions .btn {padding-inline: 6px;}
+  .series-home-trigger svg:first-child {display: none;}
+}

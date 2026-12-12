@@ -34,7 +34,7 @@ async function login(password){
 try{
   await start();
   assert.equal((await call('/')).status,303);
-  for(const path of ['/api/bootstrap','/app.js','/media/seed/actors/xiaodu-comic-v5.webp','/media/seed/actors/xiaodu-cinema-v6.png'])assert.equal((await call(path)).status,401);
+  for(const path of ['/api/bootstrap','/app.js','/media/seed/actors/xiaodu-comic-v5.webp','/media/seed/actors/xiaodu-cinema-v6.png','/media/seed/actors/guests/taxGu.png'])assert.equal((await call(path)).status,401);
   assert.equal((await form('/account/login',{username:'xiaodu',password:'wrong'})).status,401);
   await login(initial);
   assert.equal((await call('/account')).headers.get('location'),'/');
@@ -49,7 +49,7 @@ try{
   assert.match(index,/data-view="settings"/);
   assert.doesNotMatch(index,/class="statusbar"/);
   const state=await (await call('/api/bootstrap')).json();
-  assert.equal(state.privateAccount,true);assert.equal(state.actors.length,18);
+  assert.equal(state.privateAccount,true);assert.equal(state.actors.length,25);
   assert.deepEqual([state.topics.length,state.projects.length,state.jobs.length],[0,0,0]);
   const project=await (await call('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'独立部署验证',format:'口播'})})).json();
   assert.ok(project.id);

@@ -1,3 +1,5 @@
+import { CloudGuestCast } from './guest-cast.js';
+
 // A shot is planned from its speaker, its visible listeners and earlier beats
 // in the same scene. These are directions for the picture, never spoken copy.
 export const CloudPerformance = (() => {
@@ -22,7 +24,14 @@ export const CloudPerformance = (() => {
     brokerHe:role('条理清楚，核对时一处一处往下走','每确认一项眼神才移向下一处','把差别说清楚，避免照本宣读','眼神在两处细节之间停一下','目光沿着刚才的顺序回看一次'),
     growerDu:role('沉着亲厚，说正事也有家常的节奏','轻轻侧头，想稳了再给答复','稳重有活力，不刻意拖长或扮老','眉心拢住，等半拍才转身','略向前倾，留神听清最后的数'),
     doctorTang:role('平和笃定，先接住情绪再区分疑问和事实','缓缓抬眼，确认人听懂才往下说','关切而不替人慌张，避免用力安慰','目光稳住，肩颈保持放松','停住片刻，让对方把顾虑说完'),
-    producerSong:role('节奏明快，脑中一直在排下一步','眼神先找到接话人，再利落收势','忙也看得见人，避免不停催促','迅速扫视现场，身体随即稳住','把视线从现场收回来，专注听重点')
+    producerSong:role('节奏明快，脑中一直在排下一步','眼神先找到接话人，再利落收势','忙也看得见人，避免不停催促','迅速扫视现场，身体随即稳住','把视线从现场收回来，专注听重点'),
+    taxGu:role('和气又细致，能把一团乱账拆成几个小问题','视线在两处数字间停一拍，再从镜片后抬眼','一次只问一件事，等对方自己讲清业务','抿起嘴角，慢慢吸气再追问','稍稍偏头，留意对方改口的地方'),
+    marketLuo:role('做事严谨，对说法前后的差别特别敏感','眉峰稍提，手掌摊开等人补充','提醒时给人留台阶，避免摆官架子','肩膀沉下来，目光停在矛盾处','低头想一瞬，再回望说话人'),
+    policeShen:role('沉着，先听清经过，尤其留意谁亲眼见过','站稳重心，先与慌张的人平视','不抢答、不吓唬人，给讲述者喘息的空当','下颌收住，放低声量稳住场面','在几个人之间移目，最后看向讲述人'),
+    cityGao:role('爽利务实，善于让双方站到对方的位置看','身体侧让半步，手掌轻引视线','先让双方看到同一个细节，动作不压人','站定收回手，放缓下一步动作','顺着对方指的方向看一眼再回头'),
+    lawyerLin:role('敏锐克制，善于听出承诺里缺失的条件','下巴微侧，问到关键处才直视对方','追问有锋芒，给人组织措辞的时间','眼睑收紧片刻，稳住呼吸再反问','目光专注，听见转折时略抬一侧眉'),
+    laborQin:role('有耐心，习惯让两边按日期把话说全','先听完一句，再用指尖轻点一次','对双方都留出时间，不把询问演成训斥','眉心收紧，手指放平停住','隔着方框眼镜看完一方再转向另一方'),
+    socialSu:role('亲切灵活，擅长从零碎经历里理清先后','手指轻划一小段，抬眼确认对方跟上','碰到难处会放慢，避免笑着敷衍','笑意淡下去，肩颈放松，向前靠一点','眼神随讲述移动，在日期处轻轻点头')
   };
   const other=role('留心眼前的人和事','说到关键处轻抬眼','动作自然，给对方留出反应时间','动作幅度稍收','视线停在说话人身上');
   const part=id=>Object.hasOwn(cast,id)?cast[id]:other;
@@ -46,7 +55,14 @@ export const CloudPerformance = (() => {
     brokerHe:['层次分明，转折处另起气',0],
     growerDu:['家常语调，句末多留半拍',-2],
     doctorTang:['起声舒缓，结论稳稳落下',-1],
-    producerSong:['轻快接续，关键节点前留白',1]
+    producerSong:['轻快接续，关键节点前留白',1],
+    taxGu:['声音清亮，金额与日期分开说',-1],
+    marketLuo:['开口不急，重读不同的字眼',-2],
+    policeShen:['短句沉稳，问完留一口气',-1],
+    cityGao:['起句干脆，提建议时放柔',1],
+    lawyerLin:['语调平稳，条件句前留半拍',-1],
+    laborQin:['低声慢问，时间节点说完整',-2],
+    socialSu:['声音轻快，每一步说完稍停',1]
   };
   const voice=id=>Object.hasOwn(voices,id)?voices[id]:['语速自然，重点前略停',0];
   const profile=id=>({...part(id).profile,voice:voice(id)[0]});
@@ -144,7 +160,7 @@ export const CloudPerformance = (() => {
   // Extract the acting cue for one person only. In "老周皱眉，阿岚忍笑",
   // neither the feeling nor the gesture should leak to the other face.
   function stageCues(direction,who,people){
-    const labels=people.flatMap(({id,name})=>[actorName({name}),id,id==='owner'?'老板':''].filter(Boolean).map(label=>({id,label})))
+    const labels=people.flatMap(({id,name})=>[actorName({name}),id,id==='owner'?'老板':'',...CloudGuestCast.aliases(id)].filter(Boolean).map(label=>({id,label})))
       .sort((a,b)=>b.label.length-a.label.length);
     const cues=new Map(people.map(person=>[person.id,[]]));
     for(const key of ['action','interaction']){

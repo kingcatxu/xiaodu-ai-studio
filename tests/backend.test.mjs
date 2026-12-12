@@ -27,10 +27,10 @@ async function request(env, path, method='GET', data, headers={}) {
 }
 async function read(response) { const text=await response.text();try{return JSON.parse(text);}catch{return text;} }
 
-test('seed is repeatable; bootstrap contains all 18 actors and persistent projects',async()=>{
+test('seed is repeatable; bootstrap contains all 25 actors and persistent projects',async()=>{
   const f=await fixture();try {
     const response=await request(f.env,'/api/bootstrap');assert.equal(response.status,200);const data=await read(response);
-    assert.equal(data.actors.length,18);assert.ok(data.assets.length>=39);assert.equal(data.project.id,'project_demo');assert.equal(data.capabilities.hosted,true);
+    assert.equal(data.actors.length,25);assert.ok(data.assets.length>=39);assert.equal(data.project.id,'project_demo');assert.equal(data.capabilities.hosted,true);
     assert.ok(data.assets.every(asset=>!('path' in asset)));assert.equal(data.capabilities.ffmpeg,false);
     assert.ok(data.actors.find(actor=>actor.id==='xiaodu').voice.voiceId);assert.equal(data.settings.llm?.api_key,undefined);
     const edited=await CloudDB.updateProject(f.env,'project_demo',{name:'持续保存验证'},1);

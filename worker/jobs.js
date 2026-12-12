@@ -1,3 +1,5 @@
+import { CloudGuestCast } from './guest-cast.js';
+import { CloudSeries } from './series.js';
 import { CloudDB } from './db.js';
 import { makeZip, douyinDraft } from '../web/douyin-data.js';
 import { CloudWorkflow } from './workflow.js';
@@ -207,9 +209,14 @@ export const CloudJobs = (() => {
     await CloudDB.put(env,'settings',{id:'workspace',data,secrets:box});
     return settings(env);
   }
-  async function context(env) {
+  async function context(env,story) {
     const [actors,assets,topics,knowledge]=await Promise.all(['actors','assets','topics','knowledge'].map(k=>CloudDB.list(env,k)));
-    return {actors,assets,topics,knowledge};
+    const ctx={actors,assets,topics,knowledge};
+    if(story){
+      const previous=await CloudSeries.memory(story,id=>CloudDB.get(env,'projects',id));
+      ctx.series_context=CloudSeries.context(story,previous);
+    }
+    return ctx;
   }
   function scriptText(script) {
     if(typeof script==='string') return script;
@@ -302,7 +309,7 @@ export const CloudJobs = (() => {
     return {mode,candidates,actor_ids:candidates.map(actor=>actor.id)};
   }
   function actorAliases(actor) {
-    return [...new Set([actor.id,actor.name,String(actor.name||'').replace(/[（(][^）)]*[）)]/g,'').trim()].filter(Boolean))];
+    return [...new Set([actor.id,actor.name,...CloudGuestCast.aliases(actor.id),String(actor.name||'').replace(/[（(][^）)]*[）)]/g,'').trim()].filter(Boolean))];
   }
   function normalizeHostParagraphs(body,actors,hostId='xiaodu'){
     const names=new Set(actors.flatMap(actorAliases));
@@ -682,6 +689,10 @@ export const CloudJobs = (() => {
     }
     if(clean(options.user_message)){requestPayload.user_message=clean(options.user_message,2000);requestPayload.task+=' user_message 是用户本次完整原话，revision_note 可能只是快捷摘要；涉及本次具体要求时以完整原话为准。';}
     if(options.conversation_context?.length){requestPayload.conversation_context=clone(options.conversation_context);requestPayload.task+=' conversation_context 只用于理解“按刚才建议”等指代；未获用户采纳的建议不是已经确认的事实，不新增其中未经提供的品牌事实或政策结论。';}
+    if(ctx.series_context){
+      requestPayload.series_context=ctx.series_context;
+      scriptSystemPrompt+=' '+CloudSeries.instructions;
+    }
     if(multipart)scriptSystemPrompt+=' '+CloudDramaWriting.configure(requestPayload,originalDrama);
     if(modern){
       for(const actor of requestPayload.actors)Object.assign(actor,CloudCreative.actingNotes(actor,project.settings));
@@ -855,6 +866,8 @@ export const CloudJobs = (() => {
   function policyAssertions(text){
     return (String(text||'').match(/[^。！？!?\n]+[。！？!?]?/g)||[]).filter(sentence=>{
       if(/[？?]\s*$/.test(sentence)||/(?:不能|不要|不得|不应|避免).{0,12}(?:宣称|承诺|套用|一律)/.test(sentence))return false;
+      const conclusive=/(?:一律|依法|法定|肯定|必然|必须|一定|应当|直接|自动).{0,10}(?:构成.{1,8}罪|坐牢|判刑|被判|赔偿|退一赔三|支付双倍工资|罚款|拘留)|(?:法第[零一二三四五六七八九十百千万\d]+条|判处有期徒刑|处以罚款|判刑[一二三四五六七八九十\d])/u;
+      if(conclusive.test(sentence)&&!/(?:不一定|不能|并非|不会|未必|不能说|不等于|不代表).{0,12}(?:判|构成|赔偿|坐牢|罚款|拘留|双倍工资)/.test(sentence))return true;
       const policy=/(?:税率|征收率|增值税|所得税|印花税|纳税|申报|缴税|工商|营业执照|注册资本|认缴|实缴|经营许可|社保|公积金|年报)/.test(sentence);
       if(policy&&/\d+(?:\.\d+)?\s*[%％]/.test(sentence))return true;
       if(policy&&/(?:规定|必须|应当|一律|统一|法定|标准|限额|上限|下限|截止|期限|只要|不超过|超过|达到|以内|以下|以上)/.test(sentence)&&/\d+(?:\.\d+)?\s*(?:万元|元|日内|天内|个月|年)/.test(sentence))return true;
@@ -897,7 +910,7 @@ export const CloudJobs = (() => {
       for(const [field,future] of [['expiry_date',false],['effective_date',true]])if(k[field]){const d=String(k[field]).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||Number.isNaN(Date.parse(d)))add('error','SOURCE_DATE_INVALID',`“${k.title}”的日期格式无效。`);else if(future?d>today:d<today)add('error','SOURCE_DATE',`“${k.title}”的${future?'生效':'到期'}日期不适用于当前日期。`);}
     }
     const allText=text+'\n'+scenes.map(s=>s.text||'').join('\n'),contentType=project.settings?.content_type||script.content_type||'business_story',contentRegion=project.settings?.content_region||script.content_region||'national',assertions=policyAssertions(allText),primarySources=verified.filter(officialSource);
-    if(assertions.length&&!primarySources.length)add('error','CLAIM_WITHOUT_SOURCE','文案作出了具体税率、政策门槛或法定义务表述，缺少已人工核验、附政府官网 HTTPS 原文链接和正文的依据。');
+    if(assertions.length&&!primarySources.length)add('error','CLAIM_WITHOUT_SOURCE','文案作出了具体税率、政策门槛、处罚赔偿或法定义务表述，缺少已人工核验、附政府官网 HTTPS 原文链接和正文的依据。');
     else if(!sourceIds.length&&contentType!=='brand_intro')add('warning','NO_SOURCE','脚本未引用知识条目。一般经营剧情可继续；如含具体政策结论，应先补充并核验依据。');
     if(contentType==='knowledge_explainer'&&!primarySources.length)add('error','KNOWLEDGE_SOURCE_REQUIRED','知识讲解需至少一条已人工核验、附政府官网 HTTPS 原文链接和正文的依据；请先补齐资料或改为经营剧情。');
     if(contentType==='knowledge_explainer'||assertions.length){
@@ -984,7 +997,7 @@ export const CloudJobs = (() => {
     CloudWorkflow.reconcile(current,next);
     for(const scene of next.scenes||[]){const restored=restoredMedia.get(scene.id);if(restored){if('media_stale'in restored)scene.media_stale=restored.media_stale;else delete scene.media_stale;}}
 
-    const visualOnly=new Set(['theme','safe_area','timeline_zoom','playhead','library_collapsed']);
+    const visualOnly=new Set(['series','series_version','theme','safe_area','timeline_zoom','playhead','library_collapsed']);
     const content=value=>CloudWorkflow.stable({...Object.fromEntries(['name','format','topic_id','width','height','fps','script','scenes','clips'].map(key=>[key,key==='topic_id'?value[key]||null:value[key]])),settings:Object.fromEntries(Object.entries(value.settings||{}).filter(([key])=>!visualOnly.has(key)))});
     const changed=content(next)!==content(current);
     if(changed){next.revision++;next.review_status='pending';}
@@ -998,7 +1011,12 @@ export const CloudJobs = (() => {
       const current=await requireProject(env,project.id),outcome=clone(result),stale=changedDuringCommit||current.revision!==project.revision;
       let generated;
       if(outcome.project_patch&&!stale){
-        if(outcome.project_patch.settings)for(const key of ['theme','safe_area','timeline_zoom','playhead','library_collapsed'])if(key in (current.settings||{}))outcome.project_patch.settings[key]=current.settings[key];
+        if(outcome.project_patch.settings){
+          for(const key of ['series','series_version','theme','safe_area','timeline_zoom','playhead','library_collapsed']){
+            if(key in (current.settings||{}))outcome.project_patch.settings[key]=current.settings[key];
+            else if(key==='series'||key==='series_version')delete outcome.project_patch.settings[key];
+          }
+        }
         const restored=job.kind==='creative'&&outcome.restored_version_id?await CloudDB.get(env,'versions',outcome.restored_version_id):null;
         generated=generatedProjectSnapshot(current,outcome.project_patch,restored?.project_id===project.id?restored.snapshot:null);outcome.output_revision=generated.next.revision;
       }else{outcome.output_revision=project.revision;outcome.stale=stale;}
@@ -1036,7 +1054,7 @@ export const CloudJobs = (() => {
   async function runJob(env,job) {
     const current=await requireProject(env,job.project_id),project=job._draft||current;job.project_revision=project.revision;job.status='running';job.progress=10;job.message='正在处理项目';await CloudDB.put(env,'jobs',job);
     try {
-      const ctx=await context(env),options=job.options||{},kind=job.kind;let result={};
+      const ctx=await context(env,project),options=job.options||{},kind=job.kind;let result={};
       if(kind==='topics')result={topics:await createTopics(env,ctx,options,project),mode:options.mode||'local',message:options.mode==='ai'?'AI 选题已返回，仍需人工核验。':'模板选题已创建，未调用模型。'};
       else if(kind==='script')result={project_patch:{script:await createScript(env,project,ctx,options),topic_id:options.topic_id||project.topic_id,format:options.format||project.format},mode:options.mode||'local',message:'脚本已更新；现有分镜保持不变，可重新拆分同步。'};
       else if(kind==='storyboard')result={project_patch:storyboard(project,ctx,options),message:'角色对白已根据脚本整理，可继续准备配音与视频。'};
@@ -1674,7 +1692,7 @@ export const CloudJobs = (() => {
       const current=await requireProject(env,job.project_id);if(current.revision!==job.project_revision)throw revisionConflict(job.project_revision,current,'项目已被编辑。任务已暂停，已有模型产物保留在素材库，未覆盖当前项目。');
       job._draft ||= clone(current);job.steps ||= jobSteps(job.kind,current,job.options||{});upgradeScriptSteps(job,job._draft);job.step_index ||= 0;job._media ||= {voice:{},video:{}};const step=job.steps[job.step_index];
       if(!step)fail('任务步骤数据不完整，请重新创建任务。');step.status='running';job.phase=step.kind;job.message=stepLabel(step.kind);await checkpoint(env,job);
-      const options=job.options||{},ctx=await context(env),draft=job._draft;let complete=true;
+      const options=job.options||{},draft=job._draft,ctx=await context(env,['creative','script','topics','discussion'].includes(step.kind)?draft:null);let complete=true;
       // Topics remain private to this job until its guarded final transaction.
       // Later pipeline stages still need the exact selected topic and IDs.
       if(Array.isArray(job._topics)&&job._topics.length){const ids=new Set(job._topics.map(topic=>topic.id));ctx.topics=[...(ctx.topics||[]).filter(topic=>!ids.has(topic.id)),...job._topics];}
@@ -1909,7 +1927,7 @@ export const CloudJobs = (() => {
     if(options.content_region!==undefined&&!['national','shenzhen'].includes(options.content_region))fail('内容地区无效。');
     if(options.topic_scope!==undefined&&!['broad','focused'].includes(options.topic_scope))fail('选题范围须为 broad 或 focused。');
     if(options.duration!==undefined&&(!Number.isFinite(Number(options.duration))||Number(options.duration)<3||Number(options.duration)>600))fail('时长须为 3–600 秒。');
-    if(options.actor_ids!==undefined&&(!Array.isArray(options.actor_ids)||options.actor_ids.length>18||options.actor_ids.some(x=>typeof x!=='string')))fail('参演角色格式无效。');
+    if(options.actor_ids!==undefined&&(!Array.isArray(options.actor_ids)||options.actor_ids.length>25||options.actor_ids.some(x=>typeof x!=='string')))fail('参演角色格式无效。');
     if(options.actor_id!==undefined&&(typeof options.actor_id!=='string'||!options.actor_id||options.actor_id.length>128))fail('参演角色 ID 无效。');
     for(const flag of ['voice','video','render','generate_topic','generate_topics','regenerate_script','regenerate_storyboard'])if(flag in options&&typeof options[flag]!=='boolean')fail('流程开关必须为布尔值。');
     if(options.scene_id!=null&&(typeof options.scene_id!=='string'||options.scene_id.length>128))fail('分镜 ID 无效。');
@@ -1918,7 +1936,7 @@ export const CloudJobs = (() => {
     if(options.video_engine!==undefined&&!['ark','happywan'].includes(options.video_engine))fail('视频引擎须为 ark 或 happywan。');
     if(options.happywan_mode!==undefined&&!['voice_reference','audio_track'].includes(options.happywan_mode))fail('HappyWan 模式无效。');
     if(options.resolution!==undefined&&!['720P','1080P'].includes(options.resolution))fail('HappyWan 分辨率须为 720P 或 1080P。');
-    if(options.voice_reference_assets!==undefined&&(!isObject(options.voice_reference_assets)||Object.keys(options.voice_reference_assets).length>18||Object.entries(options.voice_reference_assets).some(([key,value])=>key.length>100||typeof value!=='string'||!value||value.length>160)))fail('角色声音参考映射格式无效。');
+    if(options.voice_reference_assets!==undefined&&(!isObject(options.voice_reference_assets)||Object.keys(options.voice_reference_assets).length>25||Object.entries(options.voice_reference_assets).some(([key,value])=>key.length>100||typeof value!=='string'||!value||value.length>160)))fail('角色声音参考映射格式无效。');
     return options;
   }
   function bOptions(kind,input={}) {
@@ -1973,7 +1991,7 @@ export const CloudJobs = (() => {
     // Replay the exact paid request before checking a scope that its successful
     // result may already have changed. New requests still validate fresh data.
     if(['creative','discussion'].includes(payload.kind)){
-      const ctx={...await context(env),versions:await CloudDB.list(env,'versions'),quote_sources:await quoteSources(env,options)};
+      const ctx={...await context(env,sourceProject),versions:await CloudDB.list(env,'versions'),quote_sources:await quoteSources(env,options)};
       if(payload.kind==='creative')CloudCreative.request(sourceProject,options,ctx);else buildConversationRequest(sourceProject,options,ctx);
     }
     let source;

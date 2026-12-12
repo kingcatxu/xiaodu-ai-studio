@@ -6,14 +6,18 @@ export const CloudDrama=(()=>{
   const name=value=>String(value||'').replace(/[（(][^）)]*[）)]/g,'').trim().replace(/^xiaodu$/,'小都');
   const field=/^(?:剧名|标题|片名|剧本|剧情|.*短剧|角色|人物|人物介绍|角色介绍|地点|时间|场景|场次|画面|动作|镜头|分镜|音效|字幕|旁白|导演|说明|道具|台词|对白|开场|开头|转场|结尾|尾声|片尾|备注|建议|创作思路|核心冲突|冲突|反转|主题|主角|配角|剧情主线|故事梗概|内容风格|转化设计|单集结构|第[一二三四五六七八九十\d]+幕)[一二三四五六七八九十\d]*$/u;
   const movement=/^(?:一愣|愣住|愣了|走到|走向|快步|拿起|放下|指着|低头|抬头|点头|推门|转身|伸手|掏出|拍了拍|凑近|看了看|看向|互看|对视|沉默|擦着)/;
+  // Outline and branch headings are directions. A season outline must not
+  // be adopted as a multi-speaker draft when the user approves one episode.
+  const heading=/^(?:第[一二三四五六七八九十百零〇\d]+集|EP\d+|分集大纲|集名|本集冲突|本集|前情|上集|下集|伏笔|线索|代价|选择|后果|看点|转折|结局|人物关系|共同起点|同一时刻|回到起点|回到选择前|回到抉择前|(?:分支|结局|选择|路线|走向)[AB一二12甲乙]|第[一二12](?:种结局|条路))$/iu;
   function parse(text){
     const raw=String(text||'').replace(/\*\*|__|\x60/g,'')
       .replace(/\*([^*\n]+)\*/g,'$1')
       .replace(/^[ \t]*(?:[>#*+-]+|\d+[.、])[ \t]*/gm,'')
-      .replace(/【([^：:\n】]{1,16})】(?=\s*[：:])/g,'$1');
+      .replace(/【([^：:\n】]{1,16})】(?=\s*[：:])/g,'$1')
+      .replace(/^([^\r\n：:]{1,14})[：:]/gm,(head,label)=>heading.test(label.replace(/\s/g,''))?'场景：':head);
     // Chat replies may contain newlines, markdown, or a whole scene on one line.
     const labels=[...raw.matchAll(/(?<![^\s。！？!?…；;】”」])([\p{Script=Han}·]{1,7}|[a-zA-Z][\w-]{0,79})[ \t]*(?:[（(][^）)\r\n]{1,50}[）)][ \t]*)?[：:]/gu)];
-    const names=new Set(labels.map(m=>m[1]).filter(label=>!field.test(label)));
+    const names=new Set(labels.map(m=>m[1]).filter(label=>!field.test(label)&&!heading.test(label)));
     const lines=[];
     for(const [i,m] of labels.entries()){
       if(!names.has(m[1]))continue;

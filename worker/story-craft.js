@@ -56,6 +56,8 @@ export const CloudStoryCraft = (() => {
   const narrative = (project,options={}) => (options.content_type || project?.settings?.content_type || project?.script?.content_type || 'business_story') === 'business_story' && (options.format || project?.format || '情景剧') !== '口播';
   const flexibleDrama = (project,options={}) => modern(project) && narrative(project,options) &&
     (options.creator_mode||project?.settings?.creator_mode)==='simple' && ['短剧','情景剧','漫剧'].includes(options.format||project?.format);
+  const dualEnding=series=>series?.id==='fork'||series?.dual===true;
+  const forkDirection='同一组角色回到同一时刻，起点、筹码和限制不变，只改一个选择。先演出第一条路的决定和后果，再用同一物件或动作回到决定之前，演出第二条路付出的代价与不同后果。两种结局各有兑现，不把第二条路写成第一条路的后续，也不许诺必然获利。';
   function policy(project={},options={}) {
     const settings={...project.settings,...options},format=options.format||project.format||'情景剧',type=settings.content_type||project.script?.content_type||'business_story';
     const style=Object.hasOwn(STYLES,settings.narrative_style)?settings.narrative_style:'grounded';
@@ -71,7 +73,10 @@ export const CloudStoryCraft = (() => {
     }[format]||'';
     const openingDirection={cold_open:'首句直接进入事件、关系或行动中的疑问，不先问好或报栏目名。',question:'开头提出一个具体问题或给出有依据的反差，随后兑现解释；不做夸大惊吓。',brand_intro:'自然介绍本片需要的品牌身份与服务，可以一句带过；不强制复用固定问好。',none:'不另加片头，第一句就是正文。'}[opening];
     const endingDirection={payoff:'结尾兑现开头承诺，回收此前线索，并让人物行动、关系或认知发生可见变化。',cliffhanger:'先兑现本集的一个信息点，再由已铺垫的因果留下下一问；不故意省去核心答案。',reflection:'通过动作、回看细节或克制的一句话留下余味，不追加说教。',soft_cta:'先交付可用的答案，再用与本片内容相关的一句轻提醒收束；无需每条都喊关注。',none:'在事件完成或观点交付处干净结束，不另加片尾。'}[ending];
-    return {version:modern(project)?2:1,format,content_type:type,narrative:narrative(project,options),style,style_label:STYLES[style].label,opening,ending,bookends_seconds:modern(project)?0:7,direction:[formatDirection,openingDirection,endingDirection,STYLES[style].direction].filter(Boolean).join(' ')};
+    const plot=narrative(project,options);
+    const direction=[formatDirection,openingDirection,endingDirection,STYLES[style].direction];
+    if(plot&&dualEnding(settings.series))direction.push(forkDirection);
+    return {version:modern(project)?2:1,format,content_type:type,narrative:plot,style,style_label:STYLES[style].label,opening,ending,bookends_seconds:modern(project)?0:7,direction:direction.filter(Boolean).join(' ')};
   }
   function visibleIds(scene) {
     const raw=Array.isArray(scene?.visible_actor_ids)?scene.visible_actor_ids:Array.isArray(scene?.direction?.visible_actor_ids)?scene.direction.visible_actor_ids:[scene?.actor_id];
@@ -126,7 +131,12 @@ export const CloudStoryCraft = (() => {
   }
   function writingGuide(project={},options={}) {
     const p=policy(project,options);
+    const series=project.settings?.series;
     return {
+      ...(p.narrative&&series?.id?{
+        episode:'从 series_context 的关系和本集具体筹码选人，让出场人物各有想争取的东西。续集用旧选择现在造成的麻烦开场，先兑现一条旧伏笔，再从本集后果里引出新问题。不复述上一集，不把尚未发生的提案当事实。',
+        ...(dualEnding(series)?{branches:'story_design.beats 至少标出共同起点、第一条路的 payoff、回到起点的 bridge、第二条路的 payoff，分属不同对白行。bridge 对应镜头 scene_cut=true，画面复现抉择前道具的位置和状态。两次 payoff 分别写出选择、代价与看得见的后果，分支标签不进台词。'}:{})
+      }:{}),
       purpose:p.content_type==='brand_intro'?'用已给品牌事实回答一个具体认识问题；用明确展示、解释范围与自然收束建立认识。':p.content_type==='knowledge_explainer'?'围绕一个问题，先交代适用条件，再展示依据能支持的解释与可执行下一步。':p.narrative?'用人物的行动和后果兑现观众的期待；每句对白至少完成索取、拒绝、试探、选择或回应中的一件事。':'围绕一个具体经营处境讲清发生了什么、人物如何选择和结果如何改变；单人讲述也要有可见细节，不把经营故事自动改成政策课堂。',
       audience:'把“企业经营者”落到一个此刻的处境：他正在等什么、担心失去什么，为什么会认出画面里的小事。',
       causality:p.narrative?'先写可见的触发动作，再写人物的选择与后果；because 指向此前实际出现的动作或信息。转折使用已埋的线索，结尾用动作、关系或理解的变化兑现。':p.content_type==='business_story'?'通过同一经营事件的触发、行动和结果回应开头的问题。单人讲述允许用道具与小动作呈现变化，不为凑结构编政策结论或增加配角。':'先提出需要认识或解释的点，再交代条件、信息或品牌事实，最后给出与开头对应的回答；不要强加冲突、反转或配角。',
@@ -177,6 +187,20 @@ export const CloudStoryCraft = (() => {
       if(p.narrative&&beat.line>1&&['turn','payoff'].includes(beat.role)&&!text(beat.because))add('CRAFT_BEAT_CAUSE_MISSING','warning',`第 ${beat.line} 句的${beat.role==='turn'?'转折':'兑现'}还没有关联前因。`,{field:'story_design.beats',...location,suggestion:'指出前面已经出现的动作、信息或选择；让结尾可以回看，而不是临时增加答案。'});
     }
     const mapped=beats.filter(beat=>beat.line<=lineCount),firstHook=mapped.find(beat=>beat.role==='hook'),firstSetup=mapped.find(beat=>beat.role==='setup'),firstTurn=mapped.find(beat=>beat.role==='turn'),lastPayoff=mapped.filter(beat=>beat.role==='payoff').at(-1);
+    if(p.narrative&&hasDraft&&dualEnding(project.settings?.series)){
+      // Verify observable structure only. No inference that consequences are real.
+      const first=mapped.find(beat=>beat.role==='payoff');
+      const reset=mapped.find(beat=>beat.role==='bridge'&&beat.line>first?.line&&beat.line<lastPayoff?.line);
+      if(!first||first===lastPayoff||!text(first.change)||!text(lastPayoff.change)||text(first.change)===text(lastPayoff.change)){
+        add('CRAFT_FORK_OUTCOMES','warning','双结局还缺两次可区分的结果。',{field:'story_design.beats',suggestion:'在两处兑现镜头分别写明同一人做出的选择、付出的代价和可见后果。'});
+      }else if(!reset){
+        add('CRAFT_FORK_BRIDGE','warning','两种结果之间还没标出回到同一决定的镜头。',{field:'story_design.beats',suggestion:'让相同道具重现，标记过渡节拍，再演出另一个决定。'});
+      }else{
+        const marker=locate(reset.line);
+        const cut=scenes.find(scene=>scene.id===marker.scene_id)?.direction??project.script?.scene_directions?.find(d=>d.line===reset.line);
+        if(cut?.scene_cut!==true)add('CRAFT_FORK_CUT','warning','第二条路需要明确回到选择前的时刻。',{field:'direction.scene_cut',stage:'storyboard',...marker,suggestion:'勾选换场，重置人物、道具和表情。避免把第一个结局带入第二条路。'});
+      }
+    }
     if(firstHook?.line>1)add('CRAFT_HOOK_LATE','warning',`钩子当前标在第 ${firstHook.line} 句，请确认第一画面已经给出继续看的理由。`,{field:'story_design.beats',...locate(firstHook.line),suggestion:'可以前移异常、问题或动作，也可以明确保留铺垫；不要为了提前钩子删除必要条件。'});
     if(p.narrative&&firstTurn?.line>1&&firstSetup&&firstSetup.line>firstTurn.line)add('CRAFT_SETUP_AFTER_TURN','warning','当前节拍把伏笔安排在转折之后。',{field:'story_design.beats',...locate(firstTurn.line),suggestion:'若不是有意倒叙，把可观察线索放在转折前；结果先行也应在后续补全因果。'});
     if(mapped.length&&p.ending!=='none'&&!lastPayoff)add('CRAFT_PAYOFF_BEAT_MISSING','warning','已有节拍表，但尚未标出回应开头的结尾。',{field:'story_design.beats',suggestion:p.narrative?'将最后的选择、动作或情绪落点标为兑现；连载也先交付本集的一点变化。':'将最后的答案、条件归纳或真实品牌信息标为兑现，不必编造反转。'});
@@ -188,5 +212,5 @@ export const CloudStoryCraft = (() => {
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
     return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
 })();

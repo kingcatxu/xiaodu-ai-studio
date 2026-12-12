@@ -56,10 +56,10 @@ test('new projects default to auto without adding the former three-person cast',
   await assert.rejects(call(env,'/api/jobs',{project_id:project.id,kind:'script',options:{casting_mode:'random'}}),error=>error.status===400);
 });
 
-test('auto gives one script call all 18 professional candidates and ignores stale cast IDs',async t=>{
+test('auto gives one script call all 25 professional candidates and ignores stale cast IDs',async t=>{
   const {env,project}=await fixture(t,{settings:{casting_mode:'manual',cast_actor_ids:['xiaodu','owner','accountantChen'],production_brief:'诊所更换设备，维修约定引发误会'}});let calls=0;
   stub(t,{chatJSON:async(config,system,payload)=>{
-    calls++;assert.equal(payload.casting_mode,'auto');assert.equal(payload.actors.length,18);
+    calls++;assert.equal(payload.casting_mode,'auto');assert.equal(payload.actors.length,25);
     const doctor=payload.actors.find(actor=>actor.id==='doctorTang');assert.equal(doctor.role,'诊所负责人');assert.match(doctor.scenes,/医疗设备/);assert.ok(doctor.performance);
     assert.equal(payload.production_brief,'诊所更换设备，维修约定引发误会');assert.equal(payload.topic.angle,payload.production_brief);
     return result(response());
@@ -85,6 +85,35 @@ test('full names, short names and IDs select the same non-default actor without 
   });
 });
 
+test('professional candidates keep their own work context, dialogue, cast ID and portrait in auto mode',async t=>{
+  const stories=[
+    ['taxGu','顾老师','税务局','这张发票和收款记录上的日期怎么不一样？'],
+    ['marketLuo','罗科长','工商局','申请变更的门店是哪一家，旧地址也能给我看看吗？'],
+    ['policeShen','沈警官','公安','别着急，从你接到第一个冒名电话开始说。'],
+    ['cityGao','高队长','城管','你从这边走一遍，推着婴儿车能过去吗？'],
+    ['lawyerLin','林律师','律师','你们合同里的交付时间，后来是谁说可以改的？'],
+    ['laborQin','秦老师','劳动局','请先说清楚，你们争议的工资是哪个月的？'],
+    ['socialSu','苏老师','人社局','你指的是哪一段参保记录，中间换过工作吗？']
+  ];
+  for(const [id,speaker,place,question] of stories)await t.test(id,async t=>{
+    const {env,project}=await fixture(t,{settings:{production_brief:place+'现场对话'}});
+    stub(t,{chatJSON:async(config,system,payload)=>{
+      const professional=payload.actors.find(a=>a.id===id);
+      assert.ok(professional.scenes.includes(place));
+      assert.ok(professional.performance);
+      assert.equal(payload.production_brief,place+'现场对话');
+      return result({...response(id,speaker),title:place+'现场对话',body:speaker+'：'+question+'\n小都：我来帮你把当时发生的事按顺序说清楚。'});
+    }});
+    const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'script'}));
+    assert.equal(job.status,'completed',job.error);
+    const saved=await CloudDB.get(env,'projects',project.id);
+    assert.deepEqual(saved.script.casting.actor_ids,['xiaodu',id]);
+    assert.equal(saved.scenes[1].actor_id,id);
+    assert.equal(saved.scenes[1].text,question);
+    assert.equal(saved.settings.actor_visual_snapshots[id].portrait_asset_id,'portrait_'+id+'_cinema_v6');
+  });
+});
+
 test('missing casting uses only known dialogue names, marks inference and invents no reasons',async t=>{
   const {env,project}=await fixture(t),data=response();delete data.casting;
   stub(t,{chatJSON:async()=>result(data)});
@@ -96,7 +125,7 @@ test('missing casting uses only known dialogue names, marks inference and invent
 test('oral presentation may use XiaoDu alone without inventing supporting actors',async t=>{
   const {env,project}=await fixture(t,{format:'口播'});let payload;
   stub(t,{chatJSON:async(config,system,input)=>{payload=input;return result({title:'一次沟通先讲清楚三件事',body:'今天介绍一次沟通前可以准备的具体问题。',casting:[{actor_id:'xiaodu',reason:'单人讲解无需额外角色。'}],source_ids:[]});}});
-  const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'script'}));assert.equal(job.status,'completed',job.error);assert.equal(payload.actors.length,18);
+  const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'script'}));assert.equal(job.status,'completed',job.error);assert.equal(payload.actors.length,25);
   const saved=await CloudDB.get(env,'projects',project.id);assert.deepEqual(saved.script.casting.actor_ids,['xiaodu']);
 });
 
@@ -111,7 +140,7 @@ test('explicit manual IDs override settings while an explicit auto mode has high
     const {env,project}=await fixture(t,{settings});let payload;
     stub(t,{chatJSON:async(config,system,input)=>{payload=input;return result({title:'小都说明',body:'小都：把经营中的问题说清楚，再决定接下来怎样处理。',casting:[{actor_id:'xiaodu',reason:'主持人说明问题。'}],source_ids:[]});}});
     const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'script',options}));assert.equal(job.status,'completed',job.error);assert.equal(payload.casting_mode,expectedMode);
-    if(expectedIds)assert.deepEqual(payload.actors.map(actor=>actor.id),expectedIds);else assert.equal(payload.actors.length,18);
+    if(expectedIds)assert.deepEqual(payload.actors.map(actor=>actor.id),expectedIds);else assert.equal(payload.actors.length,25);
   });
 });
 
@@ -156,9 +185,9 @@ test('auto doctor pipeline freezes candidates and binds only selected images and
   const doctor=await CloudDB.get(env,'actors','doctorTang'),xiaodu=await CloudDB.get(env,'actors','xiaodu');
   for(const id of ['xiaodu','doctorTang']){const actor=await CloudDB.get(env,'actors',id),asset=await CloudDB.get(env,'assets',actor.portrait_asset_id),key=`uploads/casting/${id}.png`;await env.BUCKET.put(key,new Uint8Array([137,80,78,71]),{httpMetadata:{contentType:'image/png'}});await CloudDB.put(env,'assets',{...asset,url:'/media/'+key,mime:'image/png'});}
   let textCalls=0,submits=0;const speechActors=[];
-  stub(t,{chatJSON:async(config,system,payload)=>{textCalls++;assert.equal(payload.actors.length,18);assert.equal(payload.actors.find(actor=>actor.id==='doctorTang').name,doctor.name);return result({...response(),scene_directions:[{line:1,actor_id:'doctorTang',setting:'诊所设备检修台',action:'唐医生按下设备按钮，再望向故障灯',camera:'设备特写切中景'},{line:2,actor_id:'xiaodu',setting:'同一诊所设备检修台',action:'小都示意先停止设备再联系维修方',camera:'双人中景'}]});},speech:async(config,{actor})=>{speechActors.push(actor.id);return{bytes:wav(),mime:'audio/wav',voice_id:actor.voice.voiceId,model:actor.voice.model||config.model,request_id:'casting-voice-'+speechActors.length};},submitHappyWan:async(config,input)=>{submits++;assert.equal(input.media.filter(item=>item.type==='reference_image').length,2);assert.equal(input.media.filter(item=>item.type==='reference_audio').length,4);assert.match(input.prompt,/唐医生/);assert.match(input.prompt,/诊所设备检修台/);assert.match(input.prompt,/按下设备按钮/);assert.doesNotMatch(input.prompt,/财税咨询工作室/);return{id:'test-casting-paid-receipt',status:'pending',model:config.model};}});
+  stub(t,{chatJSON:async(config,system,payload)=>{textCalls++;assert.equal(payload.actors.length,25);assert.equal(payload.actors.find(actor=>actor.id==='doctorTang').name,doctor.name);return result({...response(),scene_directions:[{line:1,actor_id:'doctorTang',setting:'诊所设备检修台',action:'唐医生按下设备按钮，再望向故障灯',camera:'设备特写切中景'},{line:2,actor_id:'xiaodu',setting:'同一诊所设备检修台',action:'小都示意先停止设备再联系维修方',camera:'双人中景'}]});},speech:async(config,{actor})=>{speechActors.push(actor.id);return{bytes:wav(),mime:'audio/wav',voice_id:actor.voice.voiceId,model:actor.voice.model||config.model,request_id:'casting-voice-'+speechActors.length};},submitHappyWan:async(config,input)=>{submits++;assert.equal(input.media.filter(item=>item.type==='reference_image').length,2);assert.equal(input.media.filter(item=>item.type==='reference_audio').length,4);assert.match(input.prompt,/唐医生/);assert.match(input.prompt,/诊所设备检修台/);assert.match(input.prompt,/按下设备按钮/);assert.doesNotMatch(input.prompt,/财税咨询工作室/);return{id:'test-casting-paid-receipt',status:'pending',model:config.model};}});
   let job=await call(env,'/api/jobs',{project_id:project.id,kind:'pipeline',options:{casting_mode:'auto',duration:30,render:false}});
-  const queued=await CloudDB.get(env,'jobs',job.id);assert.equal(Object.keys(queued._draft.settings.actor_visual_snapshots).length,18);assert.equal(queued.options.actor_ids,undefined);
+  const queued=await CloudDB.get(env,'jobs',job.id);assert.equal(Object.keys(queued._draft.settings.actor_visual_snapshots).length,25);assert.equal(queued.options.actor_ids,undefined);
   assert.deepEqual(await CloudDB.get(env,'projects',project.id),project,'queuing leaves the saved project untouched');
   await CloudDB.put(env,'actors',{...doctor,look:'changed after queue',portrait_asset_id:'missing_new_portrait',active_visual_version_id:'changed_later'});
   for(let n=0;n<15&&submits===0&&['queued','running'].includes(job.status);n++)job=await advance(env,job);

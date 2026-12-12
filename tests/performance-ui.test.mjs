@@ -54,7 +54,7 @@ test('the host leads the full cast and profiles are available before there is a 
   h.run('state.project=null;state.actors=fullCast');
   const dialog=await openCard(h,'actor','chefZhou');
   const cards=h.node('#pageContent').querySelectorAll('.actor-card');
-  assert.equal(cards.length,18);
+  assert.equal(cards.length,25);
   assert.equal(cards[0].querySelector('h3').textContent,'小都');
   assert(cards.every(card=>card.querySelector('[data-action="acting-actor"]')));
   assert.equal(dialog.querySelector('h3').textContent,'老周');

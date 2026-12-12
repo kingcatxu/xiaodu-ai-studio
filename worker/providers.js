@@ -317,8 +317,8 @@ export const CloudProviders = (() => {
       profile.audio_params={...profile.output_format,speech_rate:Math.round((profile.voice_settings.speed-1)*100),loudness_rate:Math.round((profile.voice_settings.volume-1)*100),enable_subtitle:profile.enable_subtitle};
       profile.additions={explicit_language:'zh-cn',post_process:{pitch:profile.voice_settings.pitch},...(silence>0?{silence_duration:silence}:{})};
       // TTS 2.0 system voices accept a separate style instruction. Limit it
-      // to the supported catalogue entry, never a cloned or custom speaker.
-      if(voiceId===tts2Voice.id&&typeof options.tone==='string'&&options.tone.trim()){
+      // to the supported catalogue entries, never a cloned or custom speaker.
+      if([tts2Voice.id,'zh_male_yuanboxiaoshu_uranus_bigtts','zh_male_gaolengchenwen_uranus_bigtts'].includes(voiceId)&&typeof options.tone==='string'&&options.tone.trim()){
         profile.additions.context_texts=[options.tone.trim().slice(0,100)];
       }
       // Official TTS 2.0 additions.pronunciation_dict: exact brand words only.
