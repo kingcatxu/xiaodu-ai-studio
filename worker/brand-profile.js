@@ -128,7 +128,7 @@ export function buildBrandContext(options={}){
   const content_type=brandChoice(input.content_type,BRAND_CONTENT_TYPES,'business_story','内容类型');
   const content_region=brandChoice(input.content_region,BRAND_REGIONS,'national','内容地区');
   const type=BRAND_CONTENT_TYPES[content_type],region=BRAND_REGIONS[content_region];
-  const modern=input.legacy_brand_bookends!==true && Number(input.story_workflow_version??2)>=2;
+  const modern=input.legacy_brand_bookends!==true && Number(input.story_workflow_version)>=2;
   return {
     profile_version:BRAND_PROFILE.version,
     content_type,content_type_label:type.label,content_region,content_region_label:region.label,
