@@ -27,7 +27,17 @@ function words(text){
   return out;
 }
 const close=/[，。？！；：、…!?;:](?:[）】》」’”]*)$/u;
-function phrases(text){
+export function phrases(text,groups){
+  if(groups!==undefined){
+    if(!Array.isArray(groups)||!groups.length||groups.some(s=>typeof s!=='string'||!s.trim())||groups.join('')!==text){
+      throw Error('Manual caption groups must exactly reproduce the line, including punctuation.');
+    }
+    return groups.map(s=>{
+      const part=captionPart(s);
+      if(!part.body||displayLength(part.body)>13.3)throw Error('Use 1–13 full-width characters per caption.');
+      return part;
+    });
+  }
   const tokens=words(text);
   const n=tokens.length,dp=Array(n+1).fill(Infinity),next=[];
   dp[n]=0;
@@ -51,11 +61,15 @@ function phrases(text){
   const out=[];
   for(let i=0;i<n;i=next[i]){
     const s=tokens.slice(i,next[i]).join('');
-    const body=s.replace(/[，。；、]+$/u,'').trim();
-    const w=Array.from(s).reduce((n,c)=>n+(/[，、:：;；]/u.test(c)?1.25:/[。！？?!]/u.test(c)?1.7:/[\p{L}\p{N}]/u.test(c)?1:.24),0);
-    if(body)out.push({body,weight:max(1,w),punctuation:close.test(s)});
+    const part=captionPart(s);
+    if(part.body)out.push(part);
   }
   return out;
+}
+function captionPart(s){
+  const body=s.replace(/[，。；、]+$/u,'').trim();
+  const w=Array.from(s).reduce((n,c)=>n+(/[，、:：;；]/u.test(c)?1.25:/[。！？?!]/u.test(c)?1.7:/[\p{L}\p{N}]/u.test(c)?1:.24),0);
+  return {body,weight:max(1,w),punctuation:close.test(s)};
 }
 
 // Analyse 10ms windows after gently rolling off sub-bass and high frequencies.
@@ -90,8 +104,8 @@ function envelope(l,r,start,end){
   const duration=(end-start)/SR;
   return {v,peak,gate,duration,start:max(0,first*.01-.035),stop:min(duration,(last+1)*.01+.072),rms:Math.sqrt(sq/count),active:count*.01};
 }
-function align(text,profile,bounds){
-  const segments=phrases(text);
+function align(text,profile,bounds,groups){
+  const segments=phrases(text,groups);
   if(!segments.length)throw Error('Caption text is empty');
   const t0=bounds?.[0]??max(0,profile.start-.04),t1=bounds?.[1]??min(profile.duration,profile.stop+.075);
   if(!(Number.isFinite(t0)&&Number.isFinite(t1)&&t0>=0&&t1>t0&&t1<=profile.duration+.002))throw Error('Manual caption times must fall inside their shot.');
@@ -215,7 +229,7 @@ export function prepareDirector(input,post){
       let profile,bounds,local;
       try{
         profile=envelope(l,r,begin,end);bounds=options.timing?.[number];
-        local=align(norm(line.text),profile,bounds);
+        local=align(norm(line.text),profile,bounds,options.captionGroups?.[number]);
       }catch(e){throw Error('Shot '+number+' • '+e.message);}
       const gain=balance(l,r,begin,end,profile);
       performance.push({...line,index:j,time:clip.start,duration:clip.duration});
