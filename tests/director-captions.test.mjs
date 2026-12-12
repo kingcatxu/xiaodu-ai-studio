@@ -1,6 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {phrases} from '../tools/director/mix.mjs';
+import {phrases,patchDialogue} from '../tools/director/mix.mjs';
+
+test('dialogue repair keeps both sides and crossfades only the specified range',()=>{
+  const dest=new Float32Array(96000).fill(.25),ref=new Float32Array(48000).fill(.5);
+  patchDialogue(dest,ref,48000,96000,{from:.25,to:.75,at:.125});
+  assert.ok(dest.slice(0,54001).every(x=>x===.25));
+  assert.ok(dest[54384]>.25&&dest[54384]<.5);
+  assert.equal(dest[67500],.5);
+  assert.ok(dest.slice(77999).every(x=>x===.25));
+  for(const at of [-1,.51,NaN])assert.throws(()=>patchDialogue(dest,ref,48000,96000,{from:.25,to:.75,at}));
+  assert.throws(()=>patchDialogue(dest,ref,48000,96000,{from:.95,to:1.2,at:0}));
+});
 
 test('director subtitle stops keep the complete original line and the spoken amount',()=>{
   const parts=['这笔货款，','一万八千六。','谁签的字？'];

@@ -150,12 +150,28 @@ function srtTime(seconds){
 function srt(cues){
   return cues.map((c,i)=>[String(i+1),srtTime(c.start)+' --> '+srtTime(c.end),c.text,''].join('\r\n')).join('\r\n');
 }
+export function patchDialogue(dest,ref,begin,end,range){
+  const {from,to,at}=range;
+  if(![from,to,at].every(t=>Number.isFinite(t)&&t>=0))throw Error('Invalid reference time.');
+  const first=stamp(from),count=stamp(to)-first,offset=begin+stamp(at);
+  if(count<stamp(.04)||first+count>ref.length||offset+count>end||end>dest.length)throw Error('Reference phrase falls outside audio bounds.');
+  const fade=stamp(.016);
+  for(let i=0;i<count;i++){
+    const gain=ease(min(i,count-1-i)/fade);
+    dest[offset+i]+=gain*(ref[first+i]-dest[offset+i]);
+  }
+}
 async function substitute(buffer,index,begin,end,onset,decoder){
   const res=await fetch('/media/ref'+String(index).padStart(2,'0')+'.mp3');
   if(!res.ok)throw Error('No reference for shot '+index);
   const src=await decoder.decodeAudioData(await res.arrayBuffer());
   if(src.sampleRate!==SR)throw Error('Reference did not decode to 48 kHz');
   const a=src.getChannelData(0),b=src.getChannelData(min(1,src.numberOfChannels-1));
+  if(typeof onset==='object'){
+    patchDialogue(buffer.getChannelData(0),a,begin,end,onset);
+    patchDialogue(buffer.getChannelData(1),b,begin,end,onset);
+    return;
+  }
   const ref=envelope(a,b,0,src.length);
   // A specified onset means the audible start, excluding leading dead air.
   const first=stamp(ref.start),length=end-begin,offset=stamp(onset)-first;

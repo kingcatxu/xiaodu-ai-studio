@@ -45,7 +45,8 @@ if(directorMix&&!packOnly){
   if(!Array.isArray(mixLines))throw Error('Expected a lines.json array');
   if(check&&publicity.checkShots===16)mixLines=Array.from({length:16},(_,i)=>mixLines[i%3]);
   for(const [number,offset]of Object.entries(publicity.replaceAudio||{})){
-    if(!/^[1-9]\d*$/.test(number)||Number(number)>mixLines.length||!Number.isFinite(offset)||offset<0)throw Error('Reference replacement requires a 1-based shot number and nonnegative start time in seconds.');
+    const patch=offset&&typeof offset==='object'&&[offset.from,offset.to,offset.at].every(t=>Number.isFinite(t)&&t>=0)&&offset.from<offset.to;
+    if(!/^[1-9]\d*$/.test(number)||Number(number)>mixLines.length||(!patch&&!(Number.isFinite(offset)&&offset>=0)))throw Error('Invalid shot or audio replacement times.');
     const name='ref'+number.padStart(2,'0')+'.mp3';
     if(!check){
       const file=local(name);
