@@ -6,28 +6,28 @@
   <meta name="color-scheme" content="dark light">
   <meta name="description" content="和小都聊创意，从一句想法到一条作品。文案、画面、声音与剪辑，都在对话中完成。">
   <title>小都 · 创作空间</title>
-  <link rel="stylesheet" href="/studio.css?v=20261212-color-02">
-  <link rel="stylesheet" href="/creative-theme.css?v=20261212-color-02">
+  <link rel="stylesheet" href="/studio.css?v=20261212-home-01">
+  <link rel="stylesheet" href="/creative-theme.css?v=20261212-home-01">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
   <div class="app">
     <header class="topbar">
+      <button class="icon-btn history-toggle" type="button" data-action="toggle-history" aria-controls="workspaceSidebar" aria-expanded="false" aria-label="打开历史对话"><svg data-icon="history"></svg></button>
       <div class="mobile-brand"><img src="/brand/logo.webp" alt="小都" width="32" height="32"><strong>小都</strong></div>
-      <div class="top-project"><label for="projectSelect" class="sr-only">当前作品</label><select id="projectSelect" aria-label="当前作品"></select></div>
+      <div class="top-project"><span id="workspaceTitle">创作首页</span></div>
       <div class="spacer"></div>
       <div id="saveState" class="save-state"><span class="dot"></span><span id="saveText">正在连接…</span></div>
-      <button class="btn new-creation" data-action="new-project" aria-label="新建创作" title="新建创作"><svg data-icon="plus"></svg><span>新建创作</span></button>
     </header>
 
-    <nav class="sidebar" aria-label="工作台导航">
-      <a class="brand" href="/" aria-label="小都创作空间"><span class="brand-tile"><span class="brand-mark"><img class="brand-logo" src="/brand/logo.webp" alt="" width="750" height="750"></span></span><span class="brand-wordmark"><strong>小都</strong><span class="brand-subtitle">创作空间</span></span></a>
-      <button class="nav-item active" data-view="create" aria-label="创作" aria-current="page"><svg data-icon="spark"></svg><span>创作</span></button>
-      <button class="nav-item" data-view="works" aria-label="作品"><svg data-icon="video"></svg><span>作品</span></button>
-      <button class="nav-item" data-view="actors" aria-label="素材"><svg data-icon="folder"></svg><span>素材</span></button>
-      <div class="sidebar-recents"><div class="sidebar-section-title"><span>最近创作</span><button class="icon-btn" data-action="new-project" aria-label="开始新的创作"><svg data-icon="plus"></svg></button></div><div id="recentConversations"></div></div>
-      <div class="sidebar-bottom"><button class="nav-item" data-view="settings" aria-label="服务连接"><svg data-icon="settings"></svg><span>服务连接</span></button><div class="sidebar-foot"><span class="private-emblem"><svg data-icon="lock"></svg></span><span>私人创作空间<small>小都说财税</small></span></div></div>
+    <nav class="sidebar" id="workspaceSidebar" aria-label="创作与历史对话">
+      <button class="icon-btn history-toggle" type="button" data-action="close-history" aria-controls="workspaceSidebar" aria-expanded="false" aria-label="关闭历史对话"><svg data-icon="close"></svg></button>
+      <a class="brand" href="/" data-action="go-home" aria-label="小都创作首页"><span class="brand-tile"><span class="brand-mark"><img class="brand-logo" src="/brand/logo.webp" alt="" width="750" height="750"></span></span><span class="brand-wordmark"><strong>小都</strong><span class="brand-subtitle">创作空间</span></span></a>
+      <button class="nav-item active" data-view="home" aria-label="新的创作，返回创作首页" aria-current="page"><svg data-icon="plus"></svg><span>新的创作</span></button>
+      <div class="sidebar-recents"><div class="sidebar-section-title"><span>历史对话</span></div><div id="recentConversations"></div></div>
+      <div class="sidebar-bottom"><div class="sidebar-foot"><span class="private-emblem"><svg data-icon="lock"></svg></span><span>私人创作空间<small>小都说财税</small></span></div></div>
     </nav>
+    <button class="history-scrim" type="button" data-action="close-history" aria-label="关闭历史对话" tabindex="-1" hidden></button>
 
     <main class="page-scroll" id="pageScroll" tabindex="-1"><div id="pageContent" class="page"></div></main>
     <footer class="statusbar">
@@ -71,6 +71,6 @@
   <script src="/effects.js?v=20261212-blue-01" defer></script>
   <script src="/cloud-export.js?v=20261212-blue-01" defer></script>
   <script src="/presentation-preview.js?v=20261212-blue-01" defer></script>
-  <script src="/app.js?v=20261212-color-02" defer></script>
+  <script src="/app.js?v=20261212-home-01" defer></script>
 </body>
 </html>

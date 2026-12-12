@@ -104,6 +104,15 @@ async function smokeProductionBundle(worker) {
       assert.equal(job.status, "completed", `Packaged ${job.kind} job failed: ${job.error || job.message || job.status}`);
       return job;
     };
+    const inspiration = await api("/api/inspiration?cursor=0");
+    assert.equal(inspiration.items?.length, 6, "Packaged home feed must be available before the first project exists");
+    assert.equal(new Set(inspiration.items.map(item => item.id)).size, 6);
+    assert.ok(inspiration.items.every(item => item.message && item.image_url.startsWith("/")));
+    const nextInspiration = await api("/api/inspiration?cursor=1");
+    assert.notDeepEqual(nextInspiration.items.map(item => item.id), inspiration.items.map(item => item.id), "Changing recommendations must return another group");
+    assert.equal(topicCalls + scriptCalls, 0, "Browsing the homepage must not call a model");
+    const homeRecords = await env.DB.prepare("SELECT COUNT(*) AS total FROM records WHERE collection IN ('projects','jobs')").first();
+    assert.equal(homeRecords.total, 0, "Browsing the homepage must not create a project or task");
     await api("/api/settings", "PATCH", {llm:{base_url:"https://ark.cn-beijing.volces.com/api/v3",model,api_key:key}});
     const project = await api("/api/projects", "POST", {name:"构建产物：自动选题与选角检查",format:"情景剧",settings:{casting_mode:"auto",production_brief:"诊所设备维修，双方对服务约定有误会"}});
     const topicsJob = await finish(await api("/api/jobs", "POST", {project_id:project.id,expected_revision:project.revision,kind:"topics",options:{mode:"ai",count:6,topic_scope:"broad",angle:"不应沿用的旧退款方向"}}));

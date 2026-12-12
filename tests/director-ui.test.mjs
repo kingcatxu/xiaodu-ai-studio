@@ -9,6 +9,7 @@ function harness(){
   function node(key){if(nodes.has(key))return nodes.get(key);const n={innerHTML:'',textContent:'',dataset:{},style:{},open:false,paused:true,readyState:0,classList:{toggle(){}},setAttribute(){},getAttribute(){return null;},removeAttribute(){},querySelector:s=>node(key+s),querySelectorAll:()=>[],append(){},prepend(){},scrollIntoView(){},focus(){},addEventListener(){},pause(){},showModal(){this.open=true;},close(){this.open=false;}};nodes.set(key,n);return n;}
   const box={console,crypto:globalThis.crypto,URL,Blob,AbortController,DOMException,Date,setTimeout:()=>0,clearTimeout(){},setInterval(){},document:{activeElement:null,body:{dataset:{theme:'dark'}},querySelector:node,querySelectorAll:()=>[],addEventListener(){},createElement:node},window:{addEventListener(){},CloudExport:{support:()=>({ok:true,engine:'frame',container:'mp4'})}},localStorage:{getItem(){return null;},setItem(){}}};
   vm.createContext(box);vm.runInContext(source,box);vm.runInContext(`
+    state.view='create';
     state.advancedEditor=true;state.project={id:'director',name:'饭票 <script>unsafe</script>',format:'漫剧',revision:7,width:1080,height:1920,fps:25,settings:{video_engine:'happywan',happywan_mode:'audio_track',story_workflow_version:2,planned_duration:30,opening_strategy:'auto',ending_strategy:'payoff',narrative_style:'grounded',auto_caption:true},script:{body:'小都：先把饭票收起来。\\n店主：我不是为了这顿饭。',story_design:{hook:'一张饭票留下来的原因',setup:'饭票日期',payoff:'相互照顾'}},scenes:[{id:'s1',actor_id:'xiaodu',text:'先把饭票收起来。',duration:4,visible_actor_ids:['xiaodu','owner'],direction:{visible_actor_ids:['xiaodu','owner'],blocking:'两人隔桌相对',interaction:'店主推回饭票',shot_size:'双人中景'},asset_id:'v1',video_asset_id:'v1',media_stale:false},{id:'s2',actor_id:'owner',text:'我不是为了这顿饭。',duration:5,visible_actor_ids:['owner','xiaodu'],direction:{visible_actor_ids:['owner','xiaodu']},asset_id:'v2',video_asset_id:'v2',media_stale:false}],clips:[{id:'c1',track:'video',scene_id:'s1',asset_id:'v1',start:0,duration:4,trim_start:0,volume:1,native_audio:true},{id:'c2',track:'video',scene_id:'s2',asset_id:'v2',start:4,duration:5,trim_start:0,volume:1,native_audio:true},{id:'t1',track:'text',scene_id:'s1',start:0,duration:4,text:'先把饭票收起来。',enabled:true},{id:'t2',track:'text',scene_id:'s2',start:4,duration:5,text:'我不是为了这顿饭。',enabled:true}],workflow:{stages:{script:{status:'approved'},storyboard:{status:'approved'},final:{status:'approved'}},quality:{findings:[{level:'warning',message:'需要核对动机',scene_id:'s1',evidence:'<img onerror=evil>'}]}}};
     state.actors=[{id:'xiaodu',name:'小都',role:'顾问',portrait_url:'/media/x.png',voice:{}},{id:'owner',name:'店主',role:'店主',portrait_url:'/media/o.png',voice:{}}];state.assets=[{id:'v1',kind:'video',url:'/media/v1.mp4',duration:10},{id:'v2',kind:'video',url:'/media/v2.mp4',duration:8}];state.projects=[state.project];state.capabilities={llm:{configured:true},tts:{configured:true},happywan:{configured:true}};
     queueSave=()=>{};toast=()=>{};renderEditor=()=>{};updateDraftNotice=()=>{};
@@ -34,13 +35,13 @@ test('a late project load cannot replace the more recently selected work',async(
 
 test('declining project switch preserves an unsaved actor form and restores the selected work',async()=>{
   const h=harness();
-  h.run(`state.dialogDirty=true;state.dialogView='actor';globalThis.reads=0;api=async()=>{reads++;throw new Error('must not load');};confirmAction=async()=>false;`);
+  h.run(`state.view='create';state.dialogDirty=true;state.dialogView='actor';globalThis.reads=0;api=async()=>{reads++;throw new Error('must not load');};confirmAction=async()=>false;`);
   await h.run(`selectProject('another-work')`);
   assert.equal(h.run('reads'),0);
   assert.equal(h.run('state.dialogDirty'),true);
   assert.equal(h.run('state.dialogView'),'actor');
-  assert.equal(h.nodes.get('#projectSelect').value,'director');
-  assert.equal(h.nodes.get('#projectSelect').disabled,false);
+  assert.equal(h.run('state.project.id'),'director');
+  assert.equal(h.run('state.view'),'create');
 });
 
 test('rapid stage navigation after a pending save opens only the latest requested stage',async()=>{

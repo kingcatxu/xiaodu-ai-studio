@@ -8,6 +8,7 @@ import { CloudWorkflow } from './workflow.js';
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudProductionReview } from './production-review.js';
 import { CloudJobEvents } from './job-events.js';
+import { CloudInspiration } from './inspiration.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -185,8 +186,20 @@ export const CloudAPI = (() => {
     if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
-    if(idempotentId){const record=CloudDB.stamp(project);await CloudDB.putStatement(env,'projects',record,true).run();const saved=await CloudDB.get(env,'projects',idempotentId);if(saved.deleted_at)fail(410,'本次创建的品牌作品已移入已删除，请先恢复或重新创建。');return saved;}
+    if(idempotentId){const record=CloudDB.stamp(project);await CloudDB.putStatement(env,'projects',record,true).run();const saved=await CloudDB.get(env,'projects',idempotentId);if(saved.deleted_at)fail(410,'本次创建的作品已移入已删除，请先恢复或重新创建。');return saved;}
     return CloudDB.put(env, 'projects', project);
+  }
+  async function newRequestedProject(env,payload){
+    if(!('request_id' in payload))return newProject(env,payload);
+    if(typeof payload.request_id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(payload.request_id))fail(400,'创建请求编号须为 1–128 位字母、数字、下划线或短横线。');
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('home-create:'+payload.request_id)));
+    const id='project_home_'+Array.from(digest).slice(0,16).map(value=>value.toString(16).padStart(2,'0')).join('');
+    const previous=await CloudDB.get(env,'projects',id);
+    if(previous){if(previous.deleted_at)fail(410,'本次创建的作品已移入已删除，请先恢复或重新创建。');return previous;}
+    // The fixed hash is only derived server-side; clients cannot use it to
+    // target an existing project. INSERT OR IGNORE also handles concurrent
+    // retries without overwriting a script that has already started saving.
+    return newProject(env,payload,{idempotentId:id});
   }
   async function brandProfile(env){
     const host=await CloudDB.get(env,'actors','xiaodu');
@@ -356,6 +369,7 @@ export const CloudAPI = (() => {
     if (!path.startsWith('/api/') && !/^\/media\/(uploads|outputs)\//.test(path)) return null;
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
+    if (path === '/api/inspiration' && method === 'GET') return json(await CloudInspiration.feed(env,{cursor:url.searchParams.get('cursor')??0}));
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
     if(jobEventsMatch&&method==='GET')return CloudJobEvents.open(request,env,jobEventsMatch[1]);
     await CloudDB.ensureSeed(env);
@@ -378,21 +392,20 @@ export const CloudAPI = (() => {
       const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
       state.projects = state.projects.filter(project => !project.deleted_at);
       const requested = url.searchParams.get('project_id');
-      state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || await newProject(env,{});
-      if (!state.projects.length) state.projects = [state.project];
+      state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || null;
       const activeProjects = new Set(state.projects.map(project => project.id));
       state.jobs = state.jobs.filter(job => activeProjects.has(job.project_id)).slice(0,100);
-      state.reviews = state.reviews.filter(row => row.project_id === state.project.id);
-      state.versions = state.versions.filter(row => row.project_id === state.project.id);
+      state.reviews = state.project ? state.reviews.filter(row => row.project_id === state.project.id) : [];
+      state.versions = state.project ? state.versions.filter(row => row.project_id === state.project.id) : [];
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
       state.brand_profile = await brandProfile(env);
-      state.project=await CloudWorkflow.enrich(state.project);
-      state.jobs=state.jobs.map(job=>job.result?{...job,result:{...job.result,stale:Boolean(job.result.stale||job.project_id===state.project.id&&job.result.output_revision&&job.result.output_revision!==state.project.revision)}}:job);
+      if(state.project)state.project=await CloudWorkflow.enrich(state.project);
+      state.jobs=state.jobs.map(job=>job.result?{...job,result:{...job.result,stale:Boolean(job.result.stale||state.project&&job.project_id===state.project.id&&job.result.output_revision&&job.result.output_revision!==state.project.revision)}}:job);
       return json(state);
     }
     if (path === '/api/projects') {
       if (method === 'GET') { const scope = url.searchParams.get('scope') || 'active'; if (!['active','deleted'].includes(scope)) fail(400,'作品范围须为 active 或 deleted。'); return json((await CloudDB.list(env,'projects')).filter(project => Boolean(project.deleted_at) === (scope === 'deleted'))); }
-      if (method === 'POST') { const payload = await body(request); allowed(payload,PROJECT_FIELDS,'项目包含未知字段。'); return json(await CloudWorkflow.enrich(await newProject(env,payload)),201); }
+      if (method === 'POST') { const payload = await body(request); allowed(payload,new Set([...PROJECT_FIELDS,'request_id']),'项目包含未知字段。'); return json(await CloudWorkflow.enrich(await newRequestedProject(env,payload)),201); }
     }
     if (path === '/api/projects/import' && method === 'POST') {
       let form; try { form = await request.formData(); } catch { fail(400,'请上传工程 JSON 文件。'); }

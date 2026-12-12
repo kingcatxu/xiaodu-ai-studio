@@ -37,7 +37,7 @@ function environment(){
   vm.runInContext(`
     state.project={id:'b_current',name:'退款对账 <script>unsafe</script>',format:'情景剧',revision:4,width:1080,height:1920,fps:25,review_status:'pending',settings:{video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false,brand_mark:true,planned_duration:30,cast_actor_ids:['xiaodu','owner']},script:{title:'退款对账',body:'小都：请核对原始记录。',source_ids:[]},scenes:[{id:'scene_1',actor_id:'xiaodu',text:'请核对原始记录。',caption:'请核对原始记录。',duration:3,audio_asset_id:'voice_1'},{id:'scene_2',actor_id:'owner',text:'我把订单与退款凭据找出来。',duration:4}],clips:[]};
     state.actors=[{id:'xiaodu',name:'小都',role:'财税顾问',portrait_url:'/media/xiaodu.png',preview_url:'/media/xiaodu.png',voice:{label:'小都参考音色',voiceId:'fixed_xiaodu',locked:true}},{id:'owner',name:'店主',role:'店铺经营者',portrait_url:'/media/owner.png',voice:{label:'店主参考音色',voiceId:'fixed_owner',locked:true}}];
-    state.advancedEditor=true;state.projects=[state.project];state.assets=[{id:'voice_1',kind:'audio',actor_id:'xiaodu',voice_id:'fixed_xiaodu',url:'/media/voice.mp3',duration:3}];
+    state.view='create';state.advancedEditor=true;state.projects=[state.project];state.assets=[{id:'voice_1',kind:'audio',actor_id:'xiaodu',voice_id:'fixed_xiaodu',url:'/media/voice.mp3',duration:3}];
     state.settings={llm:{api_key_configured:true,base_url:'https://ark.cn-beijing.volces.com/api/v3',model:'text_model'},tts:{api_key_configured:true,model:'speech_model'},happywan:{api_key_configured:true,base_url:'https://workspace.cn-beijing.maas.aliyuncs.com',model:'happywan-prime'}};
     state.capabilities={llm:{configured:true,supported:true},tts:{configured:true,supported:true},happywan:{configured:true,supported:true}};
     toast=()=>{};globalThis.panels=[];showDialog=(title,body,footer='',options={})=>panels.push({title,body,footer,options});
@@ -45,13 +45,14 @@ function environment(){
   return {box,node,nodes,events,run:code=>vm.runInContext(code,box),advanceClock:ms=>clock+=ms};
 }
 
-const nav=html.match(/<nav\b[^>]*aria-label="工作台导航"[\s\S]*?<\/nav>/)?.[0]||'';
-assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]),['create','works','actors','settings']);
+const nav=html.match(/<nav\b[^>]*id="workspaceSidebar"[\s\S]*?<\/nav>/)?.[0]||'';
+assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]),['home']);
+assert(nav.includes('id="recentConversations"'));assert(!html.includes('id="projectSelect"'));
 for(const marker of ['id="timelineInner"','id="inspectorBody"','data-view="publish"','data-view="knowledge"','data-view="topics"','data-view="script"'])assert(!html.includes(marker),`${marker} must be removed`);
 for(const retired of ['function renderHappyWanCompare(','function submitHappyWanComparison(','function renderBatchDialog(','function renderPublishDialog(','function initPointerTimeline('])assert(!source.includes(retired),`${retired} must not survive as a dead route`);
 assert(html.includes('/cloud-export.js'));
 const ui=environment();
-ui.run(`globalThis.pages=[];for(const view of ['create','works','actors','settings']){state.view=view;renderEditor();pages.push({view,body:document.querySelector('#pageContent').innerHTML});}state.view='create';renderExport();renderReviewDialog();renderNewProject();globalThis.options=pipelineOptions();`);
+ui.run(`globalThis.pages=[];for(const view of ['create','works','actors','settings']){state.view=view;renderEditor();pages.push({view,body:document.querySelector('#pageContent').innerHTML});}state.view='create';renderExport();renderReviewDialog();globalThis.options=pipelineOptions();`);
 for(const p of ui.box.pages){assert(p.body.length>100);assert(!p.body.includes('<script>unsafe</script>'));assert(!p.body.includes('NaN'));}
 const settingsPage=ui.box.pages.find(p=>p.view==='settings').body;
 assert.deepEqual([...settingsPage.matchAll(/data-provider-section="([^"]+)"/g)].map(m=>m[1]).sort(),['happywan','llm','tts']);
@@ -134,8 +135,10 @@ console.log('Casting edits: checkbox selection explicitly enables manual mode an
 const automaticProject=environment();
 automaticProject.box.newAutomaticForm={getAttribute:name=>name==='id'?'newProjectForm':null,entries:[['name','用工合同里的误会'],['format','情景剧']]};
 await automaticProject.run(`(async()=>{globalThis.newCastingRequests=[];saveNow=async()=>{};closeDialog=async()=>{};boot=async()=>{};api=async(path,options)=>{newCastingRequests.push({path,...options});return {id:'automatic_project'};};await handleSubmit(newAutomaticForm);})()`);
-assert.equal(automaticProject.box.newCastingRequests[0].path,'/projects');assert.equal(automaticProject.box.newCastingRequests[0].data.settings.casting_mode,'auto');assert(!('cast_actor_ids'in automaticProject.box.newCastingRequests[0].data.settings));
-console.log('New project: automatic casting is explicit and no owner or manual shortlist is preselected.');
+assert(!automaticProject.box.newCastingRequests.some(request=>request.path==='/projects'));assert.equal(automaticProject.run('state.view'),'home');
+const automaticSettings=plain(automaticProject.run("homeProjectData('用工合同里的误会','home_contract_check').settings"));
+assert.equal(automaticSettings.casting_mode,'auto');assert(!('cast_actor_ids'in automaticSettings));
+console.log('Creation entry returns home without creating a project; first-message defaults keep automatic casting and no manual shortlist.');
 
 const topicRequests=environment();
 await topicRequests.run(`(async()=>{globalThis.topicRequestCalls=[];state.project.name='设备欠款为什么核对';state.project.settings.production_brief='只围绕这笔设备账款';saveNow=async()=>{};renderEditor=()=>{};advanceQueue=async()=>{};api=async(path,options)=>{topicRequestCalls.push({path,...options});return {id:'topic_job_'+topicRequestCalls.length,project_id:state.project.id,kind:'topics',status:'queued',options:options.data.options};};await handleAction('suggest-topics',{});state.jobs=[];state.project.settings.topic_direction='  新开餐饮店的员工与股东冲突  ';await handleAction('suggest-topics',{});})()`);
