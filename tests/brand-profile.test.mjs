@@ -65,7 +65,7 @@ test('three content types have distinct writing and evidence requirements',()=>{
 });
 
 test('director brand context has adaptive endings while legacy context preserves only its saved dialogue',()=>{
-  const modern=buildBrandContext({story_workflow_version:2,opening_strategy:'cold_open',ending_strategy:'reflection'}),legacy=buildBrandContext({legacy_brand_bookends:true}),fresh=buildBrandContext();
+  const modern=buildBrandContext({story_workflow_version:2,opening_strategy:'cold_open',ending_strategy:'reflection'}),legacy=buildBrandContext(),fresh=buildBrandContext({story_workflow_version:2});
   assert.deepEqual(modern.bookends,{mode:'adaptive',opening_strategy:'cold_open',ending_strategy:'reflection',fixed_dialogue:false});
   assert.deepEqual(fresh.bookends,{mode:'adaptive',opening_strategy:'auto',ending_strategy:'auto',fixed_dialogue:false});
   assert.ok(!fresh.writing_rules.join('').includes('先说条件，再说财税'));
