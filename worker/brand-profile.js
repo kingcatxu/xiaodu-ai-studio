@@ -28,10 +28,10 @@ export const BRAND_CONTENT_TYPES=freezeBrandValue({
   },
   knowledge_explainer:{
     label:'财税工商知识',
-    description:'一集解释一个有依据的问题，先说明主体、地区、期间和适用条件。',
+    description:'一集解释一个有依据的问题；必要的适用条件要交代清楚，但表达顺序服从观众理解和叙事节奏。',
     require_evidence_package:true,
     rules:[
-      '一集只解释一个财税或工商问题；先说适用主体、地区、事项、期间、必要条件和例外，再讲结论。',
+      '一集聚焦一个财税或工商问题；创作前必须核实适用主体、地区、事项、期间、必要条件和例外。口播顺序按观众理解设计，不强制先讲条件。',
       '每条政策或办理结论必须绑定实际提供且已核实的官方一手资料；缺失、冲突或有效性不明时标为待核实，不以常识补齐确定结论。',
       '全国规则与深圳地方办理要求分别表述，不将一般操作建议写成法定义务，不把部分企业的要求推广到全部企业。',
       '正文、标题、封面和字幕都不得扩大依据的适用范围；目标时长放不下必要条件时应拆集，不删条件或强行加速。'
@@ -72,7 +72,7 @@ export const BRAND_REGIONS=freezeBrandValue({
 });
 
 export const BRAND_PROFILE=freezeBrandValue({
-  version:'1.1.0',
+  version:'2.0.0',
   company:{
     name:'深圳市子都信息咨询有限公司',
     services:['财税代理','工商代办'],
@@ -83,7 +83,10 @@ export const BRAND_PROFILE=freezeBrandValue({
     name:'小都说财税',
     host_name:'小都',
     host_actor_id:'xiaodu',
-    motto:'先说条件，再说财税',
+    motto:'把财税讲明白，让经营少走弯路',
+    positioning:'把财税讲明白，让经营少走弯路。',
+    audience:['企业老板','创业者','经营管理者'],
+    editorial_principles:['专业准确是底线，观众价值是目的。','以企业真实经营问题为创作起点，用观众听得懂的语言表达。','知识内容必须核实事实、依据和适用范围；必要条件必须完整，但不规定固定口播顺序。','不强制固定开场、固定叙事顺序、固定结尾或每条视频的关注口播。','允许悬念、反转、幽默、温情、纪实和多种艺术风格，服从内容本身。','不制造焦虑、不堆砌术语、不夸大服务能力、不承诺不确定结果。','每条内容至少提供一个值得记住的知识、判断或启发。','品牌自然融入，不要求每条视频介绍公司或引导关注。'],
     pronunciation:{display:'xiǎo dū',pinyin:'xiao3 du1',status:'user_confirmed'}
   },
   bookends:{intro:'大家好，我是小都。',outro:'关注小都，企业经营不迷路。'},
@@ -132,7 +135,7 @@ export function buildBrandContext(options={}){
     company:BRAND_PROFILE.company,brand:BRAND_PROFILE.brand,
     bookends:modern?{mode:'adaptive',opening_strategy:input.opening_strategy||'auto',ending_strategy:input.ending_strategy||'auto',fixed_dialogue:false}:BRAND_PROFILE.bookends,
     visual:BRAND_PROFILE.visual,voice:BRAND_PROFILE.voice,presentation:BRAND_PROFILE.presentation,
-    writing_rules:[...type.rules,modern?'本稿按题材与开收尾策略创作，不强加固定问好或关注口播。品牌通过原 Logo 与克制署名表达，结尾先完成故事或答案。':'旧稿已有的首尾对白保留为自然表演，不额外追加关注手势、促销卡片或提示音；新包装使用原 Logo 署名与自然留白。'],
+    writing_rules:[...BRAND_PROFILE.brand.editorial_principles,...type.rules,modern?'本稿按题材与开收尾策略创作，不强加固定问好或关注口播。品牌通过原 Logo 与克制署名表达，结尾先完成故事或答案。':'保留旧稿已经写入的首尾对白，不额外追加固定口号、关注口播、关注手势或提示音；新包装使用原 Logo 署名与自然留白。'],
     jurisdiction:{name:region.jurisdiction,rules:[...region.rules]},
     evidence_policy:{
       require_evidence_package:type.require_evidence_package,
@@ -164,7 +167,7 @@ export function buildBrandPublicationDraft(project={}){
     services:[...context.company.services],motto:context.brand.motto,
     pronunciation:{...context.brand.pronunciation},
     logo_url:context.visual.logo_url,
-    caption_draft:`${title}\n${context.brand.name} · ${context.content_type_label} · ${context.content_region_label}\n${context.brand.motto}\n品牌主体：${context.company.name}｜财税代理、工商代办\nAI 生成内容；发布前核对实际成片及适用依据。`,
+    caption_draft:`${title}\n${context.brand.name} · ${context.content_type_label} · ${context.content_region_label}\n${context.brand.positioning||context.brand.motto}\n品牌主体：${context.company.name}｜财税代理、工商代办\nAI 生成内容；发布前核对实际成片及适用依据。`,
     source_ids,source_verification:'not_performed_by_this_export',
     review_status:'not_reviewed',
     jurisdiction:{name:context.jurisdiction.name,rules:[...context.jurisdiction.rules]},
