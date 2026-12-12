@@ -89,7 +89,8 @@ export const BRAND_PROFILE=freezeBrandValue({
     editorial_principles:['专业准确是底线，观众价值是目的。','以企业真实经营问题为创作起点，用观众听得懂的语言表达。','知识内容必须核实事实、依据和适用范围；必要条件必须完整，但不规定固定口播顺序。','不强制固定开场、固定叙事顺序、固定结尾或每条视频的关注口播。','允许悬念、反转、幽默、温情、纪实和多种艺术风格，服从内容本身。','不制造焦虑、不堆砌术语、不夸大服务能力、不承诺不确定结果。','每条内容至少提供一个值得记住的知识、判断或启发。','品牌自然融入，不要求每条视频介绍公司或引导关注。'],
     pronunciation:{display:'xiǎo dū',pinyin:'xiao3 du1',status:'user_confirmed'}
   },
-  bookends:{intro:'大家好，我是小都。',outro:'关注小都，企业经营不迷路。'},
+  bookends:{mode:'adaptive',opening_strategy:'auto',ending_strategy:'auto',fixed_dialogue:false},
+  legacy_bookends:{intro:'大家好，我是小都。',outro:'关注小都，企业经营不迷路。'},
   visual:{
     direction:'refined_chinese_digital_comic',
     asset_status:'candidate_not_approved',
@@ -133,7 +134,7 @@ export function buildBrandContext(options={}){
     profile_version:BRAND_PROFILE.version,
     content_type,content_type_label:type.label,content_region,content_region_label:region.label,
     company:BRAND_PROFILE.company,brand:BRAND_PROFILE.brand,
-    bookends:modern?{mode:'adaptive',opening_strategy:input.opening_strategy||'auto',ending_strategy:input.ending_strategy||'auto',fixed_dialogue:false}:BRAND_PROFILE.bookends,
+    bookends:modern?{mode:'adaptive',opening_strategy:input.opening_strategy||'auto',ending_strategy:input.ending_strategy||'auto',fixed_dialogue:false}:BRAND_PROFILE.legacy_bookends,
     visual:BRAND_PROFILE.visual,voice:BRAND_PROFILE.voice,presentation:BRAND_PROFILE.presentation,
     writing_rules:[...BRAND_PROFILE.brand.editorial_principles,...type.rules,modern?'本稿按题材与开收尾策略创作，不强加固定问好或关注口播。品牌通过原 Logo 与克制署名表达，结尾先完成故事或答案。':'保留旧稿已经写入的首尾对白，不额外追加固定口号、关注口播、关注手势或提示音；新包装使用原 Logo 署名与自然留白。'],
     jurisdiction:{name:region.jurisdiction,rules:[...region.rules]},
