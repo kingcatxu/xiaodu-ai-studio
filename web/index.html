@@ -6,8 +6,8 @@
   <meta name="color-scheme" content="dark light">
   <meta name="description" content="和小都聊创意，从一句想法到一条作品。文案、画面、声音与剪辑，都在对话中完成。">
   <title>小都 · 创作空间</title>
-  <link rel="stylesheet" href="/studio.css?v=20261212-home-01">
-  <link rel="stylesheet" href="/creative-theme.css?v=20261212-home-01">
+  <link rel="stylesheet" href="/studio.css?v=20261212-stream-01">
+  <link rel="stylesheet" href="/creative-theme.css?v=20261212-stream-01">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -35,6 +35,19 @@
       <span>任务推进与导出时请保持页面打开</span>
     </footer>
   </div>
+
+  <div id="chatQuoteMenu" class="conversation-menu chat-quote-menu" role="menu" aria-label="引用选中文字" hidden></div>
+  <button id="chatSelectionAction" class="chat-selection-action" type="button" data-action="chat-add-selection" hidden>添加引用</button>
+  <div id="conversationMenu" class="conversation-menu" role="menu" aria-label="历史对话操作" hidden></div>
+  <dialog id="conversationRenameDialog" class="dialog conversation-rename" aria-labelledby="conversationRenameTitle">
+    <form id="conversationRenameForm">
+      <div class="conversation-rename-heading"><h2 id="conversationRenameTitle">修改对话标题</h2><button type="button" class="icon-btn" data-action="history-rename-cancel" aria-label="关闭修改标题"><svg data-icon="close"></svg></button></div>
+      <label for="conversationTitleInput">对话标题</label>
+      <input id="conversationTitleInput" name="title" type="text" maxlength="80" autocomplete="off" required>
+      <p id="conversationRenameError" class="danger" role="alert"></p>
+      <div class="conversation-rename-actions"><button class="btn" type="button" data-action="history-rename-cancel">取消</button><button class="btn primary" type="submit">保存标题</button></div>
+    </form>
+  </dialog>
 
   <div id="loadingScreen" class="loading-screen">
     <div class="loading-inner">
@@ -71,6 +84,6 @@
   <script src="/effects.js?v=20261212-blue-01" defer></script>
   <script src="/cloud-export.js?v=20261212-blue-01" defer></script>
   <script src="/presentation-preview.js?v=20261212-blue-01" defer></script>
-  <script src="/app.js?v=20261212-home-01" defer></script>
+  <script src="/app.js?v=20261212-stream-01" defer></script>
 </body>
 </html>

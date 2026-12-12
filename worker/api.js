@@ -65,6 +65,14 @@ export const CloudAPI = (() => {
     if (collection === 'projects' && value.deleted_at && !includeDeleted) fail(410, '作品已移入已删除，请先恢复后再操作。');
     return value;
   }
+  async function projectPresentation(env, project) {
+    const [enriched,conversation]=await Promise.all([CloudWorkflow.enrich(project),CloudDB.get(env,'conversation_metadata',project.id)]);
+    return {...enriched,...CloudDB.conversationFields(conversation)};
+  }
+  async function projectListPresentation(env, projects) {
+    const conversations=new Map((await CloudDB.list(env,'conversation_metadata')).map(row=>[row.project_id||row.id,row]));
+    return projects.map(project=>({...project,...CloudDB.conversationFields(conversations.get(project.id))}));
+  }
   function refs(project) {
     return { actor_ids: new Set(project.actors.map(row => row.id)), asset_ids: new Set(project.assets.map(row => row.id)), image_asset_ids:new Set(project.assets.filter(row=>row.kind==='image').map(row=>row.id)) };
   }
@@ -384,13 +392,13 @@ export const CloudAPI = (() => {
     if (path === '/api/brand-profile' && method === 'GET') return json(await brandProfile(env));
     if (path === '/api/projects/brand-intro' && method === 'POST') {
       const payload=await body(request);allowed(payload,new Set(['request_id']),'品牌介绍创建仅接受请求编号。');
-      return json(await CloudWorkflow.enrich(await newBrandIntro(env,payload.request_id)),201);
+      return json(await projectPresentation(env,await newBrandIntro(env,payload.request_id)),201);
     }
     if (path === '/api/bootstrap' && method === 'GET') {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
       const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
       const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
-      state.projects = state.projects.filter(project => !project.deleted_at);
+      state.projects = await projectListPresentation(env,state.projects.filter(project => !project.deleted_at));
       const requested = url.searchParams.get('project_id');
       state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || null;
       const activeProjects = new Set(state.projects.map(project => project.id));
@@ -404,8 +412,8 @@ export const CloudAPI = (() => {
       return json(state);
     }
     if (path === '/api/projects') {
-      if (method === 'GET') { const scope = url.searchParams.get('scope') || 'active'; if (!['active','deleted'].includes(scope)) fail(400,'作品范围须为 active 或 deleted。'); return json((await CloudDB.list(env,'projects')).filter(project => Boolean(project.deleted_at) === (scope === 'deleted'))); }
-      if (method === 'POST') { const payload = await body(request); allowed(payload,new Set([...PROJECT_FIELDS,'request_id']),'项目包含未知字段。'); return json(await CloudWorkflow.enrich(await newRequestedProject(env,payload)),201); }
+      if (method === 'GET') { const scope = url.searchParams.get('scope') || 'active'; if (!['active','deleted'].includes(scope)) fail(400,'作品范围须为 active 或 deleted。'); return json(await projectListPresentation(env,(await CloudDB.list(env,'projects')).filter(project => Boolean(project.deleted_at) === (scope === 'deleted')))); }
+      if (method === 'POST') { const payload = await body(request); allowed(payload,new Set([...PROJECT_FIELDS,'request_id']),'项目包含未知字段。'); return json(await projectPresentation(env,await newRequestedProject(env,payload)),201); }
     }
     if (path === '/api/projects/import' && method === 'POST') {
       let form; try { form = await request.formData(); } catch { fail(400,'请上传工程 JSON 文件。'); }
@@ -413,7 +421,23 @@ export const CloudAPI = (() => {
       let payload; try { payload = JSON.parse((await file.text()).replace(/^\uFEFF/,'')); } catch { fail(400,'请导入有效 UTF-8 工程 JSON。'); }
       if (!object(payload) || !object(payload.project || payload)) fail(400,'工程格式无效。');
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
-      return json(await newProject(env,fields,{historicalImport:true}),201);
+      return json(await projectPresentation(env,await newProject(env,fields,{historicalImport:true})),201);
+    }
+    const conversationMatch=/^\/api\/projects\/([^/]+)\/conversation$/.exec(path);
+    if(conversationMatch&&method==='PATCH'){
+      const payload=await body(request);
+      allowed(payload,new Set(['title','pinned','expected_version']),'对话设置只接受标题、置顶状态和预期版本。');
+      if(!('expected_version' in payload))fail(428,'保存对话设置需要 expected_version。');
+      number(payload.expected_version,'对话预期版本',0,1000000000,true);
+      if(!('title' in payload)&&!('pinned' in payload))fail(400,'请选择要修改的标题或置顶状态。');
+      const patch={};
+      if('title' in payload){
+        const title=text(payload.title,'对话标题',160,true).replace(/\s+/g,' ').trim();
+        if(Array.from(title).length>80||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(title))fail(400,'对话标题须为 1–80 个可见字符。');
+        patch.title=title;
+      }
+      if('pinned' in payload){if(typeof payload.pinned!=='boolean')fail(400,'置顶状态须为布尔值。');patch.pinned=payload.pinned;}
+      return json({project_id:conversationMatch[1],...await CloudDB.updateConversation(env,conversationMatch[1],patch,payload.expected_version)});
     }
     const simplePrepareMatch=/^\/api\/projects\/([^/]+)\/simple-prepare$/.exec(path);
     if(simplePrepareMatch&&method==='POST'){
@@ -442,7 +466,7 @@ export const CloudAPI = (() => {
         const approval=current?.workflow?.approvals?.[stage];
         return approval?.status==='approved'&&approval.fingerprint===fingerprints[stage]&&approval.mode===(stage==='script'?'user_confirmed':'delegated');
       });
-      if(isAccepted(project))return json(await CloudWorkflow.enrich(project));
+      if(isAccepted(project))return json(await projectPresentation(env,project));
       const approved_at=CloudDB.now(),base={status:'approved',approved_at,project_revision:project.revision};
       const approvals={...project.workflow?.approvals,
         script:{...base,fingerprint:fingerprints.script,mode:'user_confirmed',reviewer:'站点所有者',note:'用户确认当前文案用于视频制作。'},
@@ -455,10 +479,10 @@ export const CloudAPI = (() => {
         .bind(JSON.stringify(next),next.updated_at,project.id,JSON.stringify(project),project.id).run();
       if(result.meta?.changes!==1){
         const current=await get(env,'projects',project.id);
-        if(current.revision===project.revision&&isAccepted(current)&&!(await hasActive())&&await CloudWorkflow.fingerprint(current,'script')===fingerprints.script&&await CloudWorkflow.fingerprint(current,'storyboard')===fingerprints.storyboard)return json(await CloudWorkflow.enrich(current));
+        if(current.revision===project.revision&&isAccepted(current)&&!(await hasActive())&&await CloudWorkflow.fingerprint(current,'script')===fingerprints.script&&await CloudWorkflow.fingerprint(current,'storyboard')===fingerprints.storyboard)return json(await projectPresentation(env,current));
         fail(409,'文案或制作状态已变化，请重新载入后再生成视频。');
       }
-      return json(await CloudWorkflow.enrich(next));
+      return json(await projectPresentation(env,next));
     }
     const productionReviewMatch=/^\/api\/projects\/([^/]+)\/production-review$/.exec(path);
     if(productionReviewMatch){
@@ -510,7 +534,7 @@ export const CloudAPI = (() => {
         }
         const result=await env.DB.prepare(approvalSQL).bind(...approvalArgs).run();
         if(result.meta?.changes!==1)fail(409,'审阅期间作品已变化，请重新载入后再操作。');
-        return json(await CloudWorkflow.enrich(next));
+        return json(await projectPresentation(env,next));
       }
     }
     const takeMatch=/^\/api\/projects\/([^/]+)\/takes$/.exec(path);
@@ -524,7 +548,7 @@ export const CloudAPI = (() => {
       const asset=await get(env,'assets',take.asset_id);if(asset.kind!=='video')fail(400,'此版本不是视频。');
       scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;scene.video_duration=asset.duration;scene.duration=asset.duration;scene.active_take_id=take.id;scene.media_stale=take.source_signature!==CloudWorkflow.mediaSignature(scene,draft);
       CloudJobs.assembleShots(draft,{assets:await CloudDB.list(env,'assets')},new Set([scene.id]));
-      return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,project.id,{scenes:draft.scenes,clips:draft.clips,settings:draft.settings},payload.expected_revision,true)));
+      return json(await projectPresentation(env,await CloudDB.updateProject(env,project.id,{scenes:draft.scenes,clips:draft.clips,settings:draft.settings},payload.expected_revision,true)));
     }
     let match = /^\/api\/projects\/([^/]+)$/.exec(path);
     if (match) {
@@ -535,9 +559,9 @@ export const CloudAPI = (() => {
         number(payload.expected_revision,'预期版本',1,100000000,true);
         const project = await CloudDB.setProjectDeleted(env,current.id,payload.expected_revision,true);
         const remaining = (await CloudDB.list(env,'projects')).filter(item => !item.deleted_at);
-        return json({ok:true,project,next_project_id:remaining.find(item => item.settings?.video_engine === 'happywan' && item.settings?.happywan_mode === 'audio_track')?.id || remaining[0]?.id || null});
+        return json({ok:true,project:await projectPresentation(env,project),next_project_id:remaining.find(item => item.settings?.video_engine === 'happywan' && item.settings?.happywan_mode === 'audio_track')?.id || remaining[0]?.id || null});
       }
-      if (method === 'GET') return json(await CloudWorkflow.enrich(current));
+      if (method === 'GET') return json(await projectPresentation(env,current));
       if (method === 'PATCH') {
         const payload = await body(request); if (!('expected_revision' in payload)) fail(428,'保存项目需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
@@ -581,7 +605,7 @@ export const CloudAPI = (() => {
           CloudEffects.apply(planned); patch.settings = planned.settings;
         }
         await validateProject(env,projectFields({...current,...patch}),true);
-        return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange)));
+        return json(await projectPresentation(env,await CloudDB.updateProject(env,current.id,patch,expected_revision,contentChange)));
       }
     }
     match = /^\/api\/projects\/([^/]+)\/restore$/.exec(path);
@@ -589,7 +613,7 @@ export const CloudAPI = (() => {
       const payload = await body(request); allowed(payload,new Set(['expected_revision']),'恢复作品只接受预期版本。');
       if (!('expected_revision' in payload)) fail(428,'恢复作品需要 expected_revision。');
       number(payload.expected_revision,'预期版本',1,100000000,true);
-      return json(await CloudWorkflow.enrich(await CloudDB.setProjectDeleted(env,match[1],payload.expected_revision,false)));
+      return json(await projectPresentation(env,await CloudDB.setProjectDeleted(env,match[1],payload.expected_revision,false)));
     }
     match = /^\/api\/projects\/([^/]+)\/download$/.exec(path);
     if (match && method === 'GET') {
@@ -609,7 +633,7 @@ export const CloudAPI = (() => {
       const patch=projectFields(version.snapshot);CloudBranding.presentation(patch);await validateProject(env,patch,true);
       // Historical plans are derived output, not immutable executable input.
       if(patch.settings?.video_engine==='happywan'&&patch.settings?.happywan_mode==='audio_track')CloudEffects.apply(patch);
-      return json(await CloudWorkflow.enrich(await CloudDB.updateProject(env,match[1],patch,payload.expected_revision)));
+      return json(await projectPresentation(env,await CloudDB.updateProject(env,match[1],patch,payload.expected_revision)));
     }
     match = /^\/api\/projects\/([^/]+)\/review$/.exec(path);
     if (match && method === 'POST') {

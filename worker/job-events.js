@@ -4,11 +4,11 @@ import { CloudJobs } from './jobs.js';
 // A progress subscription only observes saved work. Opening or reconnecting it
 // never claims a job, advances a step, or invokes a generation provider.
 export const CloudJobEvents = (() => {
-  const POLL_MS=1000,MAX_CONNECTION_MS=30000;
+  const POLL_MS=250,RECONNECT_MS=1000,MAX_CONNECTION_MS=30000;
   const terminal=status=>['completed','failed','cancelled'].includes(status);
   const encoder=new TextEncoder();
-  const hidden=new Set(['path','api_key','token','secret','credentials','reasoning','reasoning_content','reasoning_details','thinking','analysis']);
-  const previewLimits={title:160,body:10000,assistant_note:160,phase:40};
+  const hidden=new Set(['path','api_key','token','secret','credentials','reasoning','reasoning_content','reasoning_details','thinking','analysis','chain_of_thought','raw_response']);
+  const previewLimits={title:160,body:10000,assistant_note:160,activity:80,phase:40};
   const phases=new Set(['streaming','validating','saved','failed','stale']);
   function publicValue(value){
     if(Array.isArray(value))return value.map(publicValue);
@@ -52,7 +52,7 @@ export const CloudJobEvents = (() => {
       // Keep at most one ordinary snapshot queued for a slow reader.
       // Final/control frames are still sent before closing the connection.
       if(event==='job'&&previous&&controller.desiredSize<=0)return false;
-      try{controller.enqueue(encoder.encode(`${!previous?'retry: '+POLL_MS+'\n':''}${idValue?'id: '+idValue+'\n':''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));return true;}
+      try{controller.enqueue(encoder.encode(`${!previous?'retry: '+RECONNECT_MS+'\n':''}${idValue?'id: '+idValue+'\n':''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));return true;}
       catch{stop(false);return false;}
     };
     const pause=()=>new Promise(resolve=>{wake=resolve;pollTimer=setTimeout(()=>{wake=null;resolve();},Math.max(1,pollIntervalMs));});
@@ -73,7 +73,7 @@ export const CloudJobEvents = (() => {
       }catch(error){
         if(closed)return;
         if([404,410].includes(error?.status))send('closed',{status:error.status,message:error.message});
-        else send('reconnect',{retry_ms:POLL_MS,message:'暂时无法读取进度，正在重新连接。'});
+        else send('reconnect',{retry_ms:RECONNECT_MS,message:'暂时无法读取进度，正在重新连接。'});
         stop();
       }
     };
@@ -82,7 +82,7 @@ export const CloudJobEvents = (() => {
         controller=value;
         if(request.signal?.aborted){stop();return;}
         request.signal?.addEventListener('abort',onAbort,{once:true});
-        lifetimeTimer=setTimeout(()=>{send('reconnect',{retry_ms:POLL_MS});stop();},Math.max(1,Math.min(MAX_CONNECTION_MS,maxDurationMs)));
+        lifetimeTimer=setTimeout(()=>{send('reconnect',{retry_ms:RECONNECT_MS});stop();},Math.max(1,Math.min(MAX_CONNECTION_MS,maxDurationMs)));
         void pump();
       },
       cancel(){stop(false);}

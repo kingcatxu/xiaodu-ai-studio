@@ -7,7 +7,7 @@ const clone = value=>JSON.parse(JSON.stringify(value));
 const uid = prefix=>`${prefix}_${crypto.randomUUID().replace(/-/g,'').slice(0,12)}`;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,Number(n)||0));
 const icons={
- plus:'M12 5v14M5 12h14',minus:'M5 12h14',close:'m6 6 12 12M6 18 18 6',
+ plus:'M12 5v14M5 12h14',minus:'M5 12h14',close:'m6 6 12 12M6 18 18 6',more:'M5 12h.01M12 12h.01M19 12h.01',pin:'m15 3 6 6-3 1-4 4v4l-2 2-3-5-5-3 2-2h4l4-4 1-3ZM9 15l-6 6','quote':'M10 11H5V8a3 3 0 0 1 3-3M19 11h-5V8a3 3 0 0 1 3-3M5 11h5v7H5zM14 11h5v7h-5z','chevron-down':'m6 9 6 6 6-6',
  layout:'M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',
  list:'M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01',
  script:'M4 3h16v18H4zM8 8h8M8 12h8M8 16h5',
@@ -46,6 +46,7 @@ const icons={
 const jobNames={creative:'创作',discussion:'讨论文案',topics:'想选题',script:'写文案',storyboard:'安排画面',voice:'准备声音',video:'制作视频',pipeline:'制作视频',render:'导出成片',review:'内容检查',package:'工程与字幕草稿'};
 const statusNames={queued:'排队中',running:'执行中',completed:'已完成',failed:'需要处理',cancelled:'已取消',pending:'待审核',approved:'已通过',rejected:'需修改',draft:'草稿',idea:'备选',selected:'使用中',archived:'已归档',verified:'已人工核验',unverified:'未核验'};
 const state={project:null,projects:[],actors:[],assets:[],topics:[],knowledge:[],jobs:[],reviews:[],versions:[],settings:{},capabilities:{},view:'home',step:'topic',dirty:false,changeSeq:0,saving:false,conflict:false,dialogView:null,dialogDirty:false,pageDirty:false,actorEditor:null,editingKnowledge:null,connected:false,seenJobs:new Map(),polling:false,providerDiscovery:{},providerVerification:{},providerBusy:new Set(),advanceBusy:false,advanceErrors:new Map(),advanceLast:new Map(),autoExportJobs:new Set(),pipelineAudio:new Map(),autoExportStarting:false,jobActionBusy:new Set(),jobDetailsOpen:new Map(),jobRequests:new Map(),jobSubmitBusy:false,bForkRequest:null,bForkBusy:false,browserExport:null,lastBrowserExport:null,previewJobId:null,actorSearch:'',worksSearch:'',worksFilter:'all',jobsScope:'current',deletedProjects:[],deletedProjectsLoaded:false,deletedProjectsLoading:false,deletedProjectsError:'',appearanceBusy:false,deletedProjectIds:new Set(),projectActionBusy:false,dataEpoch:0,draftSceneRows:null,scriptFollowups:new Set(),scriptFollowupBusy:false,brand_profile:null,brandIntroBusy:false,brandIntroRequest:null,advancedEditor:false,simpleFeedback:{},simpleExportJobs:new Set(),simpleBusy:false,chatDrafts:{},chatPending:[],chatSending:false,chatStream:null,chatStreamReconnect:null,chatStreamStopped:new Set(),chatShowHistory:false,chatResultView:null,chatTargets:{},chatReferences:{},chatUploadBusy:false,creativeFollowups:new Set(),creativeFollowupBusy:false,creativeFollowupErrors:{},creativeSessionStarted:false,chatCanvasExpanded:false,creativeInspirationFilter:'all',homeDraft:'',homeReferences:[],homeSending:false,homeError:'',homeCreateRequest:null,historyOpen:false,homeInspiration:{items:[],cursor:0,dayKey:'',updatedAt:'',loadedAt:0,loading:false,error:'',request:0,hasPersonalized:false}};
+Object.assign(state,{chatPresentations:new Map(),chatPaintTimer:null,chatProcessExpanded:new Map(),historyMenu:null,historyMetadataBusy:new Set(),historyRenameId:null,chatQuotes:{},chatQuoteMenu:null,chatSelectionQuote:null});
 let saveTimer,savePromise,confirmResolve,toastCounter=0;
 const editableKeys=['name','format','topic_id','width','height','fps','script','scenes','clips','settings'];
 const happywanOfficialModels=[{id:'happywan-prime',name:'HappyWan 优速版'},{id:'happywan',name:'HappyWan 标准版'},{id:'happywan-prime-us',name:'HappyWan 优速版 · 美国'}];
@@ -622,16 +623,87 @@ function clearAutomaticDialoguePrompt(scene){
   scene.prompt=`竖屏 9:16，中近景；${before.slice(prefix.length).trimEnd()}${notes}`;
 }
 function editDialogue(id,field,value){if(isDirectorProject()){requireCurrentDraft({manual:true});recordEdit(p=>{const s=p.scenes.find(s=>s.id===id);if(!s||s[field]===value)return;s[field]=value;s.caption=s.text;if(field==='actor_id'){s.visible_actor_ids=knownCast([value,...visibleActors(s)]);s.direction={...s.direction,actor_id:value,visible_actor_ids:s.visible_actor_ids};}s.audio_asset_id=null;delete s.reference_audio_asset_id;s.title=`对白 ${String(p.scenes.indexOf(s)+1).padStart(2,'0')} · ${actor(s.actor_id)?.name||'角色'}`;invalidateSceneMedia(p,s);syncScriptFromDialogues(p);});return;}requireCurrentDraft();recordEdit(p=>{const s=p.scenes.find(s=>s.id===id);if(!s||brandRole(s))return;if(s[field]===value)return;if(['text','actor_id'].includes(field)){clearAutomaticDialoguePrompt(s);if(s.direction){delete s.direction;s.prompt='';}}s[field]=value;s.caption=s.text;s.title=`对白 ${String(p.scenes.indexOf(s)+1).padStart(2,'0')} · ${actor(s.actor_id)?.name||'角色'}`;s.audio_asset_id=null;delete s.reference_audio_asset_id;delete s.pipeline_audio;delete s.caption_timing;p.clips=[];syncScriptFromDialogues(p);});}
+function conversationTitle(project){return String(project?.conversation_title||project?.name||'未命名对话');}
+function sortedConversations(){return state.projects.filter(p=>!p.deleted_at).slice().sort((a,b)=>Number(Boolean(b.pinned_at))-Number(Boolean(a.pinned_at))||(a.pinned_at&&b.pinned_at?String(b.pinned_at).localeCompare(String(a.pinned_at)):0)||String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(a.id).localeCompare(String(b.id)));}
 function renderHeader(){
-  const title=$('#workspaceTitle');if(title){title.textContent=state.view==='home'?'创作首页':state.view==='settings'?'连接模型':state.project?.script?.title||state.project?.name||'创作空间';title.title=title.textContent;}
+  const title=$('#workspaceTitle');if(title){title.textContent=state.view==='home'?'创作首页':state.view==='settings'?'连接模型':state.project?conversationTitle(state.project):'创作空间';title.title=title.textContent;}
   $$('.nav-item[data-view]').forEach(button=>{const active=button.dataset.view===state.view;button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
   const recent=$('#recentConversations');
   if(recent){
-    const html=state.projects.filter(p=>!p.deleted_at).slice().sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))).map(p=>{const selected=state.view==='create'&&p.id===state.project?.id;return `<button class="recent-conversation${selected?' selected':''}" data-action="open-project" data-id="${esc(p.id)}" title="${esc(p.name)}"${selected?' aria-current="page"':''}>${icon('script')}<span>${esc(p.name)}</span></button>`;}).join('')||'<p class="history-empty">聊出第一条作品后，会保存在这里。</p>';
+    const html=sortedConversations().map(p=>{const selected=state.view==='create'&&p.id===state.project?.id,name=conversationTitle(p);return `<div class="history-row${selected?' selected':''}${p.pinned_at?' is-pinned':''}" data-history-id="${esc(p.id)}"><button class="recent-conversation${selected?' selected':''}" data-action="open-project" data-id="${esc(p.id)}" title="${esc(name)}"${selected?' aria-current="page"':''}>${icon(p.pinned_at?'pin':'script')}<span>${esc(name)}</span>${p.pinned_at?'<span class="sr-only">已置顶</span>':''}</button><button class="icon-btn history-more" data-action="history-menu" data-id="${esc(p.id)}" aria-label="对话操作：${esc(name)}" aria-haspopup="menu" aria-expanded="${state.historyMenu?.id===p.id}" title="更多操作">${icon('more')}</button></div>`;}).join('')||'<p class="history-empty">聊出第一条作品后，会保存在这里。</p>';
     if(recent._markup!==html){recent.innerHTML=html;recent._markup=html;}
   }
+  if(state.historyMenu&&!state.projects.some(p=>p.id===state.historyMenu.id&&!p.deleted_at))closeHistoryMenu({focus:false});
+}
+function closeHistoryMenu({focus=true}={}){
+  const previous=state.historyMenu;state.historyMenu=null;const menu=$('#conversationMenu');if(menu)menu.hidden=true;
+  $$('.history-more').forEach(button=>button.setAttribute('aria-expanded','false'));
+  if(focus&&previous){const button=$$('.history-more').find(button=>button.dataset.id===previous.id);button?.focus();}
+}
+function openHistoryMenu(id,{x,y,anchor}={}){
+  const project=state.projects.find(item=>item.id===id&&!item.deleted_at);if(!project)return;
+  closeChatQuoteMenu();closeHistoryMenu({focus:false});const menu=$('#conversationMenu');if(!menu)return;
+  state.historyMenu={id,anchor};menu.innerHTML=`<span class="conversation-menu-title">${esc(conversationTitle(project))}</span><button role="menuitem" data-action="history-pin" data-id="${esc(id)}">${icon('pin')}<span>${project.pinned_at?'取消置顶':'置顶'}</span></button><button role="menuitem" data-action="history-rename" data-id="${esc(id)}">${icon('edit')}<span>修改标题</span></button><div class="conversation-menu-divider"></div><button role="menuitem" class="is-danger" data-action="history-delete" data-id="${esc(id)}">${icon('trash')}<span>删除对话</span></button>`;
+  menu.hidden=false;const rect=anchor?.getBoundingClientRect?.(),width=window.innerWidth||1280,height=window.innerHeight||900;
+  const measured=menu.getBoundingClientRect?.()||{width:208,height:190};menu.style.left=`${clamp(Number.isFinite(x)?x:rect?.right||20,8,Math.max(8,width-(measured.width||208)-8))}px`;menu.style.top=`${clamp(Number.isFinite(y)?y:rect?.bottom||80,8,Math.max(8,height-(measured.height||190)-8))}px`;
+  $$('.history-more').forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.id===id)));menu.querySelector('button')?.focus();
+}
+function mergeConversationMetadata(receipt){
+  const fields=['conversation_title','pinned_at','conversation_version','conversation_updated_at'],id=receipt?.project_id;
+  if(!id||!Number.isInteger(receipt.conversation_version))throw new Error('没有收到完整的对话更新结果，请重试。');
+  const metadata=Object.fromEntries(fields.map(key=>[key,receipt[key]??null]));
+  const apply=p=>p.id===id&&Number(p.conversation_version||0)<=receipt.conversation_version?{...p,...metadata}:p;
+  state.projects=state.projects.map(apply);if(state.project?.id===id)Object.assign(state.project,apply(state.project));renderHeader();return receipt;
+}
+async function updateConversationMetadata(id,patch){
+  if(state.historyMetadataBusy.has(id))return;
+  const project=state.projects.find(item=>item.id===id&&!item.deleted_at);if(!project)return;
+  state.historyMetadataBusy.add(id);
+  try{return mergeConversationMetadata(await api(`/projects/${encodeURIComponent(id)}/conversation`,{method:'PATCH',data:{...patch,expected_version:Number(project.conversation_version||0)}}));}
+  catch(error){if(error.status===409){try{const current=await api(`/projects/${encodeURIComponent(id)}`);mergeConversationMetadata({project_id:id,...current});}catch{}throw new Error('这条对话刚有更新，已重新载入。请再试一次。');}throw error;}
+  finally{state.historyMetadataBusy.delete(id);}
+}
+async function renameConversation(id,title){
+  const clean=String(title??'').trim().replace(/\s+/g,' ');if(!clean||Array.from(clean).length>80)throw new Error('标题请填写 1–80 个字。');
+  return updateConversationMetadata(id,{title:clean});
+}
+async function toggleConversationPin(id){
+  const project=state.projects.find(p=>p.id===id&&!p.deleted_at);if(!project)return;
+  const pin=!project.pinned_at,result=await updateConversationMetadata(id,{pinned:pin});if(result)toast(pin?'已置顶这条对话':'已取消置顶');return result;
+}
+function showConversationRename(id){
+  const project=state.projects.find(p=>p.id===id&&!p.deleted_at);if(!project)return;
+  closeHistoryMenu({focus:false});state.historyRenameId=id;const input=$('#conversationTitleInput');input.value=conversationTitle(project);$('#conversationRenameError').textContent='';$('#conversationRenameDialog').showModal();input.focus();input.select?.();
+}
+async function deleteConversation(id){
+  if(state.projectActionBusy||state.homeSending)return;
+  let project=state.projects.find(p=>p.id===id&&!p.deleted_at);if(!project)return;
+  const blocked=projectDeleteBlock(id);if(blocked)throw new Error(blocked);
+  if(!await confirmAction('删除这条对话？',`「${conversationTitle(project)}」会从历史对话中移除。已保存的成片和素材会保留。`,'删除对话'))return;
+  if(state.projectActionBusy)return;state.projectActionBusy=true;
+  try{
+    if(id===state.project?.id){await saveNow();project=state.project;}
+    const latestBlock=projectDeleteBlock(id);if(latestBlock)throw new Error(latestBlock);
+    const result=await api(`/projects/${encodeURIComponent(id)}`,{method:'DELETE',data:{expected_revision:project.revision}});
+    if(!result?.ok||result.project?.id!==id||!result.project.deleted_at)throw new Error('没有收到完整的删除结果，请刷新后核对。');
+    const current=id===state.project?.id;state.dataEpoch++;state.deletedProjectIds.add(id);state.projects=state.projects.filter(p=>p.id!==id);state.deletedProjects=[result.project,...state.deletedProjects.filter(p=>p.id!==id)];
+    await forgetProjectTasks(id);state.chatPending=state.chatPending.filter(p=>p.project_id!==id);delete state.chatDrafts[id];delete state.chatReferences[id];delete state.chatTargets[id];delete state.chatQuotes[id];
+    for(const [jobId,entry] of state.chatPresentations)if(entry.projectId===id)state.chatPresentations.delete(jobId);
+    if(state.homeCreateRequest?.projectId===id)state.homeCreateRequest=null;
+    if(current&&state.project?.id===id){stopChatStream();pause();clearTimeout(saveTimer);state.project=null;state.dirty=false;state.conflict=false;state.pageDirty=false;state.previewJobId=null;state.view='home';await boot(result.next_project_id||undefined,{preserveTheme:true});}
+    renderEditor();toast('对话已删除，成片与素材仍保留。');return result;
+  }finally{state.projectActionBusy=false;renderHeader();}
+}
+function handleHistoryMenuKey(e){
+  if(state.historyMenu){
+    if(e.key==='Escape'||e.key==='Tab'){if(e.key==='Escape')e.preventDefault();closeHistoryMenu();return true;}
+    if(['ArrowUp','ArrowDown','Home','End'].includes(e.key)){const items=$$('#conversationMenu [role=menuitem]'),index=items.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowUp'?-1:1)+items.length)%items.length;e.preventDefault();items[next]?.focus();return true;}
+  }
+  if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey){const row=e.target.closest?.('[data-history-id]');if(row){e.preventDefault();openHistoryMenu(row.dataset.historyId,{anchor:row.querySelector('.history-more')});return true;}}
+  return false;
 }
 function toggleHistory(open=!state.historyOpen){
+  if(!open)closeHistoryMenu({focus:false});
   const wasOpen=state.historyOpen;state.historyOpen=Boolean(open);document.body.classList?.toggle('history-open',state.historyOpen);
   const scrim=$('.history-scrim');if(scrim)scrim.hidden=!state.historyOpen;
   $$('.history-toggle').forEach(button=>button.setAttribute('aria-expanded',String(state.historyOpen)));
@@ -648,7 +720,7 @@ async function goHome(){
 }
 function renderStatus(){const active=state.jobs.filter(j=>['queued','running'].includes(j.status));const connection=$('#connectionStatus'),label=$('#statusJobs'),bar=$('#queueProgress');if(connection)connection.textContent=state.connected?'私人工作区 · 已连接':'连接暂时中断';if(label)label.textContent=state.browserExport?.message||(active.length?`${active.length} 个任务正在制作`:'作品已保存');if(bar)bar.style.width=`${state.browserExport?.progress??(active[0]?.progress||0)}%`;}
 function renderServiceState(){const el=$('#serviceChips');if(el)el.innerHTML=serviceChips();}
-function renderEditor(){if(!state.project&&!['home','settings'].includes(state.view))return;if(state.view!=='create'||state.advancedEditor)stopChatStream();rememberJobDetails();renderHeader();renderStatus();document.body.dataset.view=state.view;if(state.view==='home')renderHomePage();else if(state.view==='create')renderCreatePage();else if(state.view==='works')renderWorksPage();else if(state.view==='actors')renderActorsPage();else renderSettingsPage();applyIcons();}
+function renderEditor(){if(state.chatQuoteMenu&&state.chatQuoteMenu.projectId!==state.project?.id||state.view!=='create'){closeChatQuoteMenu();state.chatSelectionQuote=null;const quoteButton=$('#chatSelectionAction');if(quoteButton)quoteButton.hidden=true;}if(!state.project&&!['home','settings'].includes(state.view))return;if(state.view!=='create'||state.advancedEditor)stopChatStream();rememberJobDetails();renderHeader();renderStatus();document.body.dataset.view=state.view;if(state.view==='home')renderHomePage();else if(state.view==='create')renderCreatePage();else if(state.view==='works')renderWorksPage();else if(state.view==='actors')renderActorsPage();else renderSettingsPage();applyIcons();}
 async function boot(projectId,{preserveTheme=false}={}){const theme=document.body.dataset.theme,request=++state.dataEpoch;projectId ||= rememberedProjectId();try{pause();const data=await api(`/bootstrap${projectId?`?project_id=${encodeURIComponent(projectId)}`:''}`);if(request!==state.dataEpoch)return;clearTimeout(saveTimer);Object.assign(state,data);state.settings=data.settings||{};state.capabilities=data.capabilities||data.settings?.capabilities||{};state.dirty=false;state.conflict=false;state.pageDirty=false;state.previewJobId=null;state.connected=true;rememberCurrentProject(state.project?.id);rememberLegacyScriptFollowups();state.step=isDirectorProject()&&hasNativeOutput()?'edit':hasNativeOutput()||currentOutputs().length?'finish':activeProduction()?'generate':needsScriptRewrite()?'topic':state.project?.scenes?.length?'dialogue':'topic';const selectedTheme=(preserveTheme&&theme)||localStorage.getItem('xiaodu-creative-theme')||'dark';document.body.dataset.theme=selectedTheme;state.jobs.forEach(j=>state.seenJobs.set(j.id,j.status));restoreCreativeFollowups();$('#loadingScreen').hidden=true;$('#errorStrip').hidden=true;setSaveState(state.project?`已保存 · v${state.project.revision||1}`:'准备好，开始创作');renderEditor();return data;}catch(e){if(request!==state.dataEpoch)return;if(e.status===401){showLogin();return;}if(state.project){showError(`载入作品失败：${e.message}。当前作品已保留，请重试。`);renderHeader();return;}$('#loadingScreen').hidden=false;$('#loadError').hidden=false;$('#loadError').textContent=`连接工作区失败：${e.message}`;$('#retryLoadBtn').hidden=false;state.connected=false;renderStatus();}}
 async function refreshState(includeProject=true){const epoch=state.dataEpoch,projectId=state.project?.id;const data=await api(`/bootstrap${projectId?'?project_id='+encodeURIComponent(projectId):''}`);if(epoch!==state.dataEpoch||projectId!==state.project?.id)return data;for(const key of ['projects','actors','assets','topics','knowledge','jobs','reviews','versions','settings','capabilities','brand_profile'])if(data[key]!==undefined)state[key]=data[key];if(includeProject&&!state.dirty&&!state.saving){state.project=data.project;if(!state.conflict)setSaveState(state.project?`已保存 · v${state.project.revision}`:'准备好，开始创作');}renderHeader();renderStatus();if(!state.pageDirty&&!state.dialogDirty)renderEditor();return data;}
 async function selectProject(id){
@@ -816,7 +888,7 @@ function renderNewProject(){return goHome();}
 function renderExport(){const out=latestPreviewOutput(),support=window.CloudExport?.support({engine:'frame'})||{ok:false,reason:'导出器未载入，请刷新。'};showDialog('导出成片',`<form id="exportForm"><div class="notice"><strong>${esc(state.project.name)}</strong><p style="margin-top:8px">逐帧导出 MP4，使用当前剪辑的顺序、修剪、原声音量和字幕设置。字幕草稿默认关闭。</p></div><div class="two-col" style="margin-top:18px"><div class="field"><label for="exportResolution">成片尺寸</label><select id="exportResolution" name="resolution"><option value="1080,1920">1080 × 1920</option><option value="720,1280">720 × 1280</option></select><span class="hint">导出尺寸不代表源视频的原生生成画质。</span></div><div class="field"><label for="exportFps">帧率</label><select id="exportFps" name="fps"><option value="25">25 fps</option><option value="24">24 fps</option><option value="30">30 fps</option></select></div></div><p class="hint">导出期间保持页面打开。生成的原片也可直接下载。</p>${support.ok?'':`<div class="error-message" style="margin-top:12px">${esc(support.reason)} 请使用支持逐帧编码的 Chrome / Edge，或直接下载原片。</div>`}${state.lastBrowserExport?'<button class="btn small" type="button" data-action="download-browser-export">下载上次导出文件</button>':''}</form>`,`<span class="hint">已保存项目 · v${state.project.revision}</span>${out?`<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载现有视频</a>`:''}<button class="btn primary" type="submit" form="exportForm"${support.ok&&(isDirectorProject()?currentTimelineReady():out)?'':' disabled'}>${icon('download')} 开始逐帧导出</button>`,{view:'export',iconName:'download',width:650});}
 async function forkToB(){if(state.bForkBusy)return;state.bForkBusy=true;try{await saveNow();if(state.conflict)throw new Error('请先解决保存冲突。');const signature=`${state.project.id}:${state.project.revision}`;if(state.bForkRequest?.signature!==signature)state.bForkRequest={signature,id:crypto.randomUUID()};const result=await api(`/projects/${encodeURIComponent(state.project.id)}/happywan-b`,{method:'POST',data:{expected_revision:state.project.revision,request_id:state.bForkRequest.id}});if(!result.project?.id)throw new Error('复制结果不完整，请刷新作品列表核对。');state.bForkRequest=null;state.dialogDirty=false;await closeDialog(true);state.view='create';await boot(result.project.id,{preserveTheme:true});state.step=state.project.scenes?.length?'dialogue':'topic';renderEditor();toast(state.advancedEditor?'已另存导演稿，原作品与成片保留。':'已创建可修改的副本，原视频仍保留。');return result.project;}finally{state.bForkBusy=false;}}
 function pipelineOptions(){const p=state.project,rewrite=needsScriptRewrite(p),hasScript=Boolean([p.script?.hook,p.script?.body,p.script?.cta].some(t=>String(t||'').trim())),hasDialogue=Boolean(p.scenes?.some(s=>String(s.text||'').trim()));return {mode:'ai',video_engine:'happywan',happywan_mode:'audio_track',video:true,voice:true,render:true,resolution:p.settings?.happywan_resolution||'720P',width:1080,height:1920,fps:25,duration:Math.min(45,Math.max(6,Number(p.settings?.planned_duration||30))),...contentOptions(p),...castingOptions(),format:p.format,topic_id:p.topic_id||null,angle:p.settings?.production_brief||p.name,generate_topic:!rewrite&&!hasScript&&!hasDialogue&&!p.topic_id&&Boolean(p.settings?.production_brief),regenerate_script:rewrite||!hasScript&&!hasDialogue,regenerate_storyboard:rewrite||!hasDialogue};}
-async function submitJob(kind,options={}){
+async function submitJob(kind,options={},submission={}){
   if(state.jobSubmitBusy)return;if(kind==='render')return startBrowserExport({...options,engine:'frame'});
   if(['voice','video','storyboard'].includes(kind))requireCurrentDraft();
   if(['pipeline','video','voice','script','storyboard'].includes(kind)&&!canEditCurrent())throw new Error(activeProduction()?'当前作品已有制作任务。':'请先另存导演稿，再修改或重新制作。');
@@ -827,8 +899,9 @@ async function submitJob(kind,options={}){
     // Saving and task creation can finish after the user has opened another work.
     if(!isCurrentProject())return;
     if(state.conflict)throw new Error('请先处理项目保存冲突。');
-    const revision=state.project.revision,signature=JSON.stringify({project:projectId,revision,kind,options});
-    let requestId=options.source_creative_job_id?`creative_${options.source_creative_job_id}_${kind}`:state.jobRequests.get(signature);if(!requestId){requestId=crypto.randomUUID();state.jobRequests.set(signature,requestId);}
+    const revision=Number.isInteger(submission.expectedRevision)?submission.expectedRevision:state.project.revision,signature=JSON.stringify({project:projectId,revision,kind,options});
+    let requestId=submission.requestId|| (options.source_creative_job_id?`creative_${options.source_creative_job_id}_${kind}`:state.jobRequests.get(signature));if(!requestId){requestId=crypto.randomUUID();state.jobRequests.set(signature,requestId);}
+    submission.onRequestId?.(requestId);
     const job=await api('/jobs',{method:'POST',data:{kind,project_id:projectId,expected_revision:revision,request_id:requestId,options}});
     if(!job?.id)throw new Error('任务回执不完整，请刷新制作记录核对。');
     state.jobRequests.delete(signature);
@@ -889,6 +962,11 @@ async function createBrandIntro(){
 async function uploadPortrait(file){if(!file)return;if(!file.type.startsWith('image/'))throw new Error('角色形象请选择图片。');if(file.size>40*1024*1024)throw new Error('图片不能超过 40 MB。');const metadata=await CloudExport.inspectMedia(file),form=new FormData();form.append('file',file);form.append('metadata',JSON.stringify(metadata));const a=await api('/assets/upload',{method:'POST',body:form});state.assets.unshift(a);const select=$('#actorForm [name=portrait_asset_id]');if(select){const option=document.createElement('option');option.value=a.id;option.textContent=a.name;select.append(option);select.value=a.id;state.dialogDirty=true;}toast('图片已上传，保存角色后生效。');}
 async function handleAction(action,button){if(await handleSimpleAction(action,button))return;if(await handleDirectorAction(action,button))return;const id=button?.dataset?.id;switch(action){
 case 'new-project':case 'go-home':return goHome();
+case 'history-menu':if(state.historyMenu?.id===id)return closeHistoryMenu();return openHistoryMenu(id,{anchor:button});
+case 'history-pin':closeHistoryMenu({focus:false});return toggleConversationPin(id);
+case 'history-rename':return showConversationRename(id);
+case 'history-delete':closeHistoryMenu({focus:false});return deleteConversation(id);
+case 'history-rename-cancel':$('#conversationRenameDialog').close();state.historyRenameId=null;return;
 case 'toggle-history':return toggleHistory();
 case 'close-history':toggleHistory(false);$('.topbar .history-toggle')?.focus();return;
 case 'brand-intro':return createBrandIntro();
@@ -940,6 +1018,7 @@ case 'refresh-jobs':return refreshState(!state.dirty);
 }}
 async function handleSubmit(form){const fd=new FormData(form),value=k=>String(fd.get(k)||'');switch(form.getAttribute('id')){
 case 'simpleChatForm':return sendChatMessage();
+case 'conversationRenameForm':{try{const result=await renameConversation(state.historyRenameId,value('title'));if(result){$('#conversationRenameDialog').close();state.historyRenameId=null;toast('对话标题已更新');}}catch(error){$('#conversationRenameError').textContent=error.message;}return;}
 case 'loginForm':location.assign('/signin-with-chatgpt');return;
 case 'newProjectForm':return goHome();
 case 'projectCheckpointForm':{await saveNow();await api(`/projects/${encodeURIComponent(state.project.id)}/versions`,{method:'POST',data:{label:value('label').trim()||`命名稿 · v${state.project.revision}`}});state.dialogDirty=false;await renderProjectHistory();toast('当前稿已存为检查点。');return;}
@@ -956,13 +1035,20 @@ case 'topicSetupForm':await saveNow();return makeVideo();
 }}
 async function poll(){if(state.view==='home')void loadHomeInspiration();if(state.polling||state.projectActionBusy||!state.project)return;state.polling=true;const epoch=state.dataEpoch;try{const response=await api('/jobs');if(epoch!==state.dataEpoch)return;const jobs=response.filter(j=>!state.deletedProjectIds.has(j.project_id));state.connected=true;let terminalChange=false,reviewChange=false;for(const j of jobs){if(['completed','failed','cancelled'].includes(j.status))state.advanceErrors.delete(j.id);const old=state.seenJobs.get(j.id);if(old&&old!==j.status&&['completed','failed','cancelled'].includes(j.status)){if(j.project_id===state.project.id){terminalChange=true;reviewChange=j.kind==='review';}if(j.status==='completed')toast(awaitingRender(j)?'视频已生成，正在准备导出':`${jobNames[j.kind]||'任务'}已完成`);if(j.status==='failed')toast(`${jobNames[j.kind]||'任务'}：${j.error||j.message}`,'error',8000);if(['failed','cancelled'].includes(j.status)){state.autoExportJobs.delete(j.id);state.simpleExportJobs.delete(j.id);const context=state.pipelineAudio.get(j.id);if(context){void context.close().catch(()=>{});state.pipelineAudio.delete(j.id);}}}state.seenJobs.set(j.id,j.status);}state.jobs=jobs;if(terminalChange){if(!state.dirty&&!state.saving){await refreshState(true);if(hasNativeOutput()&&!activeProduction()&&!isDirectorProject())state.step='finish';if(state.view==='create')renderCreatePage();if(reviewChange&&state.dialogView==='review'&&!state.dialogDirty)renderReviewDialog();}else{await refreshState(false);showError('生成任务有新结果，请先保存当前编辑再载入。');}}rememberJobDetails();renderHeader();renderStatus();if(state.view==='works'&&state.worksFilter==='tasks'){const node=$('#jobList'),list=state.jobs.filter(j=>state.jobsScope==='all'||j.project_id===state.project.id),html=list.map(jobCard).join('');if(node&&node.innerHTML!==html)node.innerHTML=html;}if(state.view==='create'&&!state.advancedEditor){refreshSimpleTask();refreshChatFragments();syncChatStream();}if(state.view==='create'&&state.step==='generate'&&state.advancedEditor){const task=$('#currentTask'),j=currentJobs().find(j=>['pipeline','voice','video'].includes(j.kind));if(task&&j){const html=jobCard(j);if(task.innerHTML!==html)task.innerHTML=html;}}await handleScriptFollowups();}catch(e){state.connected=false;renderStatus();}finally{state.polling=false;}void advanceQueue();void maybeAutoExport();void maybeSimpleAutoExport();void handleCreativeFollowups();}
 function initEvents(){
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.chatPaintTimer!==null){clearTimeout(state.chatPaintTimer);state.chatPaintTimer=null;}else if(!document.hidden){for(const entry of state.chatPresentations.values())entry.lastTick=Date.now();scheduleChatPaint();}});
+ document.addEventListener('contextmenu',e=>{const row=e.target.closest?.('[data-history-id]');if(row){e.preventDefault();openHistoryMenu(row.dataset.historyId,{x:e.clientX,y:e.clientY,anchor:row.querySelector('.history-more')});return;}if(e.target.closest?.('#simpleChatMessages'))try{if(openChatQuoteMenu({x:e.clientX,y:e.clientY}))e.preventDefault();}catch(error){e.preventDefault();toast(error.message,'error');}});
+ document.addEventListener('pointerdown',e=>{if(e.target.closest?.('#chatSelectionAction'))e.preventDefault();if(state.chatQuoteMenu&&!e.target.closest?.('#chatQuoteMenu'))closeChatQuoteMenu();if(state.historyMenu&&!e.target.closest?.('#conversationMenu')&&!e.target.closest?.('[data-action="history-menu"]'))closeHistoryMenu({focus:false});});
+ document.addEventListener('selectionchange',updateChatSelectionAction);
+ window.addEventListener('resize',()=>{closeHistoryMenu({focus:false});closeChatQuoteMenu();updateChatSelectionAction();});
+ $('#recentConversations')?.addEventListener('scroll',()=>closeHistoryMenu({focus:false}),{passive:true});
+ $('#conversationRenameDialog')?.addEventListener('cancel',()=>{state.historyRenameId=null;});
  initDirectorEvents();
  document.addEventListener('play',e=>{if(['AUDIO','VIDEO'].includes(e.target?.tagName))pauseOtherMedia(e.target);},true);
  document.addEventListener('click',async e=>{const el=e.target.closest('button,a[data-action]');if(!el||el.disabled||el.getAttribute('aria-busy')==='true')return;try{if(el.dataset.action){e.preventDefault();el.setAttribute('aria-busy','true');await handleAction(el.dataset.action,el);}else if(el.dataset.view){e.preventDefault();await openView(el.dataset.view);}else if(el.dataset.step){e.preventDefault();await openStage(el.dataset.step);}else if(el.dataset.worksFilter){state.worksFilter=el.dataset.worksFilter;renderWorksPage();if(state.worksFilter==='deleted')await loadDeletedProjects({force:true});}else if(el.dataset.jobsScope){state.jobsScope=el.dataset.jobsScope;renderWorksPage();}}catch(err){formError(err.message);toast(err.message,'error',6500);}finally{el.removeAttribute('aria-busy');}});
  document.addEventListener('submit',async e=>{e.preventDefault();const form=e.target;if(form.dataset.busy==='true')return;form.dataset.busy='true';const controls=[...$$('button[type=submit]',form),...$$(`button[form="${form.getAttribute('id')}"]`)];controls.forEach(b=>b.disabled=true);try{await handleSubmit(form);}catch(err){formError(err.message);toast(err.message,'error',6500);}finally{form.dataset.busy='false';controls.forEach(b=>b.disabled=false);}});
  document.addEventListener('input',e=>{const el=e.target;if(el.closest('#workspaceDialog form')&&!['actorManageSearch'].includes(el.id))state.dialogDirty=true;if(el.closest('#settingsForm')&&!el.dataset.modelSearch)state.pageDirty=true;if(el.dataset.modelSearch){const key=el.dataset.modelSearch,select=$(`#modelSelect_${key}`);if(select)select.innerHTML=modelOptions(key,el.value,select.value);return;}if(el.id==='simpleChatInput'){if(state.view==='home'){state.homeDraft=el.value;}else if(state.project){state.chatDrafts[state.project.id]=el.value;}return;}if(el.id==='simpleBrief'){recordEdit(p=>{p.settings.production_brief=el.value;});return;}if(el.id==='simpleFeedback'){state.simpleFeedback[state.project.id]=el.value;return;}if(el.dataset.projectField&&el.tagName!=='SELECT')recordEdit(p=>p[el.dataset.projectField]=el.value);if(el.dataset.projectSetting&&el.tagName==='TEXTAREA')recordEdit(p=>p.settings[el.dataset.projectSetting]=el.value);if(el.dataset.scriptField&&(isDirectorProject()||!needsScriptRewrite()))recordEdit(p=>p.script={...p.script,[el.dataset.scriptField]:el.value});if(el.hasAttribute('data-script-raw')&&(isDirectorProject()||!needsScriptRewrite()))recordEdit(p=>{p.script={...p.script,title:p.name,hook:'',body:el.value,cta:'',mode:'manual'};delete p.script.casting;});if(el.dataset.dialogueField==='text')editDialogue(el.dataset.id,'text',el.value);if(el.id==='actorManageSearch')$$('#actorManageList [data-search]').forEach(row=>row.hidden=!row.dataset.search.toLowerCase().includes(el.value.toLowerCase()));if(el.id==='actorSearch'||el.id==='worksSearch'){const pos=el.selectionStart;if(el.id==='actorSearch'){state.actorSearch=el.value;renderActorsPage();}else{state.worksSearch=el.value;renderWorksPage();}const next=$('#'+el.id);next?.focus();next?.setSelectionRange(pos,pos);}});
  document.addEventListener('change',async e=>{const el=e.target;try{const voiceForm=el.closest?.('#actorForm');if(voiceForm&&el.name==='voice_preset'){applyActorVoicePreset(voiceForm,el.value);return;}if(voiceForm&&['voice_id','voice_model'].includes(el.name)){const choice=voiceForm.querySelector('[name=voice_preset]');if(choice)choice.value=actorVoicePresetId({voiceId:voiceForm.querySelector('[name=voice_id]')?.value,model:voiceForm.querySelector('[name=voice_model]')?.value});state.dialogDirty=true;return;}if(el.id==='chatKind'){await handleSimpleAction('simple-kind',{dataset:{id:el.value}});return;}if(el.id==='themeSelect'){document.body.dataset.theme=el.value;localStorage.setItem('xiaodu-creative-theme',el.value);return;}if(el.id==='previewOutputSelect'){state.previewJobId=el.value;renderCreatePage();return;}if(el.dataset.projectField&&el.tagName==='SELECT')recordEdit(p=>p[el.dataset.projectField]=el.value);if(['content_type','content_region'].includes(el.dataset.projectSetting)&&el.tagName==='SELECT'){recordEdit(p=>{const key=el.dataset.projectSetting;p.settings[key]=el.value;if(key==='content_type'&&el.value==='brand_intro'){p.format='口播';p.settings.casting_mode='auto';}},{render:true});return;}if(el.dataset.projectSetting&&el.tagName==='SELECT')recordEdit(p=>p.settings[el.dataset.projectSetting]=el.dataset.projectSetting==='planned_duration'?Number(el.value):el.value);if(el.dataset.dialogueField==='actor_id'){editDialogue(el.dataset.id,'actor_id',el.value);renderCreatePage();}if(el.name==='manual_casting'){setCastingMode(el.checked?'manual':'auto');return;}if(el.name==='cast_actor_ids'){const selected=$$('#topicSetupForm [name=cast_actor_ids]:checked').map(n=>n.value);setCastingMode('manual',selected);return;}if(el.name==='source_ids'){const selected=$$('#pageContent [name=source_ids]:checked').map(n=>n.value);recordEdit(p=>p.script={...p.script,source_ids:selected});}if(el.dataset.manualModel){const key=el.dataset.manualModel,select=$(`#modelSelect_${key}`);if(select&&el.value.trim()){const value=el.value.trim();if(!Array.from(select.options).some(o=>o.value===value)){const option=document.createElement('option');option.value=value;option.textContent=value+' · 手动端点';select.append(option);}select.value=value;state.pageDirty=true;}return;}if(el.id?.startsWith('modelSelect_')){updateModelDetail(el.id.slice(12));return;}if(el.id==='assetFileInput'){await uploadPortrait(el.files[0]);el.value='';}if(el.id==='creativeReferenceInput'){await uploadCreativeReferences(Array.from(el.files||[]));el.value='';}}catch(err){formError(err.message);toast(err.message,'error',6500);}});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.historyOpen){e.preventDefault();toggleHistory(false);$('.topbar .history-toggle')?.focus();return;}if(e.key==='Tab'&&state.historyOpen){const focusable=Array.from($('#workspaceSidebar')?.querySelectorAll?.('button:not([disabled]),a[href]')||[]).filter(item=>item.offsetParent!==null),first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();return;}if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();return;}}if(e.target?.id==='simpleChatInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendChatMessage();return;}const tab=e.target.closest?.('[role=tab][data-step]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){const tabs=$$('[role=tab][data-step]',tab.closest('[role=tablist]')),index=tabs.indexOf(tab),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();tabs.forEach((item,i)=>item.tabIndex=i===next?0:-1);tabs[next]?.focus();return;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(state.view==='settings')saveSettingsForm($('#settingsForm')).catch(err=>formError(err.message));else saveNow().then(()=>toast('作品已保存')).catch(()=>{});}});
+ document.addEventListener('keydown',e=>{if(handleHistoryMenuKey(e)||handleChatQuoteKey(e))return;if(e.key==='Escape'&&state.historyOpen){e.preventDefault();toggleHistory(false);$('.topbar .history-toggle')?.focus();return;}if(e.key==='Tab'&&state.historyOpen){const focusable=Array.from($('#workspaceSidebar')?.querySelectorAll?.('button:not([disabled]),a[href]')||[]).filter(item=>item.offsetParent!==null),first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();return;}if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();return;}}if(e.target?.id==='simpleChatInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendChatMessage();return;}const tab=e.target.closest?.('[role=tab][data-step]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){const tabs=$$('[role=tab][data-step]',tab.closest('[role=tablist]')),index=tabs.indexOf(tab),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();tabs.forEach((item,i)=>item.tabIndex=i===next?0:-1);tabs[next]?.focus();return;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(state.view==='settings')saveSettingsForm($('#settingsForm')).catch(err=>formError(err.message));else saveNow().then(()=>toast('作品已保存')).catch(()=>{});}});
  $('#workspaceDialog').addEventListener('cancel',e=>{e.preventDefault();closeDialog();});$('#confirmDialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});document.addEventListener('visibilitychange',()=>{if(!document.hidden){void poll();if(state.view==='home')void loadHomeInspiration();}});window.addEventListener('beforeunload',e=>{if(state.dirty||state.pageDirty||state.dialogDirty||state.browserExport||state.autoExportJobs.size||state.simpleExportJobs.size){e.preventDefault();e.returnValue='';}});
 }
 // Director workspace: editable stages share the same persisted project and media.
@@ -1373,6 +1459,8 @@ async function handleSimpleAction(action,button){
     $$('.inspiration-card').forEach(item=>{item.hidden=kind!=='all'&&item.dataset.kind!==kind;});
     return true;
   }
+  if(action==='chat-add-quote'||action==='chat-add-selection'){const selected=action==='chat-add-quote'?state.chatQuoteMenu:state.chatSelectionQuote;if(selected?.projectId===state.project?.id)addChatQuote(selected.quote);else closeChatQuoteMenu();return true;}
+  if(action==='chat-remove-quote'){removeChatQuote(id);return true;}
   if(action==='creative-target'){setChatTarget({type:button?.dataset?.type||'script',...(id?{id}:{})});return true;}
   if(action==='creative-clear-target'){delete state.chatTargets[state.project.id];refreshChatFragments();$('#simpleChatInput')?.focus();return true;}
   if(action==='creative-remove-reference'){if(state.homeSending)return true;if(state.view==='home')state.homeReferences=state.homeReferences.filter(value=>value!==id);else state.chatReferences[state.project.id]=(state.chatReferences[state.project.id]||[]).filter(value=>value!==id);refreshChatFragments();return true;}
@@ -1385,11 +1473,12 @@ async function handleSimpleAction(action,button){
   if(action==='creative-model'){await sendChatMessage('现在使用什么大模型？');return true;}
   if(action==='creative-continue'){delete state.creativeFollowupErrors[id];state.creativeFollowups.add(id);persistCreativeFollowups();await handleCreativeFollowups();return true;}
   if(action==='chat-send'){await sendChatMessage(button?.dataset?.message);return true;}
+  if(action==='chat-toggle-process'){const job=state.jobs.find(item=>item.id===id);if(job){const opened=button.getAttribute('aria-expanded')==='true';state.chatProcessExpanded.set(id,!opened);refreshChatFragments();}return true;}
   if(action==='chat-history'){state.chatShowHistory=!state.chatShowHistory;refreshChatFragments();return true;}
   if(action==='chat-result'){state.chatResultView=['video','scenes','script'].includes(id)?id:'script';refreshChatFragments();return true;}
   if(action==='chat-example'){if(state.homeSending)return true;const input=$('#simpleChatInput');if(state.view==='home')state.homeDraft=simpleExamples[0];else state.chatDrafts[state.project.id]=simpleExamples[0];if(input){input.value=simpleExamples[0];input.focus();}return true;}
-  if(action==='chat-topic'){const topic=state.topics.find(item=>item.id===id)||chatJobs().flatMap(job=>job.result?.topics||[]).find(item=>item.id===id);if(!topic)return true;await ensureSimpleProject();recordEdit(p=>{p.topic_id=topic.id;p.name=topic.title;p.settings.production_brief=topic.angle||topic.title;p.settings.editorial_brief=clone(topic.editorial_brief||{});if(!hasDraftContent(p))p.script={...p.script,source_ids:topic.source_ids||[]};});await sendChatMessage('用“'+topic.title+'”这个选题，写一版文案。',{useCurrentBrief:true});return true;}
-  if(action==='chat-retry'){const pending=state.chatPending.find(item=>item.id===id);if(pending){state.chatPending=state.chatPending.filter(item=>item.id!==id);await sendChatMessage(pending.message);}return true;}
+  if(action==='chat-topic'){const selection=window.getSelection?.();if(selection&&!selection.isCollapsed&&String(selection.toString()).trim())return true;const topic=state.topics.find(item=>item.id===id)||chatJobs().flatMap(job=>job.result?.topics||[]).find(item=>item.id===id);if(!topic)return true;await ensureSimpleProject();recordEdit(p=>{p.topic_id=topic.id;p.name=topic.title;p.settings.production_brief=topic.angle||topic.title;p.settings.editorial_brief=clone(topic.editorial_brief||{});if(!hasDraftContent(p))p.script={...p.script,source_ids:topic.source_ids||[]};});await sendChatMessage('用“'+topic.title+'”这个选题，写一版文案。',{useCurrentBrief:true});return true;}
+  if(action==='chat-retry'){const pending=state.chatPending.find(item=>item.id===id);if(pending&&pending.project_id===state.project?.id)await sendChatMessage(pending.message,{retrySnapshot:pending});return true;}
   if(action==='advanced-editor'){state.advancedEditor=false;await openView('create');setChatTarget({type:button?.dataset?.stage==='edit'?'video':'script'});return true;}
   if(action==='simple-editor'){await saveNow();state.advancedEditor=false;renderEditor();return true;}
   if(action==='simple-write'){await simpleWriteScript();return true;}
@@ -1405,28 +1494,109 @@ async function handleSimpleAction(action,button){
 }
 
 function chatJobs(){return currentJobs().filter(job=>['topics','script','video','pipeline','render','discussion','creative'].includes(job.kind)).slice().sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||'')));}
-function chatPreview(job){const value=job?.live_preview;if(!value||typeof value!=='object')return null;return {phase:String(value.phase||value.status||''),title:String(value.title||''),body:String(value.body||''),assistant_note:String(value.assistant_note||'')};}
+function chatPreview(job){const value=job?.live_preview;if(!value||typeof value!=='object')return null;return {phase:String(value.phase||value.status||''),title:String(value.title||''),body:String(value.body||''),assistant_note:String(value.assistant_note||''),activity:String(value.activity||'').slice(0,80)};}
+function chatPresentationSource(job){
+  const preview=chatPreview(job)||{},terminal=['completed','failed','cancelled'].includes(job?.status),saved=job?.status==='completed'&&!job.result?.stale,script=saved?job.result?.project_patch?.script:null;
+  const body=job.kind==='script'?script?.body||preview.body||'':saved?job.result?.reply||job.result?.body||preview.body||(job.kind==='topics'?'这几个方向可以先试试。选一个，我继续写文案。':''):preview.body||'';
+  return {body:String(body),title:String(script?.title||preview.title||''),note:String((saved?job.result?.assistant_note:'')||preview.assistant_note||'').slice(0,160),activity:preview.activity||(job.status==='queued'?'正在等待开始':terminal?'已完成':'正在理解这条需求'),terminal,cards:saved&&job.kind==='topics'?Math.min(3,job.result?.topics?.length||0):0};
+}
+function chatPresentationPending(job){const entry=state.chatPresentations.get(job?.id);return Boolean(entry&&(entry.body!==entry.targetBody||entry.note!==entry.targetNote||entry.title!==entry.targetTitle||entry.cardsVisible<entry.targetCards));}
+function chatPaintVisible(){return state.view==='create'&&!state.advancedEditor&&state.project&&!document.hidden;}
+function syncChatPresentation(job,{seed=false,force=false}={}){
+  if(!job||!['script','creative','discussion','topics'].includes(job.kind))return null;
+  const source=chatPresentationSource(job),now=Date.now();let entry=state.chatPresentations.get(job.id);
+  if(!entry){
+    if(source.terminal&&!force)return null;
+    entry={jobId:job.id,projectId:job.project_id,body:seed?source.body:'',note:seed?source.note:'',title:seed?source.title:'',targetBody:'',targetNote:'',targetTitle:'',activity:source.activity,cardsVisible:0,targetCards:0,terminal:false,done:false,lastTick:now,credits:{body:0,note:0,title:0},nextCardAt:0};
+    state.chatPresentations.set(job.id,entry);
+  }
+  if(entry.projectId!==job.project_id)return null;
+  // Reconnects and polling can repeat earlier prefixes. Only a verified final
+  // result may replace an already received draft with a corrected version.
+  for(const [field,key] of [['body','targetBody'],['note','targetNote'],['title','targetTitle']]){
+    const incoming=source[field],previous=entry[key];
+    if(incoming===previous)continue;
+    if(incoming.startsWith(previous)||!previous){entry[key]=incoming;}
+    else if(source.terminal&&job.status==='completed'&&incoming){
+      entry[key]=incoming;
+      if(!incoming.startsWith(entry[field])){const before=Array.from(entry[field]),after=Array.from(incoming);let keep=0;while(keep<before.length&&before[keep]===after[keep])keep++;entry[field]=after.slice(0,keep).join('');}
+    }
+  }
+  entry.activity=source.activity;
+  if(source.terminal&&!entry.terminal){entry.terminal=true;entry.deadline=now+2400;entry.nextCardAt=now+120;}
+  entry.targetCards=Math.max(entry.targetCards,source.cards);
+  if(seed){entry.body=entry.targetBody;entry.note=entry.targetNote;entry.title=entry.targetTitle;entry.cardsVisible=entry.targetCards;entry.lastTick=now;}
+  entry.done=entry.terminal&&!chatPresentationPending(job);
+  scheduleChatPaint();return entry;
+}
+function tickChatPresentations(now=Date.now()){
+  if(!chatPaintVisible())return false;let changed=false;
+  for(const entry of state.chatPresentations.values()){
+    if(entry.projectId!==state.project.id)continue;
+    const selection=window.getSelection?.(),selectedMessage=(selection?.anchorNode?.nodeType===1?selection.anchorNode:selection?.anchorNode?.parentElement)?.closest?.('[data-chat-source-job]');if(selection&&!selection.isCollapsed&&selectedMessage?.dataset.chatSourceJob===entry.jobId){if(entry.terminal)entry.deadline+=Math.max(0,now-entry.lastTick);entry.lastTick=now;continue;}
+    const elapsed=Math.max(0,Math.min(80,now-entry.lastTick));entry.lastTick=now;
+    for(const [field,key,base] of [['note','targetNote',85],['title','targetTitle',95],['body','targetBody',65]]){
+      if(entry[field]===entry[key]){entry.credits[field]=0;continue;}
+      const target=Array.from(entry[key]),shown=Array.from(entry[field]),remaining=target.length-shown.length;
+      const rate=entry.terminal?Math.max(base,remaining/Math.max(.2,(entry.deadline-now)/1000)):Math.max(base,remaining/1.8);
+      entry.credits[field]+=rate*elapsed/1000;
+      const count=Math.min(remaining,Math.floor(entry.credits[field]));
+      if(count>0){entry[field]=target.slice(0,shown.length+count).join('');entry.credits[field]-=count;changed=true;}
+    }
+    if(entry.terminal&&entry.body===entry.targetBody&&entry.note===entry.targetNote&&entry.title===entry.targetTitle&&entry.cardsVisible<entry.targetCards&&now>=entry.nextCardAt){entry.cardsVisible++;entry.nextCardAt=now+140;entry.structureChanged=true;changed=true;}
+    const done=entry.terminal&&entry.body===entry.targetBody&&entry.note===entry.targetNote&&entry.title===entry.targetTitle&&entry.cardsVisible===entry.targetCards;
+    if(done!==entry.done){entry.done=done;entry.structureChanged=true;changed=true;}
+  }
+  return changed;
+}
+function scheduleChatPaint(){
+  if(state.chatPaintTimer!==null||!chatPaintVisible())return;
+  if(![...state.chatPresentations.values()].some(entry=>entry.projectId===state.project.id&&(entry.body!==entry.targetBody||entry.note!==entry.targetNote||entry.title!==entry.targetTitle||entry.cardsVisible<entry.targetCards)))return;
+  state.chatPaintTimer=setTimeout(()=>{state.chatPaintTimer=null;if(!chatPaintVisible())return;if(tickChatPresentations())paintChatPresentations();scheduleChatPaint();},32);
+}
+function paintChatPresentations(){
+  const messages=$('#simpleChatMessages');if(!messages||!chatPaintVisible())return;
+  const stick=messages.scrollHeight-messages.scrollTop-messages.clientHeight<90,scroll=messages.scrollTop;let structural=false;
+  for(const entry of state.chatPresentations.values()){
+    if(entry.projectId!==state.project.id)continue;
+    for(const [attr,field] of [['body','body'],['title','title'],['note','note']]){
+      for(const node of [messages.querySelector(`[data-chat-${attr}="${entry.jobId}"]`),$(`[data-canvas-chat-${attr}="${entry.jobId}"]`)])if(node){if(node.textContent!==entry[field])node.textContent=entry[field];if(attr==='title')node.hidden=!entry[field];}
+    }
+    const waiting=messages.querySelector(`[data-chat-process-wait="${entry.jobId}"]`);if(waiting)waiting.hidden=Boolean(entry.note);
+    if(entry.structureChanged){entry.structureChanged=false;structural=true;}
+  }
+  if(structural)refreshChatFragments();
+  messages.scrollTop=stick?messages.scrollHeight:scroll;
+}
+function chatProcessMarkup(job,entry,preview){
+  const busy=['queued','running'].includes(job.status),pending=chatPresentationPending(job),note=entry?entry.note:preview?.assistant_note||job.result?.assistant_note||'';
+  if(!entry&&!busy&&!note)return '';
+  const expanded=state.chatProcessExpanded.has(job.id)?state.chatProcessExpanded.get(job.id):busy||pending;
+  const activity=busy?(preview?.activity||entry?.activity||(job.status==='queued'?'正在等待开始':'正在理解这条需求')):pending?'正在显示回复':job.status==='completed'?'已完成':job.status==='cancelled'?'已暂停':'生成暂时中断';
+  return `<section class="chat-process${busy||pending?' is-active':''}" data-chat-process="${esc(job.id)}"><button type="button" class="chat-process-toggle" data-action="chat-toggle-process" data-id="${esc(job.id)}" aria-expanded="${expanded}"><span class="chat-process-dot" aria-hidden="true"></span><strong>创作思路</strong><span data-chat-activity="${esc(job.id)}">${esc(activity)}</span>${icon('chevron-down')}</button><div class="chat-process-copy" data-chat-process-copy="${esc(job.id)}"${expanded?'':' hidden'}><p data-chat-note="${esc(job.id)}" data-quote-field="assistant_note" aria-live="off">${esc(note)}</p><p class="chat-process-wait" data-chat-process-wait="${esc(job.id)}"${note?' hidden':''}>${busy?'正在接收创作说明…':'这次没有额外的创作说明。'}</p></div></section>`;
+}
+function chatStreamBodyMarkup(job,entry){return `<div class="chat-stream-answer${!entry.done?' is-streaming':''}" data-chat-response="${esc(job.id)}" aria-live="off"><h3 data-chat-title="${esc(job.id)}"${entry.title?'':' hidden'}>${esc(entry.title)}</h3><div class="chat-stream-copy" data-chat-body="${esc(job.id)}" data-quote-field="body">${esc(entry.body)}</div></div>`;}
 function chatBodyMarkup(body,title=''){
   const lines=simpleScriptLines({script:{body}}),multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;
-  return `${title?`<h3>${esc(title)}</h3>`:''}<div class="chat-answer-copy">${lines.map(line=>`<p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker)}</span>`:''}${esc(line.text)}</p>`).join('')}</div>`;
+  return `${title?`<h3>${esc(title)}</h3>`:''}<div class="chat-answer-copy" data-quote-field="body">${lines.map(line=>`<p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker)}</span>`:''}${esc(line.text)}</p>`).join('')}</div>`;
 }
-function chatTopicChoices(topics){return `<div class="chat-topic-choices">${(topics||[]).slice(0,3).map(topic=>`<button data-action="chat-topic" data-id="${esc(topic.id)}"${activeProduction()?' disabled':''}><strong>${esc(topic.title)}</strong><span>${esc(String(topic.editorial_brief?.viewer_question||topic.conflict||'用这个选题写一版').slice(0,90))}</span></button>`).join('')}</div>`;}
+function chatTopicChoices(topics){return `<div class="chat-topic-choices">${(topics||[]).slice(0,3).map(topic=>`<button data-action="chat-topic" data-id="${esc(topic.id)}" data-quote-field="topic" data-quote-topic-id="${esc(topic.id)}"${activeProduction()?' disabled':''}><strong>${esc(topic.title)}</strong><span>${esc(String(topic.editorial_brief?.viewer_question||topic.conflict||'用这个选题写一版').slice(0,90))}</span></button>`).join('')}</div>`;}
 function chatAssistantMarkup(job){
-  const preview=chatPreview(job),busy=['queued','running'].includes(job.status),failed=job.status==='failed',saved=job.status==='completed'&&!job.result?.stale,progress=clamp(job.progress||0,0,100);
-  let text='';
-  if(job.kind==='script'){
-    const script=job.result?.project_patch?.script,body=preview?.body||script?.body||'',title=preview?.title||script?.title||'';
-    if(preview?.assistant_note)text+=`<p class="chat-production-note">${esc(preview.assistant_note)}</p>`;
-    if(body)text+=chatBodyMarkup(body,title);
-    if(busy)text+=`<p class="chat-status" role="status">${icon('clock')}${preview?.phase==='validating'?'文案已经写好，正在检查并安排画面…':body?'正在写文案…':'正在准备这一稿…'}<span>草稿，完成后保存</span></p>`;
-    else if(saved)text+=`<p class="chat-status is-complete">${icon('check')}这一稿已保存。你可以继续说怎么改。</p>`;
-    else if(body)text+='<p class="chat-status">这部分还没有保存为正式文案。</p>';
-  }else if(job.kind==='creative'){
-    const reply=preview?.body||job.result?.reply||'',changes=job.result?.changes||[];if(preview?.assistant_note)text+=`<p class="chat-production-note">${esc(preview.assistant_note)}</p>`;text+=reply?chatBodyMarkup(reply):busy?'<p class="chat-status" role="status">正在理解你的想法…</p>':'';if(busy&&reply)text+='<p class="chat-status" role="status">正在处理…</p>';if(saved&&changes.length)text+=`<div class="creative-changes">${changes.map(change=>`<span>${icon('check')}${esc(change)}</span>`).join('')}</div>`;if(state.creativeFollowupErrors[job.id])text+=`<div class="chat-recovery"><p>${esc(state.creativeFollowupErrors[job.id])}</p><button class="btn small" data-action="creative-continue" data-id="${esc(job.id)}">继续这次创作</button></div>`;
-  }else if(job.kind==='discussion'){
-    const reply=preview?.body||job.result?.reply||job.result?.body||'';text=reply?chatBodyMarkup(reply):busy?'<p class="chat-status" role="status">正在看你的问题…</p>':'';if(busy&&reply)text+='<p class="chat-status" role="status">正在回复…</p>';
-  }else if(job.kind==='topics'){
-    text=busy?'<p class="chat-status" role="status">正在想几个适合你的选题…</p>':saved?'<p>这几个方向可以先试试。选一个，我继续写文案。</p>'+chatTopicChoices(job.result?.topics||[]):'';
+  const preview=chatPreview(job),busy=['queued','running'].includes(job.status),failed=job.status==='failed',saved=job.status==='completed'&&!job.result?.stale,progress=clamp(job.progress||0,0,100),entry=syncChatPresentation(job),pending=chatPresentationPending(job),source=chatPresentationSource(job);
+  let text='',tail='';
+  if(['script','creative','discussion','topics'].includes(job.kind)){
+    text=chatProcessMarkup(job,entry,preview)+(entry?chatStreamBodyMarkup(job,entry):source.body?chatBodyMarkup(source.body,job.kind==='script'?source.title:''):'');
+    if(job.kind==='script'){
+      if(busy)tail+=`<p class="chat-status" role="status">${icon('clock')}${preview?.phase==='validating'?'文案已经写好，正在检查并安排画面…':source.body?'正在写文案…':'正在准备这一稿…'}<span>草稿，完成后保存</span></p>`;
+      else if(saved&&!pending)tail+=`<p class="chat-status is-complete">${icon('check')}这一稿已保存。你可以继续说怎么改。</p>`;
+      else if(!saved&&source.body)tail+='<p class="chat-status">这部分还没有保存为正式文案。</p>';
+    }
+    if(job.kind==='creative'){
+      const changes=job.result?.changes||[];
+      if(saved&&changes.length&&!pending)tail+=`<div class="creative-changes">${changes.map(change=>`<span>${icon('check')}${esc(change)}</span>`).join('')}</div>`;
+      if(state.creativeFollowupErrors[job.id])tail+=`<div class="chat-recovery"><p>${esc(state.creativeFollowupErrors[job.id])}</p><button class="btn small" data-action="creative-continue" data-id="${esc(job.id)}">继续这次创作</button></div>`;
+    }
+    if(job.kind==='topics'&&saved)tail+=chatTopicChoices((job.result?.topics||[]).slice(0,entry?entry.cardsVisible:3));
   }else if(job.kind==='render'&&saved){
     text=`<p>视频已保存。先播放看看，满意后就能下载发布。</p><div class="row wrap"><button class="btn small" data-action="watch-render" data-id="${esc(job.id)}">${icon('play')} 播放</button><a class="btn small" href="${esc(safeUrl(job.result?.video_url))}" download>${icon('download')} 下载视频</a></div>`;
   }else{
@@ -1434,17 +1604,17 @@ function chatAssistantMarkup(job){
   }
   if(failed||job.status==='cancelled'){
     const raw=String(job.error||''),cached=['script','creative'].includes(job.kind)&&job.text_response_saved===true,message=cached?'文案已经收到，可以继续整理，不需要重新写一稿。':/scene_cut/.test(raw)?'上次文案在整理画面时没完成。现在可以重新生成。':failed&&/额度|余额|欠费|配置|连接|密钥|权限|资料|官方|超时|网络|限流/.test(raw)?raw:failed?'这次制作没有完成，已有内容保留。':'已暂停，已有内容保留。';
-    text+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${job.kind==='script'&&!cached?'chat-send':'simple-retry'}"${job.kind==='script'&&!cached?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${cached?'继续整理':job.kind==='script'?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
+    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${job.kind==='script'&&!cached?'chat-send':'simple-retry'}"${job.kind==='script'&&!cached?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${cached?'继续整理':job.kind==='script'?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
   }
-  return text||'<p>这次制作记录已保存。</p>';
+  return text||tail?`${text}<div data-chat-tail="${esc(job.id)}">${tail}</div>`:'<p>这次制作记录已保存。</p>';
 }
 function chatMessagesMarkup(){
   const all=chatJobs(),jobs=state.chatShowHistory?all:all.slice(-5),pending=state.chatPending.filter(item=>item.project_id===state.project?.id);
-  let html=all.length>5?`<button class="chat-history-toggle text-btn" data-action="chat-history">${state.chatShowHistory?'收起较早对话':`查看较早记录 · ${all.length-5}`}</button>`:'';
-  if(!jobs.length){const hasDraft=simpleScriptLines().length>0;html+=`<div class="chat-message assistant"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble"><p>${hasDraft?'这份文案已经打开了。想改哪里，直接告诉我；满意后说“按这版生成视频”。':'想做什么视频，直接和我说。还没想好，也可以让我先帮你想几个选题。'}</p>${!hasDraft?`<div class="chat-welcome-actions"><button data-action="chat-send" data-message="帮我想 3 个适合财税账号起号的选题">帮我想选题</button><button data-action="chat-send" data-message="介绍我们的财税代理和工商代办服务，让有需要的小老板愿意来咨询。">介绍我的服务</button></div>`:''}</div></div>`;}
-  html+=jobs.map(job=>`${job.options?.user_message?`<div class="chat-message user"><div class="chat-bubble"><p>${esc(job.options.user_message)}</p></div><span class="chat-user-avatar">你</span></div>`:''}<div class="chat-message assistant" data-chat-job="${esc(job.id)}"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble">${chatAssistantMarkup(job)}</div></div>`).join('');
-  html+=pending.map(item=>`${item.message?`<div class="chat-message user"><div class="chat-bubble"><p>${esc(item.message)}</p></div><span class="chat-user-avatar">你</span></div>`:''}<div class="chat-message assistant"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble">${item.status==='failed'?`<p>${esc(item.error||'消息暂时没有发送成功，重试时会保留这次请求。')}</p><button class="btn small" data-action="chat-retry" data-id="${esc(item.id)}">重新发送</button>`:item.reply?`<p>${esc(item.reply)}</p>`:'<p class="chat-status" role="status">正在提交你的需求…</p>'}</div></div>`).join('');
-  if(state.browserExport?.project_id===state.project?.id)html+=`<div class="chat-message assistant"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble"><p id="browserExportMessage">${esc(state.browserExport.message||'正在合成视频…')}</p><div class="chat-job-progress"><div id="browserExportProgress" class="progress" role="progressbar" aria-label="视频合成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(state.browserExport.progress||0)}"><span style="width:${state.browserExport.progress||0}%"></span></div><span id="browserExportPercent">${Math.round(state.browserExport.progress||0)}%</span></div><p class="hint">保持页面打开，完成后就能播放和下载。</p></div></div>`;
+  let html=all.length>5?`<button data-chat-message-key="history-toggle" class="chat-history-toggle text-btn" data-action="chat-history">${state.chatShowHistory?'收起较早对话':`查看较早记录 · ${all.length-5}`}</button>`:'';
+  if(!jobs.length){const hasDraft=simpleScriptLines().length>0;html+=`<div class="chat-message assistant" data-chat-message-key="welcome"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble"><p>${hasDraft?'这份文案已经打开了。想改哪里，直接告诉我；满意后说“按这版生成视频”。':'想做什么视频，直接和我说。还没想好，也可以让我先帮你想几个选题。'}</p>${!hasDraft?`<div class="chat-welcome-actions"><button data-action="chat-send" data-message="帮我想 3 个适合财税账号起号的选题">帮我想选题</button><button data-action="chat-send" data-message="介绍我们的财税代理和工商代办服务，让有需要的小老板愿意来咨询。">介绍我的服务</button></div>`:''}</div></div>`;}
+  html+=jobs.map(job=>`${job.options?.user_message?`<div class="chat-message user" data-chat-message-key="user-${esc(job.id)}" data-chat-source-job="${esc(job.id)}" data-chat-source-role="user"><div class="chat-bubble">${chatQuotedPassagesMarkup(job.options?.quotes)}<p data-quote-field="user_message">${esc(job.options.user_message)}</p></div><span class="chat-user-avatar">你</span></div>`:''}<div class="chat-message assistant" data-chat-job="${esc(job.id)}" data-chat-message-key="assistant-${esc(job.id)}" data-chat-source-job="${esc(job.id)}" data-chat-source-role="assistant"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble">${chatAssistantMarkup(job)}</div></div>`).join('');
+  html+=pending.map(item=>`${item.message?`<div class="chat-message user" data-chat-message-key="pending-user-${esc(item.id)}"><div class="chat-bubble">${chatQuotedPassagesMarkup(item.quotes)}<p>${esc(item.message)}</p></div><span class="chat-user-avatar">你</span></div>`:''}<div class="chat-message assistant" data-chat-message-key="pending-assistant-${esc(item.id)}"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble">${item.status==='failed'?`<p>${esc(item.error||'消息暂时没有发送成功，重试时会保留这次请求。')}</p><button class="btn small" data-action="chat-retry" data-id="${esc(item.id)}">重新发送</button>`:item.reply?`<p>${esc(item.reply)}</p>`:'<p class="chat-status" role="status">正在提交你的需求…</p>'}</div></div>`).join('');
+  if(state.browserExport?.project_id===state.project?.id)html+=`<div class="chat-message assistant" data-chat-message-key="browser-export"><span class="chat-avatar"><img src="/brand/logo.webp" alt="小都"></span><div class="chat-bubble"><p id="browserExportMessage">${esc(state.browserExport.message||'正在合成视频…')}</p><div class="chat-job-progress"><div id="browserExportProgress" class="progress" role="progressbar" aria-label="视频合成进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(state.browserExport.progress||0)}"><span style="width:${state.browserExport.progress||0}%"></span></div><span id="browserExportPercent">${Math.round(state.browserExport.progress||0)}%</span></div><p class="hint">保持页面打开，完成后就能播放和下载。</p></div></div>`;
   return html;
 }
 function pendingScriptSync(){
@@ -1455,17 +1625,74 @@ function creativeHasSession(){return Boolean(simpleScriptLines().length||chatJob
 function creativeActorPortrait(a,p=state.project){const snapshot=p?.settings?.actor_visual_snapshots?.[a?.id],reference=asset(snapshot?.portrait_asset_id);return safeUrl(reference?.kind==='image'?reference.url:a?.preview_url||a?.portrait_url);}
 function creativeProjectImage(p=state.project){const first=(p?.scenes||[]).map(s=>asset(s.asset_id)).find(a=>a?.kind==='image'),host=state.actors.find(a=>a.id==='xiaodu')||state.actors[0];return first?.url?safeUrl(first.url):creativeActorPortrait(host,p);}
 function creativeTargetLabel(target=state.chatTargets[state.project?.id]){if(!target)return '';if(target.type==='scene'){const i=state.project.scenes.findIndex(s=>s.id===target.id);return i<0?'已选画面':`第 ${i+1} 个镜头`;}if(target.type==='actor')return actor(target.id)?.name||'所选人物';if(target.type==='version')return '已选历史版本';return target.type==='video'?'当前成片':'当前文案';}
-function chatAttachmentsMarkup(){const target=state.view==='home'?null:state.chatTargets[state.project?.id],refs=state.view==='home'?state.homeReferences:state.chatReferences[state.project?.id]||[];return `${target?`<span class="composer-target">${icon(target.type==='actor'?'users':target.type==='scene'?'video':'script')}<span>${esc(creativeTargetLabel(target))}</span><button type="button" class="icon-btn" data-action="creative-clear-target" aria-label="取消修改目标">${icon('close')}</button></span>`:''}${refs.map(id=>{const a=asset(id);return a?`<span class="composer-reference">${a.kind==='image'?`<img src="${esc(safeUrl(a.url))}" alt="">`:icon(a.kind==='audio'?'audio':'video')}<span>${esc(a.name)}</span><button class="icon-btn" type="button" data-action="creative-remove-reference" data-id="${esc(id)}" aria-label="移除参考${esc(a.name)}">${icon('close')}</button></span>`:'';}).join('')}${state.chatUploadBusy?'<span class="composer-upload-status" role="status">正在上传参考…</span>':''}`;}
-function setChatTarget(target,message=''){const p=state.project;if(!p)return;state.chatTargets[p.id]=target;refreshChatFragments();const input=$('#simpleChatInput');if(message){state.chatDrafts[p.id]=message;if(input)input.value=message;}input?.focus();}
+function chatQuoteLabel(quote){return quote.source_role==='user'?'我的消息':quote.source_field==='assistant_note'?'创作思路':quote.source_field==='topic'?'选题内容':'小都的回复';}
+function chatQuotedPassagesMarkup(quotes){return Array.isArray(quotes)&&quotes.length?`<div class="chat-quoted-passages" aria-label="本条消息的引用">${quotes.map(quote=>`<blockquote><span>${icon('quote')}${esc(chatQuoteLabel(quote))}</span><p>${esc(quote.text)}</p></blockquote>`).join('')}</div>`:'';}
+function chatQuoteChipsMarkup(){const quotes=state.view==='create'?state.chatQuotes[state.project?.id]||[]:[];return quotes.length?`<div class="composer-quotes" aria-label="即将发送的文字引用">${quotes.map(quote=>`<div class="composer-quote" data-quote-id="${esc(quote.id)}"><div><span>${icon('quote')}引用 · ${esc(chatQuoteLabel(quote))}</span><p>${esc(quote.text)}</p></div><button type="button" class="icon-btn" data-action="chat-remove-quote" data-id="${esc(quote.id)}" aria-label="移除引用：${esc(quote.text.slice(0,30))}">${icon('close')}</button></div>`).join('')}</div>`:'';}
+function chatAttachmentsMarkup(){const target=state.view==='home'?null:state.chatTargets[state.project?.id],refs=state.view==='home'?state.homeReferences:state.chatReferences[state.project?.id]||[];return `${chatQuoteChipsMarkup()}${target?`<span class="composer-target">${icon(target.type==='actor'?'users':target.type==='scene'?'video':'script')}<span>${esc(creativeTargetLabel(target))}</span><button type="button" class="icon-btn" data-action="creative-clear-target" aria-label="取消修改目标">${icon('close')}</button></span>`:''}${refs.map(id=>{const a=asset(id);return a?`<span class="composer-reference">${a.kind==='image'?`<img src="${esc(safeUrl(a.url))}" alt="">`:icon(a.kind==='audio'?'audio':'video')}<span>${esc(a.name)}</span><button class="icon-btn" type="button" data-action="creative-remove-reference" data-id="${esc(id)}" aria-label="移除参考${esc(a.name)}">${icon('close')}</button></span>`:'';}).join('')}${state.chatUploadBusy?'<span class="composer-upload-status" role="status">正在上传参考…</span>':''}`;}
+function setChatTarget(target,message=''){
+  const p=state.project;if(!p)return;const selected={...target,project_revision:Number(p.revision)};
+  if(target.type==='scene'){const index=p.scenes.findIndex(scene=>scene.id===target.id);if(index<0)throw new Error('这个镜头已变化，请重新选择。');selected.scene_index=index+1;}
+  state.chatTargets[p.id]=selected;refreshChatFragments();const input=$('#simpleChatInput');if(message){state.chatDrafts[p.id]=message;if(input)input.value=message;}input?.focus();
+}
+function quoteFieldRoot(node){return (node?.nodeType===1?node:node?.parentElement)?.closest?.('[data-quote-field]')||null;}
+function collectChatSelectionQuote(selection=window.getSelection?.()){
+  if(state.view!=='create'||!state.project||!selection||selection.isCollapsed||!selection.rangeCount)return null;
+  const range=selection.getRangeAt(0),root=quoteFieldRoot(range.startContainer),end=quoteFieldRoot(range.endContainer);
+  if(!root||root!==end)return null;
+  const message=root.closest('[data-chat-source-job]'),job=state.jobs.find(item=>item.id===message?.dataset.chatSourceJob&&item.project_id===state.project.id&&item.status==='completed');
+  if(!job||!['user','assistant'].includes(message.dataset.chatSourceRole))return null;
+  const text=String(selection.toString()).trim();if(!text)return null;
+  if(Array.from(text).length>1000)throw new Error('一次请选择 1000 字以内，长内容可以分段引用。');
+  const field=root.dataset.quoteField;if(!['body','assistant_note','user_message','topic'].includes(field))return null;
+  return {id:uid('quote'),text,source_job_id:job.id,source_role:message.dataset.chatSourceRole,source_field:field,...(root.dataset.quoteTopicId?{source_topic_id:root.dataset.quoteTopicId}:{}),project_revision:Number(job.result?.output_revision??job.project_revision??state.project.revision)};
+}
+function addChatQuote(value){
+  const p=state.project;if(state.view!=='create'||!p||!value)return null;
+  const job=state.jobs.find(item=>item.id===value.source_job_id&&item.project_id===p.id&&item.status==='completed');if(!job)throw new Error('这条引用不属于当前对话，或回复还没有完成。');
+  const text=String(value.text||'').trim();if(!text||Array.from(text).length>1000)throw new Error('请选择 1–1000 字的原文。');
+  const quotes=state.chatQuotes[p.id]||[],same=quotes.find(quote=>quote.source_job_id===value.source_job_id&&quote.source_role===value.source_role&&quote.source_field===value.source_field&&quote.source_topic_id===value.source_topic_id&&quote.text===text);if(same){closeChatQuoteMenu();return same;}
+  if(quotes.length>=3)throw new Error('一次可以引用 3 段，移除一段后再添加。');
+  const quote={id:typeof value.id==='string'?value.id:uid('quote'),text,source_job_id:job.id,source_role:value.source_role,source_field:value.source_field,...(value.source_topic_id?{source_topic_id:value.source_topic_id}:{}),project_revision:Number(value.project_revision)};
+  state.chatQuotes[p.id]=[...quotes,quote];closeChatQuoteMenu();state.chatSelectionQuote=null;const shortcut=$('#chatSelectionAction');if(shortcut)shortcut.hidden=true;window.getSelection?.()?.removeAllRanges?.();refreshChatControls();$('#simpleChatInput')?.focus();return quote;
+}
+function removeChatQuote(id){const projectId=state.project?.id;if(!projectId)return;state.chatQuotes[projectId]=(state.chatQuotes[projectId]||[]).filter(quote=>quote.id!==id);refreshChatControls();}
+function closeChatQuoteMenu(){state.chatQuoteMenu=null;const menu=$('#chatQuoteMenu');if(menu)menu.hidden=true;}
+function openChatQuoteMenu({x,y,anchor}={}){
+  const quote=collectChatSelectionQuote();if(!quote)return false;
+  closeHistoryMenu({focus:false});closeChatQuoteMenu();const menu=$('#chatQuoteMenu');if(!menu)return false;
+  state.chatQuoteMenu={projectId:state.project.id,quote};menu.innerHTML=`<span class="conversation-menu-title">已选 ${Array.from(quote.text).length} 字</span><button type="button" role="menuitem" data-action="chat-add-quote">${icon('quote')}<span>添加引用</span></button>`;menu.hidden=false;
+  const rect=anchor?.getBoundingClientRect?.()||window.getSelection?.()?.getRangeAt?.(0)?.getBoundingClientRect?.(),width=window.innerWidth||1280,height=window.innerHeight||900,measured=menu.getBoundingClientRect?.()||{width:216,height:92};
+  menu.style.left=`${clamp(Number.isFinite(x)?x:rect?.left||20,8,Math.max(8,width-(measured.width||216)-8))}px`;menu.style.top=`${clamp(Number.isFinite(y)?y:rect?.bottom||80,8,Math.max(8,height-(measured.height||92)-8))}px`;menu.querySelector('button')?.focus();return true;
+}
+function updateChatSelectionAction(){
+  const button=$('#chatSelectionAction');if(!button)return;let quote=null;try{quote=collectChatSelectionQuote();}catch{}
+  if(!quote||state.chatQuoteMenu){button.hidden=true;if(!state.chatQuoteMenu)state.chatSelectionQuote=null;return;}
+  const range=window.getSelection?.()?.getRangeAt?.(0),rect=range?.getBoundingClientRect?.();if(!rect)return;
+  state.chatSelectionQuote={projectId:state.project.id,quote};button.hidden=false;button.style.left=`${clamp(rect.left,8,Math.max(8,(window.innerWidth||1280)-128))}px`;button.style.top=`${clamp(rect.top-42,8,Math.max(8,(window.innerHeight||900)-44))}px`;
+}
+function handleChatQuoteKey(e){
+  if(state.chatQuoteMenu&&(e.key==='Escape'||e.key==='Tab')){if(e.key==='Escape')e.preventDefault();closeChatQuoteMenu();$('#simpleChatInput')?.focus();return true;}
+  if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey){try{if(openChatQuoteMenu()){e.preventDefault();return true;}}catch(error){toast(error.message,'error');}}
+  return false;
+}
+function sceneForScriptLine(line,index,lines){
+  const text=String(line.text||'').trim(),matches=scene=>String(scene.text||'').trim()===text&&(!line.speaker||actor(scene.actor_id)?.name===line.speaker||scene.actor_id===line.speaker),candidates=(state.project.scenes||[]).filter(matches);
+  if(candidates.length===1)return candidates[0];
+  const spoken=(state.project.scenes||[]).filter(scene=>String(scene.text||'').trim());
+  if(spoken.length===lines.length&&spoken.every((scene,i)=>String(scene.text||'').trim()===String(lines[i].text||'').trim()&&(!lines[i].speaker||actor(scene.actor_id)?.name===lines[i].speaker||scene.actor_id===lines[i].speaker)))return spoken[index];
+  return null;
+}
 function creativeSceneMarkup(){const p=state.project,scenes=p.scenes||[],target=state.chatTargets[p.id],busy=activeProduction();if(!scenes.length)return `<div class="chat-result-empty">${icon('video')}<h3>画面会和文案一起准备</h3><p>有了内容之后，我会安排人物、动作和镜头。</p></div>`;return `<div class="creative-scene-heading"><p>想改哪一个镜头，选中后直接说。</p><span>${scenes.length} 个镜头</span></div><div class="creative-scene-grid">${scenes.map((s,i)=>{const media=sceneMedia(s),cast=(s.visible_actor_ids||s.direction?.visible_actor_ids||[s.actor_id]).map(id=>actor(id)).filter(Boolean),video=media?.kind==='video'||media?.mime?.startsWith('video/'),url=safeUrl(media?.url),title=String(s.text||s.title||`镜头 ${i+1}`).slice(0,42);return `<article class="creative-scene-card${target?.type==='scene'&&target.id===s.id?' selected':''}" data-creative-scene="${esc(s.id)}"><div class="creative-scene-preview">${url&&video?`<video controls playsinline preload="metadata" data-player-key="scene_${esc(s.id)}" src="${esc(url)}" aria-label="第 ${i+1} 个镜头预览"></video>`:url?`<img src="${esc(url)}" alt="第 ${i+1} 个镜头参考">`:`<div class="scene-cast-preview">${cast.slice(0,3).map(a=>`<img src="${esc(creativeActorPortrait(a))}" alt="${esc(a.name)}参考">`).join('')}</div>`}<span class="scene-card-number">${String(i+1).padStart(2,'0')}</span><span class="scene-card-time">${Number(s.duration||0).toFixed(1)}s</span>${!video?'<span class="scene-card-reference">人物参考 · 尚未生成画面</span>':''}</div><div class="creative-scene-copy"><div class="row spread"><span class="scene-cast-names">${cast.map(a=>esc(a.name)).join(' · ')}</span>${s.media_stale?'<span class="pill">待更新</span>':''}</div><h3>${esc(title)}</h3><p>${esc(s.text||s.direction?.action||'无台词镜头')}</p><button class="btn small" data-action="creative-target" data-type="scene" data-id="${esc(s.id)}"${busy?' disabled':''}>${icon('edit')} 修改这个镜头</button></div></article>`;}).join('')}</div>`;}
-function creativeScriptMarkup(body,title){const lines=simpleScriptLines({script:{body}}),multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;return `${title?`<h3>${esc(title)}</h3>`:''}<div class="chat-answer-copy">${lines.map((line,index)=>{const row=state.project.scenes?.[index];return `<div class="creative-copy-paragraph"><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker)}</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:''} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;}).join('')}</div>`;}
+function creativeScriptMarkup(body,title){const lines=simpleScriptLines({script:{body}}),multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;return `${title?`<h3>${esc(title)}</h3>`:''}<div class="chat-answer-copy">${lines.map((line,index)=>{const row=sceneForScriptLine(line,index,lines);return `<div class="creative-copy-paragraph"><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker)}</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;}).join('')}</div>`;}
 function creativeVersionsMarkup(){const versions=(state.versions||[]).filter(v=>v.project_id===state.project?.id).slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,6);return `<div class="creative-version-list">${versions.length?versions.map(v=>`<div><span><strong>${esc(v.label||'已保存版本')}</strong><small>${fmtDate(v.created_at)}</small></span><button class="btn small" data-action="creative-restore" data-id="${esc(v.id)}" data-label="${esc(v.label||'这个版本')}">恢复这一版</button></div>`).join(''):'<p class="hint">每次修改后，会保留之前的版本。</p>'}</div>`;}
 function chatResultMarkup(){
   const p=state.project,out=currentOutput(),syncing=pendingScriptSync(),scriptSync=syncing?.result?.project_patch?.script?syncing:null,job=scriptSync||latestSimpleTask(['script']),preview=chatPreview(job),isDraft=Boolean(preview?.body&&(['queued','running','failed','cancelled'].includes(job?.status)||job?.result?.stale||preview?.phase==='stale')),savedScript=scriptSync?.result?.project_patch?.script,lines=simpleScriptLines(savedScript?{script:savedScript}:p),body=scriptSync?(savedScript?lines.map(line=>line.speaker?`${line.speaker}：${line.text}`:line.text).join('\n'):preview?.body||''):isDraft?preview.body:lines.map(line=>line.speaker?`${line.speaker}：${line.text}`:line.text).join('\n'),title=scriptSync?(savedScript?.title||preview?.title||p.name):isDraft?preview.title:p.script?.title||p.name;
+  const presentation=job?syncChatPresentation(job):null,showLive=Boolean(presentation&&presentation.targetBody&&(['queued','running'].includes(job.status)||chatPresentationPending(job)));
   const view=state.chatResultView||(out?'video':'script'),ready=currentTimelineReady(),active=activeProduction();
   let content='';
   if(view==='scenes')content=creativeSceneMarkup();
   else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?'生成进展会实时出现在对话中。':'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`<button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button><a class="btn primary" href="${esc(safeUrl(out.result.video_url))}" download>${icon('download')} 下载</a>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
+  else if(showLive)content=`<article class="creative-document"><span class="chat-draft-label" role="status">${job.status==='completed'?'正在显示已保存文案':'正在写入草稿 · 完成后保存'}</span><h3 data-canvas-chat-title="${esc(job.id)}"${presentation.title?'':' hidden'}>${esc(presentation.title)}</h3><div class="chat-stream-copy canvas-stream-copy" data-canvas-chat-body="${esc(job.id)}" aria-live="off">${esc(presentation.body)}</div></article>`;
   else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:'<span class="chat-saved-label">已保存 · 可继续修改</span>'}${creativeScriptMarkup(body,title)}`:`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>文案、人物与画面，会在这里逐渐成形。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button><button class="btn primary" data-action="chat-send" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button></div>`:''}</article>`;
   return `<div class="creative-canvas-toolbar"><div class="chat-result-tabs" role="group" aria-label="作品内容"><button data-action="chat-result" data-id="script" aria-pressed="${view==='script'}">${icon('script')} 文案</button><button data-action="chat-result" data-id="scenes" aria-pressed="${view==='scenes'}">${icon('layout')} 画面${p.scenes?.length?`<span>${p.scenes.length}</span>`:''}</button><button data-action="chat-result" data-id="video" aria-pressed="${view==='video'}">${icon('play')} 成片</button></div><div class="row"><button class="icon-btn creative-canvas-toggle" data-action="creative-canvas-toggle" aria-label="${state.chatCanvasExpanded?'收起画布':'展开画布'}" title="${state.chatCanvasExpanded?'收起画布':'展开画布'}" aria-pressed="${Boolean(state.chatCanvasExpanded)}">${icon(state.chatCanvasExpanded?'panel':'expand')}</button><button class="icon-btn" data-action="creative-versions" title="版本记录" aria-label="查看作品版本">${icon('history')}</button></div></div><div class="creative-canvas-content">${content}</div><div class="creative-canvas-status"><span>${esc(p.format||'口播')} · 约 ${Number(p.settings?.planned_duration||30)} 秒</span><span>${syncing?'保存同步中':`版本 ${Number(p.revision||1)}`}</span></div>`;
 }
@@ -1553,6 +1780,7 @@ function refreshHomeFragments(){
 function renderSimpleCreatePage(){
   const p=state.project,active=activeProduction(),hasDraft=simpleScriptLines().length>0,previous=$('#simpleChatMessages'),sameProject=previous?.dataset?.projectId===p.id,previousTop=previous?.scrollTop||0,stick=!sameProject||previous.scrollHeight-previous.scrollTop-previous.clientHeight<90;
   if(sameProject&&$('#simpleChatForm')){refreshChatFragments();syncChatStream();return;}
+  for(const job of chatJobs())syncChatPresentation(job,{seed:true});
   $('#pageContent').innerHTML=`<div class="creative-workspace has-session${state.chatCanvasExpanded?' canvas-expanded':''}" data-project-id="${esc(p.id)}"><header class="creative-page-heading"><div class="creative-home-heading"><span>小都创作空间</span><h1>今天，想拍点什么？</h1><p>聊聊你的想法，剩下的交给小都。</p></div><div class="creative-work-heading"><div class="creative-work-title"><span id="creativeWorkEyebrow" class="creative-work-eyebrow">${icon('spark')}<span>${esc(p.format||'口播')} · 约 ${Number(p.settings?.planned_duration||30)} 秒</span></span><h1 id="creativeWorkTitle">${esc(p.script?.title||p.name)}</h1></div><span>创作中，随时说怎么改</span></div></header><div class="creative-layout"><section class="creative-canvas" aria-label="作品画布"><div id="simpleResultContent">${chatResultMarkup()}</div></section><aside class="chat-conversation" aria-label="和小都对话"><div class="creative-chat-heading"><span><img src="/brand/logo.webp" alt="">小都</span><button class="icon-btn" data-action="creative-model" title="当前使用的模型" aria-label="查看当前模型">${icon('info')}</button></div><div id="simpleChatMessages" class="chat-messages" data-project-id="${esc(p.id)}" aria-live="polite" aria-relevant="additions text">${chatMessagesMarkup()}</div><form id="simpleChatForm" class="chat-composer"><div id="creativeAttachments" class="composer-attachments">${chatAttachmentsMarkup()}</div><label class="sr-only" for="simpleChatInput">告诉小都你的需求或修改意见</label><textarea id="simpleChatInput" rows="3" maxlength="2000" placeholder="${hasDraft?'选中一段内容，说说怎么改…':'说说你的想法，或上传一张参考图…'}">${esc(state.chatDrafts[p.id]||'')}</textarea><div class="chat-composer-bottom"><div class="chat-composer-tools"><button class="icon-btn" type="button" data-action="chat-upload" title="上传参考" aria-label="上传图片、视频或声音参考"${state.chatUploadBusy?' disabled':''}>${icon('plus')}</button><span>小都创作</span></div><span id="chatSubmitControls">${chatSubmitMarkup(active)}</span></div><div class="chat-quick-actions">${chatQuickActionsMarkup(active,hasDraft)}</div>${!providerReady('llm')?'<p class="chat-composer-hint">先<button class="text-btn" type="button" data-view="settings">连接模型</button>，就可以开始创作。</p>':''}</form><p class="creative-input-hint">Enter 发送 · Shift + Enter 换行</p></aside></div></div>`;
   const messages=$('#simpleChatMessages');if(messages){messages._chatMarkup=chatMessagesMarkup();messages.scrollTop=stick?messages.scrollHeight:previousTop;}
   const result=$('#simpleResultContent');if(result)result._chatMarkup=chatResultMarkup();
@@ -1561,6 +1789,36 @@ function renderSimpleCreatePage(){
   const attachments=$('#creativeAttachments');if(attachments)attachments._chatMarkup=chatAttachmentsMarkup();
   syncChatStream();
 }
+function patchChatMessage(current,next){
+  const before=current.querySelector?.('.chat-bubble'),after=next.querySelector?.('.chat-bubble');
+  if(!before||!after){if(current.innerHTML!==next.innerHTML)current.innerHTML=next.innerHTML;return;}
+  const liveBefore=before.querySelector('[data-chat-response]'),liveAfter=after.querySelector('[data-chat-response]');
+  if(!liveBefore||!liveAfter){if(before.innerHTML!==after.innerHTML)before.innerHTML=after.innerHTML;return;}
+  for(const selector of ['[data-chat-body]','[data-chat-title]','[data-chat-note]','[data-chat-activity]','[data-chat-process-wait]']){
+    const old=before.querySelector(selector),fresh=after.querySelector(selector);if(!old||!fresh)continue;
+    if(old.textContent!==fresh.textContent)old.textContent=fresh.textContent;old.hidden=fresh.hidden;
+  }
+  liveBefore.className=liveAfter.className;
+  const oldProcess=before.querySelector('[data-chat-process]'),newProcess=after.querySelector('[data-chat-process]');
+  if(oldProcess&&newProcess){oldProcess.className=newProcess.className;const oldToggle=oldProcess.querySelector('.chat-process-toggle'),newToggle=newProcess.querySelector('.chat-process-toggle');if(oldToggle&&newToggle)oldToggle.setAttribute('aria-expanded',newToggle.getAttribute('aria-expanded'));}
+  const oldCopy=before.querySelector('[data-chat-process-copy]'),newCopy=after.querySelector('[data-chat-process-copy]');if(oldCopy&&newCopy)oldCopy.hidden=newCopy.hidden;
+  const oldTail=before.querySelector('[data-chat-tail]'),newTail=after.querySelector('[data-chat-tail]');if(oldTail&&newTail&&oldTail.innerHTML!==newTail.innerHTML)oldTail.innerHTML=newTail.innerHTML;
+}
+function reconcileChatMessages(messages,html){
+  if(messages._chatMarkup===html)return;
+  const template=document.createElement('template');template.innerHTML=html;
+  if(!template.content?.children){messages.innerHTML=html;messages._chatMarkup=html;return;}
+  const previous=new Map(Array.from(messages.children).map(node=>[node.dataset.chatMessageKey,node]));
+  const incoming=Array.from(template.content.children);let index=0;
+  for(const fresh of incoming){
+    const key=fresh.dataset.chatMessageKey,current=key?previous.get(key):null,node=current||fresh;
+    if(current){patchChatMessage(current,fresh);previous.delete(key);}
+    if(messages.children[index]!==node)messages.insertBefore(node,messages.children[index]||null);
+    index++;
+  }
+  for(const node of previous.values())node.remove();
+  messages._chatMarkup=html;
+}
 function refreshChatFragments(){
   if(state.view==='home'){refreshHomeFragments();return;}
   if(state.view!=='create'||state.advancedEditor)return;
@@ -1568,7 +1826,7 @@ function refreshChatFragments(){
   const heading=$('#creativeWorkTitle');if(heading)heading.textContent=state.project.script?.title||state.project.name;
   const eyebrow=$('#creativeWorkEyebrow');if(eyebrow)eyebrow.innerHTML=`${icon('spark')}<span>${esc(state.project.format||'口播')} · 约 ${Number(state.project.settings?.planned_duration||30)} 秒</span>`;
   const messages=$('#simpleChatMessages');
-  if(messages){const stick=messages.scrollHeight-messages.scrollTop-messages.clientHeight<90,scroll=messages.scrollTop,html=chatMessagesMarkup();if(messages._chatMarkup!==html){messages.innerHTML=html;messages._chatMarkup=html;messages.scrollTop=stick?messages.scrollHeight:scroll;}}
+  if(messages){const stick=messages.scrollHeight-messages.scrollTop-messages.clientHeight<90,scroll=messages.scrollTop,html=chatMessagesMarkup();if(messages._chatMarkup!==html){reconcileChatMessages(messages,html);messages.scrollTop=stick?messages.scrollHeight:scroll;}}
   const result=$('#simpleResultContent');if(result){const html=chatResultMarkup();if(result._chatMarkup!==html){const players=Array.from(result.querySelectorAll?.('video')||[]);result.innerHTML=html;result._chatMarkup=html;for(const player of players){const source=player.getAttribute('src'),key=player.getAttribute('data-player-key')||player.getAttribute('aria-label');const replacement=Array.from(result.querySelectorAll?.('video')||[]).find(item=>item.getAttribute('src')===source&&(item.getAttribute('data-player-key')||item.getAttribute('aria-label'))===key);if(source&&replacement&&replacement!==player){const playing=!player.paused;replacement.replaceWith(player);if(playing&&player.paused)void player.play().catch(()=>{});}}}}
   refreshChatControls();
 }
@@ -1579,7 +1837,7 @@ function refreshChatControls(){
   const input=$('#simpleChatInput');if(input)input.placeholder=state.chatTargets[state.project.id]?`说说${creativeTargetLabel()}怎么改…`:hasDraft?'选中一段内容，说说怎么改…':'说说你的想法，或上传一张参考图…';
 }
 
-function stopChatStream(){if(state.chatStream){state.chatStream.source.close();state.chatStream=null;}if(state.chatStreamReconnect){clearTimeout(state.chatStreamReconnect);state.chatStreamReconnect=null;}}
+function stopChatStream(){if(!chatPaintVisible()&&state.chatPaintTimer!==null){clearTimeout(state.chatPaintTimer);state.chatPaintTimer=null;}if(state.chatStream){state.chatStream.source.close();state.chatStream=null;}if(state.chatStreamReconnect){clearTimeout(state.chatStreamReconnect);state.chatStreamReconnect=null;}}
 function syncChatStream(){
   const EventSourceClass=window.EventSource;
   if(!EventSourceClass||state.view!=='create'||state.advancedEditor){stopChatStream();return;}
@@ -1597,7 +1855,7 @@ function syncChatStream(){
     if(current&&['completed','failed','cancelled'].includes(current.status)&&['queued','running'].includes(next.status))return;
     if(current?.updated_at&&next.updated_at&&next.updated_at<current.updated_at)return;
     if(current)state.jobs=state.jobs.map(item=>item.id===next.id?next:item);else state.jobs.unshift(next);
-    refreshChatFragments();renderStatus();
+    syncChatPresentation(next,{force:true});refreshChatFragments();renderStatus();
     if(['completed','failed','cancelled'].includes(next.status)){source.close();state.chatStream=null;void refreshState(!state.dirty&&!state.saving).then(()=>handleCreativeFollowups()).catch(()=>{});}
   };
   source.addEventListener('job',receive);source.addEventListener('final',receive);source.addEventListener('closed',()=>{source.close();state.chatStreamStopped.add(job.id);if(state.chatStream?.source===source)state.chatStream=null;});
@@ -1708,20 +1966,28 @@ async function sendHomeMessage(provided){
     state.homeError=error.message||'暂时无法开始创作。';state.view='home';renderEditor();return null;
   }finally{state.homeSending=false;refreshChatFragments();}
 }
-async function sendChatMessage(provided,{useCurrentBrief=false}={}){
-  if(state.view==='home')return sendHomeMessage(provided);
+async function sendChatMessage(provided,{useCurrentBrief=false,retrySnapshot=null}={}){
+  if(state.view==='home')return retrySnapshot?null:sendHomeMessage(provided);
   const projectId=state.project?.id,message=String(provided??state.chatDrafts[projectId]??$('#simpleChatInput')?.value??'').trim();
   if(!message||state.chatSending||state.chatUploadBusy||state.simpleBusy||state.jobSubmitBusy||activeProduction()||state.browserExport||pendingScriptSync())return;
-  if(message.length>2000)return;
-  const target=clone(state.chatTargets[projectId]||null),references=[...(state.chatReferences[projectId]||[])],pending={id:uid('chat'),project_id:projectId,message,status:'sending'},intent=chatIntent(message);state.chatPending.push(pending);state.chatDrafts[projectId]='';const input=$('#simpleChatInput');if(input)input.value='';state.chatSending=true;refreshChatFragments();let creativeAudio=intent==='creative'?preparePipelineAudio():null;
+  if(message.length>2000||retrySnapshot&&retrySnapshot.project_id!==projectId)return;
+  const targetAtSend=retrySnapshot?retrySnapshot.targetAtSend:state.chatTargets[projectId],target=clone(retrySnapshot?retrySnapshot.target||null:targetAtSend||null),targetScene=retrySnapshot?retrySnapshot.targetScene:target?.type==='scene'?JSON.stringify(state.project.scenes.find(scene=>scene.id===target.id)):null,quotes=clone(retrySnapshot?retrySnapshot.quotes||[]:state.chatQuotes[projectId]||[]),references=[...(retrySnapshot?retrySnapshot.references||[]:state.chatReferences[projectId]||[])],pending=retrySnapshot||{id:uid('chat'),project_id:projectId,message,quotes,target,targetAtSend,targetScene,references,status:'sending'},intent=quotes.length?'creative':chatIntent(message);
+  pending.status='sending';delete pending.error;if(!retrySnapshot){state.chatPending.push(pending);state.chatDrafts[projectId]='';const input=$('#simpleChatInput');if(input)input.value='';}
+  state.chatSending=true;refreshChatFragments();let creativeAudio=intent==='creative'?preparePipelineAudio():null;
   try{
     if(intent==='model'){const configured=state.settings?.llm?.model||'',actual=state.project?.script?.generation?.model||'',label=configured.startsWith('doubao-seed-2-1-pro')?'豆包 Seed 2.1 Pro（'+configured+'）':configured;pending.status='answered';pending.reply=configured?'现在由 '+label+' 负责理解需求、写文案和安排画面。'+(actual?'这份文案的实际生成模型是 '+actual+'。':'当前文案还没有模型生成回执。'):'当前还没有连接文案模型。';return {accepted:true,local:true};}
     if(intent==='hold'){pending.status='answered';pending.reply='好的，先保留当前内容。想改哪里，随时告诉我。';return {accepted:true,local:true};}
-    await ensureSimpleProject();pending.project_id=state.project.id;
-    const job=await submitJob('creative',{mode:'ai',user_message:message,conversation_context:chatConversationContext(),...(target?{target}:{}),...(references.length?{reference_asset_ids:references}:{})});
-    if(job?.id){state.creativeFollowups.add(job.id);persistCreativeFollowups();if(creativeAudio){state.pipelineAudio.set(job.id,creativeAudio);creativeAudio=null;}const known=state.jobs.find(item=>item.id===job.id);if(known)known.options={...known.options,user_message:message};state.chatPending=state.chatPending.filter(item=>item.id!==pending.id);delete state.chatTargets[projectId];state.chatReferences[projectId]=[];return job;}
+    await ensureSimpleProject();
+    if((target||quotes.length)&&state.project.id!==projectId)throw new Error('当前作品已另存为新版本，请在新版本重新选择引用。');
+    const submissionProjectId=state.project.id,submissionEpoch=state.dataEpoch;
+    await saveNow();
+    if(state.project?.id!==submissionProjectId||state.dataEpoch!==submissionEpoch)throw new Error('你已切换对话，这条消息保留在原对话中。');
+    if(target&&!Number.isInteger(pending.expected_revision)){if(target.type==='scene'){const index=state.project.scenes.findIndex(scene=>scene.id===target.id);if(index<0||JSON.stringify(state.project.scenes[index])!==targetScene)throw new Error('选中的镜头已有变化，请重新选择后发送。');target.scene_index=index+1;}target.project_revision=Number(state.project.revision);}
+    pending.project_id=submissionProjectId;pending.target=clone(target);pending.quotes=clone(quotes);pending.references=[...references];pending.expected_revision ??= Number(state.project.revision);pending.conversation_context ||= clone(chatConversationContext());
+    const job=await submitJob('creative',{mode:'ai',user_message:message,conversation_context:pending.conversation_context,...(target?{target}:{}),...(quotes.length?{quotes}:{}),...(references.length?{reference_asset_ids:references}:{})},{requestId:pending.request_id,expectedRevision:pending.expected_revision,onRequestId:id=>{pending.request_id=id;}});
+    if(job?.id){state.creativeFollowups.add(job.id);persistCreativeFollowups();if(creativeAudio){state.pipelineAudio.set(job.id,creativeAudio);creativeAudio=null;}const known=state.jobs.find(item=>item.id===job.id);if(known)known.options={...known.options,user_message:message};state.chatPending=state.chatPending.filter(item=>item.id!==pending.id);if(state.chatTargets[projectId]===targetAtSend)delete state.chatTargets[projectId];state.chatReferences[projectId]=(state.chatReferences[projectId]||[]).filter(id=>!references.includes(id));state.chatQuotes[projectId]=(state.chatQuotes[projectId]||[]).filter(quote=>!quotes.some(sent=>sent.id===quote.id));return job;}
     else throw new Error('没有收到这次请求的回执，请重试。');
-  }catch(error){pending.status='failed';pending.error=error.message||'暂时没有发送成功，请重试。';const field=$('#simpleChatInput');if(state.project?.id===pending.project_id&&!String(state.chatDrafts[pending.project_id]||field?.value||'').trim()){state.chatDrafts[pending.project_id]=message;if(field)field.value=message;}}
+  }catch(error){pending.status='failed';pending.error=error.message||'暂时没有发送成功，请重试。';const field=$('#simpleChatInput');if(!retrySnapshot&&state.project?.id===pending.project_id&&!String(state.chatDrafts[pending.project_id]||field?.value||'').trim()){state.chatDrafts[pending.project_id]=message;if(field)field.value=message;}}
   finally{if(creativeAudio&&creativeAudio.state!=='closed')await creativeAudio.close().catch(()=>{});state.chatSending=false;refreshChatFragments();syncChatStream();void handleCreativeFollowups();}
 }
 

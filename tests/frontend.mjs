@@ -716,6 +716,7 @@ assert.deepEqual(Array.from(chatRouting.box.intents),['creative','hold','creativ
 console.log('Chat routing: actual creative jobs resolve production changes; holds and configured model lookup stay local; frontend never guesses a paid video action.');
 
 const chatStream=environment();
+chatStream.box.advanceChatClock=chatStream.advanceClock;
 chatStream.run(`
   state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.view='create';
   globalThis.streams=[];window.EventSource=class{constructor(url){this.url=url;this.events={};this.closed=0;streams.push(this);}addEventListener(name,handler){this.events[name]=handler;}close(){this.closed++;}};
@@ -724,10 +725,13 @@ chatStream.run(`
   document.querySelector('#simpleChatInput').value='我还在写下一句';state.chatDrafts[state.project.id]='我还在写下一句';
   const messages=document.querySelector('#simpleChatMessages');messages.scrollHeight=1000;messages.clientHeight=240;messages.scrollTop=20;
   streams[0].events.job({lastEventId:'v1-first',data:JSON.stringify({job:{...state.jobs[0],updated_at:'2026-12-12T00:00:01Z',live_preview:{phase:'streaming',title:'新的正式文案',body:'小都：先说清一个实际问题。<script>bad</script>',assistant_note:'先从客户常问的问题开始。',reasoning_content:'PRIVATE_REASONING_SHOULD_NOT_RENDER'}}})});
-  globalThis.streamingMarkup=messages.innerHTML;globalThis.inputDuringStream=document.querySelector('#simpleChatInput').value;globalThis.scrollDuringStream=messages.scrollTop;
-  streams[0].events.job({lastEventId:'v1-first',data:JSON.stringify({job:{...state.jobs[0],live_preview:{phase:'streaming',body:'错误的重复包'}}})});globalThis.afterDuplicate=messages.innerHTML;
+  globalThis.instantStreamingMarkup=chatAssistantMarkup(state.jobs[0]);
+  for(let frame=0;frame<160;frame++){advanceChatClock(32);tickChatPresentations();}
+  globalThis.streamingMarkup=chatAssistantMarkup(state.jobs[0]);globalThis.inputDuringStream=document.querySelector('#simpleChatInput').value;globalThis.scrollDuringStream=messages.scrollTop;
+  streams[0].events.job({lastEventId:'v1-first',data:JSON.stringify({job:{...state.jobs[0],live_preview:{phase:'streaming',body:'错误的重复包'}}})});globalThis.afterDuplicate=chatAssistantMarkup(state.jobs[0]);
   streams[0].events.closed({data:JSON.stringify({status:410,message:'任务已删除'})});syncChatStream();globalThis.streamCountAfterClosed=streams.length;
 `);
+assert(!chatStream.box.instantStreamingMarkup.includes('小都：先说清一个实际问题。'),'A coarse packet is queued rather than printed as one whole answer');
 assert(chatStream.box.streamingMarkup.includes('新的正式文案')&&chatStream.box.streamingMarkup.includes('先从客户常问的问题开始'));
 assert(!chatStream.box.streamingMarkup.includes('PRIVATE_REASONING')&&!chatStream.box.streamingMarkup.includes('<script>bad</script>'));
 assert.equal(chatStream.box.inputDuringStream,'我还在写下一句');assert.equal(chatStream.box.scrollDuringStream,20);assert.equal(chatStream.box.wholeRenders,0);
@@ -812,7 +816,7 @@ await creativeUI.run(`(async()=>{
   globalThis.pendingCreative=Boolean(pendingScriptSync());globalThis.creativeSyncResult=chatResultMarkup();
   state.project.revision=5;state.jobs=[{id:'old_render',project_id:state.project.id,kind:'render',status:'completed',result:{output_revision:4,video_url:'/media/final.mp4'}}];state.chatResultView='video';globalThis.olderVideo=chatResultMarkup();
 })()`);
-assert.deepEqual(plain(creativeUI.box.targetAfter),{type:'scene',id:'scene_2'});
+assert.deepEqual(plain(creativeUI.box.targetAfter),{type:'scene',id:'scene_2',project_revision:4,scene_index:2});
 assert(creativeUI.box.targetMarkup.includes('第 2 个镜头')&&!creativeUI.box.targetMarkup.includes('textarea'));
 assert.equal(creativeUI.box.beforeAdvanced,false);assert.equal(creativeUI.box.afterAdvanced,false,'An obsolete advanced-mode action cannot open legacy production forms');
 assert(creativeUI.box.materials.includes('creative-actor')&&!creativeUI.box.materials.includes('data-action="edit-actor"')&&!creativeUI.box.materials.includes('actorForm'));

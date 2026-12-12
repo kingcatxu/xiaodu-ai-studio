@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>流式会话检查 · 仅本地</title>
+<style>
+  *{box-sizing:border-box}body{margin:0;background:#e9edf5;color:#182338;font:14px/1.5 system-ui,sans-serif}
+  header{padding:12px 18px;background:#fff;border-bottom:1px solid #cbd4e2;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  strong{font-size:15px}button,select{font:inherit;padding:8px 12px;border:1px solid #a6b3c8;border-radius:7px;background:#fff;color:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.55}
+  #start{background:#244bd2;border-color:#244bd2;color:white}p{margin:0}.hint{color:#5c687d;font-size:12px}
+  .telemetry{display:flex;gap:16px;flex-wrap:wrap;padding:8px 18px;background:#f8faff;border-bottom:1px solid #d7dfee;font-size:12px}
+  #status{color:#2643a0;min-width:230px}.metric{font-variant-numeric:tabular-nums}main{padding:12px;display:flex;justify-content:center;overflow:auto}
+  iframe{width:1440px;max-width:100%;height:calc(100vh - 132px);min-height:620px;border:1px solid #b5c0d3;border-radius:10px;background:#111318}
+  .error{color:#a72842!important}
+</style>
+<header>
+  <div><strong>流式会话检查</strong><p class="hint">真实工作台与任务 SSE · 固定模拟上游 · 隔离内存数据 · 无付费调用</p></div>
+  <button id="start" type="button">开始流式选题检查</button>
+  <button id="sceneFixture" type="button">准备镜头引用检查</button>
+  <label>页面宽度 <select id="width"><option value="1440">桌面 1440</option><option value="768">平板 768</option><option value="375">手机 375</option></select></label>
+  <label>视觉主题 <select id="theme"><option value="dark">暗色</option><option value="light">亮色</option></select></label>
+  <a href="/" target="_blank" rel="noopener">单独打开工作台</a>
+</header>
+<div class="telemetry" aria-live="polite">
+  <span id="status">准备好后点击开始，完整演示约 18 秒。</span>
+  <span class="metric" id="visible">页面正文 0 字 · 思路 0 字 · 选题卡 0 张</span>
+  <span class="metric" id="upstream">上游模拟请求 0 次 · 付费请求 0 次</span>
+  <span class="metric" id="changes">已观察正文变化 0 次</span>
+</div>
+<main><iframe id="studio" title="真实创作工作台" src="/"></iframe></main>
+<script>
+  const frame=document.getElementById('studio'),start=document.getElementById('start'),sceneFixture=document.getElementById('sceneFixture'),status=document.getElementById('status');
+  let running=false,previous='',changes=0,startedAt=0;
+  const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  function loadFrame(url){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('工作台载入超时。')),15000);frame.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});frame.src=url;});}
+  async function ready(){for(let attempt=0;attempt<100;attempt++){const doc=frame.contentDocument,field=doc?.querySelector('#simpleChatInput'),form=doc?.querySelector('#simpleChatForm');if(field&&form&&!doc.querySelector('#loadingScreen:not([hidden])'))return {doc,field,form};await sleep(100);}throw new Error('工作台输入框没有准备好。');}
+  start.addEventListener('click',async()=>{
+    start.disabled=true;sceneFixture.disabled=true;status.className='';status.textContent='正在准备隔离的演示数据…';previous='';changes=0;running=false;
+    try{
+      await loadFrame('about:blank');
+      const response=await fetch('/__qa/stream/reset',{method:'POST'}),result=await response.json();if(!response.ok)throw new Error(result.detail||'准备演示失败。');
+      await loadFrame('/');const {field,form}=await ready();
+      // Exercise ordinary input/form handlers, never app state or private APIs.
+      field.value='帮我想 3 个适合财税账号起号的选题';
+      field.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));
+      form.requestSubmit();running=true;startedAt=Date.now();status.textContent='已提交真实表单，观察思路和正文逐步出现…';
+    }catch(error){status.textContent=error.message;status.className='error';start.disabled=false;sceneFixture.disabled=false;}
+  });
+  sceneFixture.addEventListener('click',async()=>{
+    start.disabled=true;sceneFixture.disabled=true;status.className='';status.textContent='正在准备四镜头与已保存的AI正文…';previous='';changes=0;running=false;
+    try{
+      await loadFrame('about:blank');
+      const response=await fetch('/__qa/stream/reset',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fixture:'scene-quotes'})}),result=await response.json();if(!response.ok)throw new Error(result.detail||'准备镜头示例失败。');
+      await loadFrame('/');const {doc}=await ready();
+      const conversation=Array.from(doc.querySelectorAll('#recentConversations .recent-conversation')).find(button=>button.textContent.trim()===result.fixture.project_name);
+      if(!conversation)throw new Error('没有找到刚准备的示例对话。');conversation.click();
+      let opened=false;for(let attempt=0;attempt<100;attempt++){if(doc.querySelector('.creative-workspace[data-project-id="'+result.fixture.project_id+'"]')){opened=true;break;}await sleep(100);}
+      if(!opened)throw new Error('示例已保存，但工作台还没有打开这条对话。');
+      status.textContent='已准备4镜头：第2镜改公司简称；选中正文“服务范围”可精确替换。';
+    }catch(error){status.textContent=error.message;status.className='error';}
+    finally{start.disabled=false;sceneFixture.disabled=false;}
+  });
+  document.getElementById('width').addEventListener('change',event=>{frame.style.width=event.target.value+'px';});
+  // A visible QA control changes CSS presentation only; no app state or server
+  // setting is injected, and no production UI is patched for theme inspection.
+  document.getElementById('theme').addEventListener('change',event=>{if(frame.contentDocument?.body)frame.contentDocument.body.dataset.theme=event.target.value;});
+  setInterval(async()=>{
+    try{
+      const doc=frame.contentDocument;
+      const body=Array.from(doc?.querySelectorAll('[data-chat-body]')||[]).map(node=>node.textContent).join('');
+      const note=Array.from(doc?.querySelectorAll('[data-chat-note]')||[]).map(node=>node.textContent).join('');
+      const cards=doc?.querySelectorAll('.chat-topic-choices button').length||0;
+      if(body&&body!==previous){changes++;previous=body;}
+      document.getElementById('visible').textContent=`页面正文 ${Array.from(body).length} 字 · 思路 ${Array.from(note).length} 字 · 选题卡 ${cards} 张`;
+      document.getElementById('changes').textContent=`已观察正文变化 ${changes} 次`;
+      const stats=await (await fetch('/__qa/stream/status',{cache:'no-store'})).json();
+      document.getElementById('upstream').textContent=`上游模拟请求 ${stats.provider_requests} 次 · 付费请求 ${stats.paid_requests} 次 · 已阻止外部请求 ${stats.blocked_requests} 次`;
+      if(running&&cards===3&&!stats.active_requests){running=false;start.disabled=false;sceneFixture.disabled=false;status.textContent='已显示完整选题卡，可展开创作思路或重新检查。';}
+      else if(running&&Date.now()-startedAt>60000){running=false;start.disabled=false;sceneFixture.disabled=false;status.textContent='检查超过一分钟，请查看工作台中的任务提示。';status.className='error';}
+    }catch{}
+  },250);
+</script>
+</html>

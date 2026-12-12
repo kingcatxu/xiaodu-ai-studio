@@ -106,6 +106,43 @@ export const CloudDB = (() => {
     }
     return next;
   }
+  function conversationFields(record) {
+    return {
+      conversation_title:typeof record?.title==='string'&&record.title?record.title:null,
+      pinned_at:typeof record?.pinned_at==='string'&&record.pinned_at?record.pinned_at:null,
+      conversation_version:Number.isInteger(record?.version)?record.version:0,
+      conversation_updated_at:record?.updated_at||null
+    };
+  }
+  async function updateConversation(env, id, patch, expectedVersion) {
+    const project=await get(env,'projects',id);
+    if(!project)throw error(404,'对话不存在。');
+    if(project.deleted_at)throw error(410,'对话已删除，请先恢复后再操作。');
+    const previous=await get(env,'conversation_metadata',id),version=previous?.version||0;
+    if(!Number.isInteger(expectedVersion)||expectedVersion!==version)throw error(409,'这条对话的标题或置顶状态已更新，请刷新后重试。');
+    const title='title' in patch?patch.title:previous?.title||null;
+    const pinned='pinned' in patch?patch.pinned:Boolean(previous?.pinned_at);
+    if(title===(previous?.title||null)&&pinned===Boolean(previous?.pinned_at))return conversationFields(previous);
+    const timestamp=now(),next={
+      id,project_id:id,title,pinned_at:pinned?previous?.pinned_at||timestamp:null,
+      version:version+1,created_at:previous?.created_at||timestamp,updated_at:timestamp
+    };
+    // Conversation labels are independent of production content. Writing a
+    // separate record lets a model save its result concurrently without
+    // erasing the owner's title or causing a false creative revision conflict.
+    const active="EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND json_extract(payload,'$.deleted_at') IS NULL)";
+    const write=previous
+      ?database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='conversation_metadata' AND id=? AND payload=? AND "+active).bind(JSON.stringify(next),timestamp,id,JSON.stringify(previous),id)
+      :database(env).prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'conversation_metadata',?,?,?,? WHERE "+active).bind(id,JSON.stringify(next),next.created_at,timestamp,id);
+    const result=await write.run();
+    if(result.meta?.changes!==1){
+      const latest=await get(env,'projects',id);
+      if(!latest)throw error(404,'对话不存在。');
+      if(latest.deleted_at)throw error(410,'对话已删除，请先恢复后再操作。');
+      throw error(409,'这条对话的标题或置顶状态已更新，请刷新后重试。');
+    }
+    return conversationFields(next);
+  }
   function createProject(name = '未命名项目', format = '口播') {
     return {
       id: uid('project'), name, format, topic_id: null, width: 1080, height: 1920, fps: 25, revision: 1,
@@ -133,5 +170,5 @@ export const CloudDB = (() => {
     if (knowledge_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(json_remove(payload,'$.workflow.approvals'),'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.script.source_ids') AS s WHERE s.value=?)").bind(stampTime, stampTime, knowledge_id));
     if (statements.length) await database(env).batch(statements);
   }
-  return { get, list, put, del, batchPut, updateProject, setProjectDeleted, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
+  return { get, list, put, del, batchPut, updateProject, setProjectDeleted, conversationFields, updateConversation, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
 })();
