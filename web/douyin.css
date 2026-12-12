@@ -1,0 +1,45 @@
+#douyinPackage {width: 1024px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px);}
+#douyinPackage[open] {display:flex; flex-direction:column;}
+#douyinPackage .dialog-head {justify-content:space-between; padding:16px 24px;}
+#douyinPackage .dialog-head .icon-btn {font-size:24px;}
+#douyinPackage .dialog-body {padding:24px; margin:0;}
+#douyinPackage fieldset {display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 5fr); gap:28px; border:none; margin:0; padding:0; min-width:0;}
+#douyinPackage .field:last-child {margin-bottom:0;}
+#douyinPackage .dy-copy {min-width:0;}
+#douyinPackage textarea {min-height:130px; line-height:1.6; resize:vertical;}
+#douyinPackage .dy-topics {display:flex; flex-wrap:wrap; gap:6px; margin-top:2px;}
+#douyinPackage .dy-topics button {padding:5px 10px; background:var(--accent-soft); color:var(--accent); border-radius:14px; font-size:13px; overflow-wrap:anywhere;}
+#douyinPackage .dy-covers {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; align-items:start;}
+#douyinPackage .dy-cover {min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:10px;}
+#douyinPackage .dy-top {display:flex; align-items:center; justify-content:space-between; gap:6px;}
+#douyinPackage h3 {font-size:15px; font-weight:600;}
+#douyinPackage .text-btn {font-size:14px; padding:3px 0;}
+#douyinPackage .dy-preview {height:210px; display:grid; place-items:center; overflow:hidden; background:var(--bg-input); color:var(--text-secondary); border-radius:10px; font-size:14px;}
+#douyinPackage canvas {display:block; max-height:210px; max-width:100%; height:auto; width:auto; object-fit:contain;}
+#douyinPackage select {width:100%; font-size:14px; padding-left:10px; min-height:40px;}
+#douyinPackage .dy-cover label {display:grid; grid-template-columns:1fr auto; gap:5px; color:var(--text-secondary); font-size:14px; align-items:center;}
+#douyinPackage input[type=range] {grid-column:1/-1; width:100%; height:24px; min-height:24px; margin:0; padding:0; accent-color:var(--action); background:none; cursor:pointer;}
+#douyinPackage [hidden] {display:none!important;}
+#douyinPackage output {font-variant-numeric:tabular-nums;}
+#douyinPackage [role=alert] {font-size:14px; color:var(--danger);}
+#douyinPackage .dy-warning {font-size:14px; color:var(--warning); margin-bottom:14px;}
+#douyinPackage .dialog-footer {padding:16px 24px;}
+#douyinPackage [role=status] {margin-right:auto; color:var(--text-secondary); font-size:14px; overflow-wrap:anywhere;}
+@media(max-width:920px){
+  #douyinPackage {width:610px;}
+  #douyinPackage fieldset {grid-template-columns:minmax(0,1fr); gap:18px;}
+}
+@media(max-width:550px){
+  #douyinPackage {max-width:calc(100vw - 12px); max-height:calc(100dvh - 18px);}
+  #douyinPackage .dialog-body,#douyinPackage .dialog-head,#douyinPackage .dialog-footer {padding:14px 16px;}
+  #douyinPackage .dy-covers {gap:12px;}
+  #douyinPackage .dy-preview {height:164px;}
+  #douyinPackage canvas {max-height:164px;}
+  #douyinPackage select {font-size:13px; padding-left:6px;}
+  #douyinPackage .dialog-footer {gap:8px;}
+  #douyinPackage [role=status] {flex-basis:100%;}
+  #douyinPackage .btn.primary {flex:1;}
+}
+@media(max-width:400px){
+  #douyinPackage .dy-covers {grid-template-columns:minmax(0,1fr);}
+}

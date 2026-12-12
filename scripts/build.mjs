@@ -10,7 +10,7 @@ await cp(resolve(root,'.openai/hosting.json'),resolve(dest,'.openai/hosting.json
 await cp(resolve(root,'drizzle'),resolve(dest,'.openai/drizzle'),{recursive:true});
 const embedded={};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.txt':'text/plain; charset=utf-8','.css':'text/css; charset=utf-8','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.mp3':'audio/mpeg','.svg':'image/svg+xml'};
-for(const name of ['index.html','studio.css','creative-theme.css','app.js','effects.js','presentation-preview.js','cloud-export.js','brand/logo.webp','creative/talk-studio.webp','creative/shop-story.webp','creative/brand-film.webp','creative/story-comic.webp','vendor/mediabunny.min.mjs','vendor/mediabunny.LICENSE.txt']){
+for(const name of ['index.html','douyin.css','douyin.js','douyin-data.js','studio.css','creative-theme.css','model-settings.css','app.js','effects.js','presentation-preview.js','cloud-export.js','brand/logo.webp','creative/talk-studio.webp','creative/shop-story.webp','creative/brand-film.webp','creative/story-comic.webp','vendor/mediabunny.min.mjs','vendor/mediabunny.LICENSE.txt']){
   const bytes=await readFile(resolve(root,'web',name));
   embedded[name==='index.html'?'/':'/'+name]={type:mime[extname(name)],b64:bytes.toString('base64'),size:bytes.length};
 }
@@ -26,7 +26,7 @@ async function walk(dir){
 await walk(resolve(root,'assets/seed'));
 let result='// Generated deployment bundle. Authored modules are in worker/.\nconst CloudEmbedded = '+JSON.stringify(embedded)+';\n';
 // Dependency-free namespaces avoid external bundler/runtime requirements.
-for(const name of ['seed.js','brand-profile.js','character-styles.js','character-human.js','character-comic.js','appearance.js','story-craft.js','production-review.js','workflow.js','branding.js','db.js','mp4.js','effects.js','providers.js','topic-planning.js','conversation.js','creative.js','script-preview.js','jobs.js','job-events.js','inspiration.js','api.js','index.js']){
+for(const name of ['seed.js','../web/douyin-data.js','brand-profile.js','character-styles.js','character-human.js','character-comic.js','appearance.js','story-craft.js','production-review.js','workflow.js','branding.js','db.js','mp4.js','effects.js','providers.js','topic-planning.js','conversation.js','creative.js','script-preview.js','jobs.js','job-events.js','inspiration.js','api.js','index.js']){
   let source=await readFile(resolve(root,'worker',name),'utf8');
   source=source.replace(/^import\s+.*?;\s*$/gm,'').replace(/^export (?=const |function )/gm,'');
   result+='\n/* '+name+' */\n'+source+'\n';

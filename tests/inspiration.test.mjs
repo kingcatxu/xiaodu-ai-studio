@@ -3,18 +3,12 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CloudInspiration } from '../worker/inspiration.js';
+import { CloudProviders } from '../worker/providers.js';
 import { CloudDB } from '../worker/db.js';
 import { CloudAPI } from '../worker/api.js';
 import { createLocalEnv } from '../scripts/local-bindings.mjs';
 
 const origin='https://private-studio.example';
-const now='2026-12-12T05:00:00.000Z';
-const kinds=['口播','情景剧','小故事','服务介绍'].sort();
-const ids=feed=>feed.items.map(item=>item.id).sort();
-const titles=feed=>feed.items.map(item=>item.title);
-const image=(id,extra={})=>({id,name:'店内工作画面.webp',kind:'image',mime:'image/webp',url:`/media/uploads/${id}.webp`,origin:'upload',width:1200,height:800,created_at:'2026-12-11T04:00:00.000Z',...extra});
-const project=(id,extra={})=>({id,name:'小店交接的那张清单',format:'口播',script:{title:'小店交接的那张清单',body:'交接时先写下明天谁来跟进。'},scenes:[],clips:[],created_at:'2026-12-11T04:00:00.000Z',...extra});
 async function fixture(seed=false){
   const directory=await mkdtemp(join(tmpdir(),'xiaodu-inspiration-'));
   const env=await createLocalEnv({directory,memory:true});
@@ -26,135 +20,108 @@ async function request(env,path,body){
   try{return await CloudAPI.handle(new Request(origin+path,init),env,{waitUntil(value){return value;}});}
   catch(error){return new Response(JSON.stringify({detail:error.message}),{status:error.status||500,headers:{'content-type':'application/json'}});}
 }
-function balanced(feed){
-  assert.equal(feed.items.length,6);
-  assert.equal(new Set(ids(feed)).size,6);
-  assert.equal(new Set(titles(feed)).size,6);
-  assert.deepEqual([...new Set(feed.items.map(item=>item.kind))].sort(),kinds);
+const kinds=['口播','情景剧','小故事','服务介绍','口播','小故事'];
+const ideas=(tag='第一轮')=>kinds.map((kind,index)=>({
+  kind,title:tag+'标题'+(index+1),note:'先从一个经营细节切入',message:'请结合经营者的实际工作，写一个有画面感的'+kind+'文案。'
+}));
+async function setup(t,configured=true){
+  const f=await fixture();t.after(f.close);
+  if(configured)Object.assign(f.env,{XIAODU_LLM_MODEL:'dummy-text',XIAODU_LLM_API_KEY:'fake-key'});
+  t.mock.method(globalThis,'fetch',async()=>assert.fail('External requests are disabled in tests'));
+  return f.env;
 }
+const post=(env,data={})=>request(env,'/api/inspiration',data);
+const snapshot=async env=>Promise.all(['records','metadata'].map(table=>env.DB.prepare('SELECT * FROM '+table).all()));
 
-test('daily recommendations change at Shanghai midnight and remain stable within a day',()=>{
-  const before=CloudInspiration.build({}, {now:'2026-12-12T15:59:59.999Z'});
-  const after=CloudInspiration.build({}, {now:'2026-12-12T16:00:00.000Z'});
-  assert.equal(before.day_key,'2026-12-12');assert.equal(after.day_key,'2026-12-13');
-  assert.notDeepEqual(ids(before),ids(after));
-  assert.deepEqual(CloudInspiration.build({}, {now:'2026-12-12T01:01:00Z'}),before);
-  assert.equal(after.updated_at,'2026-12-12T16:00:00.000Z');
-  balanced(before);balanced(after);
+test('each new batch calls the configured text model exactly once and writes nothing, even on a fresh install',async t=>{
+  const env=await setup(t),before=await snapshot(env),payloads=[];
+  const provider=t.mock.method(CloudProviders,'chatJSON',async(config,prompt,payload)=>{
+    assert.equal(config.model,'dummy-text');assert.equal(config.api_key,'fake-key');
+    assert.match(prompt,/短视频/);payloads.push(payload);return {data:{items:ideas('批次'+payloads.length)}};
+  });
+  const first=await post(env);assert.equal(first.status,200);assert.equal(first.headers.get('cache-control'),'no-store');
+  const a=await first.json(),avoid=a.items.map(x=>x.title);
+  const second=await post(env,{avoid});assert.equal(second.status,200);
+  const b=await second.json();
+  assert.equal(new Set(a.items.map(x=>x.id)).size,6);
+  assert.notDeepEqual(a.items.map(x=>x.title),b.items.map(x=>x.title));
+  assert.deepEqual(payloads[1].avoid,avoid);
+  assert.notEqual(payloads[0].variation,payloads[1].variation);
+  assert.equal(provider.mock.callCount(),2);
+  assert.deepEqual(await snapshot(env),before);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
 });
 
-test('change group draws genuinely different ideas from a balanced catalog of at least 24',()=>{
-  assert.ok(CloudInspiration.catalog.length>=24);
-  const seen=new Set();let previous;
-  for(let cursor=0;cursor<24;cursor++){
-    const feed=CloudInspiration.build({}, {now,cursor});balanced(feed);
-    if(previous)assert.notDeepEqual(ids(feed),ids(previous));
-    for(const item of feed.items){seen.add(item.id);assert.ok(item.message.length>60);assert.ok(item.image_url.startsWith('/creative/'));assert.equal(item.cover_kind,'image');}
-    assert.equal(feed.rotation,cursor);previous=feed;
+test('no saved ideas, script, media or model internals enter the feed or its prompt',async t=>{
+  const env=await setup(t);
+  for(const collection of ['projects','jobs','topics','assets'])
+    await CloudDB.put(env,collection,{id:'private_'+collection,name:'private-saved',title:'private-saved',script:{body:'private-script'}});
+  const before=await snapshot(env);
+  t.mock.method(CloudProviders,'chatJSON',async(config,prompt,payload)=>{
+    assert.doesNotMatch(JSON.stringify([prompt,payload]),/private-saved|private-script|fake-key/);
+    return {data:{items:ideas().map(item=>({...item,image_url:'https://tracking.invalid/',secret:'leak',source:'local'}))},request_id:'private-internal'};
+  });
+  const response=await post(env);assert.equal(response.status,200);
+  const text=await response.text();assert.doesNotMatch(text,/private-|tracking|leak|image_url|source|fake-key|_generation/);
+  assert.deepEqual(await snapshot(env),before);
+});
+
+test('GET cannot create a charge, even with old cursor parameters',async t=>{
+  const env=await setup(t);
+  const read=await request(env,'/api/inspiration?cursor=1');
+  assert.equal(read.status,405);assert.equal(read.headers.get('allow'),'POST');
+  assert.equal(globalThis.fetch.mock.callCount(),0);
+  assert.equal((await env.DB.prepare('SELECT * FROM metadata').all()).results.length,0);
+});
+
+test('unconfigured service makes no network call and returns no fallback suggestions',async t=>{
+  const env=await setup(t,false);
+  const response=await post(env);assert.equal(response.status,400);
+  const data=await response.json();assert.match(data.detail,/密钥|模型/);assert(!data.items);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
+});
+
+test('bad inputs and cross-site requests cannot start generation',async t=>{
+  const env=await setup(t);
+  for(const payload of [{avoid:'x'},{avoid:new Array(7).fill('标题')},{avoid:[null]},{avoid:['a'.repeat(81)]},{model:'different'},{cursor:0},{api_key:'leak'}])
+    assert.equal((await post(env,payload)).status,400);
+  await assert.rejects(CloudAPI.handle(new Request(origin+'/api/inspiration',{method:'POST',headers:{origin:'https://unrelated.example'}}),env,{}),e=>e.status===403);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
+});
+
+test('invalid, repeated or incomplete model suggestions are rejected without paid retries',async t=>{
+  const env=await setup(t),before=await snapshot(env);
+  const variants=[
+    ideas().slice(1),
+    ideas().map((entry,i)=>i===1?{...entry,title:'第一轮标题１！'}:entry),
+    ideas().map(entry=>({...entry,kind:'口播'})),
+    ideas().map(entry=>({...entry,message:' '})),
+    ideas().map(entry=>({...entry,kind:'invalid'})),
+    ideas()
+  ];
+  let index=0;
+  const model=t.mock.method(CloudProviders,'chatJSON',async()=>({data:{items:variants[index++]}}));
+  for(let i=0;i<variants.length;i++){
+    const result=await post(env,{avoid:i===variants.length-1?['第一轮标题1']:[]});
+    assert.equal(result.status,502);assert(!(await result.json()).items);
   }
-  assert.ok(seen.size>=24,`only ${seen.size} distinct recommendations reached`);
+  assert.equal(model.mock.callCount(),variants.length);assert.deepEqual(await snapshot(env),before);
 });
 
-test('saved topics and a new angle on real recent work appear without repeating an existing title',()=>{
-  const complete=project('project_saved',{name:CloudInspiration.catalog[0].title,script:{title:CloudInspiration.catalog[0].title,body:'之前已经讲过支出安排。'},status:'completed',topic_id:'topic_used'});
-  const input={projects:[complete,project('project_hidden',{deleted_at:now})],topics:[
-    {id:'topic_model',title:'供应商到了，谁来签收？',format:'情景剧',angle:'收货现场两个人各等对方签字，交接记录揭示责任未说明。',status:'idea',created_at:now,_generation:{model:'private-model',api_key:'never-return'}},
-    {id:'topic_used',title:'已经选进作品的选题',format:'口播',status:'selected'},
-    {id:'topic_duplicate',title:complete.name,status:'idea'},
-    {id:'topic_archive',title:'已归档提案',status:'archived'},
-    {id:'topic_e2e_check',title:'自动化测试题',status:'idea'}
-  ]};
-  const feed=CloudInspiration.build(input,{now});balanced(feed);
-  assert.ok(feed.items.some(item=>item.source==='topic'&&item.title==='供应商到了，谁来签收？'));
-  assert.ok(feed.items.some(item=>item.source==='recent'&&item.message.includes(complete.name)&&item.message.includes('不重复原稿')));
-  assert.ok(feed.items.every(item=>![complete.name,'已经选进作品的选题','已归档提案','自动化测试题'].includes(item.title)));
-  assert.equal(feed.has_personalized,true);
-  assert.doesNotMatch(JSON.stringify(feed),/private-model|never-return|api_key|_generation/);
-});
-
-test('even an owner who has used every catalog title gets six distinct new suggestions',()=>{
-  const input={projects:CloudInspiration.catalog.map((item,index)=>({id:`project_${index}`,name:item.title,status:'completed',script:{title:item.title,body:''}}))};
-  const feed=CloudInspiration.build(input,{now});balanced(feed);
-  const completed=new Set(CloudInspiration.catalog.map(item=>item.title));
-  assert.ok(feed.items.every(item=>!completed.has(item.title)));
-});
-
-test('recent uploaded and generated image covers refresh the feed without remote or deleted media',()=>{
-  const input={projects:[project('project_live',{scenes:[{reference_asset_ids:['asset_shared','asset_portrait']}]}),project('project_removed',{deleted_at:now,scenes:[{reference_asset_ids:['asset_deleted_only','asset_shared']}]}),project('project_e2e',{name:'自动化测试作品'})],actors:[{id:'actor_host',portrait_asset_id:'asset_portrait'}],assets:[
-    image('asset_old'),
-    image('asset_new',{created_at:now,_object_key:'secret-object-key',api_key:'do-not-expose'}),
-    image('asset_generated',{origin:'ai-image',project_id:'project_live',url:'/media/outputs/render_123/cover.webp',created_at:'2026-12-12T04:00:00Z'}),
-    image('asset_remote',{url:'https://tracker.invalid/cover.webp',created_at:now}),
-    image('asset_protocol',{url:'//tracker.invalid/cover.webp',created_at:now}),
-    image('asset_signed',{url:'/media/uploads/a.webp?token=private',created_at:now}),
-    image('asset_encoded',{url:'/media/uploads/%2e%2e/cover.webp',created_at:now}),
-    image('asset_traversal',{url:'/media/uploads/../cover.webp',created_at:now}),
-    image('asset_double_slash',{url:'/media/uploads//cover.webp',created_at:now}),
-    image('asset_svg',{mime:'image/svg+xml',url:'/media/uploads/a.svg',created_at:now}),
-    image('asset_seed',{origin:'seed',url:'/media/seed/portrait.webp',created_at:now}),
-    image('asset_portrait',{created_at:now}),
-    image('asset_actor',{actor_id:'actor_host',created_at:now}),
-    image('asset_deleted_only',{created_at:now}),
-    image('asset_removed_output',{origin:'ai-image',project_id:'project_removed',created_at:now}),
-    image('asset_foreign',{origin:'ai-image',project_id:'other-tenant-project',created_at:now}),
-    image('asset_orphan',{origin:'ai-image',created_at:now}),
-    image('asset_fixture_01',{created_at:now}),
-    image('asset_fixture_project',{project_id:'project_e2e',created_at:now}),
-    image('asset_pixel',{width:1,height:1,created_at:now}),
-    image('asset_audio',{kind:'audio',mime:'audio/mpeg',created_at:now}),
-    image('asset_shared',{created_at:'2026-12-11T05:00:00Z'})
-  ]};
-  const permitted=new Set(['/media/uploads/asset_new.webp','/media/uploads/asset_old.webp','/media/outputs/render_123/cover.webp','/media/uploads/asset_shared.webp']);
-  const seen=new Set();
-  for(let cursor=0;cursor<8;cursor++){
-    const feed=CloudInspiration.build(input,{now,cursor});balanced(feed);
-    assert.ok(feed.items.some(item=>item.image_url==='/media/uploads/asset_new.webp'),'newest upload is visible immediately');
-    for(const item of feed.items)if(item.image_url.startsWith('/media/')){assert.ok(permitted.has(item.image_url),item.image_url);seen.add(item.image_url);assert.ok(item.cover_label);}
-    assert.doesNotMatch(JSON.stringify(feed),/secret-object-key|do-not-expose|other-tenant|tracker\.invalid/);
-  }
-  assert.deepEqual([...seen].sort(),[...permitted].sort());
-  const initial=CloudInspiration.build({assets:[image('asset_old')]},{now});
-  const refreshed=CloudInspiration.build({assets:[image('asset_old'),image('asset_new',{created_at:now})]},{now});
-  assert.notDeepEqual(initial.items.map(item=>item.image_url),refreshed.items.map(item=>item.image_url));
-});
-
-test('API recommendation GET is read-only on a completely empty database and makes no provider call',async()=>{
-  const f=await fixture();const originalFetch=globalThis.fetch;let calls=0;
-  globalThis.fetch=async()=>{calls++;throw new Error('No outbound requests allowed');};
-  try{
-    const before=await f.env.DB.prepare('SELECT * FROM records ORDER BY collection,id').all();
-    for(const cursor of [0,1]){const response=await request(f.env,`/api/inspiration?cursor=${cursor}`);assert.equal(response.status,200);balanced(await response.json());}
-    const after=await f.env.DB.prepare('SELECT * FROM records ORDER BY collection,id').all();
-    assert.deepEqual(after,before);assert.equal(calls,0);
-    assert.equal((await f.env.DB.prepare('SELECT * FROM metadata').all()).results.length,0,'GET must not seed projects or appearance migrations');
-  }finally{globalThis.fetch=originalFetch;await f.close();}
-});
-
-test('live API returns new registered covers and preserves projects/jobs byte for byte',async()=>{
-  const f=await fixture();try{
-    await CloudDB.put(f.env,'projects',project('project_live'));
-    await CloudDB.put(f.env,'jobs',{id:'job_existing',project_id:'project_live',status:'completed',result:{message:'保持原结果'}});
-    await CloudDB.put(f.env,'assets',image('asset_new'));
-    const before=await f.env.DB.prepare('SELECT * FROM records ORDER BY collection,id').all();
-    const response=await request(f.env,'/api/inspiration');assert.equal(response.status,200);
-    const feed=await response.json();assert.ok(feed.items.some(item=>item.image_url==='/media/uploads/asset_new.webp'));
-    assert.deepEqual(await f.env.DB.prepare('SELECT * FROM records ORDER BY collection,id').all(),before);
-    assert.equal(response.headers.get('Cache-Control'),'no-store');
-  }finally{await f.close();}
-});
-
-test('invalid cursors fail clearly and failed optional reads fall back to safe curated images',async()=>{
-  const f=await fixture();try{
-    for(const value of ['-1','1.5','nope','1e9','9007199254740992','']){const response=await request(f.env,'/api/inspiration?cursor='+encodeURIComponent(value));assert.equal(response.status,400,value);}
-    const fallback=await CloudInspiration.feed({DB:{prepare(){throw new Error('storage unavailable');}}},{now});balanced(fallback);
-    assert.equal(fallback.has_personalized,false);assert.ok(fallback.items.every(item=>item.image_url.startsWith('/creative/')));
-    balanced(CloudInspiration.build({projects:[null,false],topics:null,assets:'invalid'},{now}));
-  }finally{await f.close();}
+test('provider outage returns an actionable error without reusing an old batch',async t=>{
+  const env=await setup(t);
+  let call=0;t.mock.method(CloudProviders,'chatJSON',async()=>{
+    if(++call>1)throw CloudDB.error(503,'模型服务暂不可用');
+    return {data:{items:ideas()}};
+  });
+  assert.equal((await post(env)).status,200);
+  const failed=await post(env);
+  assert.equal(failed.status,503);assert.deepEqual(await failed.json(),{detail:'模型服务暂不可用'});assert.equal(call,2);
 });
 
 test('bootstrap with every project deleted leaves the homepage empty without creating work',async()=>{
   const f=await fixture(true);try{
-    for(const value of await CloudDB.list(f.env,'projects'))await CloudDB.put(f.env,'projects',{...value,deleted_at:now});
+    for(const value of await CloudDB.list(f.env,'projects'))await CloudDB.put(f.env,'projects',{...value,deleted_at:CloudDB.now()});
     const before=await CloudDB.list(f.env,'projects');
     const response=await request(f.env,'/api/bootstrap');assert.equal(response.status,200);
     const state=await response.json();assert.equal(state.project,null);assert.deepEqual(state.projects,[]);assert.deepEqual(state.reviews,[]);assert.deepEqual(state.versions,[]);

@@ -38,6 +38,7 @@ async function smokeProductionBundle(worker) {
   let env;
   let topicCalls = 0;
   let scriptCalls = 0;
+  let ideaCalls = 0;
   try {
     env = await createLocalEnv({directory, memory:true});
     globalThis.fetch = async (input, init = {}) => {
@@ -50,7 +51,11 @@ async function smokeProductionBundle(worker) {
       assert.equal(body.model, model);
       const payload = JSON.parse(body.messages.find(message => message.role === "user").content);
       let data;
-      if (Array.isArray(payload.categories)) {
+      if (payload.task === "home_inspiration") {
+        ideaCalls++;
+        assert.equal(payload.avoid.length, ideaCalls===1?0:6);
+        data={items:[...payload.kinds,"口播","小故事"].map((kind,i)=>({kind,title:`灵感${ideaCalls}之${i}`,note:"一个不同的角度",message:"帮我用这个切入点写一个短视频故事。"}))};
+      } else if (Array.isArray(payload.categories)) {
         topicCalls++;
         assert.equal(topicCalls, 1, "Topic generation must not silently repeat a paid call");
         assert.equal(payload.count, 6);
@@ -104,13 +109,18 @@ async function smokeProductionBundle(worker) {
       assert.equal(job.status, "completed", `Packaged ${job.kind} job failed: ${job.error || job.message || job.status}`);
       return job;
     };
-    const inspiration = await api("/api/inspiration?cursor=0");
+    env.XIAODU_LLM_API_KEY=key;
+    env.XIAODU_LLM_MODEL=model;
+    const inspiration = await api("/api/inspiration","POST",{});
     assert.equal(inspiration.items?.length, 6, "Packaged home feed must be available before the first project exists");
     assert.equal(new Set(inspiration.items.map(item => item.id)).size, 6);
-    assert.ok(inspiration.items.every(item => item.message && item.image_url.startsWith("/")));
-    const nextInspiration = await api("/api/inspiration?cursor=1");
-    assert.notDeepEqual(nextInspiration.items.map(item => item.id), inspiration.items.map(item => item.id), "Changing recommendations must return another group");
-    assert.equal(topicCalls + scriptCalls, 0, "Browsing the homepage must not call a model");
+    assert.ok(inspiration.items.every(item => item.message && item.title && item.kind));
+    const nextInspiration = await api("/api/inspiration","POST",{avoid:inspiration.items.map(item=>item.title)});
+    assert.notDeepEqual(nextInspiration.items.map(item => item.title), inspiration.items.map(item => item.title));
+    assert.equal(ideaCalls,2,"Each batch makes exactly one model call");
+    assert.equal(topicCalls + scriptCalls, 0, "Generating ideas must not start production");
+    delete env.XIAODU_LLM_API_KEY;
+    delete env.XIAODU_LLM_MODEL;
     const homeRecords = await env.DB.prepare("SELECT COUNT(*) AS total FROM records WHERE collection IN ('projects','jobs')").first();
     assert.equal(homeRecords.total, 0, "Browsing the homepage must not create a project or task");
     await api("/api/settings", "PATCH", {llm:{base_url:"https://ark.cn-beijing.volces.com/api/v3",model,api_key:key}});

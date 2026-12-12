@@ -7,7 +7,9 @@
   <meta name="description" content="和小都聊创意，从一句想法到一条作品。文案、画面、声音与剪辑，都在对话中完成。">
   <title>小都 · 创作空间</title>
   <link rel="stylesheet" href="/studio.css?v=20261212-stream-01">
-  <link rel="stylesheet" href="/creative-theme.css?v=20261212-stream-01">
+  <link rel="stylesheet" href="/creative-theme.css?v=6.0.2">
+  <link rel="stylesheet" href="/model-settings.css?v=20261212-settings-01">
+  <link rel="stylesheet" href="/douyin.css?v=20261212-export-01">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -16,8 +18,11 @@
       <button class="icon-btn history-toggle" type="button" data-action="toggle-history" aria-controls="workspaceSidebar" aria-expanded="false" aria-label="打开历史对话"><svg data-icon="history"></svg></button>
       <div class="mobile-brand"><img src="/brand/logo.webp" alt="小都" width="32" height="32"><strong>小都</strong></div>
       <div class="top-project"><span id="workspaceTitle">创作首页</span></div>
+      <button type="button" class="text-btn" id="settingsBack" hidden></button>
       <div class="spacer"></div>
-      <div id="saveState" class="save-state"><span class="dot"></span><span id="saveText">正在连接…</span></div>
+      <span id="connectionError" class="danger" role="alert" hidden>连接中断</span>
+      <div id="saveState" class="save-state" role="status" hidden><span class="dot"></span><span id="saveText"></span></div>
+      <button type="button" class="compact-settings" data-view="settings"><svg data-icon="settings"></svg>模型设置</button>
     </header>
 
     <nav class="sidebar" id="workspaceSidebar" aria-label="创作与历史对话">
@@ -25,17 +30,44 @@
       <a class="brand" href="/" data-action="go-home" aria-label="小都创作首页"><span class="brand-tile"><span class="brand-mark"><img class="brand-logo" src="/brand/logo.webp" alt="" width="750" height="750"></span></span><span class="brand-wordmark"><strong>小都</strong><span class="brand-subtitle">创作空间</span></span></a>
       <button class="nav-item active" data-view="home" aria-label="新的创作，返回创作首页" aria-current="page"><svg data-icon="plus"></svg><span>新的创作</span></button>
       <div class="sidebar-recents"><div class="sidebar-section-title"><span>历史对话</span></div><div id="recentConversations"></div></div>
-      <div class="sidebar-bottom"><div class="sidebar-foot"><span class="private-emblem"><svg data-icon="lock"></svg></span><span id="privateLabel">私人创作空间<small>小都说财税</small></span><a href="/account" id="privateAccount" hidden style="color:inherit;text-decoration:none">私人创作空间<small>修改密码 · 退出登录</small></a></div></div>
+      <div class="sidebar-bottom">
+        <button type="button" class="nav-item" data-view="settings"><svg data-icon="settings"></svg><span>模型设置</span></button>
+        <button type="button" class="nav-item" id="privateAccount" data-action="account-open" aria-haspopup="dialog" aria-controls="accountDialog" hidden><svg data-icon="account"></svg><span>账号设置</span></button>
+      </div>
     </nav>
     <button class="history-scrim" type="button" data-action="close-history" aria-label="关闭历史对话" tabindex="-1" hidden></button>
 
     <main class="page-scroll" id="pageScroll" tabindex="-1"><div id="pageContent" class="page"></div></main>
-    <footer class="statusbar">
-      <div class="row"><span id="connectionStatus">正在连接</span><span id="statusJobs">准备工作区</span><div class="progress"><span id="queueProgress" style="width:0%"></span></div></div>
-      <span>任务推进与导出时请保持页面打开</span>
-    </footer>
   </div>
 
+  <dialog id="accountDialog" class="dialog" aria-labelledby="accountTitle">
+    <div class="dialog-head">
+      <svg data-icon="account"></svg><h2 id="accountTitle">账号设置</h2>
+      <span class="spacer"></span>
+      <button type="button" class="icon-btn" data-action="account-close" aria-label="关闭账号设置"><svg data-icon="close"></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="account-row">
+        <strong>xiaodu</strong>
+        <button type="button" class="btn ghost" data-action="account-logout"><svg data-icon="logout"></svg>退出登录</button>
+      </div>
+      <form id="accountForm" method="post" action="/account/password">
+        <h3>修改密码</h3>
+        <input hidden name="username" value="xiaodu" autocomplete="username">
+        <label for="currentPassword">当前密码</label>
+        <input type="password" id="currentPassword" name="password" autocomplete="current-password" maxlength="128" required>
+        <label for="newPassword">新密码</label>
+        <input type="password" id="newPassword" name="next" autocomplete="new-password" placeholder="至少 12 位" minlength="12" maxlength="128" required>
+        <label for="repeatPassword">确认新密码</label>
+        <input type="password" id="repeatPassword" name="confirm" autocomplete="new-password" minlength="12" maxlength="128" required>
+      </form>
+      <p role="alert" id="accountError" class="danger" hidden></p>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn" data-action="account-close">取消</button>
+      <button type="submit" class="btn primary" form="accountForm">保存并重新登录</button>
+    </div>
+  </dialog>
   <div id="chatQuoteMenu" class="conversation-menu chat-quote-menu" role="menu" aria-label="引用选中文字" hidden></div>
   <button id="chatSelectionAction" class="chat-selection-action" type="button" data-action="chat-add-selection" hidden>添加引用</button>
   <div id="conversationMenu" class="conversation-menu" role="menu" aria-label="历史对话操作" hidden></div>
@@ -84,6 +116,6 @@
   <script src="/effects.js?v=20261212-blue-01" defer></script>
   <script src="/cloud-export.js?v=20261212-blue-01" defer></script>
   <script src="/presentation-preview.js?v=20261212-blue-01" defer></script>
-  <script src="/app.js?v=20261212-stream-01" defer></script>
+  <script src="/app.js?v=6.0.2" defer></script>
 </body>
 </html>

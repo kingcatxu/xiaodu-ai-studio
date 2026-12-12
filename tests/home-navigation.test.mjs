@@ -62,7 +62,7 @@ function harness(){
   async function normal(path,options={}){
     const method=options.method||'GET',data=options.data||{};
     if(path.startsWith('/bootstrap'))return bootstrap(new URL(path,'https://workspace.invalid').searchParams.get('project_id')||'old-work');
-    if(path.startsWith('/inspiration'))return {items:[{id:'today-1',title:'月底对账',prompt:message,kind:'口播'}],date:'2026-12-12',revision:'feed-one'};
+    if(path==='/inspiration'&&method==='POST')return {items:[{id:'new-1',title:'月底对账',message,kind:'口播',note:'从关店前的最后一笔开始'}]};
     if(path==='/projects'&&method==='POST'){
       if(data.request_id&&creationKeys.has(data.request_id))return plain(serverProjects.get(creationKeys.get(data.request_id)));
       const id='new-work-'+serverProjects.size;
@@ -141,7 +141,7 @@ test('an empty workspace stays project-free until the first home message is actu
 
 test('repeated create actions on home preserve its draft and references without any new project',async()=>{
   const h=harness();
-  h.run(`state.homeDraft='首页里尚未提交的想法';state.homeReferences=['home-ref'];state.homeInspiration={items:[{id:'kept-card',title:'已经看中的选题'}],cursor:2,dayKey:'2026-12-12',updatedAt:'2026-12-12T04:00:00Z',loadedAt:Date.now(),loading:false,error:'',request:1,hasPersonalized:false};`);
+  h.run(`state.homeDraft='首页里尚未提交的想法';state.homeReferences=['home-ref'];state.homeInspiration.items=[{id:'kept-card',title:'已经看中的选题'}];`);
   const recommendations=h.plain('state.homeInspiration');
   h.node('#simpleChatInput').value='首页里尚未提交的想法';
   await h.run(`handleAction('new-project',{dataset:{}})`);
@@ -271,6 +271,63 @@ test('opening the current project from history still leaves home without discard
   assert.equal(h.posts('/projects').length,0);assert.equal(h.posts('/jobs').length,0);
 });
 
+test('inspiration generates on entry and explicit refresh only, never on poll, rerender or upload',async()=>{
+  const h=harness();let count=0;
+  h.setTransport((path,options,normal)=>{
+    if(path==='/inspiration')return {items:[{id:'batch-'+(++count),kind:'口播',title:'新的标题'+count,note:'说清一个角度',message:'帮我写第'+count+'条'}]};
+    return normal(path,options);
+  });
+  await h.run('boot()');
+  await reached(()=>h.run('state.homeInspiration.items.length')===1);
+  assert.equal(h.posts('/inspiration').length,1);
+  h.run("state.homeDraft='原有草稿';state.homeReferences=['home-ref'];renderEditor();");
+  await h.run("poll()");
+  await h.run("uploadCreativeReferences([{type:'image/png',size:64}])");
+  assert.equal(h.posts('/inspiration').length,1);
+  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  assert.equal(h.posts('/inspiration').length,2);
+  assert.deepEqual(h.posts('/inspiration')[1].data,{avoid:['新的标题1']});
+  assert.equal(h.run('state.homeInspiration.items[0].title'),'新的标题2');
+  assert.equal(h.run('state.homeDraft'),'原有草稿');
+  assert.deepEqual(h.plain('state.homeReferences'),['home-ref','uploaded-ref']);
+  assert.doesNotMatch(JSON.stringify([...h.storage]),/新的标题|帮我写第/);
+  assert.equal(h.posts('/projects').length+h.posts('/jobs').length,0);
+});
+
+test('discarded inspiration cannot reappear after leaving home, including late responses',async()=>{
+  const h=harness(),gate=deferred();let calls=0;
+  h.setTransport((path,options,normal)=>path==='/inspiration'&&++calls===1?gate.promise:normal(path,options));
+  const late=h.run('loadHomeInspiration()');
+  await h.run('loadHomeInspiration({advance:true})');
+  assert.equal(calls,1);
+  await h.run("selectProject('old-work')");
+  assert.deepEqual(h.plain('state.homeInspiration'),h.plain('emptyHomeInspiration()'));
+  await h.run('goHome()');
+  await reached(()=>h.run('state.homeInspiration.items.length')===1);
+  assert.equal(calls,2);
+  gate.resolve({items:[{id:'late',kind:'口播',title:'不能显示',message:'旧的想法'}]});
+  await late;
+  assert.equal(h.run('state.homeInspiration.items[0].title'),'月底对账');
+  await h.run("selectProject('old-work')");
+  assert.deepEqual(h.plain('state.homeInspiration'),h.plain('emptyHomeInspiration()'));
+});
+
+test('no static fallback or silent retries when the model is missing or fails',async()=>{
+  const h=harness();
+  h.run('state.capabilities.llm.configured=false;renderEditor()');
+  assert.equal(h.posts('/inspiration').length,0);
+  assert.match(h.run('homeInspirationFeedMarkup()'),/data-view="settings"/);
+  assert.doesNotMatch(h.run('homeInspirationFeedMarkup()'),/inspiration-card/);
+  h.setTransport(async()=>{throw new Error('生成失败 <script>');});
+  await h.run('state.capabilities.llm.configured=true;loadHomeInspiration()');
+  h.run('renderEditor();renderEditor()');
+  assert.equal(h.posts('/inspiration').length,1);
+  assert.match(h.run('homeInspirationFeedMarkup()'),/重新生成/);
+  assert.doesNotMatch(h.run('homeInspirationFeedMarkup()'),/inspiration-card|<script>/);
+  await h.run('loadHomeInspiration({advance:true})');
+  assert.equal(h.posts('/inspiration').length,2);
+});
+
 test('home inspiration and reference actions edit only the home composer',async()=>{
   const h=harness();h.run(`state.homeReferences=['home-ref'];`);
   await h.run(`handleSimpleAction('chat-fill',{dataset:{message:'首页灵感带来的新想法'}})`);
@@ -307,6 +364,21 @@ test('navigation has no project dropdown or duplicate work list and exposes hist
   assert.match(html,/data-action=["'](?:toggle-history|open-history)["']/);
   assert.match(html,/id=["']recentConversations["']/);
   assert.match(html,/aria-controls=["'][^"']+["']/);
+});
+
+test('settings back button returns to the originating screen and disappears on exit',async()=>{
+  const h=harness(),back=h.node('#settingsBack');
+  h.run("state.view='create';discoverConfiguredProviders=async()=>{};renderSettingsPage=()=>{};renderCreatePage=()=>{};renderHomePage=()=>{};");
+  await h.run("openView('settings')");
+  assert.equal(back.hidden,false);
+  assert.equal(back.dataset.view,'create');
+  await h.run("openView($('#settingsBack').dataset.view)");
+  assert.equal(h.run('state.view'),'create');
+  assert.equal(back.hidden,true);
+  assert.equal(back.dataset.view,undefined);
+  await h.run("goHome()");
+  await h.run("openView('settings')");
+  assert.equal(back.dataset.view,'home');
 });
 
 test('mobile history opens and closes accessibly without changing the home composer',async()=>{

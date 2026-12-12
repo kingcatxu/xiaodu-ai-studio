@@ -46,7 +46,10 @@ function environment(){
 }
 
 const nav=html.match(/<nav\b[^>]*id="workspaceSidebar"[\s\S]*?<\/nav>/)?.[0]||'';
-assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]),['home']);
+assert.deepEqual([...nav.matchAll(/data-view="([^"]+)"/g)].map(m=>m[1]),['home','settings']);
+assert.match(nav,/data-action="account-open"/);
+assert(!nav.includes('href="/account"'));
+assert(!html.includes('class="statusbar"')&&!html.includes('id="queueProgress"'));
 assert(nav.includes('id="recentConversations"'));assert(!html.includes('id="projectSelect"'));
 for(const marker of ['id="timelineInner"','id="inspectorBody"','data-view="publish"','data-view="knowledge"','data-view="topics"','data-view="script"'])assert(!html.includes(marker),`${marker} must be removed`);
 for(const retired of ['function renderHappyWanCompare(','function submitHappyWanComparison(','function renderBatchDialog(','function renderPublishDialog(','function initPointerTimeline('])assert(!source.includes(retired),`${retired} must not survive as a dead route`);

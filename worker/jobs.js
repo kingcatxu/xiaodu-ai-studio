@@ -1,4 +1,5 @@
 import { CloudDB } from './db.js';
+import { makeZip, douyinDraft } from '../web/douyin-data.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudProviders } from './providers.js';
 import { inspectMP4 } from './mp4.js';
@@ -801,15 +802,6 @@ export const CloudJobs = (() => {
   function subtitleText(project,{includeEstimated=false}={}){return (project.clips||[]).filter(c=>c.track==='text'&&(c.enabled!==false||includeEstimated&&c.timing_source==='script_estimate')&&clean(c.text||c.title)).sort((a,b)=>a.start-b.start).map((c,i)=>`${i+1}\n${subtitleTime(c.start)} --> ${subtitleTime(Number(c.start)+Number(c.duration))}\n${clean(c.text||c.title)}\n`).join('\n');}
   function safeFileName(name){return clean(name,80).replace(/[\/:*?"<>|\x00-\x1f]/g,'_')||'小都项目';}
   async function output(env,key,bytes,mime){if(!env.BUCKET)fail('站点文件存储尚未就绪。',503);await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:mime}});return '/media/'+key;}
-  // Small stored ZIPs keep project documents together without compressing large
-  // videos inside a memory-limited Worker. Rendered video is a separate download.
-  function makeZip(entries) {
-    const table=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
-    const crc=bytes=>{let c=0xffffffff;for(const b of bytes)c=table[(c^b)&255]^(c>>>8);return(c^0xffffffff)>>>0;};
-    const chunks=[],directory=[];let offset=0;
-    for(const [name,value] of entries){const data=typeof value==='string'?encode(value):value,n=encode(name),checksum=crc(data),header=new Uint8Array(30+n.length),v=new DataView(header.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint32(14,checksum,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,n.length,true);header.set(n,30);chunks.push(header,data);const central=new Uint8Array(46+n.length),c=new DataView(central.buffer);c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);c.setUint32(16,checksum,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,n.length,true);c.setUint32(42,offset,true);central.set(n,46);directory.push(central);offset+=header.length+data.length;}
-    const directorySize=directory.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,entries.length,true);e.setUint16(10,entries.length,true);e.setUint32(12,directorySize,true);e.setUint32(16,offset,true);const all=[...chunks,...directory,end],out=new Uint8Array(offset+directorySize+22);let cursor=0;for(const item of all){out.set(item,cursor);cursor+=item.length;}return out;
-  }
   async function documents(env,project,jobid,withZip=true){
     const estimated=project.settings?.video_engine==='happywan'&&project.settings?.caption_timing==='estimated'&&project.clips?.some(clip=>clip.track==='text'&&clip.timing_source==='script_estimate');
     const name=safeFileName(project.name),srt=subtitleText(project,{includeEstimated:estimated}),subtitleName=estimated?'字幕草稿_待校准.srt':'字幕.srt',script=`${project.name}\n项目版本：${project.revision}\n内容模式：${project.script?.mode||'manual'}\n\n${scriptText(project.script)}\n\n${project.script?.notes||''}\n`;
@@ -1847,6 +1839,7 @@ export const CloudJobs = (() => {
     const downloads=[{name:asset.name,url},...await documents(env,project,jobid)];
     let latest;try{latest=await requireProject(env,id);}catch(error){for(const entry of downloads)if(entry.url?.startsWith('/media/outputs/'+jobid+'/'))await env.BUCKET.delete(entry.url.slice('/media/'.length));throw error;}const stale=latest.revision!==expected;
     const job={id:jobid,project_id:id,project_revision:expected,kind:'render',status:'completed',progress:100,message:stale?'浏览器导出已保存，但项目版本已更新；文件仅对应导出时的版本。':`浏览器${exportEngine==='frame'?'逐帧合成':'实时录制'}的 ${container.toUpperCase()} 成片已保存。`,error:null,options:{width,height,fps},result:{...engineMetadata,container,video_url:url,asset_id:assetid,assets:[asset],downloads,width,height,fps,duration,output_revision:expected,stale,codec_metadata:codecMetadata,...renderDiagnostics,declared_metadata:{width,height,fps,duration,...engineMetadata,...codecMetadata,...renderDiagnostics}},created_at:now(),completed_at:now()};
+    job.result.douyin_draft=douyinDraft(project);
     const activeInsert=(collection,value)=>{const record=CloudDB.stamp(value);return env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND json_extract(payload,'$.deleted_at') IS NULL)").bind(collection,record.id,JSON.stringify(record),record.created_at,record.updated_at,id);};
     const persisted=await env.DB.batch([activeInsert('assets',asset),activeInsert('jobs',job)]);
     if(persisted.some(result=>result.meta?.changes!==1)){for(const entry of downloads)if(entry.url?.startsWith('/media/outputs/'+jobid+'/'))await env.BUCKET.delete(entry.url.slice('/media/'.length));fail('作品已删除，导出文件未登记。请先恢复作品后再导出。',410);}
@@ -1889,5 +1882,5 @@ export const CloudJobs = (() => {
     if(match&&['POST','PATCH','DELETE'].includes(method))fail('外部发布入口已移除；历史记录仍保留。',410);
     return null;
   }
-  return {handle,settings,capabilities,checkProject,scriptText,storyboard,localTopics,localScript,subtitleText,makeZip,audioDuration,buildTimeline,assembleShots,publicJob};
+  return {handle,settings,capabilities,llmJSON,checkProject,scriptText,storyboard,localTopics,localScript,subtitleText,makeZip,audioDuration,buildTimeline,assembleShots,publicJob};
 })();

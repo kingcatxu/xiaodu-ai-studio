@@ -377,7 +377,13 @@ export const CloudAPI = (() => {
     if (!path.startsWith('/api/') && !/^\/media\/(uploads|outputs)\//.test(path)) return null;
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
-    if (path === '/api/inspiration' && method === 'GET') return json(await CloudInspiration.feed(env,{cursor:url.searchParams.get('cursor')??0}));
+    if (path === '/api/inspiration') {
+      // GETs, link previews and prefetches must never trigger model charges.
+      if (method !== 'POST') return json({detail:'请通过灵感参考生成新内容。'},405,{Allow:'POST'});
+      const input=await body(request);
+      allowed(input,new Set(['avoid']),'灵感请求参数无效。');
+      return json(await CloudInspiration.feed(env,input));
+    }
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
     if(jobEventsMatch&&method==='GET')return CloudJobEvents.open(request,env,jobEventsMatch[1]);
     await CloudDB.ensureSeed(env);
@@ -386,7 +392,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.1',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'任务推进与导出时请保持页面打开。'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.2',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

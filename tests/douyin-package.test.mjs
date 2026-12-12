@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {crc32} from 'node:zlib';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {CloudJobs} from '../worker/jobs.js';
+import {CloudDB} from '../worker/db.js';
+import {createLocalEnv} from '../scripts/local-bindings.mjs';
+import {douyinZip,draftFor,topicsFrom,cropWindow,videoContainer} from '../web/douyin.js';
+import {harness,job} from './creative-ui-harness.mjs';
+
+const video=await readFile(new URL('./fixtures/native-audio.mp4',import.meta.url));
+const cover=(width,height,id)=>({width,height,bytes:Buffer.from([255,216,id,255,217])});
+const covers={landscape:cover(1440,1080,1),portrait:cover(1080,1440,2)};
+const copy={title:'小店的第一笔订单',description:'开店第一天，谁来接第一单？',topicText:' #深圳创业 ＃小都说财税，深圳创业#企业经营 '};
+
+async function unpack(blob){
+  assert.equal(blob.type,'application/zip');
+  const data=Buffer.from(await blob.arrayBuffer()),files=new Map();
+  const end=data.length-22;
+  assert.equal(data.readUInt32LE(end),0x06054b50);
+  let pos=data.readUInt32LE(end+16);
+  for(let count=data.readUInt16LE(end+10);count;count--){
+    assert.equal(data.readUInt32LE(pos),0x02014b50);
+    assert.equal(data.readUInt16LE(pos+8),0x800);
+    assert.equal(data.readUInt16LE(pos+10),0);
+    const offset=data.readUInt32LE(pos+42),length=data.readUInt16LE(pos+28);
+    const name=data.toString('utf8',pos+46,pos+46+length),start=offset+30+length;
+    assert.equal(data.readUInt32LE(offset),0x04034b50);
+    assert.equal(data.toString('utf8',offset+30,start),name);
+    const file=data.subarray(start,start+data.readUInt32LE(pos+20));
+    assert.equal(crc32(file),data.readUInt32LE(pos+16));
+    files.set(name,file);pos+=46+length;
+  }
+  assert.equal(pos,end);
+  return files;
+}
+
+test('Douyin pack contains the exact finished video, two separate covers and editable publication copy',async()=>{
+  const files=await unpack(douyinZip({...copy,video,covers}));
+  assert.deepEqual([...files.keys()],['成片.mp4','横版封面.jpg','竖版封面.jpg','抖音发布文案.txt','发布信息.json']);
+  assert.deepEqual(files.get('成片.mp4'),video);
+  assert.deepEqual(files.get('横版封面.jpg'),covers.landscape.bytes);
+  assert.deepEqual(files.get('竖版封面.jpg'),covers.portrait.bytes);
+  const meta=JSON.parse(files.get('发布信息.json').toString()),text=files.get('抖音发布文案.txt').toString();
+  assert.equal(meta.title,copy.title);assert.equal(meta.description,copy.description);
+  assert.deepEqual(meta.topics,['#深圳创业','#小都说财税','#企业经营']);
+  assert.equal(meta.covers.portrait.width,1080);assert.equal(meta.covers.landscape.height,1080);
+  assert.ok(text.includes(meta.title)&&text.includes(meta.description)&&text.includes(meta.topics.join(' ')));
+});
+
+test('archive preserves WebM format and rejects an absent cover, login HTML, or empty metadata',async()=>{
+  const webm=Buffer.from([0x1a,0x45,0xdf,0xa3]);
+  const files=await unpack(douyinZip({...copy,video:webm,covers}));
+  assert.deepEqual(files.get('成片.webm'),webm);
+  assert.throws(()=>videoContainer(Buffer.from('<html>login</html>')),/成片/);
+  assert.throws(()=>douyinZip({...copy,video,covers:{portrait:covers.portrait}}),/横版封面/);
+  assert.throws(()=>douyinZip({...copy,video,covers,topicText:' #  ＃   '}),/话题/);
+  assert.throws(()=>douyinZip({...copy,video,covers,description:' '}),/简介/);
+  assert.deepEqual(topicsFrom(' #甲 #乙#甲、丙；丁'),['#甲','#乙','#丙','#丁']);
+});
+
+test('cropping remains proportional for both layouts and reaches either edge of the frame',()=>{
+  assert.deepEqual(cropWindow(1920,1080,1080,1440,0),[0,0,810,1080]);
+  assert.deepEqual(cropWindow(1920,1080,1080,1440,1),[1110,0,810,1080]);
+  assert.deepEqual(cropWindow(1080,1920,1440,1080,.5),[0,555,1080,810]);
+  assert.deepEqual(cropWindow(1080,1920,1080,1920,.5),[0,0,1080,1920]);
+});
+
+test('the main preview and completion receipt open the package for the saved render only',()=>{
+  const record=job('render_ready',{kind:'render',status:'completed',result:{video_url:'/media/outputs/render_ready/video.mp4',output_revision:4}});
+  const h=harness({jobs:[record]});
+  h.run("state.chatResultView='video'");
+  for(const content of [h.run('chatResultMarkup()'),h.run('chatAssistantMarkup(state.jobs[0])')]){
+    assert.match(content,/data-action="douyin-package" data-id="render_ready"/);
+    assert.match(content,/下载视频/);
+  }
+  assert.equal(h.run("douyinButton({...state.jobs[0],kind:'pipeline'})"),'');
+  assert.equal(h.run("douyinButton({...state.jobs[0],status:'failed'})"),'');
+});
+
+test('client export freezes only publication copy for its own revision and still offers the project ZIP',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'xd-douyin-'));
+  const env=await createLocalEnv({directory,memory:true});
+  t.after(async()=>{env.DB.close();await rm(directory,{recursive:true,force:true});});
+  await CloudDB.ensureSeed(env);
+  const project=await CloudDB.get(env,'projects','project_demo');
+  const form=new FormData();
+  form.append('project_id',project.id);form.append('expected_revision',String(project.revision));
+  form.append('metadata',JSON.stringify({renderer:'browser-mp4',width:540,height:960,fps:25,duration:11,has_audio:true}));
+  form.append('file',new File([video],'sample.mp4',{type:'video/mp4'}));
+  const response=await CloudJobs.handle(new Request('https://studio.example/api/jobs/client-render',{method:'POST',body:form}),env,{});
+  assert.equal(response.status,201);
+  const saved=await response.json();
+  assert.ok(saved.result.downloads.some(entry=>entry.url.endsWith('documents.zip')));
+  const draft=saved.result.douyin_draft;
+  assert.deepEqual(Object.keys(draft).sort(),['description','title','topics']);
+  assert.ok(draft.title);assert.ok(draft.description);assert.ok(draft.topics.length);
+  const newer={...project,revision:project.revision+1,script:{title:'不应覆盖的新版',body:'后续更改'}};
+  assert.deepEqual(draftFor(saved,newer),{draft,current:false});
+  delete saved.result.douyin_draft;
+  assert.equal(draftFor(saved,newer).draft.description,'');
+  assert.deepEqual(draftFor(saved,project),{draft,current:true});
+});
