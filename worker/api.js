@@ -188,6 +188,10 @@ export const CloudAPI = (() => {
     if (!historicalImport && (fields.settings?.video_engine && fields.settings.video_engine !== 'happywan' || fields.settings?.happywan_mode && fields.settings.happywan_mode !== 'audio_track')) fail(410, '工作台已统一为 HappyWan B 完整对白制作；历史作品可查看或另存为 B 版。');
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
     const project = { ...base, ...fields, ...(idempotentId?{id:idempotentId}:{}), settings:{ ...base.settings, ...(fields.settings || {}) } };
+    if(idempotentId&&!historicalImport&&project.settings.creator_mode==='simple'&&project.format==='口播'){
+      const requested=CloudStoryCraft.requestedFormat({user_message:project.settings.production_brief});
+      if(requested)project.format=requested;
+    }
     if (project.settings) delete project.settings.effects_plan;
     if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:false,brand_motto:fields.settings?.brand_motto??false, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
     CloudBranding.presentation(project);
@@ -392,7 +396,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.4',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.5',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

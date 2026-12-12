@@ -108,7 +108,12 @@ export const CloudCreative = (() => {
       // Markdown decorations are not selectable text in a rendered reply.
       const publicText=String(original).replace(/\*\*|__|~~|`/g,''),names=new Set((context.actors||[]).flatMap(actor=>[actor.id,actor.name,String(actor.name||'').replace(/[（(][^）)]*[）)]/g,'').trim()]).filter(Boolean));
       const spoken=quote.source_field==='body'&&!source.result?.reply?publicText.split(/\r?\n/).map(line=>{const at=line.search(/[：:]/);return at>=0&&names.has(line.slice(0,at).trim())?line.slice(at+1).trim():line;}).join('\n'):publicText;
-      if(!matchingSpans(original,quote.text).length&&!matchingSpans(publicText,quote.text).length&&!matchingSpans(spoken,quote.text).length)conflict('引用文字与已保存的消息不一致，请重新选择。');
+      const displayed=quote.source_field==='body'&&!source.result?.reply?publicText.split(/\r?\n/).map(line=>{
+        const at=line.search(/[：:]/);if(at<0)return line;
+        const label=line.slice(0,at).trim(),actor=context.actors?.find(a=>a.id===label||a.name===label);
+        return actor?.name?actor.name+'：'+line.slice(at+1).trim():line;
+      }).join('\n'):publicText;
+      if(![original,publicText,spoken,displayed].some(value=>matchingSpans(value,quote.text).length))conflict('引用文字与已保存的消息不一致，请重新选择。');
       const saved=source.result?.project_patch,bindings=[];
       // Ordinary advice, a topic card and a process note are reference text,
       // never an implicit permission to rewrite the current project.
@@ -189,6 +194,11 @@ export const CloudCreative = (() => {
     payload.capabilities.operations=payload.capabilities.operations.filter(operation=>allowed.has(operation.type));
     if(!scenes.length&&!quotes.length)payload.task+=' 当前还没有镜头，不要生成镜头 ID 或执行分镜、剪辑操作。新的文案或分镜要求交给 script，想选题用 topics。';
     if(!quotes.length)payload.task+=' next_action 的 options 可省略。严格按 output_schema 传参，不要额外传入主题、模型、提示词或任务设置。';
+    if(!quotes.length&&selected?.type!=='scene'&&!payload.keep_script_unchanged){
+      const format=CloudStoryCraft.requestedFormat(options);
+      if(format)payload.requested_format=format;
+      payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。短剧中每个主要角色须实际开口回应，不能变成单人讲解。';
+    }
     return payload;
   }
   function responseSnapshot(raw,project,options={}){

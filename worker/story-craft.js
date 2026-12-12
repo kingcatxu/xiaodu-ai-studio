@@ -3,6 +3,41 @@
 // this module is an independent implementation for the Worker runtime.
 export const CloudStoryCraft = (() => {
   const FORMATS = ['漫剧','短剧','情景剧','口播','小故事'];
+  // A discussion is read-only. When the user adopts it, recover the chosen
+  // format from the conversation before the writing task freezes its cast.
+  function explicitFormat(value){
+    const text=String(value||'').replace(/\s+/g,'');
+    let selected='';
+    for(const match of text.matchAll(/情景短剧|短剧|情景剧|漫剧|口播|双人对话|双人对戏|轻剧情/g)){
+      const before=text.slice(0,match.index).split(/[。？！?！、，,；;]|而是/).at(-1);
+      const after=text.slice(match.index+match[0].length);
+      // A subject ("短剧行业") or a comparison is not a format selection.
+      if(/^(?:行业|产业|公司|制作公司|平台|市场|培训|演员|从业者|的?税务|的?收入)/.test(after))continue;
+      if(/^(?:还是|和|与|或者)(?:单人)?(?:短剧|情景剧|漫剧|口播)/.test(after)||
+        /(?:短剧|情景剧|漫剧|口播)(?:和|与|或者|还是)(?:单人)?$/.test(before))continue;
+      const prefix=before.split(/短剧|情景剧|漫剧|口播/).at(-1);
+      if(/(?:不要|(?<!特)别|不用|不想|不是|不再|不做|不写|不拍|而非|取消|去掉|避免|拒绝).{0,9}$/.test(prefix))continue;
+      if(/^(?:不要了|不合适|不行|就算了)/.test(after))continue;
+      selected=FORMATS.includes(match[0])?match[0]:'短剧';
+    }
+    return selected;
+  }
+  function requestedFormat({user_message='',conversation_context=[],revision_note=''}={}){
+    const current=explicitFormat(user_message);
+    if(current)return current;
+    const refer=/一集|第.{1,4}集|这集|下集|上集|照着|[按用照].{0,6}(?:刚才|前面|上面|这个|方案|建议)|就这样|继续写|开始写|照做/.test(user_message||revision_note);
+    if(refer){
+      const history=(conversation_context||[]).slice(-6).reverse();
+      for(const turn of history)if(turn.role==='user'){
+        const selected=explicitFormat(turn.content);if(selected)return selected;
+      }
+      // Consider a proposed format only for a follow-up accepting the plan.
+      const proposal=history.find(turn=>turn.role==='assistant');
+      const proposed=explicitFormat(proposal?.content);
+      if(proposed)return proposed;
+    }
+    return explicitFormat(revision_note);
+  }
   const OPENINGS = ['auto','cold_open','question','brand_intro','none'];
   const ENDINGS = ['auto','payoff','cliffhanger','reflection','soft_cta','none'];
   const BRIEF_FIELDS = Object.freeze(['audience_situation','viewer_question','opening_image','turn_or_change','payoff','production_note']);
@@ -151,5 +186,5 @@ export const CloudStoryCraft = (() => {
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
     return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
 })();
