@@ -66,7 +66,7 @@
 
 原包 EP001 片尾还使用“先看条件，再讲办法”。
 它与包内固定格言不同，保留为原始草稿，不升级为品牌标准。
-品牌标准统一由 [brand-profile.js](../worker/brand-profile.js) 提供。
+品牌标准统一由 [brand-profile.js](../worker/brand-profile.js) 提供。2026-12-12 起品牌定位升级为“把财税讲明白，让经营少走弯路”；旧句“先说条件，再说财税”仅保留为内部专业审核原则，不再作为口号、固定开场或强制口播顺序。详见 [品牌定位 v2](brand-positioning-v2.md)。
 
 ## 4. 标准品牌字段
 
@@ -85,7 +85,7 @@
 | `brand.host_name` | 小都 |
 | `brand.pronunciation.display` | `xiǎo dū` |
 | `brand.pronunciation.pinyin` | `xiao3 du1` |
-| `brand.motto` | 先说条件，再说财税 |
+| `brand.motto` | 把财税讲明白，让经营少走弯路 |
 | `bookends.intro` | 大家好，我是小都。 |
 | `bookends.outro` | 关注小都，企业经营不迷路。 |
 | `visual.direction` | `refined_chinese_digital_comic` |
