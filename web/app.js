@@ -85,7 +85,19 @@ function empty(title,message,action='',label=''){return `<div class="empty">${ic
 
 function toast(message,type='info',timeout=4300){const el=document.createElement('div');el.className=`toast ${type==='error'?'error':''}`;el.id=`toast-${++toastCounter}`;el.innerHTML=icon(type==='error'?'info':'check')+`<span>${esc(message)}</span>`;$('#toastStack').append(el);setTimeout(()=>el.remove(),timeout);}
 
-async function api(path,{method='GET',data,body,signal}={}){const headers={};let payload=body;if(data!==undefined){headers['Content-Type']='application/json';payload=JSON.stringify(data);}const res=await fetch(`/api${path}`,{method,headers,body:payload,signal,cache:'no-store'});if(!res.ok){let err;try{err=await res.json();}catch{err={detail:`请求失败 (${res.status})`};}let msg=typeof err.detail==='string'?err.detail:JSON.stringify(err.detail||err);const e=new Error(msg);e.status=res.status;throw e;}return res.status===204?null:res.json();}
+async function api(path,{method='GET',data,body,signal}={}){
+  const headers={};let payload=body;
+  if(data!==undefined){headers['Content-Type']='application/json';payload=JSON.stringify(data);}
+  const res=await fetch(`/api${path}`,{method,headers,body:payload,signal,cache:'no-store'});
+  if(!res.ok){
+    if(res.status===401&&res.headers.get('X-Xiaodu-Login')==='required'){
+      location.assign('/account/login');throw new Error('登录已过期，请重新登录。');
+    }
+    let err;try{err=await res.json();}catch{err={detail:`请求失败 (${res.status})`};}
+    const e=new Error(typeof err.detail==='string'?err.detail:JSON.stringify(err.detail||err));e.status=res.status;throw e;
+  }
+  return res.status===204?null:res.json();
+}
 
 function showError(message){$('#errorText').textContent=message;$('#errorStrip').hidden=false;}
 
@@ -457,7 +469,7 @@ function brandProfileMarkup(){
 function brandDraftMarkup(){return state.project?.settings?.template_id==='EP000'&&state.project?.script?.mode!=='ai'&&!hasNativeOutput()?'<div class="notice" style="margin-bottom:16px"><strong>EP000 · 启动包品牌草稿</strong><p>这份文字草稿基于公司与品牌资料整理，可先查看对白，再生成视频。</p></div>':'';}
 function contentSetupMarkup(p=state.project){
   const type=contentType(p),region=contentRegion(p),profile=state.brand_profile;
-  return `<div class="two-col"><div class="field"><label for="contentType">内容类型</label><select id="contentType" data-project-setting="content_type">${Object.entries(contentTypeLabels).map(([id,label])=>`<option value="${id}"${type===id?' selected':''}>${esc(profile?.content_types?.[id]?.label||label)}</option>`).join('')}</select></div><div class="field"><label for="contentRegion">知识适用范围</label><select id="contentRegion" data-project-setting="content_region">${Object.entries(contentRegionLabels).map(([id,label])=>`<option value="${id}"${region===id?' selected':''}>${esc(profile?.regions?.[id]?.label||label)}</option>`).join('')}</select></div></div><p class="hint" style="margin:-4px 0 16px">${type==='knowledge_explainer'?`按${region==='shenzhen'?'深圳当地口径':'全国范围'}组织讲解；先说明适用条件、主体与时间，再解释财税事项。具体结论需有已核对的引用资料。`:type==='brand_intro'?'由小都单人介绍公司与服务。使用已确认的品牌资料；可通过上方 EP000 入口创建启动包品牌草稿。':'围绕人物目标和经营冲突展开故事，AI 根据剧情匹配配角。地区用于限定涉及的知识口径。'}</p>`;
+  return `<div class="two-col"><div class="field"><label for="contentType">内容类型</label><select id="contentType" data-project-setting="content_type">${Object.entries(contentTypeLabels).map(([id,label])=>`<option value="${id}"${type===id?' selected':''}>${esc(profile?.content_types?.[id]?.label||label)}</option>`).join('')}</select></div><div class="field"><label for="contentRegion">知识适用范围</label><select id="contentRegion" data-project-setting="content_region">${Object.entries(contentRegionLabels).map(([id,label])=>`<option value="${id}"${region===id?' selected':''}>${esc(profile?.regions?.[id]?.label||label)}</option>`).join('')}</select></div></div><p class="hint" style="margin:-4px 0 16px">${type==='knowledge_explainer'?`按${region==='shenzhen'?'深圳当地口径':'全国范围'}组织讲解；在合适的位置交代影响结论的适用条件、主体与时间。具体结论需有已核对的引用资料。`:type==='brand_intro'?'由小都单人介绍公司与服务。使用已确认的品牌资料；可通过上方 EP000 入口创建启动包品牌草稿。':'围绕人物目标和经营冲突展开故事，AI 根据剧情匹配配角。地区用于限定涉及的知识口径。'}</p>`;
 }
 function hasDraftContent(p=state.project){return Boolean((p?.scenes||[]).some(s=>String(s.text||'').trim())||[p?.script?.hook,p?.script?.body,p?.script?.cta].some(text=>String(text||'').trim()));}
 function needsScriptRewrite(p=state.project){return isBProject(p)&&p?.settings?.script_needs_rewrite===true;}
@@ -626,6 +638,8 @@ function editDialogue(id,field,value){if(isDirectorProject()){requireCurrentDraf
 function conversationTitle(project){return String(project?.conversation_title||project?.name||'未命名对话');}
 function sortedConversations(){return state.projects.filter(p=>!p.deleted_at).slice().sort((a,b)=>Number(Boolean(b.pinned_at))-Number(Boolean(a.pinned_at))||(a.pinned_at&&b.pinned_at?String(b.pinned_at).localeCompare(String(a.pinned_at)):0)||String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(a.id).localeCompare(String(b.id)));}
 function renderHeader(){
+  const account=$('#privateAccount');
+  if(account&&state.privateAccount){account.hidden=false;const label=$('#privateLabel');if(label)label.hidden=true;}
   const title=$('#workspaceTitle');if(title){title.textContent=state.view==='home'?'创作首页':state.view==='settings'?'连接模型':state.project?conversationTitle(state.project):'创作空间';title.title=title.textContent;}
   $$('.nav-item[data-view]').forEach(button=>{const active=button.dataset.view===state.view;button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
   const recent=$('#recentConversations');
@@ -679,12 +693,11 @@ async function deleteConversation(id){
   if(state.projectActionBusy||state.homeSending)return;
   let project=state.projects.find(p=>p.id===id&&!p.deleted_at);if(!project)return;
   const blocked=projectDeleteBlock(id);if(blocked)throw new Error(blocked);
-  if(!await confirmAction('删除这条对话？',`「${conversationTitle(project)}」会从历史对话中移除。已保存的成片和素材会保留。`,'删除对话'))return;
+  if(!await confirmAction('删除这条对话？',`「${conversationTitle(project)}」会从历史对话中移除。${trashExportNotice}`,'删除对话'))return;
   if(state.projectActionBusy)return;state.projectActionBusy=true;
   try{
     if(id===state.project?.id){await saveNow();project=state.project;}
-    const latestBlock=projectDeleteBlock(id);if(latestBlock)throw new Error(latestBlock);
-    const result=await api(`/projects/${encodeURIComponent(id)}`,{method:'DELETE',data:{expected_revision:project.revision}});
+    const result=await trashConfirmedProject(id,project.revision);
     if(!result?.ok||result.project?.id!==id||!result.project.deleted_at)throw new Error('没有收到完整的删除结果，请刷新后核对。');
     const current=id===state.project?.id;state.dataEpoch++;state.deletedProjectIds.add(id);state.projects=state.projects.filter(p=>p.id!==id);state.deletedProjects=[result.project,...state.deletedProjects.filter(p=>p.id!==id)];
     await forgetProjectTasks(id);state.chatPending=state.chatPending.filter(p=>p.project_id!==id);delete state.chatDrafts[id];delete state.chatReferences[id];delete state.chatTargets[id];delete state.chatQuotes[id];
@@ -818,12 +831,16 @@ function rememberJobDetails(root=document){$$('details[data-job-detail]',root).f
 function jobDetailAttributes(jobId,type,initialOpen=false){const key=JSON.stringify([jobId,type]),open=state.jobDetailsOpen.has(key)?state.jobDetailsOpen.get(key):initialOpen;return ` data-job-detail="${type}"${open?' open=""':''}`;}
 function jobCard(j){const waiting=awaitingRender(j),localError=state.advanceErrors.get(j.id),conflict=jobRevisionConflict(j),progress=waiting?94:clamp(j.progress||0,0,100),busy=state.jobActionBusy.has(j.id);const steps=(j.steps||[]).map((s,i)=>`<li class="pipeline-step ${esc(s.status||'pending')}"><span class="step-state">${s.status==='completed'?icon('check'):i+1}</span><div class="grow"><strong>${esc(s.label||jobNames[s.kind]||'制作步骤')}</strong>${s.message?`<p class="hint">${esc(s.message)}</p>`:''}</div><span class="hint">${(s.status||'pending')==='pending'?'待执行':esc(statusNames[s.status]||s.status)}</span></li>`).join('');return `<article class="list-card" data-job-id="${esc(j.id)}"><div class="row spread wrap"><div class="job-title">${icon(j.kind==='render'?'download':'spark')}<strong>${esc(jobNames[j.kind]||'历史任务')}</strong>${waiting?'<span class="pill warn">等待导出</span>':badge(j.status)}</div><span class="hint">${fmtDate(j.created_at)}</span></div><div class="row spread" style="margin-top:10px"><span class="hint">${esc(localError||j.message||'等待制作')}</span><span class="mono small">${progress}%</span></div><div class="progress" role="progressbar" aria-label="任务进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div>${steps?`<details class="history-summary"${jobDetailAttributes(j.id,'steps',['running','queued'].includes(j.status))}><summary>查看制作步骤</summary><ol class="pipeline-steps" role="list">${steps}</ol></details>`:''}${j.error?`<p class="job-error" role="alert">${esc(j.error)}</p>`:''}${conflict?'<div class="notice warn">项目已被修改。已生成内容仍保留，可另存工程继续，避免覆盖新版本。</div>':''}${j.result?.stale?'<p class="hint warning">此结果对应历史版本。</p>':''}<div class="row wrap" style="margin-top:12px">${localError?`<button class="btn small" data-action="resume-job" data-id="${esc(j.id)}">继续推进</button>`:''}${['queued','running'].includes(j.status)||waiting?`<button class="btn small" data-action="cancel-job" data-id="${esc(j.id)}"${busy?' disabled':''}>${waiting?'停止自动导出':'停止制作'}</button>`:''}${['failed','cancelled'].includes(j.status)&&j.kind!=='publish'?`<button class="btn small" data-action="${conflict?'fork-job':'retry-job'}" data-id="${esc(j.id)}"${busy?' disabled':''}>${conflict?'另存工程继续':'从可恢复步骤重试'}</button>`:''}${waiting?`<button class="btn primary small" data-action="continue-render" data-id="${esc(j.id)}">继续导出成片</button>`:''}${safeUrl(j.result?.video_url)?`<button class="btn small" data-action="watch-render" data-id="${esc(j.id)}">${icon('play')} 预览成片</button><a class="btn small" href="${esc(safeUrl(j.result.video_url))}" download>${icon('download')} 下载视频</a>`:''}${j.project_id!==state.project.id?`<button class="btn small" data-action="open-project" data-id="${esc(j.project_id)}">打开作品</button>`:''}</div>${j.result?.downloads?.length?`<div class="job-output">${downloadLinks(j)}</div>`:''}<details class="history-summary"${jobDetailAttributes(j.id,'record')}><summary>任务记录</summary><p class="mono hint">${esc(j.id)}</p>${j.kind==='render'?`<p class="hint">${esc(browserEncodingLabel(j.result))}</p>`:''}</details></article>`;}
 function renderJobsDialog(){if(state.dialogView==='browser-export')return;state.view='works';state.worksFilter='tasks';renderEditor();}
+const trashExportNotice='如有等待中的自动导出，将一并停止。已保存的原片、成片和素材会保留。';
 function projectDeleteBlock(projectId){
   if(state.browserExport?.project_id===projectId)return '此作品正在导出，完成或取消导出后再删除。';
   if(state.autoExportStarting)return '正在准备成片导出，请稍候再删除。';
-  const job=state.jobs.find(j=>j.project_id===projectId&&(['queued','running'].includes(j.status)||awaitingRender(j)));
-  if(job)return awaitingRender(job)?'原片已生成，正在等待最终导出；完成或停止该任务后再删除。':'此作品有任务正在制作，完成或停止任务后再删除。';
+  if(state.jobs.some(j=>j.project_id===projectId&&['queued','running'].includes(j.status)))return '此作品有任务正在制作，完成或停止任务后再删除。';
   return '';
+}
+function trashConfirmedProject(id,revision){
+  const blocked=projectDeleteBlock(id);if(blocked)throw new Error(blocked);
+  return api(`/projects/${encodeURIComponent(id)}`,{method:'DELETE',data:{expected_revision:revision,stop_pending_exports:true}});
 }
 async function loadDeletedProjects({force=false}={}){
   if(state.deletedProjectsLoading||state.deletedProjectsLoaded&&!force)return;
@@ -834,6 +851,9 @@ async function loadDeletedProjects({force=false}={}){
 }
 async function forgetProjectTasks(projectId){
   const ids=new Set(state.jobs.filter(j=>j.project_id===projectId).map(j=>j.id)),closing=[];
+  if(rememberedProjectId()===projectId)try{localStorage.removeItem('xiaodu-current-project');}catch{}
+  for(const id of ids){state.creativeFollowups.delete(id);delete state.creativeFollowupErrors[id];}
+  persistCreativeFollowups();
   for(const id of ids){state.autoExportJobs.delete(id);state.simpleExportJobs.delete(id);state.advanceErrors.delete(id);state.advanceLast.delete(id);state.seenJobs.delete(id);state.jobDetailsOpen.delete(id);state.scriptFollowups?.delete(id);const context=state.pipelineAudio.get(id);if(context&&context.state!=='closed')closing.push(context.close());state.pipelineAudio.delete(id);}
   for(const [signature] of state.jobRequests){try{if(JSON.parse(signature).project===projectId)state.jobRequests.delete(signature);}catch{}}
   state.jobs=state.jobs.filter(j=>j.project_id!==projectId);
@@ -847,9 +867,8 @@ async function deleteProject(id){
   state.projectActionBusy=true;
   try{
     if(id===state.project?.id){await saveNow();p=state.project;}
-    if(!(await confirmAction('删除这份作品？',`「${p.name}」将移入“已删除”，可随时恢复。已保存的视频、配音与角色素材会保留。`,'删除作品')))return;
-    const changed=projectDeleteBlock(id);if(changed)throw new Error(changed);
-    const result=await api(`/projects/${encodeURIComponent(id)}`,{method:'DELETE',data:{expected_revision:p.revision}});
+    if(!(await confirmAction('删除这份作品？',`「${p.name}」将移入“已删除”，可随时恢复。${trashExportNotice}`,'删除作品')))return;
+    const result=await trashConfirmedProject(id,p.revision);
     if(!result?.ok||result.project?.id!==id||!result.project?.deleted_at)throw new Error('删除回执不完整，请刷新作品列表核对。');
     state.dataEpoch++;state.deletedProjectIds.add(id);state.projects=state.projects.filter(p=>p.id!==id);
     state.deletedProjects=[result.project,...state.deletedProjects.filter(p=>p.id!==id)];
@@ -857,7 +876,7 @@ async function deleteProject(id){
     const current=id===state.project?.id;
     if(current){pause();clearTimeout(saveTimer);state.project=null;state.dirty=false;state.conflict=false;state.pageDirty=false;state.previewJobId=null;state.bForkRequest=null;await boot(result.next_project_id||undefined,{preserveTheme:true});}
     else await refreshState(false);
-    state.view='works';renderEditor();toast('作品已移入“已删除”，可在作品页恢复。');
+    state.view=state.project?'works':'home';renderEditor();toast('作品已移入“已删除”，可在作品页恢复。');
   }finally{state.projectActionBusy=false;if(state.view==='works'&&state.project)renderWorksPage();}
 }
 async function restoreProject(id){
@@ -1463,6 +1482,18 @@ async function handleSimpleAction(action,button){
   if(action==='chat-remove-quote'){removeChatQuote(id);return true;}
   if(action==='creative-target'){setChatTarget({type:button?.dataset?.type||'script',...(id?{id}:{})});return true;}
   if(action==='creative-clear-target'){delete state.chatTargets[state.project.id];refreshChatFragments();$('#simpleChatInput')?.focus();return true;}
+  if(action==='creative-revise'){
+    const job=chatJobs().find(item=>item.id===id&&item.kind==='creative'&&item.creative_requires_revision);
+    if(!job||!state.project||state.chatSending)return true;
+    const projectId=state.project.id,input=$('#simpleChatInput');
+    // Restore only the words, never a stale scene, quote or revision.
+    if(!String(state.chatDrafts[projectId]||'').trim()&&!String(input?.value||'').trim()){
+      state.chatDrafts[projectId]=String(job.options?.user_message||'');
+      if(input)input.value=state.chatDrafts[projectId];
+    }
+    if(state.project.scenes?.length&&(job.options?.target?.type==='scene'||/镜头/.test(job.error||'')))state.chatResultView='scenes';
+    refreshChatFragments();$('#simpleChatInput')?.focus();return true;
+  }
   if(action==='creative-remove-reference'){if(state.homeSending)return true;if(state.view==='home')state.homeReferences=state.homeReferences.filter(value=>value!==id);else state.chatReferences[state.project.id]=(state.chatReferences[state.project.id]||[]).filter(value=>value!==id);refreshChatFragments();return true;}
   if(action==='chat-upload'){if(!state.homeSending)$('#creativeReferenceInput')?.click();return true;}
   if(action==='creative-reference'){const refs=state.chatReferences[state.project.id]||[];if(!refs.includes(id)){if(refs.length>=4)throw new Error('一次最多带 4 份参考。');state.chatReferences[state.project.id]=[...refs,id];}await openView('create');refreshChatFragments();$('#simpleChatInput')?.focus();return true;}
@@ -1603,8 +1634,15 @@ function chatAssistantMarkup(job){
     text=busy?`<p>正在准备声音和画面。完成后会继续合成视频。</p><div class="chat-job-progress"><div class="progress" role="progressbar" aria-label="制作进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div><span>${progress}%</span></div>`:saved?'<p>画面已经生成，可以在右侧继续合成或查看视频。</p>':'';
   }
   if(failed||job.status==='cancelled'){
-    const raw=String(job.error||''),cached=['script','creative'].includes(job.kind)&&job.text_response_saved===true,message=cached?'文案已经收到，可以继续整理，不需要重新写一稿。':/scene_cut/.test(raw)?'上次文案在整理画面时没完成。现在可以重新生成。':failed&&/额度|余额|欠费|配置|连接|密钥|权限|资料|官方|超时|网络|限流/.test(raw)?raw:failed?'这次制作没有完成，已有内容保留。':'已暂停，已有内容保留。';
-    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${job.kind==='script'&&!cached?'chat-send':'simple-retry'}"${job.kind==='script'&&!cached?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${cached?'继续整理':job.kind==='script'?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
+    const raw=String(job.error||''),revise=job.kind==='creative'&&job.creative_requires_revision===true;
+    const cached=!revise&&['script','creative'].includes(job.kind)&&job.text_response_saved===true;
+    const sceneProblem=job.options?.target?.type==='scene'||/镜头/.test(raw);
+    const message=revise
+      ?sceneProblem?(state.project?.scenes?.length?'原作品未改动。请重新选择要修改的镜头，再发送需求。':'当前还没有镜头。请先说明选题或文案需求，再安排画面。'):'这次创作指令无法执行，原作品未改动。请调整需求后再发送。'
+      :cached?(job.kind==='creative'?'已保留本次创作回复，可以继续处理。':'文案已经收到，可以继续整理，不需要重新写一稿。')
+      :/scene_cut/.test(raw)?'上次文案在整理画面时没完成。现在可以重新生成。':failed&&/额度|余额|欠费|配置|连接|密钥|权限|资料|官方|超时|网络|限流/.test(raw)?raw:failed?'这次制作没有完成，已有内容保留。':'已暂停，已有内容保留。';
+    const rewrite=job.kind==='script'&&!cached;
+    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${revise?'creative-revise':rewrite?'chat-send':'simple-retry'}"${rewrite?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${revise?'编辑需求':cached?'继续整理':rewrite?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
   }
   return text||tail?`${text}<div data-chat-tail="${esc(job.id)}">${tail}</div>`:'<p>这次制作记录已保存。</p>';
 }

@@ -145,6 +145,35 @@ test('deleting the last conversation leaves a usable empty home with no replacem
   assert.equal(h.posts('/projects').length,0);
 });
 
+test('the last conversation with pending exports can be deleted from history or works after confirmation',async()=>{
+  for(const action of ['deleteConversation','deleteProject']){
+    const h=harness();h.serverProjects.delete('other');
+    h.box.waiting=job('job_pending01',{kind:'pipeline',status:'completed',result:{awaiting_browser_render:true}});
+    h.run(`state.projects=[state.project];state.jobs=[waiting];state.autoExportJobs.add(waiting.id);
+      rememberCurrentProject('current');state.creativeFollowups.add(waiting.id);persistCreativeFollowups();
+      confirmAction=async(title,message)=>{globalThis.notice=message;return false;}`);
+    await h.run(action+"('current')");
+    assert.match(h.box.notice,/自动导出.*停止.*原片/);
+    assert.equal(h.requests.length,0);assert(h.run('state.autoExportJobs.has(waiting.id)'));
+    h.run('confirmAction=async()=>true');
+    await h.run(action+"('current')");
+    assert.deepEqual(h.requests.filter(r=>r.method==='DELETE'),[{method:'DELETE',path:'/projects/current',data:{expected_revision:4,stop_pending_exports:true}}]);
+    assert.equal(h.run('state.autoExportJobs.size'),0);
+    assert.equal(h.run('rememberedProjectId()'),null);
+    assert.equal(h.run('state.creativeFollowups.size'),0);
+    assert.equal(h.run('state.view'),'home');assert.equal(h.run('state.project'),null);
+    assert.match(h.node('#pageContent').innerHTML,/simpleChatInput/);
+    assert.equal(h.posts('/projects').length,0);
+  }
+});
+
+test('an export starting during deletion confirmation prevents the write',async()=>{
+  const h=harness();
+  h.run("confirmAction=async()=>{state.browserExport={project_id:'current'};return true;}");
+  await assert.rejects(h.run("deleteConversation('current')"),/正在导出/);
+  assert.equal(h.requests.length,0);assert.equal(h.run('state.projectActionBusy'),false);
+});
+
 test('cancelled deletion performs no mutation and running generation remains protected',async()=>{
   const h=harness(),before=h.plain('state.projects');
   h.run('confirmAction=async()=>false');await h.run("deleteConversation('other')");

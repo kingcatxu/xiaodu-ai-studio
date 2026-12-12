@@ -386,9 +386,10 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.1',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'任务推进与导出时请保持页面打开。'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
-    if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:'chatgpt-sites' });
+    if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
     if (path === '/api/brand-profile' && method === 'GET') return json(await brandProfile(env));
     if (path === '/api/projects/brand-intro' && method === 'POST') {
       const payload=await body(request);allowed(payload,new Set(['request_id']),'品牌介绍创建仅接受请求编号。');
@@ -398,11 +399,12 @@ export const CloudAPI = (() => {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
       const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
       const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
+      if(env.XIAODU_STANDALONE===true)state.privateAccount=true;
       state.projects = await projectListPresentation(env,state.projects.filter(project => !project.deleted_at));
       const requested = url.searchParams.get('project_id');
       state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || null;
       const activeProjects = new Set(state.projects.map(project => project.id));
-      state.jobs = state.jobs.filter(job => activeProjects.has(job.project_id)).slice(0,100);
+      state.jobs = state.jobs.filter(job => activeProjects.has(job.project_id)).slice(0,100).map(CloudJobs.publicJob);
       state.reviews = state.project ? state.reviews.filter(row => row.project_id === state.project.id) : [];
       state.versions = state.project ? state.versions.filter(row => row.project_id === state.project.id) : [];
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
@@ -554,10 +556,11 @@ export const CloudAPI = (() => {
     if (match) {
       const current = await get(env,'projects',match[1],method === 'DELETE');
       if (method === 'DELETE') {
-        const payload = await body(request); allowed(payload,new Set(['expected_revision']),'删除作品只接受预期版本。');
+        const payload = await body(request); allowed(payload,new Set(['expected_revision','stop_pending_exports']),'删除作品参数无效。');
+        if ('stop_pending_exports' in payload && typeof payload.stop_pending_exports !== 'boolean') fail(400,'停止待导出任务的选项须为布尔值。');
         if (!('expected_revision' in payload)) fail(428,'删除作品需要 expected_revision。');
         number(payload.expected_revision,'预期版本',1,100000000,true);
-        const project = await CloudDB.setProjectDeleted(env,current.id,payload.expected_revision,true);
+        const project = await CloudDB.setProjectDeleted(env,current.id,payload.expected_revision,true,{stopPendingExports:payload.stop_pending_exports});
         const remaining = (await CloudDB.list(env,'projects')).filter(item => !item.deleted_at);
         return json({ok:true,project:await projectPresentation(env,project),next_project_id:remaining.find(item => item.settings?.video_engine === 'happywan' && item.settings?.happywan_mode === 'audio_track')?.id || remaining[0]?.id || null});
       }

@@ -25,7 +25,7 @@ export const CloudStoryCraft = (() => {
     const requestedOpening=OPENINGS.includes(settings.opening_strategy)?settings.opening_strategy:'auto',requestedEnding=ENDINGS.includes(settings.ending_strategy)?settings.ending_strategy:'auto';
     const opening=requestedOpening==='auto'?(type==='brand_intro'?'brand_intro':format==='口播'||type==='knowledge_explainer'?'question':'cold_open'):requestedOpening;
     const ending=requestedEnding==='auto'?(format==='口播'||type!=='business_story'?'soft_cta':format==='小故事'?'reflection':'payoff'):requestedEnding;
-    const formatDirection=type==='knowledge_explainer'?'表现方式只决定画面语言，内容仍以解释一个具体问题为目标；先说明适用条件，再交付有依据的答案，不另编剧情。':type==='brand_intro'?'表现方式服务真实品牌介绍，人物与场景克制自然，不增加虚构客户或戏剧冲突。':{
+    const formatDirection=type==='knowledge_explainer'?'表现方式只决定画面语言，内容仍以解释一个具体问题为目标；给出有依据的答案，在观众需要时说明影响结论的适用条件，不另编剧情。':type==='brand_intro'?'表现方式服务真实品牌介绍，人物与场景克制自然，不增加虚构客户或戏剧冲突。':{
       '漫剧':'首画面给关系、动作或物件线索；镜头组保留人物反应与空间关系，漫画表达服务故事，不以角色轮流头像充当分镜。',
       '短剧':'从正在发生的冲突切入，建立谁要什么、谁挡住了谁；用关系镜头、动作和必要特写完成因果与转折。',
       '情景剧':'先建立共同空间和人物关系，在一件日常小事中呈现目标冲突、递进与回应；保留接话、听话和动作反应。',

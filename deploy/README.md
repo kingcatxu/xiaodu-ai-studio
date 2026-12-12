@@ -1,0 +1,54 @@
+# 小都创作空间独立部署
+
+本版基于 GitHub 提交 `2aaa38940fbcccf12946104508e14b08b1b362e4`，保留原来的 Sites 构建入口。独立站只运行 `scripts/serve.mjs`，不开放开发预览、QA 路由或外部存储服务。域名为 [xiaodu.zidutax.com](https://xiaodu.zidutax.com/)。
+
+## 服务器布局
+
+| 位置 | 用途 |
+| --- | --- |
+| `/opt/xiaodu-toonflow/studio` | Compose 配置和只读 runtime |
+| `/var/lib/xiaodu-toonflow/studio` | 私有数据，属主 UID 1000，目录权限 0700 |
+| `/etc/nginx/sites-available/xiaodu-toonflow` | 当前站点配置，转发至 127.0.0.1 的 13763 端口 |
+| `/var/lib/xiaodu-toonflow-acme` | 证书续期验证目录 |
+
+父目录名沿用服务器已有的数据盘挂载。Docker 启动检查依赖这两个挂载点，保留挂载关系。正式站容器为 `xiaodu-studio-studio-1`，重启后需要重新登录，作品和模型连接会保留。
+
+## 构建和验证
+
+在源码根目录使用 Node.js 24 或更新版本运行以下命令。
+
+```sh
+node scripts/build.mjs
+node scripts/validate-artifact.mjs
+node --test tests/*.test.mjs
+node tests/frontend.mjs
+node tests/frontend-export.mjs
+docker run --rm --network none --user 1000:1000 -v "$PWD:/app:ro" -w /app node:24-bookworm-slim node scripts/check-standalone.mjs
+```
+
+最后一项在独立容器中临时创建账号与数据库，验证匿名访问限制、改密、重启、待导出任务和最后一条会话的删除。模型测试使用模拟响应。
+
+## 发布文件
+
+在 Linux 上从仓库根目录打包运行文件。压缩包不包含账号或业务数据。
+
+```sh
+mkdir -p dist/release/runtime/{dist/server,scripts,drizzle}
+cp dist/server/index.js dist/release/runtime/dist/server/
+cp package.json dist/release/runtime/
+cp scripts/{serve,account,local-bindings}.mjs dist/release/runtime/scripts/
+cp drizzle/0000_cloud_records.sql dist/release/runtime/drizzle/
+cp deploy/{compose.yaml,nginx.conf} dist/release/
+tar -C dist/release -czf dist/xiaodu-web.tgz runtime compose.yaml nginx.conf
+```
+
+仅首次初始化时，在可信本地运行 `node scripts/init-account.mjs /path/to/empty-private-dir`。将其中的 `account.json` 以 0600 权限和属主 1000 放入服务器私有数据目录，妥善保管本地 `login.txt`。更新时保留整个私有数据目录，尤其是 `records.sqlite`、`preview-key`、`account.json` 和 `bucket`。密钥文件用于解密模型凭据。
+
+解压到应用目录，确认容器用户可读 runtime。运行 `sudo docker compose up -d --force-recreate`，在 Nginx 启用本目录的配置，核对证书路径并执行 `sudo nginx -t` 后再重载。单进程持有登录会话，不要对同一数据目录开启多副本。
+
+## 日常操作
+
+- 首次登录后从侧栏底部的“修改密码”更新初始密码。通过首页“连接模型”配置创作、语音和视频服务。新站包含角色与品牌参考资料，首次启动不导入示例作品或选题。
+- 在创作和最终导出期间保持工作台打开。确认删除会同时停止已完成原片的待导出标记，制作中或本页正在合成时仍需先停止任务。
+- 执行 `sudo docker logs --since 30m --timestamps xiaodu-studio-studio-1` 检查服务。创作失败记录只含错误类别和状态标记。遇到 `invalid_scene` 重新选择当前镜头，遇到 `invalid_followup` 编辑原需求后再发送。
+- 登录后访问 `/api/health` 核对运行时和各服务配置。该接口不执行付费生成。

@@ -87,7 +87,7 @@ export const CloudDB = (() => {
     if (result.meta?.changes !== 1) throw error(409, '项目保存时发生版本冲突，请重新载入。');
     return next;
   }
-  async function setProjectDeleted(env, id, expectedRevision, deleted) {
+  async function setProjectDeleted(env, id, expectedRevision, deleted, {stopPendingExports=false}={}) {
     const current = await get(env, 'projects', id);
     if (!current) throw error(404, '作品不存在。');
     if (!Number.isInteger(expectedRevision) || expectedRevision !== current.revision) throw error(409, '作品版本已变化，请刷新后再操作。');
@@ -96,12 +96,33 @@ export const CloudDB = (() => {
     // unchanged so restoring preserves every existing output/version link.
     const next = {...current, updated_at:now()};
     if (deleted) next.deleted_at = next.updated_at; else delete next.deleted_at;
-    const guard = deleted ? " AND NOT EXISTS (SELECT 1 FROM records AS jobs WHERE jobs.collection='jobs' AND json_extract(jobs.payload,'$.project_id')=? AND (json_extract(jobs.payload,'$.status') IN ('queued','running') OR (json_extract(jobs.payload,'$.result.awaiting_browser_render')=1 AND json_extract(jobs.payload,'$.status') NOT IN ('cancelled','failed'))))" : '';
-    const query = database(env).prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=?" + guard);
-    const args = [JSON.stringify(next),next.updated_at,id,JSON.stringify(current),...(deleted ? [id] : [])];
-    const result = await query.bind(...args).run();
+    const guard = deleted ? ` AND NOT EXISTS (
+      SELECT 1 FROM records AS jobs WHERE jobs.collection='jobs' AND json_extract(jobs.payload,'$.project_id')=?
+      AND (json_extract(jobs.payload,'$.status') IN ('queued','running')
+        OR (?=0 AND json_extract(jobs.payload,'$.result.awaiting_browser_render')=1 AND json_extract(jobs.payload,'$.status') NOT IN ('cancelled','failed')))
+    )` : '';
+    const db=database(env), nextPayload=JSON.stringify(next);
+    const update=db.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=?" + guard)
+      .bind(nextPayload,next.updated_at,id,JSON.stringify(current),...(deleted ? [id,stopPendingExports?1:0] : []));
+    let result;
+    if (deleted && stopPendingExports) {
+      // Bootstrap can omit old jobs. Stop all completed waits in the same
+      // transaction, and only after this exact project update succeeded.
+      const stop=db.prepare(`UPDATE records SET payload=json_set(payload,
+        '$.result.awaiting_browser_render',json('false'),'$.phase','export_cancelled',
+        '$.message',?,'$.updated_at',?),updated_at=?
+        WHERE collection='jobs' AND json_extract(payload,'$.project_id')=?
+          AND json_extract(payload,'$.status')='completed' AND json_extract(payload,'$.result.awaiting_browser_render')=1
+          AND EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND payload=?)`)
+        .bind('已停止等待自动导出，恢复作品后可手动导出。',next.updated_at,next.updated_at,id,id,nextPayload);
+      [result]=await db.batch([update,stop]);
+    } else result=await update.run();
     if (result.meta?.changes !== 1) {
-      if (deleted && (await list(env,'jobs')).some(job => job.project_id === id && (['queued','running'].includes(job.status) || job.result?.awaiting_browser_render && !['cancelled','failed'].includes(job.status)))) throw error(409, '作品仍在制作或等待导出，请先完成或停止任务后再删除。');
+      if (deleted) {
+        const jobs=(await list(env,'jobs')).filter(job=>job.project_id===id);
+        if (jobs.some(job=>['queued','running'].includes(job.status))) throw error(409,'作品仍在制作，请先完成或停止任务后再删除。');
+        if (!stopPendingExports && jobs.some(job=>job.result?.awaiting_browser_render && !['cancelled','failed'].includes(job.status))) throw error(409,'作品正在等待导出，请先完成或停止导出后再删除。');
+      }
       throw error(409, '作品状态已变化，请刷新后再操作。');
     }
     return next;
@@ -156,6 +177,8 @@ export const CloudDB = (() => {
     if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) { await CloudAppearance.ensure(env, CloudDB); return; }
     const statements = [];
     for (const collection of ['actors', 'assets', 'topics', 'knowledge', 'projects']) {
+      // Private server starts with the reference cast and no demo conversations.
+      if(env.XIAODU_STANDALONE===true&&['projects','topics'].includes(collection))continue;
       for (const value of CloudSeed[collection] || []) statements.push(putStatement(env, collection, stamp(value), true));
     }
     // INSERT OR IGNORE is safe when two first visits initialize concurrently.

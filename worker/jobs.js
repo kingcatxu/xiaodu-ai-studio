@@ -84,9 +84,9 @@ export const CloudJobs = (() => {
     if(overrides) for(const [key,[section,field]] of Object.entries(mappings)) if(env[key]) data[section][field]=String(env[key]);
     return data;
   }
-  function caps(data) {
+  function caps(data,env) {
     const status=(section)=>({configured:Boolean(data[section].api_key && data[section].model && data[section].base_url),credentials_configured:Boolean(data[section].api_key),supported:true,model:data[section].model,provider:CloudProviders.detect(data[section].base_url)});
-    return {studio_mode:'happywan_b',hosted:true,runtime:'cloudflare-worker',ffmpeg:false,ffprobe:false,chinese_font:true,browser_export:true,scheduler:false,batch_ai:false,batch_media:false,
+    return {studio_mode:'happywan_b',hosted:true,runtime:env?.XIAODU_STANDALONE===true?'node':'cloudflare-worker',ffmpeg:false,ffprobe:false,chinese_font:true,browser_export:true,scheduler:false,batch_ai:false,batch_media:false,
       llm:status('llm'),tts:{...status('tts'),note:'为完整对白生成参考配音；HappyWan 成片保留模型原生声音。'},video:{...status('video'),supported:false,note:'旧视频引擎已停用；历史已提交任务的查询与下载仍可恢复。'},
       happywan:{...status('happywan'),modes:['audio_track'],max_duration:45,native_audio:true,note:'B 版使用完整对白参考生成原声视频；实际生成成功后才标记验证。'},
       publish:{configured:Boolean(data.publish.webhook_url),supported:false,manual_only:true},
@@ -95,10 +95,10 @@ export const CloudJobs = (() => {
       task_execution:'browser_advanced',
     };
   }
-  async function capabilities(env) { return caps(await rawSettings(env)); }
+  async function capabilities(env) { return caps(await rawSettings(env),env); }
   async function configTag(config) {return base64(new Uint8Array(await crypto.subtle.digest('SHA-256',encode([config.base_url,config.model,config.api_key].join('|')))));}
   async function settings(env) {
-    const data = await rawSettings(env),capabilities=caps(data);
+    const data = await rawSettings(env),capabilities=caps(data,env);
     for(const section of ['llm','tts','video','happywan']) {
       const tag=await configTag(data[section]);
       const [catalogue,verification]=await Promise.all([CloudDB.get(env,'settings_catalog',section),CloudDB.get(env,'settings_verification',section)]);
@@ -490,7 +490,7 @@ export const CloudJobs = (() => {
       repair:'保留原具体问题、适用范围、建议与结尾回应；同一意思的短句合并为完整段落，不添加角色；'
     };
     if(contentType==='brand_intro')return {
-      direction:'本片是品牌介绍。只围绕已提供的公司正式名称、财税代理与工商代办服务以及栏目定位组织口播，先介绍公司和小都，再说明服务范围。格言“先说条件，再说财税”可作为品牌文字卡，不替换固定首尾或强行增加朗读时长。不得编造经营冲突、客户案例、资质、业绩或法规来源；纯品牌介绍的 source_ids 可以为空。',
+      direction:'本片是品牌介绍。只围绕已提供的公司正式名称、财税代理与工商代办服务以及栏目定位组织口播，先介绍公司和小都，再说明服务范围。按题材自然开场和收尾，不额外插入口号或强行延长朗读。不得编造经营冲突、客户案例、资质、业绩或法规来源；纯品牌介绍的 source_ids 可以为空。',
       budget:'用这些短句清楚介绍公司与服务，保持自然亲和的口播，不添加虚构案例。',
       visual:'setting 写简洁的品牌办公场景，action 写自然介绍手势且避免遮挡左胸 Logo，camera 写稳定半身景别，effect_hint 写克制的品牌卡或要点提示。场景与动作服务品牌介绍。',
       repair:'保留原公司正式名称、服务范围、栏目定位与已给出的品牌信息；不补充冲突或案例；'
@@ -1486,11 +1486,11 @@ export const CloudJobs = (() => {
         job.live_preview={phase:'validating',activity:'正在检查并保存',body:job._discussion_result.reply,assistant_note:job._discussion_result.assistant_note};
         job.model_usage={...raw._generation,repair_count:0,attempts:[{kind:'discussion',...raw._generation,status:'completed'}]};step.message='已回复，当前文案保持原样';
       }else if(step.kind==='creative'){
-        const llmConfig=(await rawSettings(env)).llm,creativeContext={...ctx,versions:await CloudDB.list(env,'versions'),quote_sources:await quoteSources(env,options),configured_script_model:{provider:llmConfig.provider,model:llmConfig.model}},request=CloudCreative.request(current,options,creativeContext),scoped=request.target?.type==='scene'||request.quotes.length>0,scopeNote=request.target?.type==='scene'?`本次只处理第 ${request.target.scene_index} 个镜头，先核对原文和修改范围。`:'先核对引用的来源与当前原文；能精确对应的部分才会修改。';let raw=job._creative_response;
+        const llmConfig=(await rawSettings(env)).llm,creativeContext={...ctx,versions:await CloudDB.list(env,'versions'),quote_sources:await quoteSources(env,options),configured_script_model:{provider:llmConfig.provider,model:llmConfig.model}},request=CloudCreative.request(current,options,creativeContext),scoped=request.target?.type==='scene'||request.quotes.length>0,scopeNote=request.target?.type==='scene'?`本次只处理第 ${request.target.scene_index} 个镜头，先核对原文和修改范围。`:'先核对引用的来源与当前原文；能精确对应的部分才会修改。';let raw=job._creative_response&&CloudCreative.responseSnapshot(job._creative_response,current,options);
         if(!raw){
           job._external_inflight={kind:'creative',at:now()};job.live_preview={phase:'streaming',activity:scoped?(request.target?.type==='scene'?`正在检查第 ${request.target.scene_index} 个镜头的修改`:'正在核对引用和修改范围'):'正在理解这条需求',...(scoped?{assistant_note:scopeNote}:{})};
           if(!await checkpoint(env,job))fail('创作已停止，未发送新的请求。',409);
-          raw=CloudCreative.responseSnapshot(await previewedJSON(env,job,request,CloudCreative.SYSTEM,{suppressPreview:scoped}));
+          raw=CloudCreative.responseSnapshot(await previewedJSON(env,job,request,CloudCreative.SYSTEM,{suppressPreview:scoped}),current,options);
           job._creative_response=raw;delete job._external_inflight;
           if(!await checkpoint(env,job)){
             const stopped=await CloudDB.get(env,'jobs',job.id);
@@ -1498,7 +1498,16 @@ export const CloudJobs = (() => {
             fail('创作已停止，已返回的回复保留在任务中。',409);
           }
         }
-        const result=CloudCreative.apply(job._creative_result?current:draft,raw,options,creativeContext);if(scoped)result.assistant_note=scopeNote;
+        let result;
+        try{
+          result=CloudCreative.apply(job._creative_result?current:draft,raw,options,creativeContext);
+        }catch(error){
+          // A rejected edit cannot be fixed by replaying the exact same saved
+          // instructions. Storage failures remain retryable without a new call.
+          if(error.status===502)job.creative_requires_revision=true;
+          throw error;
+        }
+        if(scoped)result.assistant_note=scopeNote;
         if(result.project_patch){
           Object.assign(draft,result.project_patch);
           CloudBranding.presentation(draft);
@@ -1567,13 +1576,21 @@ export const CloudJobs = (() => {
       return publicJob(persist.meta?.changes===1?stamped:await CloudDB.get(env,'jobs',id));
     }catch(error){
       const latest=await CloudDB.get(env,'jobs',id);if(latest?.status==='cancelled'||latest?._lease!==job._lease)return publicJob(latest);
-      job.status='failed';job.error=clean(error.message||'任务失败',1400);job.message='任务暂停，已完成的产物与服务商任务 ID 已保留';job.diagnostics=diagnostics(error);if(error.model_usage)job.model_usage=error.model_usage;
+      job.status='failed';job.error=clean(error.message||'任务失败',1400);job.message=job.creative_requires_revision?'原作品未改动，请调整要求后重新发送。':'任务暂停，已完成的产物与服务商任务 ID 已保留';job.diagnostics=diagnostics(error);if(error.model_usage)job.model_usage=error.model_usage;
       if(job.live_preview)Object.assign(job.live_preview,{phase:'failed',activity:'生成暂时中断'});
       const inflight=job._external_inflight,unknownOutcome=(!error.status||Number(error.status)>=500)&&(!error.provider_status||Number(error.provider_status)>=500);
       const uncertainMedia=unknownOutcome&&((inflight?.kind==='happywan_submit'&&!job._media?.video?.[inflight.receipt_key||'happywan_story']?.id)||(inflight?.kind==='voice'&&!job._media?.voice?.[inflight.scene_id]?.completed));
       if(uncertainMedia){job.diagnostics.uncertain_external_request=true;job.diagnostics.external_kind=inflight.kind;job.message=(inflight.kind==='voice'?'配音服务':'HappyWan')+'提交结果未确认；已停止重发，请先核对服务商记录，避免重复计费。';}
       job.completed_at=now();const step=job.steps?.[job.step_index];if(step){step.status='failed';step.message=job.error;}delete job._lease;delete job._lease_until;if(!uncertainMedia)delete job._external_inflight;
       const stopped=CloudDB.stamp(job),persist=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=? AND json_extract(payload,'$._lease')=?").bind(JSON.stringify(stopped),stopped.updated_at,id,JSON.stringify(latest),lease).run();
+      // A failed creative step can still return HTTP 200. Log only fixed
+      // categories, never the brief, provider payload, credentials or media.
+      if(env.XIAODU_STANDALONE===true&&persist.meta?.changes===1&&job.kind==='creative'){
+        const reason=job.creative_requires_revision
+          ?(/镜头|片段/.test(job.error)?'invalid_scene':/后续动作/.test(job.error)?'invalid_followup':'invalid_edit')
+          :'processing_error';
+        console.warn(JSON.stringify({event:'creative_failed',reason,saved_reply:Boolean(job._creative_response),requires_revision:Boolean(job.creative_requires_revision)}));
+      }
       return publicJob(persist.meta?.changes===1?stopped:await CloudDB.get(env,'jobs',id));
     }
   }
@@ -1581,6 +1598,7 @@ export const CloudJobs = (() => {
     const previous=JSON.stringify(job);
     if(!['failed','cancelled'].includes(job.status))fail('只能重试失败或已取消的任务。');
     if(job.recovery_job_id)fail('此任务已保留产物并另存新工程，请打开恢复工程继续。',409);
+    if(job.creative_requires_revision)fail(job.message||'请调整创作要求后重新发送。',409);
     if(job._external_inflight||job.diagnostics?.uncertain_external_request)fail('上次媒体服务提交结果尚未确认，请先核对服务商记录，不能直接重复提交。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.video||{}).some(receipt=>['expired','unknown'].includes(receipt.status)))fail('HappyWan 原任务已超过查询期限；任务 ID 已保留，不能通过重试自动创建第二个付费任务。请先在服务商核对原成片；确需重做时请新建制作任务。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference))fail('已生成的对白不足 2 秒，直接重试不能修复且可能重复计费。请另存 B 版并扩写该句后重新制作。',409);

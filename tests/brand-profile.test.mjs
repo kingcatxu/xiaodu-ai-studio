@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BRAND_PROFILE,BRAND_CONTENT_TYPES,BRAND_REGIONS,BRAND_PRONUNCIATION,buildBrandContext,buildBrandPublicationDraft} from '../worker/brand-profile.js';
+import {CloudEffects} from '../worker/effects.js';
 
 test('brand facts are user supplied and do not imply professional qualifications or media approval',()=>{
   assert.equal(BRAND_PROFILE.company.name,'深圳市子都信息咨询有限公司');
@@ -29,7 +30,10 @@ test('only the two brand words receive pronunciation entries and original booken
   assert.equal(BRAND_PROFILE.legacy_bookends.intro,'大家好，我是小都。');
   assert.equal(BRAND_PROFILE.legacy_bookends.outro,'关注小都，企业经营不迷路。');
   assert.ok(!BRAND_PRONUNCIATION.tone.some(term=>term.startsWith('都/')));
-  assert.ok(Object.values(BRAND_PROFILE.bookends).every(line=>!/[a-z0-9]/i.test(line)),'pronunciation annotation must not enter mandatory spoken text');
+  // Adaptive bookends contain strategy codes. Only the retained dialogue is spoken.
+  for(const line of Object.values(BRAND_PROFILE.legacy_bookends)){
+    assert.doesNotMatch(line,/[a-z0-9]/i,'pronunciation annotations must stay out of spoken text');
+  }
 });
 
 test('national editorial scope is independent of a Shenzhen company name',()=>{
@@ -58,7 +62,11 @@ test('three content types have distinct writing and evidence requirements',()=>{
   }
   assert.match(story.writing_rules.join(''),/不固定成办公室讲课/);
   assert.match(knowledge.writing_rules.join(''),/不强制先讲条件/);
-  assert.match(knowledge.description,/不规定固定口播顺序|服从观众理解/);
+  const explanation=BRAND_CONTENT_TYPES[knowledge.content_type];
+  assert.equal(knowledge.content_type_label,explanation.label);
+  assert.match(explanation.description,/必要的适用条件要交代清楚/);
+  assert.match(explanation.description,/表达顺序服从观众理解/);
+  assert.match(knowledge.writing_rules.join(''),/每条政策或办理结论必须绑定实际提供且已核实的官方一手资料/);
   assert.match(story.writing_rules.join(''),/可以没有法律主张和法规来源/);
   assert.match(knowledge.writing_rules.join(''),/适用主体、地区、事项、期间、必要条件和例外/);
   assert.match(intro.writing_rules.join(''),/小都单人/);
@@ -74,8 +82,16 @@ test('director brand context has adaptive endings while legacy context preserves
   assert.ok(!modern.writing_rules.join('').includes('原固定片头片尾保留'));
   assert.equal(legacy.bookends.intro,BRAND_PROFILE.legacy_bookends.intro);
   assert.equal(legacy.bookends.outro,BRAND_PROFILE.legacy_bookends.outro);
-  assert.match(legacy.writing_rules.join(''),/旧稿已有的首尾对白保留为自然表演/);
-  assert.match(legacy.writing_rules.join(''),/不额外追加/);
+  assert.match(legacy.writing_rules.join(''),/保留旧稿已经写入的首尾对白/);
+  assert.match(legacy.writing_rules.join(''),/不额外追加固定口号、关注口播、关注手势或提示音/);
+  assert.match(legacy.writing_rules.join(''),/原 Logo 署名与自然留白/);
+  // Performance notes for saved bookends are attached to the shots at production time.
+  const scenes=['intro','outro'].map(role=>({id:role,actor_id:'xiaodu',brand_role:role,text:legacy.bookends[role]}));
+  const plan=CloudEffects.plan({settings:{brand_bookends:true,brand_bookends_version:1},scenes});
+  assert.match(plan.notes.join(''),/旧稿首尾保留自然表演/);
+  for(const shot of plan.scenes){
+    assert.ok(shot.effects.some(effect=>effect.delivery==='model'&&effect.description.includes(legacy.bookends[shot.brand_role])));
+  }
 });
 
 test('invalid type or region is rejected rather than silently losing evidence or locality restrictions',()=>{

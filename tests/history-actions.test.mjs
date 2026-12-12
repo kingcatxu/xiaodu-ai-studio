@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {CloudDB} from '../worker/db.js';
 import {CloudAPI} from '../worker/api.js';
 import {createLocalEnv} from '../scripts/local-bindings.mjs';
+import {harness} from './creative-ui-harness.mjs';
 
 const origin='https://private-studio.example';
 const metaPath=id=>`/api/projects/${id}/conversation`;
@@ -161,6 +162,55 @@ test('a deletion racing with the metadata write does not create an orphan label 
   assert.equal(intercepted,true);
   assert.equal(await CloudDB.get(env,'conversation_metadata',project.id),null);
   assert.ok((await CloudDB.get(env,'projects',project.id)).deleted_at);
+});
+
+test('confirmed trash stops all pending exports in that project, preserving originals on restore',async t=>{
+  const {env,project}=await fixture(t),path=`/api/projects/${project.id}`;
+  const payload={expected_revision:project.revision,stop_pending_exports:true};
+  const waiting={project_id:project.id,kind:'pipeline',status:'completed',phase:'awaiting_browser_render',
+    result:{awaiting_browser_render:true,video_url:'/media/original.mp4',output_revision:project.revision}};
+  await CloudDB.put(env,'jobs',{...waiting,id:'current'});
+  await CloudDB.put(env,'jobs',{...waiting,id:'older',result:{...waiting.result,stale:true}});
+  const other=await CloudDB.put(env,'jobs',{...waiting,id:'other',project_id:'unrelated'});
+  await fails(request(env,path,'DELETE',{...payload,stop_pending_exports:'true'}),400);
+  await fails(request(env,path,'DELETE',{...payload,expected_revision:project.revision+1}),409);
+  for(const status of ['queued','running']){
+    await CloudDB.put(env,'jobs',{id:'busy',project_id:project.id,status});
+    await fails(request(env,path,'DELETE',payload),409);
+    assert.equal((await CloudDB.get(env,'projects',project.id)).deleted_at,undefined);
+    assert.equal((await CloudDB.get(env,'jobs','current')).result.awaiting_browser_render,true);
+  }
+  await CloudDB.put(env,'jobs',{id:'busy',project_id:project.id,status:'cancelled'});
+  const trashed=await request(env,path,'DELETE',payload);
+  assert.ok(trashed.project.deleted_at);
+  assert.deepEqual(await CloudDB.get(env,'jobs','other'),other);
+  const restored=await request(env,path+'/restore','POST',{expected_revision:project.revision});
+  assert.equal(restored.revision,project.revision);
+  for(const id of ['current','older']){
+    const job=await CloudDB.get(env,'jobs',id);
+    assert.equal(job.status,'completed');assert.equal(job.phase,'export_cancelled');
+    assert.equal(job.result.awaiting_browser_render,false);
+    assert.equal(job.result.video_url,waiting.result.video_url);
+  }
+});
+
+test('deleting the only conversation clears waits outside the 100-job bootstrap window and survives reload',async t=>{
+  const {env,project}=await fixture(t),h=harness();
+  for(const p of await CloudDB.list(env,'projects'))if(p.id!==project.id)await CloudDB.setProjectDeleted(env,p.id,p.revision,true);
+  const finished={project_id:project.id,kind:'pipeline',status:'completed'};
+  await CloudDB.put(env,'jobs',{...finished,id:'old_wait',created_at:'2020-01-01',result:{awaiting_browser_render:true,stale:true}});
+  await CloudDB.batchPut(env,Array.from({length:100},(_,i)=>({collection:'jobs',value:{...finished,id:'done_'+i}})));
+  await CloudDB.put(env,'jobs',{...finished,id:'latest_wait',created_at:'2099-01-01',result:{awaiting_browser_render:true}});
+  h.setTransport((path,{method,data})=>request(env,'/api'+path,method,data));
+  await h.run("state.view='home';confirmAction=async()=>true;boot()");
+  assert.equal(h.run('state.project.id'),project.id);
+  assert.equal(h.run("state.jobs.some(j=>j.id==='old_wait')"),false);
+  assert.equal(h.run("state.jobs.some(j=>j.id==='latest_wait')"),true);
+  await h.run('deleteConversation(state.project.id)');
+  await h.run('boot()');
+  assert.equal(h.run('state.project'),null);assert.equal(h.run('state.view'),'home');
+  assert.match(h.node('#pageContent').innerHTML,/simpleChatInput/);
+  for(const id of ['old_wait','latest_wait'])assert.equal((await CloudDB.get(env,'jobs',id)).result.awaiting_browser_render,false);
 });
 
 test('deleting a running conversation remains blocked while renaming and pinning do not disturb its job',async t=>{
