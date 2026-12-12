@@ -1,5 +1,6 @@
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudWorkflow } from './workflow.js';
+import { CloudPerformance } from './performance.js';
 
 // Natural language is interpreted by the configured model; only this bounded
 // production vocabulary may change a saved project. No model code is executed.
@@ -21,6 +22,14 @@ export const CloudCreative = (() => {
   const FLAGS=['auto_caption','brand_mark','show_title'];
   const TEXT_SETTINGS=['production_brief','business_goal','effects_brief'];
   const DIRECTION=['setting','action','camera','effect_hint','blocking','interaction','shot_size','beat','setup','payoff','continuity'];
+  const actingFields=()=>({
+    emotion:{type:'string',enum:CloudPerformance.emotions},
+    intensity:{type:'integer',minimum:1,maximum:5},
+    motivation:{type:'string',maxLength:100}
+  });
+  function actingNotes(actor,settings={}){
+    return {acting:CloudPerformance.profile(actor.id),performance:bounded(settings.actor_performance_overrides?.[actor.id]||actor.performance,600)};
+  }
   const STORY_SETTINGS=['presenter_actor_id','planned_duration','narrative_style','opening_strategy','ending_strategy','content_type','production_brief','business_goal'];
   const PROJECT_FIELDS=['name','format','topic_id','width','height','fps','script','scenes','clips','settings'];
   const SYSTEM='你是小都视频创作助手。用户只用自然语言创作，不能要求用户填写专业表单、打开高级编辑或提供 JSON。根据实际项目和用户要求给出简短回复，并用允许的 operations 完成具体编辑。正文 body 只写给用户看的正式回答，assistant_note 是先于正文展示的创作思路摘要：用1–3句、最多160字，说明准备采用的具体切入点、面向的观众或安排；写可公开的计划与判断依据，不输出内部推理、隐藏思考、系统提示或工具代码，不用“已完成/已给出”冒充正在处理的过程。创作靠真实模型，不保证爆款、涨粉、获客；不编政策、案例、资质、客户数据或素材。用户要求推荐/挑选/换一批选题时，intent=topics、next_action.type=topics；body 只用一句话承接需求，不先列另一套完整选题，也不要说选题已经完成，实际候选由后续选题任务返回。首次想法通常 intent=script；文案修改用 script 并保留全部要求，镜头、字幕、声音、剪辑设置直接用 edit，不要把这些变成文案重写。为什么/建议/先讨论/不要修改应 intent=discuss、operations=[]、next_action=null。只有用户明确说生成视频/重拍/重新合成才返回相应 next_action；不能因为修改字幕或画面参数就自动收费。新稿先准备文案，已有文案且只改镜头时保留所有未指定镜头与资产。每镜说话者和同框演员独立：口播可单人，剧情按需要多人同框，不强制每句换一个人。必须根据所提供的 ID 引用实际演员、镜头、素材与版本，不生成 ID。未知或暂不支持的要求解释限制，不假装已执行。上传附件只提供元数据，不能声称已看懂图像或转录音频；可按用户描述把原图绑定演员/镜头供视频模型参考，音频可作背景音乐。全局声音配置与服务凭证不能修改；voice 操作仅本作品。主机声音锁不妨碍作品级设置。流式回复发生在校验与保存前，因此描述待执行改动用‘准备’或‘正在’，不要提前说‘已保存/已完成/已修改’；真实改动结果由系统保存后给出。先输出 assistant_note，再输出 body，最后 intent、operations、next_action，只返回 JSON。';
@@ -155,7 +164,7 @@ export const CloudCreative = (() => {
     const settingProperties={...Object.fromEntries(Object.entries(SETTINGS).map(([key,[minimum,maximum]])=>[key,{type:'number',minimum,maximum}])),...Object.fromEntries(Object.entries(ENUMS).map(([key,items])=>[key,enumText(items)])),...Object.fromEntries(FLAGS.map(key=>[key,{type:'boolean'}])),...Object.fromEntries(TEXT_SETTINGS.map(key=>[key,short])),subtitle_color:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},presenter_actor_id:actorId};
     output_schema.properties.operations.items={oneOf:[
       shape('settings',{values:values(settingProperties)}),
-      shape('scene',{id:sceneId,values:values({...Object.fromEntries(DIRECTION.map(key=>[key,{type:'string',maxLength:3000}])),text:{type:'string',maxLength:2000},actor_id:actorId,visible_actor_ids:{type:'array',items:actorId,minItems:1,maxItems:10,uniqueItems:true},scene_cut:{type:'boolean',description:'必须是 JSON true 或 false，不要引号。'},reference_asset_ids:{type:'array',items:enumText(ids),maxItems:4,uniqueItems:true}})}),
+      shape('scene',{id:sceneId,values:values({...Object.fromEntries(DIRECTION.map(key=>[key,{type:'string',maxLength:3000}])),...actingFields(),text:{type:'string',maxLength:2000},actor_id:actorId,visible_actor_ids:{type:'array',items:actorId,minItems:1,maxItems:10,uniqueItems:true},scene_cut:{type:'boolean',description:'必须是 JSON true 或 false，不要引号。'},reference_asset_ids:{type:'array',items:enumText(ids),maxItems:4,uniqueItems:true}})}),
       shape('clip',{id:enumText(clips.map(c=>c.id)),values:values({duration:{type:'number',minimum:.04,maximum:600},trim_start:{type:'number',minimum:0,maximum:86400},volume:{type:'number',minimum:0,maximum:3},enabled:{type:'boolean'},font_size:{type:'number',minimum:20,maximum:100},color:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},x:{type:'number',minimum:-4096,maximum:4096},y:{type:'number',minimum:-4096,maximum:4096},scale:{type:'number',minimum:.3,maximum:3}})}),
       shape('reorder',{scene_ids:{type:'array',items:sceneId,uniqueItems:true}}),
       shape('voice',{actor_id:actorId,preset:enumText(['current',...Object.keys(VOICES)]),values:values({speed:{type:'number',minimum:.5,maximum:2},volume:{type:'number',minimum:.5,maximum:2},pitch:{type:'number',minimum:-12,maximum:12},performance:{type:'string',maxLength:600}})},['actor_id']),
@@ -175,13 +184,13 @@ export const CloudCreative = (() => {
       current_work:{id:project.id,title:project.script?.title||project.name,revision:project.revision,format:project.format,width:project.width,height:project.height,script:{title:bounded(project.script?.title,160),body:bounded([project.script?.hook,project.script?.body,project.script?.cta].filter(Boolean).join('\n'),14000),actual_model:bounded(project.script?.generation?.model,200)},settings:Object.fromEntries([...Object.keys(SETTINGS),...Object.keys(ENUMS),...FLAGS,...TEXT_SETTINGS,'subtitle_color','presenter_actor_id'].filter(key=>key in settings).map(key=>[key,settings[key]])),
         scenes:(project.scenes||[]).map((scene,index)=>({id:scene.id,index:index+1,actor_id:scene.actor_id,text:bounded(scene.text,2000),duration:scene.duration,visible_actor_ids:scene.visible_actor_ids||scene.direction?.visible_actor_ids||[scene.actor_id],direction:Object.fromEntries(DIRECTION.filter(k=>scene.direction?.[k]||scene[k]).map(k=>[k,bounded(scene.direction?.[k]||scene[k],500)])),scene_cut:scene.direction?.scene_cut??scene.scene_cut??false,has_video:!!scene.generated_video,media_stale:!!scene.media_stale})),
         clips:clips.map(clip=>Object.fromEntries(['id','track','title','scene_id','asset_id','start','duration','trim_start','volume','enabled','font_size','x','y','scale','color'].filter(k=>k in clip).map(k=>[k,clip[k]])))},
-      actors:(context.actors||[]).map(actor=>({id:actor.id,name:actor.name,role:bounded(actor.role,160),look:bounded(actor.look,600),performance:bounded(actor.performance,300),voice:{...Object.fromEntries(['label','voiceId','model','speed','volume','pitch'].filter(k=>k in(actor.voice||{})).map(k=>[k,actor.voice[k]])),...(settings.actor_voice_overrides?.[actor.id]||{})}})),
+      actors:(context.actors||[]).map(actor=>({id:actor.id,name:actor.name,role:bounded(actor.role,160),look:bounded(settings.actor_visual_snapshots?.[actor.id]?.look??actor.look,600),...actingNotes(actor,settings),voice:{...Object.fromEntries(['label','voiceId','model','speed','volume','pitch'].filter(k=>k in(actor.voice||{})).map(k=>[k,actor.voice[k]])),...(settings.actor_voice_overrides?.[actor.id]||{})}})),
       references:ids.map(id=>{const asset=context.assets.find(item=>item.id===id);return {id:asset.id,name:bounded(asset.name,180),kind:asset.kind,duration:asset.duration||null,note:'仅元数据；没有进行视觉识别或语音转录，需按用户描述使用。'};}),
       available_audio:(context.assets||[]).filter(a=>a.kind==='audio').slice(-20).map(a=>({id:a.id,name:bounded(a.name,180),duration:a.duration})),
       versions:versions.map(item=>({id:item.id,revision:item.project_revision,label:bounded(item.label,120),title:bounded(item.snapshot?.name,160),script_excerpt:bounded(item.snapshot?.script?.body,1000)})),
       capabilities:{settings:{numeric:SETTINGS,enums:{...ENUMS,presenter_actor_id:(context.actors||[]).map(a=>a.id)},boolean:FLAGS,text:TEXT_SETTINGS,subtitle_color:'6位十六进制颜色'},operations:[
         {type:'settings',values:'仅 capabilities.settings 中的键；subtitle_y 是字幕相对默认位置的像素偏移，正数更低；format/aspect_ratio会映射到项目字段'},
-        {type:'scene',id:'实际镜头ID',values:'可修改 text、actor_id、visible_actor_ids、scene_cut（JSON布尔值）、setting/action/camera/effect_hint/blocking/interaction/shot_size/beat/setup/payoff/continuity、reference_asset_ids（本次上传的图片ID）'},
+        {type:'scene',id:'实际镜头ID',values:'可修改 text、actor_id、visible_actor_ids、scene_cut（JSON布尔值）、emotion/intensity/motivation、setting/action/camera/effect_hint/blocking/interaction/shot_size/beat/setup/payoff/continuity、reference_asset_ids（本次上传的图片ID）'},
         {type:'clip',id:'实际片段ID',values:'duration/trim_start/volume/enabled/font_size/color/x/y/scale；剪掉开头需同时减少duration'},
         {type:'reorder',scene_ids:'全部镜头ID的新排列，未删除镜头'},
         {type:'voice',actor_id:'实际演员ID',preset:'current/vivi2/wanzi3（可省略）',values:'speed 0.5–2、volume 0.5–2、pitch -12–12、performance（表演要求，不代表声音必然达到）'},
@@ -192,12 +201,20 @@ export const CloudCreative = (() => {
     if(quotes.length)payload.capabilities.operations=[{type:'quote',quote_id:'quotes中editable=true的id',replacement:'仅替换该段已核验原文，不能修改整段、其他镜头或全稿'}];
     const allowed=new Set(output_schema.properties.operations.items.oneOf.map(item=>item.properties.type.enum[0]));
     payload.capabilities.operations=payload.capabilities.operations.filter(operation=>allowed.has(operation.type));
+    if(allowed.has('scene')){
+      for(const [index,scene] of payload.current_work.scenes.entries()){
+        const direction=scenes[index].direction||{};
+        for(const key of Object.keys(actingFields()))if(direction[key]!==undefined)scene.direction[key]=direction[key];
+      }
+      payload.task+=' 调整表演用 scene 操作。按演员 performance 和 acting 区分表演习惯。emotion 取枚举，intensity 为 1–5 整数，motivation 写本句想达到的目的，action 写动作与神情，interaction 写听者的无声反应。只改表演时保留原台词和时长。';
+    }
     if(!scenes.length&&!quotes.length)payload.task+=' 当前还没有镜头，不要生成镜头 ID 或执行分镜、剪辑操作。新的文案或分镜要求交给 script，想选题用 topics。';
     if(!quotes.length)payload.task+=' next_action 的 options 可省略。严格按 output_schema 传参，不要额外传入主题、模型、提示词或任务设置。';
     if(!quotes.length&&selected?.type!=='scene'&&!payload.keep_script_unchanged){
       const format=CloudStoryCraft.requestedFormat(options);
       if(format)payload.requested_format=format;
       if(['短剧','情景剧','漫剧'].includes(format||project.format)){
+        payload.task+=' 参考每位演员的 acting 和本片 performance，在第一稿就区分语气、欲望和顾虑。用对方刚说的一句话或一个小动作引发变化，让没说话的人也在听和判断，别给所有人同一种反应。';
         payload.task+=' 写短剧时在 body 给出可直接排演的完整原稿。每句用演员姓名加冒号单独起行，场景和动作另起一行。先写人物想要的结果，让一个具体物件或数字引出分歧，在追问、反驳和选择中揭开原因，结尾回收细节。用户指定两人就只用两人，不额外安排总结者。时长随剧情分段，不要受默认30秒限制。next_action 选 script 时后续会沿用本文全文，revision_note 只说明要如何打磨。讨论或咨询仍然只回答问题。';
       }
       payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。短剧中每个主要角色须实际开口回应，不能变成单人讲解。';
@@ -209,7 +226,11 @@ export const CloudCreative = (() => {
     const safe=value=>Array.isArray(value)?value.map(safe):object(value)?Object.fromEntries(Object.entries(value).filter(([k])=>!k.startsWith('_')&&!['api_key','token','secret','credentials','path','reasoning','reasoning_content','chain_of_thought','__proto__','prototype','constructor'].includes(k)).map(([k,v])=>[k,safe(v)])):value;
     const result={...Object.fromEntries(['assistant_note','body','intent','operations','next_action'].filter(k=>k in raw).map(k=>[k,safe(raw[k])])),_generation:copy(raw._generation||{})};
     // Model-only compatibility boundary. Public API edits and apply() keep a
-    // strict boolean contract; only finite equivalent encodings are repaired.
+    // strict typed contract; only finite equivalent encodings are repaired.
+    for(const operation of Array.isArray(result.operations)?result.operations:[])if(operation?.type==='scene'&&object(operation.values)){
+      const value=operation.values.intensity;
+      if(typeof value==='string'&&/^[1-5]$/.test(value))operation.values.intensity=Number(value);
+    }
     for(const operation of Array.isArray(result.operations)?result.operations:[])if(operation?.type==='scene'&&object(operation.values)&&'scene_cut'in operation.values){const value=operation.values.scene_cut,key=typeof value==='string'?value.trim().toLowerCase():value;if([false,0,'0','false','no','否'].includes(key))operation.values.scene_cut=false;else if([true,1,'1','true','yes','是'].includes(key))operation.values.scene_cut=true;}
     // Only text plans can be reconstructed from the original request. Never
     // discard unknown media options: that might widen the requested shot range.
@@ -315,20 +336,31 @@ export const CloudCreative = (() => {
       }else if(operation.type==='scene'){
         fields(operation,['type','id','values'],'镜头修改');text(operation.id,'镜头',128);const scene=next.scenes.find(s=>s.id===operation.id);if(!scene)fail(next.scenes.length?'未匹配到当前稿的镜头，原作品未改动。请选中要改的镜头后重新发送。':'当前还没有镜头，请先生成文案和分镜，再选择要改的镜头。');
         if(selected?.type==='scene'&&selected.id!==scene.id)fail('本次只能修改选中的镜头，请重新说明范围。');
-        fields(operation.values,[...DIRECTION,'text','actor_id','visible_actor_ids','scene_cut','reference_asset_ids'],'镜头修改');
+        fields(operation.values,[...DIRECTION,...Object.keys(actingFields()),'text','actor_id','visible_actor_ids','scene_cut','reference_asset_ids'],'镜头修改');
         const before=copy(scene);scene.direction||={};
         for(const [key,value] of Object.entries(operation.values)){
           if(scriptLocked&&['text','actor_id'].includes(key))fail('你要求保留文案和台词，本次未执行这些修改。');
           if(key==='actor_id'){lookupActor(value);scene.actor_id=value;scene.direction.actor_id=value;}
           else if(key==='visible_actor_ids'){if(!Array.isArray(value)||!value.length||value.length>10||new Set(value).size!==value.length)fail('同框人物名单格式不完整。');value.forEach(lookupActor);scene.visible_actor_ids=copy(value);scene.direction.visible_actor_ids=copy(value);}
           else if(key==='reference_asset_ids'){if(!Array.isArray(value)||value.length>4||new Set(value).size!==value.length)fail('每个镜头最多使用四张参考图。');value.forEach(imageReference);scene.reference_asset_ids=copy(value);}
+          else if(key==='emotion')scene.direction.emotion=choose(value,CloudPerformance.emotions,'情绪');
+          else if(key==='intensity'){
+            if(!Number.isInteger(value))fail('表演强度须为 1 到 5 的整数。');
+            scene.direction.intensity=number(value,1,5,'表演强度');
+          }
+          else if(key==='motivation')scene.direction.motivation=text(value,'人物动机',100);
           else if(key==='scene_cut'){scene.scene_cut=bool(value,'scene_cut');scene.direction.scene_cut=value;}
           else if(key==='text'){scene.text=text(value,'台词',2000);if(!scene.text)fail('镜头台词不能为空。');scene.caption=scene.text;}
           else{scene.direction[key]=text(value,'画面要求',3000);if(['blocking','interaction','shot_size','beat','setup','payoff','continuity'].includes(key))scene[key]=value;}
         }
         scene.visible_actor_ids||=copy(scene.direction.visible_actor_ids||[scene.actor_id]);if(!scene.visible_actor_ids.includes(scene.actor_id))fail('同框人物中需要保留当前说话的人。');
         scene.direction.visible_actor_ids=copy(scene.visible_actor_ids);scene.direction.actor_id=scene.actor_id;
-        if(!same(before,scene)){scene.prompt=[scene.direction.setting,scene.direction.action,scene.direction.camera,CloudStoryCraft.directionPrompt(scene.direction)].filter(Boolean).join('。');touchedScenes.add(scene.id);changes.push(`已调整${sceneLabel(scene.id)}${scene.visible_actor_ids.length>1?'，安排人物同框':''}`);}
+        if(!same(before,scene)){
+          // Emotion changes have a separate prompt channel. Keep a director's
+          // existing camera or art instructions intact for performance edits.
+          if(Object.keys(operation.values).some(key=>!Object.hasOwn(actingFields(),key)))scene.prompt=[scene.direction.setting,scene.direction.action,scene.direction.camera,CloudStoryCraft.directionPrompt(scene.direction)].filter(Boolean).join('。');
+          touchedScenes.add(scene.id);changes.push(`已调整${sceneLabel(scene.id)}${scene.visible_actor_ids.length>1?'，安排人物同框':''}`);
+        }
       }else if(operation.type==='voice'){
         fields(operation,['type','actor_id','preset','values'],'声音修改');const actor=lookupActor(operation.actor_id);if(selected?.type==='actor'&&selected.id!==actor.id)fail('本次修改的人物与选中人物不一致。');
         fields(operation.values||{},['speed','volume','pitch','performance'],'声音修改');const previous=actorFor(next,actor),voice=copy(previous.voice||{});
@@ -398,5 +430,5 @@ export const CloudCreative = (() => {
     const scopedReply=changes.length&&scopedIds.size?(quotes.length?changes.join('；')+'。'+(quoteEdits.some(edit=>edit.replacement)?'\n\n'+quoteEdits.map(edit=>edit.replacement).filter(Boolean).join('\n\n'):''):selectedTextChanged?`第 ${selected.scene_index} 个镜头的台词已更新：\n\n${selectedScene.text}`:`第 ${selected.scene_index} 个镜头已按这条要求更新。`):body;
     return {reply:scopedReply,assistant_note:note,changes:[...new Set(changes)].filter(Boolean),next_action:action||null,...(scopedIds.size?{applied_scope:{scene_ids:[...scopedIds],scene_indexes:[...scopedIds].map(id=>project.scenes.findIndex(scene=>scene.id===id)+1),quote_ids:quoteEdits.map(edit=>edit.id)}}:{}),...(restoredVersion?{restored_version_id:restoredVersion}:{}),...(Object.keys(patch).length?{project_patch:patch}:{})};
   }
-  return {SYSTEM,request,apply,responseSnapshot,actorFor,captions,readOnly,permitsMedia,quoteShape,resolveQuotes,publicQuotes};
+  return {SYSTEM,request,apply,responseSnapshot,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,quoteShape,resolveQuotes,publicQuotes};
 })();

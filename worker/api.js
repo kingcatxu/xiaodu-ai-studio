@@ -3,6 +3,7 @@ import { CloudJobs } from './jobs.js';
 import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
 import { CloudAppearance } from './appearance.js';
+import { CloudPerformance } from './performance.js';
 import { BRAND_PROFILE } from './brand-profile.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudStoryCraft } from './story-craft.js';
@@ -65,9 +66,10 @@ export const CloudAPI = (() => {
     if (collection === 'projects' && value.deleted_at && !includeDeleted) fail(410, '作品已移入已删除，请先恢复后再操作。');
     return value;
   }
+  const actorPresentation=actor=>({...actor,acting_profile:CloudPerformance.profile(actor.id)});
   async function projectPresentation(env, project) {
-    const [enriched,conversation]=await Promise.all([CloudWorkflow.enrich(project),CloudDB.get(env,'conversation_metadata',project.id)]);
-    return {...enriched,...CloudDB.conversationFields(conversation)};
+    const [enriched,conversation,actors]=await Promise.all([CloudWorkflow.enrich(project),CloudDB.get(env,'conversation_metadata',project.id),CloudDB.list(env,'actors')]);
+    return {...CloudJobs.withPerformance(enriched,actors),...CloudDB.conversationFields(conversation)};
   }
   async function projectListPresentation(env, projects) {
     const conversations=new Map((await CloudDB.list(env,'conversation_metadata')).map(row=>[row.project_id||row.id,row]));
@@ -159,6 +161,9 @@ export const CloudAPI = (() => {
             if(source.visible_actor_ids&&!source.visible_actor_ids.includes(item.actor_id))fail(400,'当前发言人须包含在本镜可见演员中。');
             for(const key of ['blocking','interaction','shot_size','beat','setup','payoff','continuity','setting','action','camera','effect_hint'])if(key in source)text(source[key],`镜头 ${key}`,3000);
             if('scene_cut' in source&&typeof source.scene_cut!=='boolean')fail(400,'换场标记须为布尔值。');
+            if('emotion' in source&&!CloudPerformance.emotions.includes(source.emotion))fail(400,'请选择有效的表演情绪。');
+            if('intensity' in source)number(source.intensity,'情绪强度',1,5,true);
+            if('motivation' in source)text(source.motivation,'人物动机',100);
           }
         }
         else {
@@ -223,7 +228,7 @@ export const CloudAPI = (() => {
     const id='project_brand_'+Array.from(hash).slice(0,16).map(v=>v.toString(16).padStart(2,'0')).join('');
     const previous=await CloudDB.get(env,'projects',id);if(previous){if(previous.deleted_at)fail(410,'本次创建的品牌作品已移入已删除，请先恢复或重新创建。');return previous;}
     const lines=['这里是深圳市子都信息咨询有限公司。','我们提供财税代理和工商代办服务。','经营遇到难题，别让专业问题绕着你。','我是小都，把财税讲明白，让经营少走弯路。'];
-    return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'',body:lines.map(line=>'小都：'+line).join('\n'),cta:'',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，精致中国数字漫剧风格，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与漫剧身份',effect_hint:index===3?'蓝色 Logo 小署名与自然留白收尾':'自然光与稳定构图，保留人物和环境空间',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人漫剧口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。品牌定位：把财税讲明白，让经营少走弯路。专业准确是底线，表达顺序服从观众理解；不强制固定开场和关注口播。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:false,brand_motto:false}}, {idempotentId:id});
+    return newProject(env,{name:'EP000｜小都说财税 · 品牌介绍',format:'口播',script:{title:'小都说财税 · 品牌介绍',hook:'',body:lines.map(line=>'小都：'+line).join('\n'),cta:'',mode:'manual',source_ids:[],notes:'来自漫剧启动包 EP000 的企业品牌草稿，结合用户提供的公司正式名称调整；非模型生成，无具体税法结论。',scene_directions:lines.map((line,index)=>({line:index+1,actor_id:'xiaodu',setting:'简洁的现代咨询办公室，按本作品的小都形象统一材质与光影，背景留白',action:index===0?'小都正面半身微笑介绍，手自然放下，左胸蓝色工服标识可见':'小都保持正面半身，用轻微点头和有限手势解释，手不遮挡左胸蓝色工服标识',camera:'稳定正面半身，保持同一机位与角色身份',effect_hint:index===3?'蓝色 Logo 小署名与自然留白收尾':'自然光与稳定构图，保留人物和环境空间',source:'brand_template'}))},settings:{content_type:'brand_intro',content_region:'national',brand_profile_version:BRAND_PROFILE.version||'1.0.0',template_id:'EP000',template_source:'starter_v0.1_adapted',production_brief:'深圳市子都信息咨询有限公司旗下“小都说财税”品牌介绍。仅小都单人口播，专业亲和、说人话。主营财税代理、工商代办；不增加未经核实的资质、税率、优惠或保证。品牌定位：把财税讲明白，让经营少走弯路。专业准确是底线，表达顺序服从观众理解；不强制固定开场和关注口播。',planned_duration:30,casting_mode:'auto',effects_style:'subtle',brand_ai_label:false,brand_motto:false}}, {idempotentId:id});
   }
   function validateTopic(value, partial = false) {
     allowed(value, new Set(['title', 'angle', 'format', 'audience', 'status', 'source_ids', 'editorial_brief']), '未知选题字段。');
@@ -397,7 +402,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.6',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.7',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -420,7 +425,9 @@ export const CloudAPI = (() => {
       state.versions = state.project ? state.versions.filter(row => row.project_id === state.project.id) : [];
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
       state.brand_profile = await brandProfile(env);
-      if(state.project)state.project=await CloudWorkflow.enrich(state.project);
+      state.acting_emotions=CloudPerformance.emotions;
+      state.actors=state.actors.map(actorPresentation);
+      if(state.project)state.project=CloudJobs.withPerformance(await CloudWorkflow.enrich(state.project),state.actors);
       state.jobs=state.jobs.map(job=>job.result?{...job,result:{...job.result,stale:Boolean(job.result.stale||state.project&&job.project_id===state.project.id&&job.result.output_revision&&job.result.output_revision!==state.project.revision)}}:job);
       return json(state);
     }
@@ -665,9 +672,9 @@ export const CloudAPI = (() => {
       const results=await env.DB.batch([insert,update]);if(results[0].meta?.changes!==1||results[1].meta?.changes!==1)fail(409,'审核过程中项目已更新，请重新审核。');
       return json(review);
     }
-    if(path==='/api/actors'&&method==='GET')return json(await CloudDB.list(env,'actors'));
+    if(path==='/api/actors'&&method==='GET')return json((await CloudDB.list(env,'actors')).map(actorPresentation));
     match=/^\/api\/actors\/([^/]+)\/appearance$/.exec(path);
-    if(match&&method==='POST')return json(await CloudAppearance.activate(env,CloudDB,match[1],await body(request)));
+    if(match&&method==='POST')return json(actorPresentation(await CloudAppearance.activate(env,CloudDB,match[1],await body(request))));
     match=/^\/api\/actors\/([^/]+)$/.exec(path);
     if(match&&method==='PATCH') {
       const payload=await body(request),actor=await get(env,'actors',match[1]);
@@ -697,7 +704,7 @@ export const CloudAPI = (() => {
       // The connection test uses XiaoDu. An old successful voice/model test
       // cannot validate a newly selected voice; keep saved media untouched.
       if(actor.id==='xiaodu'&&voiceChanged)statements.push(env.DB.prepare("DELETE FROM records WHERE collection='settings_verification' AND id='tts'"));
-      await CloudDB.invalidateAffected(env,{actor_id:actor.id},statements);return json(updated);
+      await CloudDB.invalidateAffected(env,{actor_id:actor.id},statements);return json(actorPresentation(updated));
     }
     if(path==='/api/assets'&&method==='GET')return json(await CloudDB.list(env,'assets'));
     if(path==='/api/assets/upload'&&method==='POST')return upload(request,env);

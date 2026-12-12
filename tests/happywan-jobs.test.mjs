@@ -76,8 +76,8 @@ test('B generation binds each actor and complete dialogue, keeps native audio an
   let job=await call(env,'/api/jobs',{project_id:project.id,kind:'pipeline',options:{video_engine:'happywan',happywan_mode:'audio_track',video:true,voice:true,render:false}});
   assert.deepEqual(job.steps.map(s=>s.kind),['voice','video','assemble']);job=await drive(env,job);assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(seen.polls,1);assert.equal(seen.speech||0,0);
   assert.equal(seen.input.media.filter(m=>m.type==='reference_image').length,2);assert.equal(seen.input.media.filter(m=>m.type==='reference_audio').length,4);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);
-  assert.match(seen.input.prompt,/固定形象设定：小都是.*成年女性动漫栏目主持/);
-  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_comic_v5','portrait_owner_urban_v3']);
+  assert.match(seen.input.prompt,/固定形象设定：小都.*三维动画/);
+  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_cinema_v6','portrait_owner_urban_v3']);
   const output=await CloudDB.get(env,'projects',project.id),video=output.clips.filter(c=>c.track==='video');
   assert.equal(video.length,1);assert.equal(video[0].native_audio,true);assert.equal(video[0].volume,1);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);
   assert.ok(output.clips.filter(c=>c.track==='text').every(c=>!c.enabled&&c.timing_source==='script_estimate'));assert.equal(output.settings.auto_caption,false);assert.equal(output.settings.caption_timing,'estimated');
@@ -109,7 +109,7 @@ test('queued production keeps its selected appearance when the live actor change
 
 test('human XiaoDu production submits its frozen v4 image and fixed dialogue after the live actor switches back to bear v3',async t=>{
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
-  await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_human_v4',expected_active_id:'xiaodu_comic_v5'});
+  await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_human_v4',expected_active_id:'xiaodu_cinema_v6'});
   const human=await CloudDB.get(env,'actors','xiaodu');
   assert.equal(human.active_visual_version_id,'xiaodu_human_v4');
   const images=[
@@ -155,7 +155,7 @@ test('empty drafts freeze all auto candidates while a single actor remains a man
     assert.deepEqual(Object.keys(saved._draft.settings.actor_visual_snapshots).sort(),[...ids].sort());
     assert.equal(saved.options.casting_mode,index?'manual':'auto');
     if(!index)assert.equal(saved.options.actor_ids,undefined);
-    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,id==='xiaodu'?'xiaodu_comic_v5':`${id}_urban_v3`);
+    for(const id of ids)assert.equal(saved._draft.settings.actor_visual_snapshots[id].visual_version_id,(await CloudDB.get(env,'actors',id)).active_visual_version_id);
   }
 });
 

@@ -316,6 +316,11 @@ export const CloudProviders = (() => {
       profile.adapter='doubao-tts-v2-unidirectional';profile.resource_id='seed-tts-2.0';profile.language_code='zh-cn';
       profile.audio_params={...profile.output_format,speech_rate:Math.round((profile.voice_settings.speed-1)*100),loudness_rate:Math.round((profile.voice_settings.volume-1)*100),enable_subtitle:profile.enable_subtitle};
       profile.additions={explicit_language:'zh-cn',post_process:{pitch:profile.voice_settings.pitch},...(silence>0?{silence_duration:silence}:{})};
+      // TTS 2.0 system voices accept a separate style instruction. Limit it
+      // to the supported catalogue entry, never a cloned or custom speaker.
+      if(voiceId===tts2Voice.id&&typeof options.tone==='string'&&options.tone.trim()){
+        profile.additions.context_texts=[options.tone.trim().slice(0,100)];
+      }
       // Official TTS 2.0 additions.pronunciation_dict: exact brand words only.
       // This profile participates in the audio cache hash; captions keep their
       // original spelling, and unrelated occurrences of 都 are never replaced.
@@ -367,8 +372,8 @@ export const CloudProviders = (() => {
     const bytes=new Uint8Array(total);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length;}
     return {bytes,mime:'audio/mpeg',duration,duration_source:duration?'provider_alignment':null,alignment,model:profile.model,voice_id:profile.voice_id,usage,request_id,final:true};
   }
-  async function speech(config,{text,actor,silence_duration},env={}){
-    const profile=speechProfile(config,actor,env,{silence_duration}),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
+  async function speech(config,{text,actor,silence_duration,tone},env={}){
+    const profile=speechProfile(config,actor,env,{silence_duration,tone}),{voice_id:voiceId,model,language_code,output_format,voice_settings,enable_subtitle}=profile;
     base('tts',config,env);const endpoint=profile.service_url,v2=profile.adapter==='doubao-tts-v2-unidirectional';
     if(typeof text!=='string'||!text.trim()||text.length>10000)fail('单段配音文本须为 1–10000 字符。');
     const requested=crypto.randomUUID(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);

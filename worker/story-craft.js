@@ -63,7 +63,7 @@ export const CloudStoryCraft = (() => {
     const opening=requestedOpening==='auto'?(type==='brand_intro'?'brand_intro':format==='口播'||type==='knowledge_explainer'?'question':'cold_open'):requestedOpening;
     const ending=requestedEnding==='auto'?(format==='口播'||type!=='business_story'?'soft_cta':format==='小故事'?'reflection':'payoff'):requestedEnding;
     const formatDirection=type==='knowledge_explainer'?'表现方式只决定画面语言，内容仍以解释一个具体问题为目标；给出有依据的答案，在观众需要时说明影响结论的适用条件，不另编剧情。':type==='brand_intro'?'表现方式服务真实品牌介绍，人物与场景克制自然，不增加虚构客户或戏剧冲突。':{
-      '漫剧':'首画面给关系、动作或物件线索；镜头组保留人物反应与空间关系，漫画表达服务故事，不以角色轮流头像充当分镜。',
+      '漫剧':'首画面给关系、动作或物件线索。沿用本片演员的参考画风，镜头组保留人物反应与空间关系，通过视线、姿态和动作停顿表现潜台词，避免轮流展示头像。',
       '短剧':'从正在发生的冲突切入，建立谁要什么、谁挡住了谁；用关系镜头、动作和必要特写完成因果与转折。',
       '情景剧':'先建立共同空间和人物关系，在一件日常小事中呈现目标冲突、递进与回应；保留接话、听话和动作反应。',
       '口播':'用观众具体问题或可验证的反常识点开场，清楚交付一个价值；允许单人，以有用的结论或轻提醒收束。',

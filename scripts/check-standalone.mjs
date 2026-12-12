@@ -34,7 +34,7 @@ async function login(password){
 try{
   await start();
   assert.equal((await call('/')).status,303);
-  for(const path of ['/api/bootstrap','/app.js','/media/seed/actors/xiaodu-comic-v5.webp'])assert.equal((await call(path)).status,401);
+  for(const path of ['/api/bootstrap','/app.js','/media/seed/actors/xiaodu-comic-v5.webp','/media/seed/actors/xiaodu-cinema-v6.png'])assert.equal((await call(path)).status,401);
   assert.equal((await form('/account/login',{username:'xiaodu',password:'wrong'})).status,401);
   await login(initial);
   assert.equal((await call('/account')).headers.get('location'),'/');

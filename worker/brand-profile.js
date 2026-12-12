@@ -92,11 +92,11 @@ export const BRAND_PROFILE=freezeBrandValue({
   bookends:{mode:'adaptive',opening_strategy:'auto',ending_strategy:'auto',fixed_dialogue:false},
   legacy_bookends:{intro:'大家好，我是小都。',outro:'关注小都，企业经营不迷路。'},
   visual:{
-    direction:'refined_chinese_digital_comic',
+    direction:'project_actor_references',
     asset_status:'candidate_not_approved',
     logo_url:'/brand/logo.webp',
     logo_anchor:'wearer_left_chest',
-    rules:['沿用当前已配置的漫剧参考资产及角色版本，不回退到旧写实形象。','工服使用原蓝色公司 Logo，保持图形和颜色，不镜像；画面角落水印不能代替佩戴者左胸 Logo。','Logo 跟踪、成片人物一致性与素材定稿需要真实检查，不能仅凭提示词标为通过。']
+    rules:['沿用作品锁定的演员版本与造型。同框统一头身比例、光源和材质，保持每位角色的年龄与辨识度。','工服使用原蓝色公司 Logo，保持图形和颜色，不镜像；画面角落水印不能代替佩戴者左胸 Logo。','Logo 跟踪、成片人物一致性与素材定稿需要真实检查，不能仅凭提示词标为通过。']
   },
   presentation:{
     version:3,
