@@ -25,8 +25,9 @@ test('only the two brand words receive pronunciation entries and original booken
   assert.deepEqual(BRAND_PRONUNCIATION,{version:'zidu-brand-v1',tone:['小都/(xiao3)(du1)','子都/(zi3)(du1)']});
   assert.equal(BRAND_PROFILE.brand.pronunciation.display,'xiǎo dū');
   assert.equal(BRAND_PROFILE.brand.pronunciation.pinyin,'xiao3 du1');
-  assert.equal(BRAND_PROFILE.bookends.intro,'大家好，我是小都。');
-  assert.equal(BRAND_PROFILE.bookends.outro,'关注小都，企业经营不迷路。');
+  assert.deepEqual(BRAND_PROFILE.bookends,{mode:'adaptive',opening_strategy:'auto',ending_strategy:'auto',fixed_dialogue:false});
+  assert.equal(BRAND_PROFILE.legacy_bookends.intro,'大家好，我是小都。');
+  assert.equal(BRAND_PROFILE.legacy_bookends.outro,'关注小都，企业经营不迷路。');
   assert.ok(!BRAND_PRONUNCIATION.tone.some(term=>term.startsWith('都/')));
   assert.ok(Object.values(BRAND_PROFILE.bookends).every(line=>!/[a-z0-9]/i.test(line)),'pronunciation annotation must not enter mandatory spoken text');
 });
@@ -71,8 +72,8 @@ test('director brand context has adaptive endings while legacy context preserves
   assert.ok(!fresh.writing_rules.join('').includes('先说条件，再说财税'));
   assert.match(modern.writing_rules.join(''),/不强加固定问好或关注口播/);
   assert.ok(!modern.writing_rules.join('').includes('原固定片头片尾保留'));
-  assert.equal(legacy.bookends.intro,BRAND_PROFILE.bookends.intro);
-  assert.equal(legacy.bookends.outro,BRAND_PROFILE.bookends.outro);
+  assert.equal(legacy.bookends.intro,BRAND_PROFILE.legacy_bookends.intro);
+  assert.equal(legacy.bookends.outro,BRAND_PROFILE.legacy_bookends.outro);
   assert.match(legacy.writing_rules.join(''),/旧稿已有的首尾对白保留为自然表演/);
   assert.match(legacy.writing_rules.join(''),/不额外追加/);
 });
