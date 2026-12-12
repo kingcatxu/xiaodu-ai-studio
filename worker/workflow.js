@@ -28,7 +28,7 @@ export const CloudWorkflow = (() => {
   function input(project, stage) {
     const settings=project.settings || {}, script=project.script || {};
     const story={name:project.name,format:project.format,topic_id:project.topic_id || null,
-      settings:{...Object.fromEntries(['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].map(key => [key, settings[key]])),...(settings.editorial_brief?{editorial_brief:settings.editorial_brief}:{})},
+      settings:{...Object.fromEntries(['production_brief','business_goal','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].map(key => [key, settings[key]])),...(settings.editorial_brief?{editorial_brief:settings.editorial_brief}:{})},
       script:Object.fromEntries(['title','hook','body','cta','source_ids','story_design','casting'].map(key => [key, script[key]]))};
     if(stage==='script')return story;
     const cast=new Set((project.scenes||[]).flatMap(scene=>[scene.actor_id,...(scene.visible_actor_ids||scene.direction?.visible_actor_ids||[])]));
@@ -55,7 +55,7 @@ export const CloudWorkflow = (() => {
       const ready=stage==='script' ? Boolean([project.script?.hook,project.script?.body,project.script?.cta].some(Boolean) || project.scenes?.length)
         : stage==='storyboard' ? Boolean(project.scenes?.length) : Boolean(project.clips?.some(clip => clip.track==='video' && clip.enabled!==false));
       const decision=approvals[stage], matches=decision?.fingerprint===await fingerprint(project,stage);
-      stages[stage]={status:!ready?'empty':decision?.status==='approved'?(matches?'approved':'stale'):'pending',approved_at:matches?decision?.approved_at:null,note:decision?.note || ''};
+      stages[stage]={status:!ready?'empty':decision?.status==='approved'?(matches?'approved':'stale'):'pending',approved_at:matches?decision?.approved_at:null,note:decision?.note || '',...(decision?.mode?{mode:decision.mode}:{})};
     }
     if(project.settings?.script_needs_rewrite){stages.script.status='stale';stages.storyboard.status='stale';stages.final.status='stale';}
     if(stages.script.status!=='approved' && stages.storyboard.status==='approved')stages.storyboard.status='stale';

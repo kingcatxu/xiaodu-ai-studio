@@ -224,3 +224,38 @@ test('supplied malformed editorial proposals fail before any topic persistence',
     catches(()=>validateTopicBatch(raw),/创作提案/);
   }
 });
+
+const simpleTalkOptions={creator_mode:'simple',format:'口播',content_type:'business_story',count:3};
+function simpleQuestions(){return [
+  topic('第一次找代理记账，先问服务边界','给刚开公司的老板讲一次咨询前的准备：先列出自己实际需要谁做什么，再确认交接、沟通与服务范围。用一张服务事项纸作展示，不许诺特定价格或办理结果。','finance','新老板不知道怎样与服务方把问题说清楚','discovery','choice_question'),
+  topic('一张截图，为什么又被追问三遍','用付款截图说明只有金额难以还原业务经过。小都依次示范怎样说清交易对方、用途和时间，帮助经营者减少反复沟通；不把例子包装为真实客户案例。','finance','新老板不知道怎样与服务方把问题说清楚','discovery','object_clue'),
+  topic('每月交接资料，先给双方约一个时间','围绕月末临时翻找资料的日常困扰，讲清建立固定交接时间与负责人的用处。将便签上的“有空发你”改为明确约定，只分享组织思路，不编法定期限。','finance','新老板不知道怎样与服务方把问题说清楚','discovery','object_clue')
+].map(item=>({...item,format:'口播',cast_hint:['小都']}));}
+
+test('simple talking-head topics ask for useful customer questions without forced plot structures or actors',()=>{
+  const request=buildTopicRequest({}, {...simpleTalkOptions,business_goal:'让刚开公司的老板愿意咨询',angle:'新老板与会计沟通'});
+  assert.equal(request.count,3);assert.equal(request.creator_mode,'simple');assert.equal(request.business_goal,'让刚开公司的老板愿意咨询');assert.equal(request.preferred_format,'口播');
+  assert.match(request.task,/实用短视频选题/);assert.match(request.task,/conflict 表示观众的疑问/);assert.match(request.simple_creator_brief,/不安排问答配角/);
+  assert.match(request.diversity_requirements.business_axes,/不要求跨业务轴/);assert.match(request.diversity_requirements.story_structures,/不要求四种剧情结构/);
+  assert.match(request.diversity_requirements.opening_styles,/2 种开场方式/);assert.match(request.diversity_requirements.cast,/只填小都/);
+  assert.match(TOPIC_SYSTEM_PROMPT,/简洁口播例外/);assert.match(TOPIC_SYSTEM_PROMPT,/具体财税政策结论仍须依据/);
+  const story=buildTopicRequest({}, {...simpleTalkOptions,format:'小故事'});assert.match(story.task,/不同剧情冲突的经营故事/);assert.match(story.diversity_requirements.story_structures,/3 种故事结构/);
+  const knowledge=buildTopicRequest({}, {...simpleTalkOptions,content_type:'knowledge_explainer'});assert.match(knowledge.task,/真实依据/);assert.equal(knowledge.brand_context.evidence_policy.require_evidence_package,true);
+});
+
+test('three simple topics in one domain can share an organization and customer focus while offering distinct useful answers',()=>{
+  const raw=simpleQuestions(),result=validateTopicBatch(raw,{},simpleTalkOptions);
+  assert.equal(result.length,3);assert.equal(new Set(result.map(item=>item.category)).size,1);assert.equal(new Set(result.map(item=>item.story_structure)).size,1);
+  assert.equal(new Set(result.map(item=>item.conflict)).size,1);assert.ok(result.every(item=>item.format==='口播'&&item.cast_hint.length===1&&item.cast_hint[0]==='小都'));
+  const callerFormat=raw.map(item=>({...item,format:'情景剧',cast_hint:['店主','会计']}));
+  assert.ok(validateTopicBatch(callerFormat,{},simpleTalkOptions).every(item=>item.format==='口播'&&item.cast_hint.join()==='小都'),'Caller-selected single-host presentation remains authoritative');
+  catches(()=>validateTopicBatch(raw,{}, {...simpleTalkOptions,creator_mode:'advanced'}),/业务处境重复|故事结构/);
+});
+
+test('simple topic validation still rejects repeated content, made-up references and one repeated opening',()=>{
+  const duplicate=simpleQuestions();duplicate[1].title=duplicate[0].title;catches(()=>validateTopicBatch(duplicate,{},simpleTalkOptions),/第 1、2 条/);
+  const sameAngle=simpleQuestions();sameAngle[1].angle=sameAngle[0].angle;catches(()=>validateTopicBatch(sameAngle,{},simpleTalkOptions),/第 1、2 条/);
+  const invented=simpleQuestions();invented[0].source_ids=['made-up'];catches(()=>validateTopicBatch(invented,{},simpleTalkOptions),/知识条目/);
+  const raw=simpleQuestions();catches(()=>validateTopicBatch(raw,{topics:[raw[0]]},simpleTalkOptions),/历史题目/);
+  catches(()=>validateTopicBatch(raw.map(item=>({...item,hook_type:'dialogue'})),{},simpleTalkOptions),/开场方式/);
+});

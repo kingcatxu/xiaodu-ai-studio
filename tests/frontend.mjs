@@ -37,7 +37,7 @@ function environment(){
   vm.runInContext(`
     state.project={id:'b_current',name:'退款对账 <script>unsafe</script>',format:'情景剧',revision:4,width:1080,height:1920,fps:25,review_status:'pending',settings:{video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false,brand_mark:true,planned_duration:30,cast_actor_ids:['xiaodu','owner']},script:{title:'退款对账',body:'小都：请核对原始记录。',source_ids:[]},scenes:[{id:'scene_1',actor_id:'xiaodu',text:'请核对原始记录。',caption:'请核对原始记录。',duration:3,audio_asset_id:'voice_1'},{id:'scene_2',actor_id:'owner',text:'我把订单与退款凭据找出来。',duration:4}],clips:[]};
     state.actors=[{id:'xiaodu',name:'小都',role:'财税顾问',portrait_url:'/media/xiaodu.png',preview_url:'/media/xiaodu.png',voice:{label:'小都参考音色',voiceId:'fixed_xiaodu',locked:true}},{id:'owner',name:'店主',role:'店铺经营者',portrait_url:'/media/owner.png',voice:{label:'店主参考音色',voiceId:'fixed_owner',locked:true}}];
-    state.projects=[state.project];state.assets=[{id:'voice_1',kind:'audio',actor_id:'xiaodu',voice_id:'fixed_xiaodu',url:'/media/voice.mp3',duration:3}];
+    state.advancedEditor=true;state.projects=[state.project];state.assets=[{id:'voice_1',kind:'audio',actor_id:'xiaodu',voice_id:'fixed_xiaodu',url:'/media/voice.mp3',duration:3}];
     state.settings={llm:{api_key_configured:true,base_url:'https://ark.cn-beijing.volces.com/api/v3',model:'text_model'},tts:{api_key_configured:true,model:'speech_model'},happywan:{api_key_configured:true,base_url:'https://workspace.cn-beijing.maas.aliyuncs.com',model:'happywan-prime'}};
     state.capabilities={llm:{configured:true,supported:true},tts:{configured:true,supported:true},happywan:{configured:true,supported:true}};
     toast=()=>{};globalThis.panels=[];showDialog=(title,body,footer='',options={})=>panels.push({title,body,footer,options});
@@ -590,6 +590,184 @@ await appearance.run(`(async()=>{const a=state.actors[0];a.active_visual_version
 assert(appearance.box.appearanceMarkup.includes('/media/classic.png')&&appearance.box.appearanceMarkup.includes('/media/urban.png')&&appearance.box.appearanceMarkup.includes('当前使用'));
 assert.equal(appearance.box.appearanceCalls.length,1);assert.equal(appearance.box.appearanceCalls[0].path,'/actors/xiaodu/appearance');assert.deepEqual(plain(appearance.box.appearanceCalls[0].data),{version_id:'urban',expected_active_id:'classic'});assert.deepEqual(appearance.box.voiceAfter,appearance.box.voiceBefore);assert.equal(appearance.box.appearanceActive,'urban');assert.equal(appearance.box.appearanceProjectRevision,4);
 console.log('Appearance: visual comparison and current version, optimistic version switch, no voice payload or project revision mutation.');
+
+const simpleView=environment();
+simpleView.run(`
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.format='口播';state.step='topic';renderCreatePage();globalThis.simpleHome=document.querySelector('#pageContent').innerHTML;
+  state.project.script={title:'第一次找代理记账',body:'小都：先问清包含哪些服务。\\n小都：再确认资料如何交接。',generation:{model:'actual-response-model'}};state.step='dialogue';renderCreatePage();globalThis.simpleCopy=document.querySelector('#pageContent').innerHTML;
+  state.project.script.body='小都：先把交付范围写明。\\n店主：好，我去和客户确认。';globalThis.multiCopy=simpleScriptMarkup();
+  globalThis.simpleError=simpleTaskMarkup({id:'old_failure',kind:'script',status:'failed',error:'scene_cut 须为布尔值。'});
+  globalThis.quotaError=simpleTaskMarkup({id:'quota',kind:'script',status:'failed',error:'模型额度不足，请充值。'});
+`);
+assert.equal((simpleView.box.simpleHome.match(/<textarea\b/g)||[]).length,1,'Starting a video asks for one brief, not six professional forms');
+assert.equal((simpleView.box.simpleHome.match(/role="tab"/g)||[]).length,0,'Creation stages are progress only, not required navigation');
+assert(simpleView.box.simpleHome.includes('id="simpleChatForm"')&&simpleView.box.simpleHome.includes('id="simpleResultContent"'));
+for(const phrase of ['说需求','看文案','出视频','高级编辑'])assert(simpleView.box.simpleHome.includes(phrase));
+for(const phrase of ['editorial_brief','剧情节拍','角色对白','人工确认','因果','故事质量检查'])assert(!simpleView.box.simpleHome.includes(phrase));
+assert(!simpleView.box.simpleCopy.includes('小都：')&&!simpleView.box.simpleCopy.includes('data-dialogue-field'));
+assert(simpleView.box.simpleCopy.includes('actual-response-model')&&simpleView.box.simpleCopy.includes('下次生成：text_model'));
+assert(simpleView.box.multiCopy.includes('simple-speaker">小都')&&simpleView.box.multiCopy.includes('simple-speaker">店主'));
+assert(!simpleView.box.simpleError.split('<details')[0].includes('scene_cut'));
+assert(simpleView.box.simpleError.includes('现在可以重新生成')&&simpleView.box.quotaError.includes('模型额度不足'));
+console.log('Simple creation: three stages, one brief field, readable single-speaker copy, actual/configured model distinction and actionable failure text.');
+
+simpleView.run(`
+  state.step='topic';state.jobs=[];state.topics=[{id:'global_old',title:'全库历史选题不应出现',angle:'内部要求'}];globalThis.initialTopics=simpleTopicsMarkup();
+  state.jobs=[{id:'own_batch',kind:'topics',status:'completed',project_id:state.project.id,created_at:'2026-12-12T10:00:00Z',options:{creator_mode:'simple'},result:{topics:[{id:'new_topic',title:'新的实用问题',angle:'内部要求不展示',editorial_brief:{viewer_question:'需要先问清什么？'}}]}},{id:'foreign_batch',kind:'topics',status:'completed',project_id:'other',created_at:'2026-12-12T11:00:00Z',options:{creator_mode:'simple'},result:{topics:[{id:'foreign',title:'另一个项目不应出现'}]}}];globalThis.ownTopics=simpleTopicsMarkup();
+`);
+assert.equal(simpleView.box.initialTopics,'');assert(simpleView.box.ownTopics.includes('新的实用问题')&&simpleView.box.ownTopics.includes('需要先问清什么？'));assert(!simpleView.box.ownTopics.includes('内部要求')&&!simpleView.box.ownTopics.includes('另一个项目'));
+console.log('Simple topic suggestions are restricted to this project’s latest generated batch; global history and director instructions stay out.');
+
+
+const simpleRevision=environment();
+await simpleRevision.run(`(async()=>{
+  state.advancedEditor=false;state.step='dialogue';state.project.format='口播';state.project.settings={...state.project.settings,story_workflow_version:2,content_type:'knowledge_explainer',production_brief:'第一次找代理记账应该先问清什么'};
+  queueSave=()=>{};saveNow=async()=>{state.dirty=false;};renderEditor=()=>{};globalThis.simpleRequests=[];
+  submitJob=async(kind,options)=>{simpleRequests.push({kind,options});return {id:'simple_rewrite',kind,project_id:state.project.id,steps:[{kind:'script'},{kind:'storyboard'}]};};
+  await simpleWriteScript('更像平时说话，少一些套话');globalThis.savedBrief=state.project.settings.production_brief;
+  await handleSimpleAction('simple-example',{dataset:{id:'2'}});await handleSimpleAction('simple-example',{dataset:{id:'0'}});globalThis.afterExamples={type:state.project.settings.content_type,format:state.project.format};
+})()`);
+assert.equal(simpleRevision.box.simpleRequests.length,1);
+assert.equal(simpleRevision.box.simpleRequests[0].options.revision_note,'更像平时说话，少一些套话');
+assert.equal(simpleRevision.box.simpleRequests[0].options.angle,'第一次找代理记账应该先问清什么');
+assert.equal(simpleRevision.box.simpleRequests[0].options.content_type,'business_story');
+assert.equal(simpleRevision.box.savedBrief,'第一次找代理记账应该先问清什么');
+assert.deepEqual(plain(simpleRevision.box.afterExamples),{type:'business_story',format:'口播'});
+console.log('Simple revisions preserve the original brief, carry feedback separately, and explicit examples reset the intended content kind.');
+
+const simpleLegacy=environment();
+await simpleLegacy.run(`(async()=>{
+  state.advancedEditor=false;state.step='topic';document.querySelector('#simpleBrief').value='我刚写的新想法不能丢';queueSave=()=>{};saveNow=async()=>{};
+  forkToB=async()=>{state.project={...clone(state.project),id:'new_copy',settings:{...state.project.settings,story_workflow_version:2}};state.step='dialogue';return state.project;};
+  await ensureSimpleProject();globalThis.legacyBrief=state.project.settings.production_brief;globalThis.legacyCreator=state.project.settings.creator_mode;
+})()`);
+assert.equal(simpleLegacy.box.legacyBrief,'我刚写的新想法不能丢');assert.equal(simpleLegacy.box.legacyCreator,'simple');
+console.log('Simple historical editing: the one-line brief survives automatic safe copying into an editable project.');
+
+const simplePrepareRace=environment();
+await simplePrepareRace.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.settings.script_needs_rewrite=false;
+  globalThis.paidSubmissions=0;globalThis.closedSimpleAudio=0;globalThis.preparedPayload=null;
+  ensureSimpleProject=async()=>{};saveNow=async()=>{};preparePipelineAudio=()=>({state:'running',close:async()=>{closedSimpleAudio++;}});
+  submitJob=async()=>{paidSubmissions++;};api=async(path,options)=>{preparedPayload=options.data;state.changeSeq++;state.dirty=true;return clone(state.project);};
+  try{await simpleGenerateVideo();}catch(error){globalThis.prepareRaceError=error.message;}
+})()`);
+assert.deepEqual(plain(simplePrepareRace.box.preparedPayload),{expected_revision:4,accept_script:true,delegate_visuals:true});
+assert.match(simplePrepareRace.box.prepareRaceError,/作品已切换或更新/);assert.equal(simplePrepareRace.box.paidSubmissions,0);assert.equal(simplePrepareRace.box.closedSimpleAudio,1);
+console.log('Simple production: user delegates visuals explicitly; edits during confirmation stop generation before a paid task is submitted.');
+
+const simpleExport=environment();
+await simpleExport.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.clips=[{id:'video_clip',track:'video',asset_id:'video_asset',scene_id:'scene_1',enabled:true,start:0,duration:3}];state.assets.push({id:'video_asset',kind:'video',url:'/media/simple.mp4'});
+  const done={id:'simple_done',kind:'video',status:'completed',project_id:state.project.id,result:{output_revision:4}};state.jobs=[done];
+  globalThis.simpleMatches=[simpleExportMatches(done),simpleExportMatches({...done,result:{output_revision:3}}),simpleExportMatches({...done,result:{output_revision:4,stale:true}}),simpleExportMatches({...done,project_id:'other'})];
+  state.simpleExportJobs.add(done.id);state.pipelineAudio.set(done.id,{state:'running',close:async()=>{}});globalThis.simpleExports=[];refreshState=async()=>{};renderEditor=()=>{};startBrowserExport=async options=>{simpleExports.push(options);};
+  await Promise.all([maybeSimpleAutoExport(),maybeSimpleAutoExport()]);globalThis.simpleIntentCount=state.simpleExportJobs.size;
+  state.simpleExportJobs.add(done.id);state.project.revision=5;await maybeSimpleAutoExport();globalThis.simpleExportsAfterChange=simpleExports.length;
+})()`);
+assert.deepEqual(Array.from(simpleExport.box.simpleMatches),[true,false,false,false]);
+assert.equal(simpleExport.box.simpleExports.length,1);assert.equal(simpleExport.box.simpleIntentCount,0);assert.equal(simpleExport.box.simpleExportsAfterChange,1);
+assert.equal(simpleExport.box.simpleExports[0].engine,'frame');assert.equal(simpleExport.box.simpleExports[0].source_job_id,undefined);
+console.log('Simple automatic export: once only for the exact completed project/revision, with no duplicate export or false pipeline linkage.');
+
+const simpleRetry=environment();
+await simpleRetry.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.creator_mode='simple';state.project.settings.story_workflow_version=2;
+  state.jobs=[{id:'video_retry',kind:'video',project_id:state.project.id,status:'failed',options:{render:false}}];globalThis.simpleDialogs=0;globalThis.retryCalls=0;renderJobsDialog=()=>simpleDialogs++;renderEditor=()=>{};advanceQueue=async()=>{};refreshState=async()=>{};
+  preparePipelineAudio=()=>({state:'running',close:async()=>{}});api=async()=>{retryCalls++;return {...state.jobs[0],status:'queued'};};
+  await Promise.all([retryJob('video_retry',{simple:true}),retryJob('video_retry',{simple:true})]);globalThis.retryExportPending=state.simpleExportJobs.has('video_retry');
+})()`);
+assert.equal(simpleRetry.box.simpleDialogs,0);assert.equal(simpleRetry.box.retryCalls,1);assert.equal(simpleRetry.box.retryExportPending,true);
+console.log('Simple retry: one recovery request, no professional task dialog, and automatic composition resumes after the retried video.');
+
+const simpleDelivery=environment();
+await simpleDelivery.run(`(async()=>{
+  state.advancedEditor=false;saveNow=async()=>{};refreshState=async()=>{};globalThis.deliveryPayloads=[];
+  globalThis.CloudExport={record:async(snapshot,options)=>{options.onProgress({progress:50,message:'内部编码诊断不显示'});return {blob:new Blob(['mock mp4']),container:'mp4',mime:'video/mp4',width:720,height:1280,fps:25,duration:3};}};
+  api=async(path,options)=>{deliveryPayloads.push({path,body:options.body});return {id:'simple_render',project_id:state.project.id,kind:'render',status:'completed',result:{video_url:'/media/final.mp4',output_revision:4}};};
+  await startBrowserExport({engine:'frame',audioContext:{state:'running',resume:async()=>{},close:async()=>{}},expected_project_id:state.project.id,expected_revision:4});
+  globalThis.deliveryPanels=panels.map(panel=>({title:panel.title,body:panel.body,footer:panel.footer}));
+})()`);
+assert.deepEqual(Array.from(simpleDelivery.box.deliveryPanels,p=>p.title),['正在合成视频','视频已保存']);
+for(const panel of simpleDelivery.box.deliveryPanels)for(const jargon of ['固定帧时间戳','HappyWan','任务记录','内部编码诊断','字幕和脚本','编码：'])assert(!(panel.body+panel.footer).includes(jargon));
+assert(simpleDelivery.box.deliveryPanels[1].footer.includes('下载视频')&&simpleDelivery.box.deliveryPanels[1].footer.includes('播放视频'));
+assert.equal(simpleDelivery.box.deliveryPayloads[0].path,'/jobs/client-render');
+assert.equal(simpleDelivery.box.deliveryPayloads[0].body.get('expected_revision'),'4');
+console.log('Simple delivery keeps the real export/upload contract while showing only progress, playback, download and return actions.');
+
+const chatRouting=environment();
+await chatRouting.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;queueSave=()=>{};ensureSimpleProject=async()=>{};refreshChatFragments=()=>{};syncChatStream=()=>{};
+  globalThis.chatCalls=[];simpleGenerateVideo=async message=>{chatCalls.push({kind:'video',message});return {id:'video',project_id:state.project.id};};simpleWriteScript=async(note,message)=>{chatCalls.push({kind:'script',note,message});return {id:'script',project_id:state.project.id};};submitJob=async(kind,options)=>{chatCalls.push({kind,options});return {id:'discussion',project_id:state.project.id};};
+  await sendChatMessage('先不要生成视频，我想再看看');await sendChatMessage('先别改，我先看看');await sendChatMessage('当前用的是什么模型？');globalThis.afterLocal=chatCalls.length;
+  for(const text of ['为什么这样开头？','这稿有什么问题？','这样有没有吸引力？','适合哪类客户？','这个稿子会不会太生硬？'])await sendChatMessage(text);
+  await sendChatMessage('更口语一点，少些套话');await sendChatMessage('按这版生成视频');
+  state.project.script={};state.project.scenes=[];await sendChatMessage('为什么找代理记账时不能只看价格？');globalThis.noDraftBrief=state.project.settings.production_brief;
+  globalThis.intents=['按这版生成视频','先别生成视频','不要生成视频，把开头改一下','生成视频之前先看看','我想生成视频，但现在不要开始'].map(chatIntent);
+})()`);
+assert.equal(chatRouting.box.afterLocal,0,'Holding generation and checking the configured model do not submit model jobs');
+assert.deepEqual(Array.from(chatRouting.box.chatCalls,c=>c.kind),['discussion','discussion','discussion','discussion','discussion','script','video','script']);
+assert.equal(chatRouting.box.noDraftBrief,'为什么找代理记账时不能只看价格？','A question-shaped initial topic is a brief, not a discussion about nonexistent copy');
+assert.deepEqual(Array.from(chatRouting.box.intents),['video','hold','script','script','script']);
+console.log('Chat intent: discussing existing copy never rewrites it; negative/ambiguous video mentions cannot authorize video generation.');
+
+const chatStream=environment();
+chatStream.run(`
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.view='create';
+  globalThis.streams=[];window.EventSource=class{constructor(url){this.url=url;this.events={};this.closed=0;streams.push(this);}addEventListener(name,handler){this.events[name]=handler;}close(){this.closed++;}};
+  state.jobs=[{id:'streamed_job',project_id:state.project.id,kind:'script',status:'running',updated_at:'2026-12-12T00:00:00Z',options:{user_message:'讲清一个实际问题'}}];
+  renderCreatePage();globalThis.wholeRenders=0;renderCreatePage=()=>wholeRenders++;refreshState=async()=>{};
+  document.querySelector('#simpleChatInput').value='我还在写下一句';state.chatDrafts[state.project.id]='我还在写下一句';
+  const messages=document.querySelector('#simpleChatMessages');messages.scrollHeight=1000;messages.clientHeight=240;messages.scrollTop=20;
+  streams[0].events.job({lastEventId:'v1-first',data:JSON.stringify({job:{...state.jobs[0],updated_at:'2026-12-12T00:00:01Z',live_preview:{phase:'streaming',title:'新的正式文案',body:'小都：先说清一个实际问题。<script>bad</script>',assistant_note:'先从客户常问的问题开始。',reasoning_content:'PRIVATE_REASONING_SHOULD_NOT_RENDER'}}})});
+  globalThis.streamingMarkup=messages.innerHTML;globalThis.inputDuringStream=document.querySelector('#simpleChatInput').value;globalThis.scrollDuringStream=messages.scrollTop;
+  streams[0].events.job({lastEventId:'v1-first',data:JSON.stringify({job:{...state.jobs[0],live_preview:{phase:'streaming',body:'错误的重复包'}}})});globalThis.afterDuplicate=messages.innerHTML;
+  streams[0].events.closed({data:JSON.stringify({status:410,message:'任务已删除'})});syncChatStream();globalThis.streamCountAfterClosed=streams.length;
+`);
+assert(chatStream.box.streamingMarkup.includes('新的正式文案')&&chatStream.box.streamingMarkup.includes('先从客户常问的问题开始'));
+assert(!chatStream.box.streamingMarkup.includes('PRIVATE_REASONING')&&!chatStream.box.streamingMarkup.includes('<script>bad</script>'));
+assert.equal(chatStream.box.inputDuringStream,'我还在写下一句');assert.equal(chatStream.box.scrollDuringStream,20);assert.equal(chatStream.box.wholeRenders,0);
+assert.equal(chatStream.box.afterDuplicate,chatStream.box.streamingMarkup);assert.equal(chatStream.box.streamCountAfterClosed,1);
+console.log('Chat SSE: real draft chunks update one conversation/result area; input, reader position and privacy survive; duplicate/closed streams do not restart tasks.');
+
+const chatContext=environment();
+await chatContext.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.settings.production_brief='给新老板讲资料交接';state.step='dialogue';queueSave=()=>{};saveNow=async()=>{};renderEditor=()=>{};
+  state.jobs=[{id:'advice',kind:'discussion',project_id:state.project.id,status:'completed',created_at:'2026-12-12T00:00:00Z',options:{user_message:'这稿的开头可以怎么改？'},result:{reply:'建议先问客户最担心什么，再说明资料交接的范围。'}}];
+  globalThis.contextRequest=null;submitJob=async(kind,options)=>{contextRequest=options;return {id:'revised',kind,project_id:state.project.id,steps:[{kind:'script'},{kind:'storyboard'}]};};
+  await simpleWriteScript('按刚才建议改','按刚才建议改');
+})()`);
+assert.equal(chatContext.box.contextRequest.angle,'给新老板讲资料交接');
+assert.equal(chatContext.box.contextRequest.conversation_context.length,2);
+assert(chatContext.box.contextRequest.conversation_context[1].content.includes('建议先问客户最担心什么'));
+console.log('Chat revision context carries the preceding discussion into “按刚才建议改” without replacing the saved topic.');
+
+const chatRefresh=environment();
+await chatRefresh.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.chatResultView='video';state.view='create';
+  state.jobs=[{id:'saved_movie',kind:'render',project_id:state.project.id,status:'completed',result:{video_url:'/media/saved.mp4',output_revision:4}}];renderSimpleCreatePage();
+  const messages=document.querySelector('#simpleChatMessages'),result=document.querySelector('#simpleResultContent'),page=document.querySelector('#pageContent'),input=document.querySelector('#simpleChatInput');messages.dataset.projectId=state.project.id;
+  input.value='下一句还没有发';input.selectionStart=4;input.selectionEnd=4;document.activeElement=input;
+  globalThis.refreshWrites={page:0,result:0,messages:0};
+  for(const [name,node] of [['page',page],['result',result],['messages',messages]]){let markup=node.innerHTML.replace(/playsinline/g,'playsinline=""');Object.defineProperty(node,'innerHTML',{get(){return markup;},set(value){refreshWrites[name]++;markup=value;},configurable:true});}
+  api=async()=>({project:clone(state.project),jobs:clone(state.jobs)});await refreshState(false);refreshChatFragments();
+  globalThis.refreshedComposer={value:input.value,caret:input.selectionStart,focused:document.activeElement===input};
+})()`);
+assert.deepEqual(plain(chatRefresh.box.refreshWrites),{page:0,result:0,messages:0},'Browser HTML serialization must not cause unchanged content or a playing video to be replaced');
+assert.deepEqual(plain(chatRefresh.box.refreshedComposer),{value:'下一句还没有发',caret:4,focused:true});
+console.log('Chat refresh preserves the existing player, focused composer and caret, even when browser HTML serialization differs.');
+
+const cachedReply=environment();
+await cachedReply.run(`(async()=>{
+  globalThis.cachedBubble=chatAssistantMarkup({id:'saved_text',kind:'script',status:'failed',text_response_saved:true,error:'scene_cut 须为布尔值。'});
+  globalThis.oldBubble=chatAssistantMarkup({id:'old_text',kind:'script',status:'failed',error:'scene_cut 须为布尔值。'});
+  globalThis.cachedRetryCalls=[];retryJob=async(id,options)=>cachedRetryCalls.push({id,options});simpleWriteScript=async()=>{throw new Error('must not request fresh writing');};await handleSimpleAction('simple-retry',{dataset:{id:'saved_text'}});
+})()`);
+assert(cachedReply.box.cachedBubble.includes('继续整理')&&cachedReply.box.cachedBubble.includes('data-action="simple-retry"'));
+assert(!cachedReply.box.cachedBubble.includes('data-message="重新写一稿"'));
+assert(cachedReply.box.oldBubble.includes('data-message="重新写一稿"'));
+assert.deepEqual(plain(cachedReply.box.cachedRetryCalls),[{id:'saved_text',options:{simple:true}}]);
+console.log('Saved text response recovery uses the original retry path; old failures without a response offer a fresh draft explicitly.');
 
 await import('./frontend-export.mjs');
 console.log('B studio frontend and exporter regressions passed.');

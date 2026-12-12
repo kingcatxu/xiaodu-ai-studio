@@ -9,6 +9,7 @@ export const TOPIC_STRUCTURES = Object.freeze({reversal:'反转',misunderstandin
 export const TOPIC_HOOKS = Object.freeze({dialogue:'对白开场',action:'动作开场',result_first:'结果先行',object_clue:'物件线索',sudden_change:'突发变故',choice_question:'两难提问',countdown:'倒计时',contradiction:'反差开场'});
 
 export const TOPIC_SYSTEM_PROMPT = `你是“小都说财税”的短视频选题编辑，输出合法 JSON 对象，不写 Markdown。必须按 content_type 分工，不把三种内容都写成短剧。
+简洁口播例外：当 creator_mode=simple、preferred_format=口播、content_type=business_story 时，面向想起号获客的普通经营者，推荐小都一人能讲清的实用问题、沟通方法与经营经验。此时按 simple_creator_brief 工作，以下经营剧情中的人物冲突、配角、四种故事结构和跨六个业务轴要求不适用。每条先交付具体价值，再考虑 business_goal 中的自然下一步；不编客户成功案例、不假造优惠或联系方式，不强求戏剧反转，也不要求用户补填导演提案。具体财税政策结论仍须依据，不得用日常经营口播规避事实约束。
 business_story（经营故事）：担任选题导演，让经营者愿意看故事：有人想得到什么、遇到谁的阻力、发生什么误会或选择、最后如何出现变化。小都是固定主持和故事推动者，配角由后续编剧根据剧情自动匹配。选题可以围绕工商设立与变更、合伙关系、客户沟通与合同、用工管理、经营决策、财税流程展开。不要把所有题材收束成对账、找单据、核对流水或小都讲课。缺少政策依据时，可以写人物误会、利益分歧、经营选择、沟通过程和已经发生的业务事实；不必机械变成资料核对清单。经营故事的一批题目要有不同的业务处境、核心矛盾、开场方式和故事结构；每条描述具体场景、可演的冲突，以及转折或悬念。
 knowledge_explainer（财税工商知识）：担任知识选题编辑，一集只解释一个问题，先说明主体、地区、期间与适用条件，再确定真实依据能支持的解释范围。仅使用已提供、已核实且适用的官方依据；没有足够依据时提出待核实的问题，不捏造结论或强行编一个故事。conflict 表达此集待解释的问题或条件辨析，angle 写讲解范围与证据需求；无需利益冲突、虚构人物情节、可演转折或跨六个业务轴，也不强求四种剧情结构。
 brand_intro（品牌介绍）：担任品牌内容编辑，围绕 brand_context 已提供的公司、财税代理与工商代办业务、品牌及格言提出不同介绍焦点，小都单人主讲。conflict 表达介绍焦点，angle 写呈现方式与使用的品牌事实；不虚构情节、服务案例、客户数量、资质或未提供的服务承诺，不凑政策出处，不要求跨业务轴或四种剧情结构。
@@ -20,6 +21,7 @@ brand_intro（品牌介绍）：担任品牌内容编辑，围绕 brand_context 
 const formats = new Set(['情景剧','短剧','小故事','口播','漫剧']);
 const text = (value,max=2000) => typeof value==='string'?value.normalize('NFKC').replace(/\0/g,'').trim().slice(0,max):'';
 const countFor = options => Math.max(1,Math.min(12,Math.floor(Number(options?.count)||6)));
+const simpleTalkFor = options => options?.creator_mode==='simple'&&options?.format==='口播'&&(options?.content_type||'business_story')==='business_story';
 const directionFor = options => text(options?.topic_direction||options?.angle||options?.prompt,1000);
 const scopeFor = options => options?.topic_scope==='focused'?'focused':options?.topic_scope==='broad'?'broad':directionFor(options)?'focused':'broad';
 function valueFor(value,choices){const clean=text(value,80);return Object.hasOwn(choices,clean)?clean:Object.keys(choices).find(key=>choices[key]===clean)||null;}
@@ -43,9 +45,9 @@ function repeatsHistoricalPlot(item,old){
 export function buildTopicRequest(ctx={},options={}){
   const count=countFor(options),scope=scopeFor(options),direction=directionFor(options);
   const brand_context=buildBrandContext(options);
-  const business=brand_context.content_type==='business_story',knowledge=brand_context.content_type==='knowledge_explainer';
+  const business=brand_context.content_type==='business_story',knowledge=brand_context.content_type==='knowledge_explainer',simpleTalk=simpleTalkFor(options);
   const historical=(Array.isArray(ctx.topics)?ctx.topics:[]).filter(item=>item&&text(item.title)).slice(0,100);
-  return {
+  const request={
     task:(business?'创作一批具有不同剧情冲突的经营故事选题。':knowledge?'创作一批先说适用条件、以真实依据为基础的知识选题，每集只解释一个问题。':'围绕已给出的公司、服务与格言创作不同品牌介绍角度，小都单人主讲，不编造情节或案例。')+'输出 JSON {topics:[{title,angle,format,audience,source_ids,category,conflict,story_structure,hook_type,cast_hint,editorial_brief:{audience_situation,viewer_question,opening_image,turn_or_change,payoff,production_note}}]}。editorial_brief 六项均为简短文本，每项不超过 600 字。',
     count,
     content_type:brand_context.content_type,
@@ -73,6 +75,24 @@ export function buildTopicRequest(ctx={},options={}){
     existing_topics:historical.map(item=>({title:text(item.title,160),angle:text(item.angle,600),category:text(item.category,80),conflict:text(item.conflict,240),story_structure:text(item.story_structure,80),hook_type:text(item.hook_type,80)})),
     knowledge:(Array.isArray(ctx.knowledge)?ctx.knowledge:[]).slice(0,20).map(item=>({id:item.id,title:text(item.title,160),content:text(item.content,2000),status:item.status,region:item.region,effective_date:item.effective_date,expiry_date:item.expiry_date}))
   };
+  if(simpleTalk){
+    request.creator_mode='simple';request.business_goal=text(options.business_goal||'吸引有需要的客户咨询',600);
+    request.simple_creator_brief='用户只说了一句话。你负责找到值得讲的角度：具体是哪类老板遇到什么事、他为什么愿意听、这一集能带走什么方法或新的理解。小都单人自然口播，可借物件和简短例子解释，不安排问答配角。不要给用户返回待填写的导演问卷，不把每个问题都写成补单据、对流水。';
+    request.task='创作一批适合小都单人讲述、能帮助经营者起号获客的实用短视频选题。每题只解决一个具体问题，围绕日常经营经验、沟通或资料组织，不捏造政策结论。输出 JSON {topics:[{title,angle,format,audience,source_ids,category,conflict,story_structure,hook_type,cast_hint,editorial_brief:{audience_situation,viewer_question,opening_image,turn_or_change,payoff,production_note}}]}。format 固定为口播，cast_hint 只有小都。conflict 表示观众的疑问，story_structure 只表示讲述顺序，不要求虚构剧情；editorial_brief 由你补齐，每项最多600字。';
+    request.editorial_requirements='开头从观众正在遇到的一件具体小事切入，中间给有用的解释、判断思路或沟通方法，结尾回答同一个问题并自然结束。可以有认知变化、例子或对照，不强编冲突、误会、反转和配角，不用夸张恐吓吸引注意。先交付内容，再根据 business_goal 选择适度的咨询引导；不得虚构免费资料、联系方式或优惠。';
+    Object.assign(request.diversity_requirements,{
+      business_axes:scope==='focused'?'保持用户指定方向，在同一领域提出不同的实际问题，不要求跨业务轴。':'围绕品牌能够服务的经营者，选择不同的实际问题，不要求凑满六个业务轴。',
+      story_structures:'story_structure 沿用现有 id 记录讲述顺序，可使用 discovery、parallel 或 choice；不要求四种剧情结构，也不为标签编造剧情。',
+      opening_styles:`本批至少使用 ${Math.min(count,2)} 种开场方式，例如具体问题、常见误区、物件展示或直接给一个有用发现；不要只是给同一句标题换名词。`,
+      scene_detail:'angle 用2至3句说清谁会关心、这一集讲什么具体价值、用什么容易理解的例子或展示。小都独立讲述，30秒内能讲清，不强加人物冲突和戏剧反转。',
+      conflict:'conflict 用一句话写观众真实的疑问、困惑或决策难点，不要求人物争执；同类观众可以有不同的问题。',
+      title:'title 具体、简明、像经营者会关心的问题或发现，不加栏目名前缀，不用震惊、保证、稳赚等夸张说法。',
+      cast:'cast_hint 只填小都，不增加提问者或配角。',
+      history_novelty:'与 existing_topics 对照标题和角度：同一领域可以继续讲，但问题、给出的实用价值或举例方式应有实质区别，不能换几个词复用同一集。',
+      editorial_brief:'由 AI 补齐同一条内容的观众处境、疑问、第一画面、信息变化和结尾回答。production_note 只需安排单人讲述与必要物件展示，不强加同框角色。'
+    });
+  }
+  return request;
 }
 
 function reject(issues){
@@ -83,34 +103,34 @@ function reject(issues){
 export function validateTopicBatch(rawTopics,ctx={},options={}){
   const count=countFor(options),issues=[];
   const brand_context=buildBrandContext(options);
-  const business=brand_context.content_type==='business_story';
+  const business=brand_context.content_type==='business_story',simpleTalk=simpleTalkFor(options),dramatic=business&&!simpleTalk;
   if(!Array.isArray(rawTopics)||rawTopics.length<count)reject([`需要 ${count} 条选题，模型仅返回 ${Array.isArray(rawTopics)?rawTopics.length:0} 条`]);
   const knowledgeIds=new Set((ctx.knowledge||[]).map(item=>item.id));
   const batch=rawTopics.slice(0,count).map((raw,index)=>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw)){issues.push(`第 ${index+1} 条不是完整选题`);return null;}
     const title=text(raw.title,160),angle=text(raw.angle,1200),conflict=text(raw.conflict,400),category=valueFor(raw.category,TOPIC_CATEGORIES),story_structure=valueFor(raw.story_structure,TOPIC_STRUCTURES),hook_type=valueFor(raw.hook_type,TOPIC_HOOKS);
-    if(!title||!angle||!conflict)issues.push(`第 ${index+1} 条缺少标题、${business?'剧情提案或具体冲突':'内容提案或问题/介绍焦点'}`);
-    if(!category||!story_structure||!hook_type)issues.push(`第 ${index+1} 条缺少有效的业务轴、${business?'故事结构':'内容组织方式'}或开场类型`);
+    if(!title||!angle||!conflict)issues.push(`第 ${index+1} 条缺少标题、${dramatic?'剧情提案或具体冲突':'内容提案或问题/介绍焦点'}`);
+    if(!category||!story_structure||!hook_type)issues.push(`第 ${index+1} 条缺少有效的业务轴、${dramatic?'故事结构':'内容组织方式'}或开场类型`);
     if(raw.format&&!formats.has(raw.format))issues.push(`第 ${index+1} 条内容形式无效`);
     const source_ids=raw.source_ids==null?[]:raw.source_ids;
     if(!Array.isArray(source_ids)||source_ids.some(id=>typeof id!=='string'||!knowledgeIds.has(id)))issues.push(`第 ${index+1} 条引用了不存在的知识条目`);
     const cast_hint=Array.isArray(raw.cast_hint)?raw.cast_hint.map(item=>text(item,80)).filter(Boolean).slice(0,3):[];
     let editorial_brief;
     if('editorial_brief' in raw)try{editorial_brief=CloudStoryCraft.editorialBrief(raw.editorial_brief);}catch(error){issues.push(`第 ${index+1} 条${error.message}`);}
-    return {title,angle,format:formats.has(raw.format)?raw.format:formats.has(options.format)?options.format:business?'情景剧':'口播',audience:text(raw.audience||options.audience||'小微企业经营者',120),content_type:brand_context.content_type,content_region:brand_context.content_region,source_ids:Array.isArray(source_ids)?[...new Set(source_ids)]:[],category,conflict,story_structure,hook_type,cast_hint,...(editorial_brief?{editorial_brief}:{})};
+    return {title,angle,format:simpleTalk?'口播':formats.has(raw.format)?raw.format:formats.has(options.format)?options.format:business?'情景剧':'口播',audience:text(raw.audience||options.audience||'小微企业经营者',120),content_type:brand_context.content_type,content_region:brand_context.content_region,source_ids:Array.isArray(source_ids)?[...new Set(source_ids)]:[],category,conflict,story_structure,hook_type,cast_hint:simpleTalk?['小都']:cast_hint,...(editorial_brief?{editorial_brief}:{})};
   });
   if(issues.length)reject(issues);
-  if(business&&scopeFor(options)==='broad'&&new Set(batch.map(item=>item.category)).size<Math.min(count,6))issues.push(`业务处境重复，本批需要覆盖至少 ${Math.min(count,6)} 个不同业务轴`);
-  if(business&&new Set(batch.map(item=>item.story_structure)).size<Math.min(count,4))issues.push(`故事结构集中在同一种套路，需要至少 ${Math.min(count,4)} 种`);
-  if(new Set(batch.map(item=>item.hook_type)).size<Math.min(count,4))issues.push(`开场方式集中在同一种套路，需要至少 ${Math.min(count,4)} 种`);
+  if(dramatic&&scopeFor(options)==='broad'&&new Set(batch.map(item=>item.category)).size<Math.min(count,6))issues.push(`业务处境重复，本批需要覆盖至少 ${Math.min(count,6)} 个不同业务轴`);
+  if(dramatic&&new Set(batch.map(item=>item.story_structure)).size<Math.min(count,4))issues.push(`故事结构集中在同一种套路，需要至少 ${Math.min(count,4)} 种`);
+  if(new Set(batch.map(item=>item.hook_type)).size<Math.min(count,simpleTalk?2:4))issues.push(`开场方式集中在同一种套路，需要至少 ${Math.min(count,simpleTalk?2:4)} 种`);
   if(count>1&&batch.filter(item=>/^小都说财税\s*(?:之|[:：·—-])/u.test(item.title)).length>1)issues.push('多条标题重复添加栏目名前缀，请直接写具体选题标题');
   for(let i=0;i<batch.length;i++)for(let j=i+1;j<batch.length;j++){
     const a=batch[i],b=batch[j],title=similarity(a.title,b.title),angle=similarity(a.angle,b.angle),conflict=similarity(a.conflict,b.conflict),edges=edgeSimilarity(a.title,b.title);
-    if(normalized(a.title)===normalized(b.title)||title>=.72&&(angle>=.45||edges>=.66)||angle>=.8||business&&(conflict>=.9||conflict>=.84&&title>=.4))issues.push(`第 ${i+1}、${j+1} 条标题或${business?'剧情':'介绍角度'}近似，可能只是换词复用模板`);
+    if(normalized(a.title)===normalized(b.title)||title>=.72&&(angle>=.45||edges>=.66)||angle>=.8||dramatic&&(conflict>=.9||conflict>=.84&&title>=.4))issues.push(`第 ${i+1}、${j+1} 条标题或${dramatic?'剧情':'介绍角度'}近似，可能只是换词复用模板`);
   }
   const history=(Array.isArray(ctx.topics)?ctx.topics:[]).filter(item=>item&&text(item.title));
   for(const [index,item] of batch.entries()){
-    const duplicate=history.find(old=>normalized(old.title)===normalized(item.title)||similarity(old.title,item.title)>=.82&&similarity(old.angle,item.angle)>=.46||similarity(old.angle,item.angle)>=.85&&(!business||similarity(old.conflict,item.conflict)>=.65)||business&&repeatsHistoricalPlot(item,old));
+    const duplicate=history.find(old=>normalized(old.title)===normalized(item.title)||similarity(old.title,item.title)>=.82&&similarity(old.angle,item.angle)>=.46||similarity(old.angle,item.angle)>=.85&&(!dramatic||similarity(old.conflict,item.conflict)>=.65)||dramatic&&repeatsHistoricalPlot(item,old));
     if(duplicate)issues.push(`第 ${index+1} 条与历史题目“${text(duplicate.title,60)}”近似`);
   }
   if(issues.length)reject(issues);

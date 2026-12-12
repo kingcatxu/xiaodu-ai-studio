@@ -7,6 +7,7 @@ import { BRAND_PROFILE } from './brand-profile.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudProductionReview } from './production-review.js';
+import { CloudJobEvents } from './job-events.js';
 
 export const CloudAPI = (() => {
   const MAX_UPLOAD = 40 * 1024 * 1024;
@@ -93,6 +94,8 @@ export const CloudAPI = (() => {
       const settings = patch.settings;
       if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(Object.fromEntries(Object.entries(settings).filter(([key])=>key!=='effects_plan'))).length > 10000) fail(400, '项目设置无效或过大。');
       if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
+      if ('creator_mode' in settings && !['simple','advanced'].includes(settings.creator_mode)) fail(400,'创作模式须为 simple 或 advanced。');
+      if ('business_goal' in settings) text(settings.business_goal,'视频目标',1000);
       if ('casting_mode' in settings && !['auto','manual'].includes(settings.casting_mode)) fail(400,'选角模式须为 auto 或 manual。');
       if ('story_workflow_version' in settings && settings.story_workflow_version!==2) fail(400,'导演工作台版本须为 2。');
       if ('editorial_brief' in settings) settings.editorial_brief=CloudStoryCraft.editorialBrief(settings.editorial_brief,{status:400});
@@ -337,6 +340,8 @@ export const CloudAPI = (() => {
     if (!path.startsWith('/api/') && !/^\/media\/(uploads|outputs)\//.test(path)) return null;
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
+    const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
+    if(jobEventsMatch&&method==='GET')return CloudJobEvents.open(request,env,jobEventsMatch[1]);
     await CloudDB.ensureSeed(env);
     if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return jobResponse(request, env, ctx);
     if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return jobResponse(request, env, ctx);
@@ -380,6 +385,51 @@ export const CloudAPI = (() => {
       if (!object(payload) || !object(payload.project || payload)) fail(400,'工程格式无效。');
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
       return json(await newProject(env,fields,{historicalImport:true}),201);
+    }
+    const simplePrepareMatch=/^\/api\/projects\/([^/]+)\/simple-prepare$/.exec(path);
+    if(simplePrepareMatch&&method==='POST'){
+      const project=await get(env,'projects',simplePrepareMatch[1]),payload=await body(request);
+      allowed(payload,new Set(['expected_revision','accept_script','delegate_visuals']),'视频制作确认参数无效。');
+      if(!('expected_revision' in payload))fail(428,'请先保存当前文案，再开始制作。');
+      number(payload.expected_revision,'预期版本',1,100000000,true);
+      if(payload.expected_revision!==project.revision)fail(409,'文案已变化，请重新载入后再生成视频。');
+      if(payload.accept_script!==true||payload.delegate_visuals!==true)fail(400,'请确认使用当前文案，并授权 AI 安排画面、配音和剪辑。');
+      if(!CloudWorkflow.enabled(project))fail(409,'这份旧稿需要先另存一版，才能继续制作。');
+      if(project.settings?.script_needs_rewrite)fail(409,'视频要求已经改动，请先让 AI 更新文案，再生成视频。');
+      if(!CloudJobs.scriptText(project.script||{}).trim()||!project.scenes?.length)fail(409,'请先生成文案，AI 会一起准备画面。');
+      const hasActive=async()=>Boolean((await CloudDB.list(env,'jobs')).some(job=>job.project_id===project.id&&['queued','running'].includes(job.status)));
+      if(await hasActive())fail(409,'这条视频正在制作，请等待完成或先停止当前任务。');
+      const [actors,assets,knowledge]=await Promise.all(['actors','assets','knowledge'].map(collection=>CloudDB.list(env,collection))),context={actors,assets,knowledge};
+      // Compare the actual spoken plan to the text the owner just accepted.
+      // Rebuilding this in memory never changes or discards saved shots/takes.
+      const planned=CloudJobs.storyboard(structuredClone(project),context,{format:project.format,duration:project.settings?.planned_duration||30});
+      const speech=rows=>(rows||[]).map(scene=>[scene.actor_id,String(scene.text||'').replace(/\s/g,'')]);
+      if(!same(speech(planned.scenes),speech(project.scenes)))fail(409,'文案与待制作内容还未同步，请先让 AI 更新画面安排。');
+      const report=await CloudJobs.checkProject(project,env,context),workflow=await CloudWorkflow.describe(project);
+      const failures=[...report.findings,...workflow.quality.findings].filter(item=>item.level==='error');
+      if(failures.length)fail(422,failures.map(item=>item.message).join('；'));
+      const fingerprints={script:await CloudWorkflow.fingerprint(project,'script'),storyboard:await CloudWorkflow.fingerprint(project,'storyboard')};
+      const isAccepted=current=>['script','storyboard'].every(stage=>{
+        const approval=current?.workflow?.approvals?.[stage];
+        return approval?.status==='approved'&&approval.fingerprint===fingerprints[stage]&&approval.mode===(stage==='script'?'user_confirmed':'delegated');
+      });
+      if(isAccepted(project))return json(await CloudWorkflow.enrich(project));
+      const approved_at=CloudDB.now(),base={status:'approved',approved_at,project_revision:project.revision};
+      const approvals={...project.workflow?.approvals,
+        script:{...base,fingerprint:fingerprints.script,mode:'user_confirmed',reviewer:'站点所有者',note:'用户确认当前文案用于视频制作。'},
+        storyboard:{...base,fingerprint:fingerprints.storyboard,mode:'delegated',reviewer:'站点所有者授权 AI 安排画面',note:'用户确认文案，并委托 AI 安排画面、配音和剪辑；未记录人工逐镜审阅。'}
+      };
+      const next={...project,workflow:{version:2,approvals},updated_at:approved_at};
+      // Approval and a concurrently queued job may share a creative revision.
+      // Guard the exact project payload and the task state in the same write.
+      const result=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='projects' AND id=? AND payload=? AND NOT EXISTS(SELECT 1 FROM records AS jobs WHERE jobs.collection='jobs' AND json_extract(jobs.payload,'$.project_id')=? AND json_extract(jobs.payload,'$.status') IN ('queued','running'))")
+        .bind(JSON.stringify(next),next.updated_at,project.id,JSON.stringify(project),project.id).run();
+      if(result.meta?.changes!==1){
+        const current=await get(env,'projects',project.id);
+        if(current.revision===project.revision&&isAccepted(current)&&!(await hasActive())&&await CloudWorkflow.fingerprint(current,'script')===fingerprints.script&&await CloudWorkflow.fingerprint(current,'storyboard')===fingerprints.storyboard)return json(await CloudWorkflow.enrich(current));
+        fail(409,'文案或制作状态已变化，请重新载入后再生成视频。');
+      }
+      return json(await CloudWorkflow.enrich(next));
     }
     const productionReviewMatch=/^\/api\/projects\/([^/]+)\/production-review$/.exec(path);
     if(productionReviewMatch){
@@ -481,7 +531,7 @@ export const CloudAPI = (() => {
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
         const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
-        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
         if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
         // Effect plans are derived by the server. A client may choose style/brief,
         // but cannot inject a different executable plan through a project save.

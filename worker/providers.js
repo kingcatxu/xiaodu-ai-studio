@@ -151,6 +151,55 @@ export const CloudProviders = (() => {
     }catch(error){if(error.status)throw error;const reason=redact(`${error.name||'Error'}: ${error.message||''}${error.cause?.message?' / '+error.cause.message:''}`,config);fail(error.name==='AbortError'?'模型请求超时；未自动重复提交。请查看任务记录后再重试。':`模型服务连接失败（${reason}）。`,502,{provider_code:error.name==='AbortError'?'request_timeout':'network_error',error_name:clip(error.name,80)});}
     finally{clearTimeout(timer);}
   }
+  async function requestChatStream(config,url,payload,onContent){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90000);
+    let reader;
+    try{
+      const response=await fetch(url,{method:'POST',redirect:'manual',signal:controller.signal,headers:{'Authorization':'Bearer '+normalizeCredential(config.api_key),'Content-Type':'application/json','Accept':'text/event-stream'},body:JSON.stringify(payload)});
+      rejectRedirect(response);
+      const response_content_type=clip(response.headers.get('content-type'),120);
+      if(!response.ok||!response_content_type.toLowerCase().includes('text/event-stream')){
+        // Some compatible services return a complete JSON response to the same
+        // request. Accept that response; never issue a second paid request.
+        const raw=new TextDecoder().decode(await readBounded(response));let data;
+        try{data=raw?JSON.parse(raw):{};}catch{if(!response.ok)providerError(response,{},config);fail('模型没有返回可读取的文案流，请检查服务响应。',502,{provider_code:'invalid_stream_response',request_id:requestId(response),response_content_type});}
+        if(!response.ok||data.error)providerError(response,data,config);
+        const content=data.choices?.[0]?.message?.content;if(typeof content==='string'&&content)await onContent(content,content);
+        return {data,request_id:requestId(response,data)||clip(data.id,180),response_content_type};
+      }
+      if(!response.body)fail('模型文案流为空，未保存文案。',502,{provider_code:'empty_stream',request_id:requestId(response),response_content_type});
+      reader=response.body.getReader();const decoder=new TextDecoder();
+      let buffer='',eventLines=[],eventType='',content='',model='',usage={},finishReason=null,finished=false,total=0,streamRequestId=requestId(response);
+      const dispatch=async()=>{
+        const dataText=eventLines.join('\n'),type=eventType;eventLines=[];eventType='';if(!dataText||finished)return;
+        if(dataText.trim()==='[DONE]'){finished=true;return;}
+        let data;try{data=JSON.parse(dataText);}catch{fail('模型文案流中有无法读取的片段，已保留草稿，未自动重发。',502,{provider_code:'invalid_stream_event',request_id:streamRequestId,response_content_type});}
+        if(!object(data))fail('模型文案流的格式不完整，未保存为正式文案。',502,{provider_code:'invalid_stream_event',request_id:streamRequestId,response_content_type});
+        streamRequestId=requestId(response,data)||streamRequestId||clip(data.id,180);
+        if(type==='error'||data.error){const error=object(data.error)?data.error:data,detail=redact(error.message||error.msg||data.error||'',config);fail('模型输出中断'+(detail?'：'+detail:'，未自动重发本次请求。'),502,{provider_code:clip(error.code||error.type||'stream_error',140),provider_status:response.status,request_id:streamRequestId,response_content_type,error_name:'ProviderStreamError'});}
+        if(typeof data.model==='string')model=clip(data.model,200);
+        // The optional final usage event contains cumulative totals.
+        if(object(data.usage))usage=data.usage;
+        const choice=Array.isArray(data.choices)?data.choices.find(item=>item?.index===0)||data.choices.find(item=>item?.index===undefined):null;
+        if(!choice)return;
+        if(choice.finish_reason!=null)finishReason=clip(choice.finish_reason,80);
+        const value=choice.delta?.content??choice.message?.content;
+        const delta=typeof value==='string'?value:Array.isArray(value)?value.filter(part=>part?.type==='text'&&typeof part.text==='string').map(part=>part.text).join(''):'';
+        // reasoning_content, tool calls, and all other delta fields are private
+        // provider output and never become a preview or final script content.
+        if(delta){content+=delta;if(content.length>160000)fail('模型文案流超过允许长度，未保存文案。',502,{provider_code:'response_size_limit',request_id:streamRequestId,response_content_type});await onContent(delta,content);}
+      };
+      const line=async value=>{if(value===''){await dispatch();return;}if(value.startsWith(':'))return;const colon=value.indexOf(':'),field=colon<0?value:value.slice(0,colon),body=colon<0?'':value.slice(colon+1).replace(/^ /,'');if(field==='data')eventLines.push(body);else if(field==='event')eventType=body;};
+      const consume=async(final=false)=>{
+        while(buffer.length&&!finished){let index=-1;for(let i=0;i<buffer.length;i++)if(buffer[i]==='\n'||buffer[i]==='\r'){index=i;break;}if(index<0)break;if(buffer[index]==='\r'&&index===buffer.length-1&&!final)break;const size=buffer[index]==='\r'&&buffer[index+1]==='\n'?2:1,value=buffer.slice(0,index);buffer=buffer.slice(index+size);await line(value);}
+        if(final&&!finished){if(buffer){const value=buffer;buffer='';await line(value);}await dispatch();}
+      };
+      while(!finished){const next=await reader.read();if(next.done){buffer+=decoder.decode();await consume(true);break;}total+=next.value.byteLength;if(total>2000000)fail('模型文案流超过允许大小，已停止读取。',502,{provider_code:'response_size_limit',request_id:streamRequestId,response_content_type});buffer+=decoder.decode(next.value,{stream:true});await consume();}
+      if(!finished&&!finishReason)fail('模型文案流提前结束，已保留可见草稿，未自动重发。',502,{provider_code:'incomplete_stream',request_id:streamRequestId,response_content_type,error_name:'ProviderStreamError'});
+      return {data:{model:model||config.model,usage,choices:[{message:{content},finish_reason:finishReason}]},request_id:streamRequestId,response_content_type};
+    }catch(error){if(error.status)throw error;const reason=redact(`${error.name||'Error'}: ${error.message||''}`,config);fail(error.name==='AbortError'?'模型请求超时；已停止读取，未自动重复提交。':`模型文案流连接中断（${reason}）；未自动重发。`,502,{provider_code:error.name==='AbortError'?'request_timeout':'stream_network_error',error_name:clip(error.name,80)});}
+    finally{clearTimeout(timer);controller.abort();if(reader){try{await reader.cancel();}catch{}reader.releaseLock();}}
+  }
   function normalModel(row){
     const input=Array.isArray(row.modalities?.input_modalities)?row.modalities.input_modalities.map(x=>clip(x,30)):[];
     const output=Array.isArray(row.modalities?.output_modalities)?row.modalities.output_modalities.map(x=>clip(x,30)):[];
@@ -215,13 +264,14 @@ export const CloudProviders = (() => {
     const start=clean.indexOf('{');if(start>=0){let depth=0,quoted=false,escaped=false;for(let i=start;i<clean.length;i++){const ch=clean[i];if(quoted){if(escaped)escaped=false;else if(ch==='\\')escaped=true;else if(ch==='"')quoted=false;}else if(ch==='"')quoted=true;else if(ch==='{')depth++;else if(ch==='}'&&--depth===0){try{const data=JSON.parse(clean.slice(start,i+1));if(object(data))return data;}catch{}break;}}}
     fail('模型输出不是完整的 JSON 对象，请重试或选择支持结构化输出的模型。',502);
   }
-  async function chat(config,system,payload,env={},maxTokens=5000){
+  async function chat(config,system,payload,env={},maxTokens=5000,{onContent}={}){
     const endpoint=base('llm',config,env);if(!config.model)fail('请先自动获取并选择文本模型。');
     const body={model:config.model,messages:[{role:'system',content:String(system)+'\n仅返回一个合法 JSON 对象。'},{role:'user',content:typeof payload==='string'?payload:JSON.stringify(payload)}],stream:false,response_format:{type:'json_object'},max_tokens:maxTokens};
     // Seed 2.x defaults to lengthy reasoning. Short production scripts use its
     // documented direct-answer mode; do not send this parameter to unknown models.
     if(detect(endpoint).id==='ark'&&/^doubao-seed-(?:2-[01]-|character-)/.test(config.model))body.thinking={type:'disabled'};
-    const {data,request_id,response_content_type}=await requestJSON(config,endpoint+'/chat/completions','POST',body,90000);
+    const streaming=typeof onContent==='function';if(streaming){body.stream=true;body.stream_options={include_usage:true};}
+    const {data,request_id,response_content_type}=streaming?await requestChatStream(config,endpoint+'/chat/completions',body,onContent):await requestJSON(config,endpoint+'/chat/completions','POST',body,90000);
     const choice=data.choices?.[0];
     if(choice?.finish_reason==='length')fail('模型达到输出上限，结果未完整生成；请缩短目标时长或减少选题数量。',502);
     const structured=choice?.message?.parsed||choice?.message?.structured_response||data.structured_response;
@@ -230,7 +280,7 @@ export const CloudProviders = (() => {
     catch(error){error.request_id=request_id;error.response_content_type=response_content_type;error.error_name='ProviderContentError';error.provider_code||='invalid_model_content';throw error;}
     return {data:result,model:clip(data.model||config.model,200),usage:object(data.usage)?data.usage:{},request_id,response_content_type};
   }
-  async function chatJSON(config,system,payload,env={}){return chat(config,system,payload,env,5000);}
+  async function chatJSON(config,system,payload,env={},options={}){return chat(config,system,payload,env,5000,options);}
   function unbase64(value){try{const raw=atob(value);return Uint8Array.from(raw,char=>char.charCodeAt(0));}catch{fail('语音流含有无效音频数据，未保存文件。',502);}}
   function speechProfile(config,actor,env={},options={}){
     // Cache identity and the HTTP request share one public, validated profile.
