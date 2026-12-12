@@ -7,7 +7,9 @@ test('brand facts are user supplied and do not imply professional qualifications
   assert.deepEqual(BRAND_PROFILE.company.services,['财税代理','工商代办']);
   assert.equal(BRAND_PROFILE.company.statement_source,'user_provided');
   assert.equal(BRAND_PROFILE.company.qualification_status,'not_verified');
-  assert.equal(BRAND_PROFILE.brand.motto,'先说条件，再说财税');
+  assert.equal(BRAND_PROFILE.brand.motto,'把财税讲明白，让经营少走弯路');
+  assert.equal(BRAND_PROFILE.brand.positioning,'把财税讲明白，让经营少走弯路。');
+  assert.ok(BRAND_PROFILE.brand.editorial_principles.some(rule=>rule.includes('不规定固定口播顺序')));
   assert.equal(BRAND_PROFILE.visual.asset_status,'candidate_not_approved');
   assert.equal(BRAND_PROFILE.visual.logo_anchor,'wearer_left_chest');
   assert.equal(BRAND_PROFILE.visual.logo_url,'/brand/logo.webp');
@@ -53,6 +55,8 @@ test('three content types have distinct writing and evidence requirements',()=>{
     assert.equal(context.evidence_policy.unknown_is_not_verified,true);
   }
   assert.match(story.writing_rules.join(''),/不固定成办公室讲课/);
+  assert.match(knowledge.writing_rules.join(''),/不强制先讲条件/);
+  assert.match(knowledge.description,/不规定固定口播顺序|服从观众理解/);
   assert.match(story.writing_rules.join(''),/可以没有法律主张和法规来源/);
   assert.match(knowledge.writing_rules.join(''),/适用主体、地区、事项、期间、必要条件和例外/);
   assert.match(intro.writing_rules.join(''),/小都单人/);
@@ -102,7 +106,7 @@ test('publication materials remain a draft with no account, review result, secre
   assert.equal(draft.qualification_status,'not_verified');
   assert.deepEqual(draft.source_ids,['k1']);
   assert.match(draft.caption_draft,/深圳本地/);
-  assert.match(draft.caption_draft,/先说条件，再说财税/);
+  assert.match(draft.caption_draft,/把财税讲明白，让经营少走弯路/);
   assert.ok(!draft.caption_draft.includes('xiǎo')&&!draft.caption_draft.includes('xiao3'));
   assert.ok(!JSON.stringify(draft).includes('test-secret-sentinel'));
   assert.deepEqual(project,before);
