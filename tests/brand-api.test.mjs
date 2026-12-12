@@ -75,7 +75,8 @@ test('EP000 is a clearly attributed manual, single-host, source-free draft befor
   const project=await call(env,'/api/projects/brand-intro',{request_id:'brand-intro-template-content'});
   assert.equal(project.script.mode,'manual');assert.equal(project.settings.template_id,'EP000');assert.equal(project.settings.content_type,'brand_intro');assert.equal(project.settings.content_region,'national');assert.equal(project.settings.casting_mode,'auto');assert.equal(project.format,'口播');
   assert.match(project.script.notes,/启动包/);assert.match(project.script.notes,/非模型生成/);assert.deepEqual(project.script.source_ids,[]);assert.equal(project.script.generation,undefined);
-  assert.equal(project.script.hook,'');assert.equal(project.script.cta,'');assert.ok(project.script.body.includes(company));assert.match(project.script.body,/财税代理/);assert.match(project.script.body,/工商代办/);assert.match(project.script.body,/先说条件，再说财税/);
+  assert.equal(project.script.hook,'');assert.equal(project.script.cta,'');assert.ok(project.script.body.includes(company));assert.match(project.script.body,/财税代理/);assert.match(project.script.body,/工商代办/);assert.match(project.script.body,/把财税讲明白，让经营少走弯路/);
+  assert.match(project.script.body,/经营遇到难题/);
   assert.equal(project.settings.brand_ai_label,false);assert.equal(project.settings.brand_motto,false);
   assert.ok(project.script.scene_directions.every(direction=>!direction.effect_hint.includes('关键词')));
   const bodyLines=project.script.body.split('\n').filter(Boolean);assert.ok(bodyLines.every(line=>line.startsWith('小都：')));
@@ -93,7 +94,8 @@ test('brand profile and bootstrap report user facts and current configured voice
   const profile=await call(env,'/api/brand-profile'),bootstrap=await call(env,'/api/bootstrap');
   for(const value of [profile,bootstrap.brand_profile]){
     assert.equal(value.company.name,company);assert.deepEqual(value.company.services,['财税代理','工商代办']);assert.equal(value.company.qualification_status,'not_verified');
-    assert.equal(value.brand.name,'小都说财税');assert.equal(value.brand.motto,'先说条件，再说财税');assert.equal(value.brand.pronunciation.display,'xiǎo dū');
+    assert.equal(value.brand.name,'小都说财税');assert.equal(value.brand.motto,'把财税讲明白，让经营少走弯路');
+    assert.equal(value.brand.positioning,'把财税讲明白，让经营少走弯路。');assert.equal(value.brand.pronunciation.display,'xiǎo dū');
     assert.equal(value.logo_url,'/brand/logo.webp');assert.equal(value.visual.logo_url,value.logo_url);assert.equal(value.presentation.decorative_ai_label,false);
     assert.equal(value.current_host.actor_id,'xiaodu');assert.equal(value.current_host.voice_id,saved.voice.voiceId);assert.equal(value.current_host.voice_model,saved.voice.model);assert.equal(value.current_host.voice_label,saved.voice.label);assert.equal(value.current_host.voice_locked,true);
     assert.equal(value.current_host.visual_version_id,saved.active_visual_version_id,'Use the actual active image version, not a hard-coded old or pending default');
