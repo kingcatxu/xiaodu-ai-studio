@@ -20,6 +20,9 @@ export const CloudWorkflow = (() => {
   const mediaInput = (scene,project) => {
     const settings=project.settings || {},cast=new Set([scene.actor_id,...(scene.visible_actor_ids || scene.direction?.visible_actor_ids || [])]),beat=project.script?.story_design?.beats?.find(item=>item.line===scene.direction?.line);
     return {scene:sceneInput(scene),format:project.format,width:project.width,height:project.height,
+      ...(scene.reference_asset_ids?.length?{reference_asset_ids:scene.reference_asset_ids}:{}),
+      ...(settings.actor_voice_overrides?.[scene.actor_id]?{voice:settings.actor_voice_overrides[scene.actor_id]}:{}),
+      ...(Object.entries(settings.actor_performance_overrides||{}).some(([id])=>cast.has(id))?{performance:Object.fromEntries(Object.entries(settings.actor_performance_overrides).filter(([id])=>cast.has(id)))}:{}),
       style:settings.narrative_style || 'grounded',effects_style:settings.effects_style || 'auto',...(beat?{story_beat:beat}:{}),
       effects_brief:project.scenes?.[0]?.id===scene.id?(settings.effects_brief || ''):'',
       visuals:Object.fromEntries(Object.entries(settings.actor_visual_snapshots || {}).filter(([id])=>cast.has(id)))};
@@ -28,7 +31,7 @@ export const CloudWorkflow = (() => {
   function input(project, stage) {
     const settings=project.settings || {}, script=project.script || {};
     const story={name:project.name,format:project.format,topic_id:project.topic_id || null,
-      settings:{...Object.fromEntries(['production_brief','business_goal','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].map(key => [key, settings[key]])),...(settings.editorial_brief?{editorial_brief:settings.editorial_brief}:{})},
+      settings:{...Object.fromEntries(['production_brief','business_goal','planned_duration','presenter_actor_id','content_type','content_region','opening_strategy','ending_strategy','narrative_style'].map(key => [key, settings[key]])),...(settings.editorial_brief?{editorial_brief:settings.editorial_brief}:{})},
       script:Object.fromEntries(['title','hook','body','cta','source_ids','story_design','casting'].map(key => [key, script[key]]))};
     if(stage==='script')return story;
     const cast=new Set((project.scenes||[]).flatMap(scene=>[scene.actor_id,...(scene.visible_actor_ids||scene.direction?.visible_actor_ids||[])]));

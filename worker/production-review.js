@@ -75,7 +75,7 @@ export const CloudProductionReview = (() => {
     const localEffects=(settings.effects_plan?.scenes||[]).filter(item=>!scoped||item.scene_id===sceneId).map(item=>({scene_id:item.scene_id,effects:item.effects}));
     // A note on the second shot should not reopen because a first-shot-only
     // effect brief changed. Shared presentation choices still affect all clips.
-    const presentation={...Object.fromEntries(['auto_caption','brand_mark','show_title','subtitle_size','subtitle_color','effects_style'].map(key=>[key,settings[key]])),...(!scoped||sceneId===firstSceneId?{effects_brief:settings.effects_brief}:{}),local_effects:localEffects};
+    const presentation={...Object.fromEntries(['auto_caption','brand_mark','show_title','subtitle_size','subtitle_color','subtitle_y','effects_style'].map(key=>[key,settings[key]])),...(!scoped||sceneId===firstSceneId?{effects_brief:settings.effects_brief}:{}),local_effects:localEffects};
     return {clips,overlays,width:project.width,height:project.height,fps:project.fps,settings:presentation};
   }
   async function signature(project,issue){

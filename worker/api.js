@@ -65,7 +65,7 @@ export const CloudAPI = (() => {
     return value;
   }
   function refs(project) {
-    return { actor_ids: new Set(project.actors.map(row => row.id)), asset_ids: new Set(project.assets.map(row => row.id)) };
+    return { actor_ids: new Set(project.actors.map(row => row.id)), asset_ids: new Set(project.assets.map(row => row.id)), image_asset_ids:new Set(project.assets.filter(row=>row.kind==='image').map(row=>row.id)) };
   }
   async function validateProject(env, patch, complete = false) {
     allowed(patch, PROJECT_FIELDS, '项目包含未知字段。');
@@ -109,6 +109,21 @@ export const CloudAPI = (() => {
       if ('effects_style' in settings && !['auto','subtle','story','off'].includes(settings.effects_style)) fail(400, '未知的场景特效风格。');
       if ('effects_brief' in settings) text(settings.effects_brief, '特效要求', 1000);
       if ('subtitle_size' in settings) number(settings.subtitle_size, '字幕字号', 20, 100);
+      if ('subtitle_y' in settings) number(settings.subtitle_y,'字幕位置',-1000,1000);
+      if (['presenter_actor_id','actor_voice_overrides','actor_performance_overrides'].some(key=>key in settings)) {
+        const actors=new Map((await CloudDB.list(env,'actors')).map(actor=>[actor.id,actor]));
+        if('presenter_actor_id'in settings&&!actors.has(settings.presenter_actor_id))fail(400,'主讲人物不存在。');
+        if('actor_voice_overrides'in settings){
+          if(!object(settings.actor_voice_overrides)||Object.keys(settings.actor_voice_overrides).length>18)fail(400,'本片声音配置无效。');
+          for(const[id,voice]of Object.entries(settings.actor_voice_overrides)){
+            if(!actors.has(id))fail(400,'本片声音引用了未知人物。');allowed(voice,new Set(['label','voiceId','model','speed','volume','pitch']),'本片声音配置包含未知字段。');
+            for(const key of ['label','voiceId','model'])if(key in voice)text(voice[key],'声音参数',200);
+            for(const key of ['speed','volume'])if(key in voice)number(voice[key],'声音参数',.5,2);
+            if('pitch'in voice)number(voice.pitch,'声音音调',-12,12);
+          }
+        }
+        if('actor_performance_overrides'in settings){if(!object(settings.actor_performance_overrides)||Object.keys(settings.actor_performance_overrides).length>18)fail(400,'本片表演配置无效。');for(const[id,value]of Object.entries(settings.actor_performance_overrides)){if(!actors.has(id))fail(400,'本片表演引用了未知人物。');text(value,'表演要求',600);}}
+      }
       if ('subtitle_color' in settings && !/^#[0-9a-f]{6}$/i.test(settings.subtitle_color)) fail(400, '字幕颜色须为六位十六进制颜色。');
       for (const flag of ['safe_area', 'auto_caption', 'brand_mark', 'brand_motto', 'brand_ai_label', 'show_title', 'library_collapsed', 'script_needs_rewrite']) if (flag in settings && typeof settings[flag] !== 'boolean') fail(400, `${flag} 须为布尔值。`);
     }
@@ -127,6 +142,7 @@ export const CloudAPI = (() => {
         for (const key of ['title', 'text', 'caption', 'prompt']) if (key in item) text(item[key], key, 20000);
         number(item.duration, '时长', .04, collection === 'scenes' ? 120 : 600);
         if (collection === 'scenes') {
+          if('reference_asset_ids'in item&&(!Array.isArray(item.reference_asset_ids)||item.reference_asset_ids.length>4||new Set(item.reference_asset_ids).size!==item.reference_asset_ids.length||item.reference_asset_ids.some(id=>!references.image_asset_ids.has(id))))fail(400,'镜头参考须为最多四张现有图片。');
           if (!references.actor_ids.has(item.actor_id)) fail(400, '镜头引用了不存在的演员。');
           for(const source of [item,item.direction].filter(Boolean)) {
             if(!object(source))fail(400,'镜头调度须为对象。');
@@ -531,7 +547,7 @@ export const CloudAPI = (() => {
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
         const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
-        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','planned_duration','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','planned_duration','presenter_actor_id','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
         if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
         // Effect plans are derived by the server. A client may choose style/brief,
         // but cannot inject a different executable plan through a project save.
@@ -637,7 +653,7 @@ export const CloudAPI = (() => {
     match=/^\/api\/assets\/([^/]+)$/.exec(path);
     if(match&&method==='DELETE') {
       const asset=await get(env,'assets',match[1]);if(asset.origin!=='upload')fail(409,'原始演员资产和生成任务产物不能在素材库直接删除。');
-      for(const project of await CloudDB.list(env,'projects'))if([...(project.scenes||[]),...(project.clips||[])].some(row=>row.asset_id===asset.id||row.audio_asset_id===asset.id))fail(409,'素材仍被项目使用，请先移除引用。');
+      for(const project of await CloudDB.list(env,'projects'))if([...(project.scenes||[]),...(project.clips||[])].some(row=>row.asset_id===asset.id||row.audio_asset_id===asset.id||row.reference_asset_ids?.includes(asset.id))||Object.values(project.settings?.actor_visual_snapshots||{}).some(visual=>visual.portrait_asset_id===asset.id))fail(409,'素材仍被项目使用，请先移除引用。');
       for(const actor of await CloudDB.list(env,'actors'))if(['portrait_asset_id','preview_asset_id','sample_asset_id'].some(key=>actor[key]===asset.id))fail(409,'素材仍被演员使用。');
       const key=asset._object_key || asset.url?.replace(/^\/media\//,'');if(!/^uploads\/[\w.-]+$/.test(key||''))fail(403,'不允许删除该文件。');
       // Keep an archival object until references can no longer race a delete.

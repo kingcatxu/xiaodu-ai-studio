@@ -175,14 +175,17 @@ window.StudioEffects = (() => {
     function drawCaption(ctx,caption,time,width,height){
       if(project.settings?.auto_caption===false||!caption?.text||caption.enabled===false)return;
       const unit=Math.min(width,height),projectWidth=Number(project.width)||width;
-      const size=clamp((Number(caption.font_size)||Number(project.settings?.subtitle_size)||40)/projectWidth*width,unit*.028,unit*.045);
+      // Conversational size changes must reach the exported pixels. Keep a
+      // wide safety range instead of collapsing every small/large request
+      // back to the old nearly fixed type size.
+      const size=clamp((Number(caption.font_size)||Number(project.settings?.subtitle_size)||40)/projectWidth*width,unit*.018,unit*.10);
       const available=width*.79,maxLines=2,lineHeight=size*1.38;
       ctx.save();ctx.font=`500 ${size}px ${FONT}`;
       const wrapped=wrap(ctx,caption.text,available,layoutCache),pages=Math.max(1,Math.ceil(wrapped.length/maxLines));
       const elapsed=Math.max(0,time-(Number(caption.start)||0)),length=Math.max(.04,Number(caption.duration)||duration);
       const page=Math.min(pages-1,Math.floor(elapsed/length*pages)),shown=wrapped.slice(page*maxLines,(page+1)*maxLines);
       const x=clamp(width*.5+(Number(caption.x)||0)/projectWidth*width,width*.15,width*.85);
-      const desired=height*(height>width?.818:.835)+(Number(caption.y)||0)/(Number(project.height)||height)*height;
+      const desired=height*(height>width?.818:.835)+(Number(caption.y??project.settings?.subtitle_y)||0)/(Number(project.height)||height)*height;
       const y=clamp(desired,height*.18,height*.89-lineHeight*shown.length/2),color=/^#[a-f0-9]{3,8}$/i.test(caption.color||project.settings?.subtitle_color||'')?(caption.color||project.settings.subtitle_color):'#F8FAFC';
       shown.forEach((line,index)=>ink(ctx,line,x,y+(index-(shown.length-1)/2)*lineHeight,available,{size,weight:500,color,align:'center'}));
       ctx.restore();

@@ -157,3 +157,24 @@ test('the same paused-frame renderer uses safe two-line subtitles without a dark
   const badge=h.rects.find(rect=>rect.style==='rgba(255,255,255,.91)');
   assert(badge.args[2]>=28&&badge.args[2]<=29,'The logo uses only an approximately 8% wide badge at phone size');
 });
+
+test('conversation subtitle size and placement reach preview and export pixels',async()=>{
+  const h=harness(),project=snapshot().project;
+  Object.assign(project.settings,{brand_bookends:false,brand_mark:false,auto_caption:true,subtitle_size:24,subtitle_y:75,subtitle_color:'#D9E7FF'});
+  const p=await h.presentation.createPresentation(project,{duration:6}),draws=[];
+  const canvas={save(){},restore(){},strokeText(){},fillText(value,x,y){draws.push({value,x,y,font:this.font,color:this.fillStyle});},measureText(value){return {width:value.length*16};}};
+  p.draw(canvas,1,1080,1920,{caption:{text:'问清服务范围',start:0,duration:3}});
+  assert.equal(draws.length,1);
+  assert.equal(draws[0].font.split(' ')[1],'24px');
+  assert.equal(draws[0].color,'#D9E7FF');
+  assert.equal(draws[0].y,1920*.818+75,'A new caption inherits the project position');
+  draws.length=0;
+  p.draw(canvas,1,1080,1920,{caption:{text:'问清服务范围',start:0,duration:3,font_size:60,y:0,color:'#FFFFFF'}});
+  assert.equal(draws[0].font.split(' ')[1],'60px');
+  assert.equal(draws[0].y,1920*.818,'An explicit per-caption zero offset remains authoritative');
+  assert.equal(draws[0].color,'#FFFFFF');
+  draws.length=0;
+  p.draw(canvas,1,360,640,{caption:{text:'问清服务范围',start:0,duration:3}});
+  assert.equal(draws[0].font.split(' ')[1],'8px');
+  assert.equal(draws[0].y,640*.818+25,'Preview scales the same project geometry');
+});

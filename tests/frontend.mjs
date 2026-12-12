@@ -252,7 +252,7 @@ assert(brandedStudio.box.brandCard.includes('深圳市子都信息咨询有限�
 assert(brandedStudio.box.brandCard.includes('财税代理 / 工商代办')&&brandedStudio.box.brandCard.includes('Vivi 2.0')&&brandedStudio.box.brandCard.includes('xiǎo dū'));
 assert(brandedStudio.box.brandCard.includes('小都 · 精修中国数字漫剧版')&&brandedStudio.box.brandCard.includes('新人物待样片确认'));
 assert(brandedStudio.box.brandCard.includes('抖音 · 待接入发布')&&brandedStudio.box.brandCard.includes('未自动发布'));
-assert(brandedStudio.box.brandSettings.includes('aria-label="品牌资料"'));assert(brandedStudio.box.brandLauncher.includes('制作品牌介绍 EP000'));
+assert(brandedStudio.box.brandSettings.includes('服务连接')&&!brandedStudio.box.brandSettings.includes('aria-label="品牌资料"'),'Connection settings stay separate from production forms');assert(brandedStudio.box.brandLauncher.includes('制作品牌介绍 EP000'));
 assert.equal(brandedStudio.box.brandOptions.casting_mode,'auto');assert(!('actor_ids'in brandedStudio.box.brandOptions));
 assert(brandedStudio.box.brandCasting.includes('小都单人介绍')&&brandedStudio.box.brandCasting.includes('唯一参演'));assert(!brandedStudio.box.brandCasting.includes('name="cast_actor_ids"')&&!brandedStudio.box.brandCasting.includes('配角待剧情匹配'));
 assert(brandedStudio.box.templateNotice.includes('启动包品牌草稿')&&!brandedStudio.box.templateNotice.includes('AI 生成'));
@@ -602,14 +602,15 @@ simpleView.run(`
 assert.equal((simpleView.box.simpleHome.match(/<textarea\b/g)||[]).length,1,'Starting a video asks for one brief, not six professional forms');
 assert.equal((simpleView.box.simpleHome.match(/role="tab"/g)||[]).length,0,'Creation stages are progress only, not required navigation');
 assert(simpleView.box.simpleHome.includes('id="simpleChatForm"')&&simpleView.box.simpleHome.includes('id="simpleResultContent"'));
-for(const phrase of ['说需求','看文案','出视频','高级编辑'])assert(simpleView.box.simpleHome.includes(phrase));
+for(const phrase of ['作品画布','和小都对话','修改文案','生成视频'])assert(simpleView.box.simpleHome.includes(phrase));
+for(const phrase of ['高级编辑','data-action="advanced-editor"','chatDuration','chatKind','chat-progress'])assert(!simpleView.box.simpleHome.includes(phrase));
 for(const phrase of ['editorial_brief','剧情节拍','角色对白','人工确认','因果','故事质量检查'])assert(!simpleView.box.simpleHome.includes(phrase));
 assert(!simpleView.box.simpleCopy.includes('小都：')&&!simpleView.box.simpleCopy.includes('data-dialogue-field'));
-assert(simpleView.box.simpleCopy.includes('actual-response-model')&&simpleView.box.simpleCopy.includes('下次生成：text_model'));
+assert(simpleView.box.simpleCopy.includes('creative-model')&&!simpleView.box.simpleCopy.includes('下次生成：'),'Model details are available through the conversation instead of crowding the canvas');
 assert(simpleView.box.multiCopy.includes('simple-speaker">小都')&&simpleView.box.multiCopy.includes('simple-speaker">店主'));
 assert(!simpleView.box.simpleError.split('<details')[0].includes('scene_cut'));
 assert(simpleView.box.simpleError.includes('现在可以重新生成')&&simpleView.box.quotaError.includes('模型额度不足'));
-console.log('Simple creation: three stages, one brief field, readable single-speaker copy, actual/configured model distinction and actionable failure text.');
+console.log('Creative space: one composer, a work canvas, no advanced editor or settings forms; readable copy and actionable failure text.');
 
 simpleView.run(`
   state.step='topic';state.jobs=[];state.topics=[{id:'global_old',title:'全库历史选题不应出现',angle:'内部要求'}];globalThis.initialTopics=simpleTopicsMarkup();
@@ -688,9 +689,9 @@ await simpleDelivery.run(`(async()=>{
   await startBrowserExport({engine:'frame',audioContext:{state:'running',resume:async()=>{},close:async()=>{}},expected_project_id:state.project.id,expected_revision:4});
   globalThis.deliveryPanels=panels.map(panel=>({title:panel.title,body:panel.body,footer:panel.footer}));
 })()`);
-assert.deepEqual(Array.from(simpleDelivery.box.deliveryPanels,p=>p.title),['正在合成视频','视频已保存']);
+assert.deepEqual(Array.from(simpleDelivery.box.deliveryPanels,p=>p.title),[],'Export progress stays inside the conversation, without interrupting it with a modal');
 for(const panel of simpleDelivery.box.deliveryPanels)for(const jargon of ['固定帧时间戳','HappyWan','任务记录','内部编码诊断','字幕和脚本','编码：'])assert(!(panel.body+panel.footer).includes(jargon));
-assert(simpleDelivery.box.deliveryPanels[1].footer.includes('下载视频')&&simpleDelivery.box.deliveryPanels[1].footer.includes('播放视频'));
+assert.equal(simpleDelivery.run('state.chatResultView'),'video');assert.equal(simpleDelivery.run('state.previewJobId'),'simple_render');assert(simpleDelivery.run('chatResultMarkup()').includes('下载'));
 assert.equal(simpleDelivery.box.deliveryPayloads[0].path,'/jobs/client-render');
 assert.equal(simpleDelivery.box.deliveryPayloads[0].body.get('expected_revision'),'4');
 console.log('Simple delivery keeps the real export/upload contract while showing only progress, playback, download and return actions.');
@@ -706,10 +707,10 @@ await chatRouting.run(`(async()=>{
   globalThis.intents=['按这版生成视频','先别生成视频','不要生成视频，把开头改一下','生成视频之前先看看','我想生成视频，但现在不要开始'].map(chatIntent);
 })()`);
 assert.equal(chatRouting.box.afterLocal,0,'Holding generation and checking the configured model do not submit model jobs');
-assert.deepEqual(Array.from(chatRouting.box.chatCalls,c=>c.kind),['discussion','discussion','discussion','discussion','discussion','script','video','script']);
-assert.equal(chatRouting.box.noDraftBrief,'为什么找代理记账时不能只看价格？','A question-shaped initial topic is a brief, not a discussion about nonexistent copy');
-assert.deepEqual(Array.from(chatRouting.box.intents),['video','hold','script','script','script']);
-console.log('Chat intent: discussing existing copy never rewrites it; negative/ambiguous video mentions cannot authorize video generation.');
+assert.deepEqual(Array.from(chatRouting.box.chatCalls,c=>c.kind),Array(8).fill('creative'),'The server creative controller resolves discussion, editing and explicit production requests');
+assert.equal(chatRouting.box.chatCalls.at(-1).options.user_message,'为什么找代理记账时不能只看价格？');assert.equal(chatRouting.box.noDraftBrief,undefined,'The frontend does not mutate the project before a validated creative result');
+assert.deepEqual(Array.from(chatRouting.box.intents),['creative','hold','creative','creative','creative']);
+console.log('Chat routing: actual creative jobs resolve production changes; holds and configured model lookup stay local; frontend never guesses a paid video action.');
 
 const chatStream=environment();
 chatStream.run(`
@@ -780,7 +781,7 @@ assert.deepEqual(terminalAhead.box.duringSync,terminalAhead.box.beforeSync,'A te
 assert.equal(terminalAhead.box.afterSync.revision,5);assert.equal(terminalAhead.box.afterSync.pending,false);
 assert(!terminalAhead.box.afterSync.button.includes('disabled')&&!terminalAhead.box.afterSync.result.includes('正在同步已保存文案'));
 assert.equal(terminalAhead.box.afterSync.value,'下一句先留在这里');assert.equal(terminalAhead.box.afterSync.caret,3);assert.equal(terminalAhead.box.afterSync.focused,true);
-assert(terminalAhead.box.afterSync.placeholder.includes('告诉我怎么改'));
+assert(terminalAhead.box.afterSync.placeholder.includes('说说怎么改'));
 console.log('Terminal script arriving before bootstrap retains verified copy, blocks new actions until the real revision loads, and preserves the next typed message.');
 
 const cachedReply=environment();
@@ -797,3 +798,74 @@ console.log('Saved text response recovery uses the original retry path; old fail
 
 await import('./frontend-export.mjs');
 console.log('B studio frontend and exporter regressions passed.');
+
+const creativeUI=environment();
+await creativeUI.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.view='create';renderEditor();
+  await handleSimpleAction('creative-target',{dataset:{type:'scene',id:'scene_2'}});globalThis.targetAfter=clone(state.chatTargets[state.project.id]);globalThis.targetMarkup=chatAttachmentsMarkup();
+  globalThis.beforeAdvanced=state.advancedEditor;await handleSimpleAction('advanced-editor',{dataset:{stage:'edit'}});globalThis.afterAdvanced=state.advancedEditor;
+  state.view='actors';renderActorsPage();globalThis.materials=document.querySelector('#pageContent').innerHTML;renderSettingsPage();globalThis.connections=document.querySelector('#pageContent').innerHTML;
+  state.view='create';state.chatResultView='script';state.jobs=[{id:'creative_settings',project_id:state.project.id,kind:'creative',status:'completed',result:{output_revision:5,reply:'字幕已调小',project_patch:{settings:{subtitle_size:32}}},live_preview:{phase:'saved',body:'字幕已调小'}}];
+  globalThis.pendingCreative=Boolean(pendingScriptSync());globalThis.creativeSyncResult=chatResultMarkup();
+  state.project.revision=5;state.jobs=[{id:'old_render',project_id:state.project.id,kind:'render',status:'completed',result:{output_revision:4,video_url:'/media/final.mp4'}}];state.chatResultView='video';globalThis.olderVideo=chatResultMarkup();
+})()`);
+assert.deepEqual(plain(creativeUI.box.targetAfter),{type:'scene',id:'scene_2'});
+assert(creativeUI.box.targetMarkup.includes('第 2 个镜头')&&!creativeUI.box.targetMarkup.includes('textarea'));
+assert.equal(creativeUI.box.beforeAdvanced,false);assert.equal(creativeUI.box.afterAdvanced,false,'An obsolete advanced-mode action cannot open legacy production forms');
+assert(creativeUI.box.materials.includes('creative-actor')&&!creativeUI.box.materials.includes('data-action="edit-actor"')&&!creativeUI.box.materials.includes('actorForm'));
+assert.equal((creativeUI.box.connections.match(/<details class="provider-block connection-card"/g)||[]).length,3);
+assert(!creativeUI.box.connections.includes('连接地址与高级设置'));
+assert(creativeUI.box.pendingCreative);assert(creativeUI.box.creativeSyncResult.includes('请核对原始记录')&&!creativeUI.box.creativeSyncResult.includes('字幕已调小'),'A setting reply never takes over the saved script while waiting for bootstrap');
+assert(creativeUI.box.olderVideo.includes('当前修改尚未合成'));
+console.log('Creative canvas: target chips replace forms, retired actions stay closed, three service cards collapse details, setting replies preserve copy, older video bytes are labelled honestly.');
+
+const creativeChain=environment();
+await creativeChain.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.settings.production_brief='给刚开公司的老板介绍代账';state.project.settings.script_needs_rewrite=false;refreshChatFragments=()=>{};
+  globalThis.chainCalls=[];simpleWriteScript=async(note,message,source)=>{chainCalls.push({kind:'script',note,source});const child={id:'child_script',project_id:state.project.id,kind:'script',status:'failed',options:{source_creative_job_id:source}};state.jobs.push(child);return child;};
+  const parent={id:'job_creative_parent_0001',project_id:state.project.id,kind:'creative',status:'completed',result:{output_revision:4,next_action:{type:'script',options:{revision_note:'只改开头'}}}};
+  state.jobs=[parent];await handleCreativeFollowups();globalThis.historyCalls=chainCalls.length;
+  state.creativeFollowups.add(parent.id);persistCreativeFollowups();state.creativeFollowups.clear();restoreCreativeFollowups();globalThis.reloadedPending=state.creativeFollowups.has(parent.id);
+  await handleCreativeFollowups();await handleCreativeFollowups();globalThis.onceCalls=chainCalls.length;
+  state.creativeFollowups.add(parent.id);await handleCreativeFollowups();globalThis.failedChildCalls=chainCalls.length;
+  state.jobs=[{...parent,id:'job_creative_parent_0002',result:{output_revision:5,next_action:{type:'script',options:{}}}}];state.creativeFollowups.add('job_creative_parent_0002');await handleCreativeFollowups();globalThis.unsyncedCalls=chainCalls.length;
+  state.project.revision=6;await handleCreativeFollowups();globalThis.staleCalls=chainCalls.length;globalThis.stalePending=state.creativeFollowups.has('job_creative_parent_0002');
+})()`);
+assert.equal(creativeChain.box.historyCalls,0,'Old history next_actions never run without an explicit pending conversation');
+assert.equal(creativeChain.box.reloadedPending,true,'An interrupted current conversation can be resumed after reloading');
+assert.equal(creativeChain.box.onceCalls,1);assert.equal(creativeChain.box.chainCalls[0].source,'job_creative_parent_0001');
+assert.equal(creativeChain.box.failedChildCalls,1,'A failed or cancelled child remains a recovery task, not a fresh paid request');
+assert.equal(creativeChain.box.unsyncedCalls,1);assert.equal(creativeChain.box.staleCalls,1);assert.equal(creativeChain.box.stalePending,false);
+console.log('Creative chaining: only registered current requests continue; refresh resumes safely, children deduplicate, unsynced or newer revisions block execution.');
+
+const creativeRequest=environment();
+await creativeRequest.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.settings.script_needs_rewrite=false;saveNow=async()=>{};renderEditor=()=>{};refreshState=async()=>{};advanceQueue=async()=>{};
+  globalThis.stableRequestIds=[];api=async(path,options)=>{stableRequestIds.push(options.data.request_id);return {id:'same_child',kind:'script',project_id:state.project.id,status:'queued',options:options.data.options};};
+  const options={mode:'ai',source_creative_job_id:'job_parent_stable_0001',angle:'当前需求'};await submitJob('script',options);state.jobs=[];await submitJob('script',options);
+})()`);
+assert.equal(creativeRequest.box.stableRequestIds.length,2);assert.equal(creativeRequest.box.stableRequestIds[0],creativeRequest.box.stableRequestIds[1]);
+assert.equal(creativeRequest.box.stableRequestIds[0],'creative_job_parent_stable_0001_script');
+console.log('Creative child submission uses a stable parent-derived request ID across reloaded or concurrent client attempts.');
+
+const targetedRetake=environment();
+await targetedRetake.run(`(async()=>{
+  state.advancedEditor=false;state.project.settings.story_workflow_version=2;state.project.settings.creator_mode='simple';state.project.settings.script_needs_rewrite=false;state.project.scenes.forEach((s,i)=>{s.video_asset_id='v'+i;s.generated_video=true;s.media_stale=false;state.assets.push({id:'v'+i,kind:'video',url:'/media/video'+i+'.mp4'});});
+  globalThis.retakeRequests=[];preparePipelineAudio=()=>null;ensureSimpleProject=async()=>{};saveNow=async()=>{};renderEditor=()=>{};
+  api=async(path,options)=>({project:clone(state.project)});submitJob=async(kind,options)=>{retakeRequests.push({kind,options});return {id:'retake_second',project_id:state.project.id,kind,status:'queued'};};
+  await simpleGenerateVideo('',{source_creative_job_id:'job_scene_retake_0001',scene_ids:['scene_2']});
+})()`);
+assert.equal(targetedRetake.box.retakeRequests.length,1);assert.equal(targetedRetake.box.retakeRequests[0].kind,'video');assert.deepEqual(Array.from(targetedRetake.box.retakeRequests[0].options.scene_ids),['scene_2']);
+assert.equal(targetedRetake.box.retakeRequests[0].options.source_creative_job_id,'job_scene_retake_0001');
+console.log('Explicit retake includes a currently valid selected shot, without rebuilding other shots or substituting an export.');
+
+const duplicatePlayers=environment();
+duplicatePlayers.run(`
+  state.advancedEditor=false;state.view='create';state.project.settings.story_workflow_version=2;refreshChatControls=()=>{};chatResultMarkup=()=>'<updated canvas>';
+  const result=document.querySelector('#simpleResultContent');let phase=0;globalThis.playerReplacements=[];
+  const makePlayer=(key,old)=>({paused:false,getAttribute(name){return name==='src'?'/media/shared.mp4':name==='data-player-key'?key:null;},replaceWith(player){playerReplacements.push({target:key,source:player.getAttribute('data-player-key')});},play:async()=>{}});
+  const oldPlayers=[makePlayer('scene_1',true),makePlayer('scene_2',true),makePlayer('scene_3',true)],newPlayers=[makePlayer('scene_1'),makePlayer('scene_2'),makePlayer('scene_3')];
+  result.querySelectorAll=()=>phase?newPlayers:oldPlayers;Object.defineProperty(result,'innerHTML',{get(){return '';},set(){phase=1;},configurable:true});refreshChatFragments();
+`);
+assert.deepEqual(plain(duplicatePlayers.box.playerReplacements),[{target:'scene_1',source:'scene_1'},{target:'scene_2',source:'scene_2'},{target:'scene_3',source:'scene_3'}]);
+console.log('Preview refresh preserves each scene player by stable scene key and source, including three shots using the same media URL.');
