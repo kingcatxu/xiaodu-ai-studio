@@ -170,7 +170,10 @@ export async function createLocalEnv(options={}) {
   await mkdir(bucketRoot,{recursive:true,mode:0o700});
   const sql=new DatabaseSync(options.memory?':memory:':resolve(state,'records.sqlite'));
   try {
-    sql.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
+    // SQLite can spill a large UPDATE/INSERT SELECT to an anonymous file.
+    // The container root is read-only. Only transient b-trees belong in RAM;
+    // the database and durable WAL remain on the mounted data volume.
+    sql.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA temp_store=MEMORY;');
     const key=transaction(sql,()=>{
       if(!sql.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='records'").get()){
         sql.exec(readFileSync(resolve(root,'drizzle/0000_cloud_records.sql'),'utf8'));

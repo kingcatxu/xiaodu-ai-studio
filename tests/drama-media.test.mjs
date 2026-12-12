@@ -176,3 +176,39 @@ test('long-shot allowance does not apply to host scripts, older modes or other p
     assert.throws(()=>CloudBranding.ensure({...base,settings:{...base.settings,...settings}}),/10/);
   }
 });
+
+test('a terminal storage fault reuses paid voices without synthesis',async t=>{
+  const {env,call,drive,read,approve,project,speech}=await fixture(t,4);
+  await approve();
+  assert.equal((await env.DB.prepare('PRAGMA temp_store').first()).temp_store,2);
+  const post=await call('jobs',{project_id:project.id,kind:'voice',expected_revision:project.revision,request_id:'voice-disk-test-repeat',options:{}});
+  const batch=env.DB.batch;let armed=true;
+  env.DB.batch=async statements=>{
+    if(armed&&statements[0]._query.startsWith('UPDATE records SET payload=')&&statements[0]._query.includes("collection='jobs'")){
+      armed=false;throw Error('disk I/O error');
+    }
+    return batch(statements);
+  };
+  let j=await drive(post);
+  assert.equal(j.status,'failed');assert.equal(j.error,'disk I/O error');assert.equal(speech.length,4);
+  j=await drive(await call('jobs/'+j.id+'/retry',{}));
+  assert.equal(j.status,'completed',j.error);assert.equal(speech.length,4);
+  assert.ok((await read()).scenes.every(s=>s.audio_asset_id));
+});
+for(const cap of [24,17])test('bounded server shooting with delayed reactions and a receipt cap of '+cap,async t=>{
+  const {env,call,drive,approve,project,shots,polls,read}=await fixture(t,4);
+  env.XIAODU_STANDALONE=true;
+  env.XIAODU_SHOOT_PLAN={parallel:2,seconds:cap,model:'happywan-prime',resolution:'720P',reaction:1};
+  await approve();
+  let job=await call('jobs',{project_id:project.id,kind:'video',expected_revision:project.revision,request_id:'real-drama-shot-cap',options:{generation_scope:'scenes',resolution:'720P'}});
+  for(let i=0;i<6;i++)job=await call('jobs/'+job.id+'/advance');
+  assert.equal(shots.length,2,job.error);assert.equal(polls.length,0);
+  job=await drive(job);assert.ok(shots.every(s=>s.duration===6));
+  if(cap<24){
+    assert.equal(shots.length,2);assert.equal(job.status,'failed');assert.match(job.error,/预算/);
+  }else{
+    assert.equal(job.status,'completed',job.error);assert.equal(shots.length,4);
+    assert.equal(new Set(polls).size,4);
+    assert.deepEqual((await read()).scenes.map(s=>s.id),project.scenes.map(s=>s.id));
+  }
+});

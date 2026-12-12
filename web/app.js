@@ -2310,14 +2310,16 @@ function chatAssistantMarkup(job){
   }
   if(failed||job.status==='cancelled'){
     const raw=String(job.error||''),revise=job.kind==='creative'&&job.creative_requires_revision===true;
-    const cached=!revise&&['script','creative'].includes(job.kind)&&job.text_response_saved===true;
+    const restore=job.kind==='script'&&job.restore_original_available===true;
+    const cached=restore||!revise&&['script','creative'].includes(job.kind)&&job.text_response_saved===true;
     const sceneProblem=job.options?.target?.type==='scene'||/镜头/.test(raw);
     const message=revise
       ?sceneProblem?(state.project?.scenes?.length?'原作品未改动。请重新选择要修改的镜头，再发送需求。':'当前还没有镜头。请先说明选题或文案需求，再安排画面。'):'这次创作指令无法执行，原作品未改动。请调整需求后再发送。'
+      :restore?'已找到完整短剧原稿，可以按原对白继续安排分镜，不会重复请求模型。'
       :cached?(job.kind==='creative'?'已保留本次创作回复，可以继续处理。':'文案已经收到，可以继续整理，不需要重新写一稿。')
       :/scene_cut/.test(raw)?'上次文案在整理画面时没完成。现在可以重新生成。':failed&&/额度|余额|欠费|配置|连接|密钥|权限|资料|官方|超时|网络|限流/.test(raw)?raw:failed?'这次制作没有完成，已有内容保留。':'已暂停，已有内容保留。';
     const rewrite=job.kind==='script'&&!cached;
-    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${revise?'creative-revise':rewrite?'chat-send':'simple-retry'}"${rewrite?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${revise?'编辑需求':cached?'继续整理':rewrite?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
+    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${revise?'creative-revise':rewrite?'chat-send':'simple-retry'}"${rewrite?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${revise?'编辑需求':restore?'用原稿继续':cached?'继续整理':rewrite?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
   }
   return text||tail?`${text}<div data-chat-tail="${esc(job.id)}">${tail}</div>`:'<p>这次制作记录已保存。</p>';
 }

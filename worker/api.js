@@ -97,7 +97,7 @@ export const CloudAPI = (() => {
       if ('story_design' in script) script.story_design=CloudStoryCraft.design(script.story_design,{status:400});
       if ('casting' in script) {
         const casting=script.casting;
-        if(!object(casting)||!['auto','manual'].includes(casting.mode)||casting.source!=='llm'||!Array.isArray(casting.actor_ids)||!casting.actor_ids.length||casting.actor_ids.length>(casting.mode==='auto'?3:10)||new Set(casting.actor_ids).size!==casting.actor_ids.length||!casting.actor_ids.includes('xiaodu'))fail(400,'脚本选角记录格式无效。');
+        if(!object(casting)||!['auto','manual'].includes(casting.mode)||casting.source!=='llm'||!Array.isArray(casting.actor_ids)||!casting.actor_ids.length||casting.actor_ids.length>10||new Set(casting.actor_ids).size!==casting.actor_ids.length||!casting.actor_ids.includes('xiaodu'))fail(400,'脚本选角记录格式无效。');
         const ids=new Set((await CloudDB.list(env,'actors')).map(actor=>actor.id));
         if(casting.actor_ids.some(id=>typeof id!=='string'||!ids.has(id)))fail(400,'脚本选角引用了不存在的演员。');
         if(!Array.isArray(casting.reasons)||casting.reasons.length>10||casting.reasons.some(item=>!object(item)||!casting.actor_ids.includes(item.actor_id)||typeof item.reason!=='string'||item.reason.length>500)||'inferred' in casting&&typeof casting.inferred!=='boolean')fail(400,'脚本选角理由格式无效。');
@@ -485,7 +485,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.8',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.10',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
