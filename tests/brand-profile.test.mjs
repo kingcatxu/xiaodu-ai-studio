@@ -64,8 +64,9 @@ test('three content types have distinct writing and evidence requirements',()=>{
 });
 
 test('director brand context has adaptive endings while legacy context preserves only its saved dialogue',()=>{
-  const modern=buildBrandContext({story_workflow_version:2,opening_strategy:'cold_open',ending_strategy:'reflection'}),legacy=buildBrandContext();
+  const modern=buildBrandContext({story_workflow_version:2,opening_strategy:'cold_open',ending_strategy:'reflection'}),legacy=buildBrandContext({legacy_brand_bookends:true}),fresh=buildBrandContext();
   assert.deepEqual(modern.bookends,{mode:'adaptive',opening_strategy:'cold_open',ending_strategy:'reflection',fixed_dialogue:false});
+  assert.deepEqual(fresh.bookends,{mode:'adaptive',opening_strategy:'auto',ending_strategy:'auto',fixed_dialogue:false});
   assert.match(modern.writing_rules.join(''),/不强加固定问好或关注口播/);
   assert.ok(!modern.writing_rules.join('').includes('原固定片头片尾保留'));
   assert.equal(legacy.bookends.intro,BRAND_PROFILE.bookends.intro);
