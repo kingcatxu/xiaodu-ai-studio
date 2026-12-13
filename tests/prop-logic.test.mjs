@@ -27,7 +27,7 @@ test('the pitch and both writing passes distinguish business choices from formal
     assert.ok(guide.includes(writing.evidenceRule));
     assert.match(guide,/怎么认识.*老板追问.*查给他看/);
     assert.match(guide,/生意和委托的手续分开查.*具体约定.*停工、停付或改期/);
-    assert.match(guide,/不能单凭.*能开门.*认定权属.*当面核对.*原始记录.*自己选.*谁跟进/);
+    assert.match(guide,/不能单凭.*付款或一方口述.*认定权属.*当面核对.*原始记录.*自己选.*谁跟进/);
   }
   const edit=writing.storyRule({original:true});
   assert.match(edit,/改正从事实跳到结论.*不编造答复.*逐字锁定的部分不动/);

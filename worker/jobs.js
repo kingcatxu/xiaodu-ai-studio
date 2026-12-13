@@ -9,6 +9,7 @@ import { CloudReasoning } from './reasoning.js';
 import { inspectMP4 } from './mp4.js';
 import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
+import { CloudClientDuel } from './client-duel.js';
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudPerformance } from './performance.js';
 import { CloudDrama } from './drama.js';
@@ -716,6 +717,7 @@ export const CloudJobs = (() => {
     const originalDrama=drama?options.original_drama_text||'':'';
     const proposal=Boolean(originalDrama&&project._drama_proposal);
     const original=!!(originalDrama||options.revision_note&&project.script?.body);
+    const duel=modern&&craft.narrative&&CloudClientDuel.applies({project,message:project._drama_request||options.user_message||options.revision_note||'',format,original:original&&!proposal,solo:soloDrama,manualIds:policy.mode==='manual'?policy.actor_ids:null});
     const fixedCut=!!budget?.timed_drama;
     const multipart=drama&&!savedResponses.choice&&!fixedCut;
     requestPayload.output_schema=scriptOutputSchema(policy,{modern,simple,host});
@@ -828,6 +830,13 @@ export const CloudJobs = (() => {
     }
     // compact() replaces the writing task. Add the same reference once to
     // both schemas and keep it out of subsequent length-only repairs.
+    if(duel){
+      const series=ctx.series_context?.series||project.settings?.series;
+      scriptSystemPrompt+=' '+(original&&!proposal?CloudClientDuel.revision:CloudClientDuel.topic+CloudClientDuel.writing);
+      requestPayload.writing_guide.client_duel=CloudClientDuel.guide(series);
+      requestPayload.task+=' 本集沿用霸总 × 小都的交锋。见 writing_guide.client_duel。用户明确指定的人物、原文和分支优先。';
+      if(!original||proposal)requestPayload.casting_requirements+=' 选角默认让 xiaodu 与本行业的老板实际对话。老板的强势用表演表现，不改演员姓名或形象。';
+    }
     if(modern&&craft.narrative)requestPayload.task+=CloudCreative.marketDirection(project,options,{format,original:original&&!proposal,solo:soloDrama,topic:requestPayload.topic});
     requestPayload.task+=' 最后另写 summary 作为抖音作品简介，按 schema 要求写给观众，不混入对白。';
     const choice=savedResponses.choice;
@@ -863,6 +872,10 @@ export const CloudJobs = (() => {
       try{
         prepared.casting=normalizeCasting(raw.casting,prepared,policy,format,project);
         checkDialogue(prepared);
+        if(duel){
+          const speaking=new Set(spokenLines(prepared).map(line=>line.speaker));
+          if(speaking.has('xiaodu')&&CloudClientDuel.clients.some(id=>speaking.has(id)))prepared.client_duel=true;
+        }
       }catch(error){
         if(drama)error.drama_requires_rewrite=true;
         throw error;
@@ -1718,7 +1731,7 @@ export const CloudJobs = (() => {
   // Only the director's explicit choices live on scene.direction.
   function directedScenes(project,actors){
     const scenes=project.scenes||[];
-    return CloudPerformance.plan(scenes,actors,project.settings).map((beat,index)=>{
+    return CloudPerformance.plan(scenes,actors,project.settings,project).map((beat,index)=>{
       const scene=scenes[index],manual=project.settings?.actor_voice_overrides?.[scene.actor_id]?.speed!==undefined;
       return {scene_id:scene.id,...beat,...(manual?{tts:{speed:1,pause_ms:0}}:{})};
     });

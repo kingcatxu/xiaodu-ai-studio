@@ -20,7 +20,7 @@ function checkBusinessRule(prompt){
   assert.ok(prompt.includes(BRAND_PROFILE.company.name));
   for(const service of BRAND_PROFILE.company.services)assert.ok(prompt.includes(service));
   assert.match(prompt,/客户老板委托外部代理公司子都.*委托子都办什么/);
-  assert.match(prompt,/跨境电商.*工厂.*装修.*迁址.*别默认餐饮/);
+  assert.match(prompt,/跨境电商.*工厂.*装修.*股权转让.*别默认餐饮/);
   assert.match(prompt,/子都受托后.*哪份材料.*证明什么.*待核实.*挽回损失.*照做一步/);
   assert.match(prompt,/违法要求.*明确拒绝.*合规替代方案/);
   assert.match(prompt,/税务部门.*市场监管部门.*不当主角.*疑点不等于违法.*不编造执法.*不能替机关拍板/);
@@ -32,6 +32,7 @@ test('first proposal and full writing request ground the same business decision 
   const actors=[{id:'owner',name:'店主',role:'门店经营者'},{id:'xiaodu',name:'小都',role:'栏目主持'},{id:'accountantChen',name:'陈姐',role:'会计'}];
   const first=CloudCreative.request(project,{user_message:question},{actors});
   checkBusinessRule(first.task);
+  assert.match(first.task,/霸总 × 小都.*拿回主动/);
   assert.match(first.task,/只讨论方案时.*哪类老板.*得失/);
   assert.match(first.actors[1].role,/子都外部顾问/);
   assert.equal(actors[1].role,'栏目主持');
@@ -57,6 +58,9 @@ test('first proposal and full writing request ground the same business decision 
     assert.equal(job.status,'completed',job.error);
     const {system,payload}=requests.at(-1);
     checkBusinessRule(system);
+    assert.match(system,/直接换题.*拿回主动/);
+    assert.doesNotMatch(system,/能开门|门牌|科技公司迁址/);
+    assert.match(payload.writing_guide.client_duel,/pressure.*turn.*小都.*payoff/);
     assert.equal(Boolean(payload.drama_production?.multipart),!fixed);
     assert.match(payload.conversion_requirements,/对白和简介不插广告/);
     const fields=payload.output_schema.properties,design=fields.story_design.properties;
@@ -77,6 +81,7 @@ test('first proposal and full writing request ground the same business decision 
     assert.ok(!payload.output_schema.required.includes('summary'));
     const saved=await CloudDB.get(env,'projects',p.id);
     assert.equal(saved.script.body,body);
+    assert.equal(saved.script.client_duel,true);
     assert.equal(douyinDraft(saved).description,summary);
   }
   assert.equal(requests.length,2);

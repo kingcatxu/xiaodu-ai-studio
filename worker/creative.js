@@ -1,3 +1,4 @@
+import { CloudClientDuel } from './client-duel.js';
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudPerformance } from './performance.js';
@@ -311,6 +312,9 @@ export const CloudCreative = (() => {
         if(CloudStoryCraft.modern(project)&&(requestedDrama||CloudStoryCraft.narrative(project,{...options,format:format||project.format}))){
           const solo=settings.casting_mode==='manual'&&!(settings.cast_actor_ids||[]).some(id=>id!=='xiaodu');
           payload.task+=' 仅在写经营短剧时采用以下要求。'+CloudDramaWriting.storyRule({original,solo,series:context.series_context?.series||settings.series});
+          if(CloudClientDuel.applies({project,message:question,format:format||project.format,original,solo})){
+            payload.task+=' '+(original?CloudClientDuel.revision:CloudClientDuel.topic+' '+CloudClientDuel.writing)+' '+CloudClientDuel.direction(context.series_context?.series||settings.series);
+          }
           if(!original){
             payload.task+=' '+CloudIndustryPlanning.selection;
             payload.task+=' 只讨论方案时，也要点明哪类老板委托子都办什么、两种做法的得失、子都具体怎样处理。不要提前揭底。成稿把委托和经办动作演进戏里，不附营销分析。';
@@ -322,7 +326,7 @@ export const CloudCreative = (() => {
         payload.task+=' 参考每位演员的 acting 和本片 performance，在第一稿就区分语气、欲望和顾虑。用对方刚说的一句话或一个小动作引发变化，让没说话的人也在听和判断，别给所有人同一种反应。';
         payload.task+=' 写短剧时在 body 给出可直接排演的完整原稿。每句用演员姓名加冒号单独起行，场景和动作另起一行。用户指定两人就只用两人，不额外安排总结者。未指定全片时长时随剧情分段，不要受默认30秒限制。next_action 选 script 时，revision_note 交接这场戏最需要核实的判断和可以改进的戏，不准复制作者的要求充数。讨论或咨询仍然只回答问题。';
       }else if(project.format==='小故事'&&CloudStoryCraft.narrative(project,options)){
-        payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus;
+        payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus+(CloudClientDuel.applies({project,message:question,original})?CloudClientDuel.topic:'');
       }
       payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }

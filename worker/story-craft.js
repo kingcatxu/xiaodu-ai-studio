@@ -1,3 +1,4 @@
+import { CloudClientDuel } from './client-duel.js';
 import { CloudSeries } from './series.js';
 
 // Editorial rules are inspectable planning checks, never an audience forecast.
@@ -46,7 +47,7 @@ export const CloudStoryCraft = (() => {
   const DESIGN_FIELDS = Object.freeze(['premise','stake','hook','setup','turn','payoff','ending','viewer_promise','audience_situation']);
   const BEAT_ROLES = Object.freeze(['hook','setup','pressure','turn','payoff','bridge']);
   const STYLES = {
-    grounded:{label:'生活质感',direction:'真实工作场所、具体小事与人物利益，口语有分寸，靠行动和细节推进；避免霸总式逆袭、吼叫、说教与无来由的羞辱。'},
+    grounded:{label:'生活质感',direction:'真实工作场所、具体小事与人物利益，口语有分寸，靠行动和细节推进；避免凭空翻身、吼叫、说教与无来由的羞辱。'},
     warm:{label:'温情余味',direction:'让人物的难处和体面都被看见，情感通过具体动作表达，结尾留一个可以回味的选择；不煽情绑架。'},
     dry_comedy:{label:'冷幽默',direction:'用人物目标错位、信息差和克制反应制造幽默；不靠夸张鬼脸、辱骂或把配角写成傻子。'},
     suspense:{label:'生活悬疑',direction:'先给可观察的异常和观众的问题，再分步交付信息；反转回收已出现的线索，不靠凭空冒出的证据或梦境。'},
@@ -246,9 +247,10 @@ export const CloudStoryCraft = (() => {
         '回到选择前，上一条路线的结果和道具变化到这里停止。':'';
       const visible=visibleIds(scene);
       const adviser=visible.find(id=>['xiaodu','accountantChen'].includes(id));
-      const customer=visible.find(id=>['owner','founderZhe','chefZhou','doctorTang','growerDu'].includes(id));
-      const meeting=atStart&&project.settings?.director_mode&&adviser&&customer&&visible.length===2?
-        adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。':'';
+      const duel=project.script?.client_duel===true;
+      const customer=visible.find(id=>(duel?CloudClientDuel.clients:['owner','founderZhe','chefZhou','doctorTang','growerDu']).includes(id));
+      const meeting=atStart&&(duel||project.settings?.director_mode)&&adviser&&customer&&visible.length===2?
+        adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。'+(duel?'接住上镜的气势变化。小都掌握办事节奏，老板保有签字权。':''):'';
       const attention=first?'首镜按原稿交代人物所在的环境和事情的起因，让人看清动作后再看反应。':
         end&&!scene.direction.story_beat&&project.settings?.director_mode==='leads'?'停在老板看到处理结果后的反应，按原稿收尾。':'';
       return phase+position+meeting+cut+pickup+attention+seam;
@@ -337,7 +339,8 @@ export const CloudStoryCraft = (() => {
       const value=text(scene.text,10000);
       const spoken=value.replace(/^[^：:，。！？]{1,24}(?<!说|反例|举例|广告)[：:]/u,'').trim();
       const client=scene.actor_id==='owner'||/^(?:老板|店主|客户|owner)[：:]/u.test(value);
-      return {spoken,client,location:{field:'body',line,...(scene.id?{scene_id:scene.id}:{})}};
+      const speaker_id=client?'owner':/^(?:小都|xiaodu)[：:]/u.test(value)?'xiaodu':value.match(/^([a-zA-Z]+)[：:]/)?.[1];
+      return {spoken,client,speaker_id,location:{field:'body',line,...(scene.id?{scene_id:scene.id}:{})}};
     }).filter(row=>row.spoken);
     for(const [i,row] of rows.entries()){
       // Quoted counterexamples, refusals and requests for assurances are
@@ -455,6 +458,7 @@ export const CloudStoryCraft = (() => {
     if(p.narrative){
       if(!project.script?.original_dialogue_restored)reviewOpening(rows,add);
       if(!project.script?.original_dialogue_restored&&!dualEnding(project.settings?.series)&&project.settings?.series?.id!=='choice')reviewBusinessOutcome(rows,add);
+      CloudClientDuel.review(project,rows,add);
       reviewMarket(rows,add);
       for(const [i,scene] of (plan?.scenes||[]).entries()){
         if(!i||resetAt(scene)||/换位|走到|换边|绕到|越轴|反打|环绕|移到|转到/.test([scene.direction.action,scene.direction.camera,plan.scenes[i-1].direction.action].join(' ')))continue;

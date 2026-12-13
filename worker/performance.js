@@ -157,13 +157,14 @@ export const CloudPerformance = (() => {
     if(/[！!]/.test(text)||['turn','pressure'].includes(direction.story_beat?.role)||['惊讶','愤怒','害怕'].includes(emotion))return 3;
     return 2;
   }
+  const clientRoles=new Set(['owner','founderZhe','clientXu','operatorLan','chefZhou','doctorTang','growerDu','engineerLin','foremanDeng','producerSong']);
   // Extract the acting cue for one person only. In "老周皱眉，阿岚忍笑",
   // neither the feeling nor the gesture should leak to the other face.
   function stageCues(direction,who,people){
     // A client can be played by the founder, shopkeeper, exporter or seller.
     // Resolve generic job titles only when the on-screen pair is unambiguous.
     const advisors=people.filter(a=>['xiaodu','accountantChen'].includes(a.id));
-    const client=people.find(a=>['owner','founderZhe','clientXu','operatorLan','chefZhou','doctorTang','growerDu','engineerLin','foremanDeng','producerSong'].includes(a.id));
+    const client=people.find(a=>clientRoles.has(a.id));
     const advisor=people.length===2&&client&&advisors.length===1?advisors[0].id:'';
     const labels=people.flatMap(({id,name})=>[actorName({name}),id,...CloudGuestCast.aliases(id),
       ...(id==='owner'||advisor&&advisor!==id?['老板','店主','客户老板']:[]),
@@ -261,7 +262,28 @@ export const CloudPerformance = (() => {
     const pause_ms=explicit||note||!space?0:Math.min(350,Math.round(space*(.4+.6*amount)/10)*10);
     return {tone,tts:{speed,pause_ms}};
   }
-  function plan(scenes,actors=[],settings={}){
+  // Each cue belongs to an approved beat. The camera stays on the same
+  // side. The balance changes through timing, attention and reaction.
+  const duelBeats={
+    hook:['老板先占住节奏，小都稳在原位听清来意','胸有成竹','先听后问'],
+    setup:['老板还稳操胜券，小都的视线先停在疑点上','像是早有把握','疑点说轻'],
+    pressure:['老板正要拍板，小都先稳住目光，轻喜剧靠快慢反差','利落拍板，别喊','短促起句，稳住场面'],
+    turn:['小都用核实的细节拿回主动，老板慢半拍才反应','先接得快，再停住','把重音落在证据上'],
+    payoff:['小都给出替代办法后留出空间，老板亲自决定','收住架势，干脆改口','说清办法就收声']
+  };
+  function duelCue(project,settings,people,direction,terms){
+    if(project?.script?.client_duel!==true||project.script.mode==='manual'||project.script.original_dialogue_restored||
+       !['短剧','情景剧','漫剧'].includes(project.format)||
+       (settings.content_type||project.settings?.content_type||project.script.content_type||'business_story')!=='business_story'||
+       people.length!==2||!people.some(p=>p.id==='xiaodu')||!people.some(p=>clientRoles.has(p.id)))return null;
+    if(direction.source==='manual'||people.some(p=>manual(p,settings))||terms.some(line=>vocal.test(line)))return null;
+    const role=direction.story_beat?.role;
+    if(!Object.hasOwn(duelBeats,role))return null;
+    const [focus,boss,advisor]=duelBeats[role];
+    const speaker=people[0].id;
+    return {focus,delivery:settings.actor_voice_overrides?.[speaker]?'':speaker==='xiaodu'?advisor:boss};
+  }
+  function plan(scenes,actors=[],settings={},project=null){
     const actorMap=new Map((Array.isArray(actors)?actors:[]).filter(Boolean).map(a=>[a.id,a]));
     const last=new Map(),seen=new Map();
     return (Array.isArray(scenes)?scenes:[]).map((shot,index)=>{
@@ -286,9 +308,11 @@ export const CloudPerformance = (() => {
       const transition=previous?.silent&&previous.index===index-1?'接住听话时的'+previous.emotion+'再开口':
         residual?'余韵渐弱':previous&&previous.index>=index-2&&previous.emotion!=='平静'&&!repeat?'从'+previous.emotion+'转入本句':'';
       const reaction=listeners.length?[...listeners.slice(0,2).map((a,i)=>listen(a,cues.get(a.id)||[],settings,!i,i?'另一人':'听者',emotion,seen)), ...(listeners.length>2?['其余人安静观察']:[])].join('，')+'，全程闭口无声':'';
-      const {tone,tts}=speak(speaker.id,emotion,level,override,terms);
+      const {tone:baseTone,tts}=speak(speaker.id,emotion,level,override,terms);
+      const duel=duelCue(project,settings,people,direction,terms);
+      const tone=duel?.delivery?baseTone+'，'+duel.delivery:baseTone;
       const title=clean(actorName(speaker)||'说话人',6)+emotion+' '+level+'/5，'+levels[level];
-      const prompt=[title,cue(motivation,18),transition,cue(action,26),'沿用参考音频，语气'+tone,reaction].filter(Boolean).join('。')+'。';
+      const prompt=[title,cue(motivation,18),transition,duel?.focus,cue(action,26),'沿用参考音频，语气'+tone,reaction].filter(Boolean).join('。')+'。';
       last.set(speaker.id,{index,emotion,intensity:level,take});
       // In a two-shot the silent listener can already have changed their
       // mind. Track only explicit stage directions, never infer their mood

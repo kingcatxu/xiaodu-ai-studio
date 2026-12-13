@@ -2238,7 +2238,8 @@ async function handleSimpleAction(action,button){
     if(!id||state.view!=='create'||!businessRevisionMarkup(dramaPlan())||pendingScriptSync()||activeProduction())throw new Error('作品正在更新，请保存完成后再试。');
     if(state.chatDrafts[id]?.trim()||$('#simpleChatInput')?.value?.trim()||state.chatQuotes[id]?.length||state.chatReferences[id]?.length||state.chatTargets[id]&&state.chatTargets[id].type!=='script')
       throw new Error('输入框中的草稿、引用或修改对象已保留，请先处理原内容。');
-    setChatTarget({type:'script'},'请重新打磨整集剧本，保留原人物和委托，修正没有依据的推断。交代老板为什么非得今天做决定，让他有一次合情合理的反问。小都当面用原始记录核实，用老板能复核的交付和他的具体选择收尾。没办完的事如实交代。给出完整新对白和后续分镜，先不生成视频。');
+    const duel=state.project.script?.client_duel===true;
+    setChatTarget({type:'script'},duel?'请重新打磨整集剧本，保留原人物、业务事实和结局。霸总抢着下令，小都当场拿回主动，制止冒进。让她用一个具体动作和老板自己可以核实的事实扭转局势，老板亲自改口。加强喜剧反差，别夸大专业结论。先给完整剧本，不生成视频。':'请重新打磨整集剧本，保留原人物和委托，修正没有依据的推断。交代老板为什么非得今天做决定，让他有一次合情合理的反问。小都当面用原始记录核实，用老板能复核的交付和他的具体选择收尾。没办完的事如实交代。给出完整新对白和后续分镜，先不生成视频。');
     return true;
   }
   if(action==='opening-rewrite'){
@@ -2548,7 +2549,7 @@ function creativeSceneMarkup(){const p=state.project,scenes=p.scenes||[],target=
 function businessRevisionMarkup(plan){
   if(!plan||state.dirty)return '';
   const findings=state.project?.workflow?.quality?.findings||[];
-  const issue=findings.find(f=>f.code==='CRAFT_BUSINESS_DEPENDENCY')||findings.find(f=>f.code==='CRAFT_HANDOFF');
+  const issue=findings.find(f=>f.code==='CRAFT_CLIENT_DUEL')||findings.find(f=>f.code==='CRAFT_BUSINESS_DEPENDENCY')||findings.find(f=>f.code==='CRAFT_HANDOFF');
   if(!issue&&!state.project?.script?.dialogue_unchanged)return '';
   return '<div class="notice warn"><strong>'+esc(issue?.message||'对白与初稿相同')+'</strong><p>'+esc(issue?.suggestion||'还想继续打磨，可以让老板追问一次，让小都当面查证并交付结果。')+'</p><button class="btn small" type="button" data-action="business-rewrite">填入改稿建议</button></div>';
 }
@@ -2594,6 +2595,13 @@ function clientStoryMarkup(p){
   if(!p?.script?.body||p.settings?.content_type!=='business_story'||!['短剧','漫剧','情景剧'].includes(p.format))return '';
   const story=p.script.story_design||{};
   const items=[['老板的委托',story.audience_situation],['他担心失去什么',story.stake],['原来怎么想',story.setup],['哪件事改变了判断',story.turn],['谁做了决定，办到了哪一步',story.payoff]].filter(([,s])=>typeof s==='string'&&s.trim());
+  const beats=p.script.client_duel&&Array.isArray(story.beats)?story.beats:[];
+  const labels={pressure:'霸总拍板',turn:'小都反制',payoff:'决定有变'};
+  const turns=beats.filter(b=>b&&Object.hasOwn(labels,b.role)&&b.change).map(b=>'<li><b>'+labels[b.role]+' · 第 '+esc(b.line)+' 句</b><p>'+esc(b.change)+'</p></li>').join('');
+  if(turns){
+    const goal=[story.audience_situation,story.stake].filter(Boolean).map(text=>'<p>'+esc(text)+'</p>').join('');
+    return '<section><h3>霸总 × 小都</h3>'+goal+'<ol class="desk-cuts">'+turns+'</ol></section>';
+  }
   return items.length?'<section><h3>这集为什么值得拍</h3><ol class="desk-cuts">'+items.map(([label,value])=>'<li><b>'+label+'</b><p>'+esc(value)+'</p></li>').join('')+'</ol></section>':'';
 }
 function directorDesk(p){
@@ -2910,7 +2918,7 @@ function continuationIntro(p){
   if(!s)return '';
   const next=p.settings.series.parent_id;
   const branch=seriesBranch(p.settings.series);
-  const prompt=next?`接着上一集${branch}写这一集的完整短剧。沿用人物关系，让新观众听懂上次的选择给今天带来什么麻烦，再接住还没收回的伏笔。`:'帮我写这个系列的第一集完整短剧，围绕一位老板委托子都办理的具体业务展开，让客户的选择改变结果。';
+  const prompt=next?`接着上一集${branch}写这一集的完整短剧。沿用人物关系，让新观众听懂上次的选择给今天带来什么麻烦。这回让小都换个招，拦下老板的新主意，再接住还没收回的伏笔。`:'帮我写这个系列的第一集完整短剧，围绕一位老板委托子都办理的具体业务展开。霸总抢着拍板，小都出招制止，让客户的选择改变结果。';
   return `<div class="series-start"><h3>${esc(episodeTag(p))}</h3>
     ${seriesMemory(p)||seriesPreview(s,p)}
     <button type="button" class="btn" data-action="chat-fill" data-message="${esc(prompt)}">${icon('edit')} ${next?'接着上集写':'写第一集'}</button></div>`;
@@ -3180,7 +3188,7 @@ async function openMarketExamples(){
   draw(0);
 }
 function marketIdeaText(draft,id,use){
-  return `${draft?draft+'\n\n':''}帮我写一集经营短剧，老板委托子都处理具体的财税或工商难题。小都当面查清关键细节，让老板看懂后果，作出选择。${use}
+  return `${draft?draft+'\n\n':''}帮我写一集经营短剧，老板委托子都处理具体的财税或工商难题。小都当面查清关键细节，让老板看懂后果，作出选择。让霸总自信拍板，小都主动叫停，用证据和替代办法把局面扳回来。${use}
 请原创人物经历、冲突、对白和结局，只借鉴叙事方法。编号仅用于匹配，剧本和发布文案中不得出现样本编号或来源。参考样本 ${id}`;
 }
 function adoptedBrief(p,value){
@@ -3271,8 +3279,8 @@ async function openStudioLibrary(){
 function creativeInspirationMarkup(){
   const skills=[
     {title:'口播创作',note:'小都解答委托难题',tone:'cyan',image:'talk-studio',symbol:'audio',message:'帮我写一版适合小都说财税的口播文案，由小都讲一家企业老板委托子都做财税代理或工商代办时遇到的具体难题、处理过程和结果。'},
-    {title:'情景短剧',note:'老板与子都同框',tone:'violet',image:'shop-story',symbol:'video',message:'帮我写一条经营情景短剧，让两位人物同框互动。一位老板来找子都办一项具体业务，小都是受托的外部财税顾问。把老板担心的损失、子都查明的细节、实际处理和结果演出来。若要求违规，明确拒绝并给合规办法。'},
-    {title:'小故事',note:'一笔委托的转折',tone:'amber',image:'story-comic',symbol:'book',message:'帮我构思一条小故事，讲一位老板委托子都处理财税或工商业务时发生的意外。用子都具体做的事和客户前后不同的决定推进。'},
+    {title:'情景短剧',note:'霸总拍板，小都拆招',tone:'violet',image:'shop-story',symbol:'video',message:'帮我写一条经营情景短剧，让两位人物同框互动。一位老板来找子都办一项具体业务，小都是受托的外部财税顾问。老板自信过头，拍板就要干一件蠢事。小都要先把他拦下来，当面查清关键细节，拿回主动。把两个人的气势反差演得夸张一点。若要求违规，明确拒绝并给合规办法。'},
+    {title:'小故事',note:'一笔委托的转折',tone:'amber',image:'story-comic',symbol:'book',message:'帮我构思一条小故事，讲一位老板委托子都处理财税或工商业务时发生的意外。让小都拿回主动，制止老板冲动下令，用子都具体做的事和客户前后不同的决定推进。'},
     {title:'服务介绍',note:'让客户认识你',tone:'mint',image:'brand-film',symbol:'spark',message:'帮我写一条服务介绍，围绕客户的真实需要说明财税代理或工商代办能提供的帮助。'},
     {title:'从参考开始',note:'带上图片或素材',tone:'rose',image:'brand-film',symbol:'image',action:'chat-upload'},
     {title:'找选题',note:'一起找创作方向',tone:'blue',image:'talk-studio',symbol:'search',message:'帮我想 3 个适合财税账号起号的选题，从不同行业老板委托子都办事的经历切入。每个选题说清客户找子都办什么、哪一步出乎意料、子都怎样处理。'}

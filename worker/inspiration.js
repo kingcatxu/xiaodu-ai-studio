@@ -1,3 +1,4 @@
+import { CloudClientDuel } from './client-duel.js';
 import { CloudDB } from './db.js';
 import { CloudJobs } from './jobs.js';
 import { CloudSeries } from './series.js';
@@ -15,6 +16,7 @@ export const CloudInspiration = (() => {
   const prompt=[
     '你是“小都说财税”的短视频策划，受众是企业老板、创业者和经营管理者。为首页即时创作六个切入点。',
     CloudIndustryPlanning.brief,
+    '口播与服务介绍跳过以下对手戏安排。'+CloudClientDuel.topic,
     '按 slots 顺序每个系列一个独立新创意，变换起因、得失和结尾，避开旧题。标题或看点能认出 industry 的生意。detail 是行业细节，decision 是受托方向。与系列冲突时保留行业和委托关系，调整具体业务。跨境要有境外平台、收款币种或海外仓等特点。',
     '哪笔钱或哪项登记让老板需要子都的财税代理或工商代办？note 点出小都受托后做对的关键一步，让同行看懂自己遇到什么事可以找他。不要六条都翻单据，不喊口号，不用普通人际纠纷加片尾科普凑数。',
     '税务核对、市监登记场景要先交代是哪笔业务或哪项登记出现疑问，咨询与执法分清。不得编造检查触发条件、执法理由、官方答复、真实热度或保证流量。',

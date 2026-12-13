@@ -1,4 +1,5 @@
 import {buildBrandContext} from './brand-profile.js';
+import {CloudClientDuel} from './client-duel.js';
 import {CloudStoryCraft} from './story-craft.js';
 import {CloudSeries} from './series.js';
 import {CloudMarket} from './market.js';
@@ -51,7 +52,7 @@ export const CloudIndustryPlanning = (() => {
   // field or event the adviser can actually verify, without asserting an outcome.
   const checks={
     ecommerce:'逆向运单的承担方/投放账户的赠金抵扣 结算批次起止日/尾款订单的取消时间 入驻协议签约方/转让前订单的售后约定 分店订单归属码/联营货物退回条款 推广结算的退款剔除项/代播验收的场次编号 真实发货与退款轨迹/退货入库的原订单号',
-    manufacturing:'委托方签收的余料数量/返工工单的责任约定 分批验收的批次号/过磅单对应的收款人 迁址前合同的履约地点/租约附图对应的独立单元 模具交付后的归属条款/设备移交与出资约定 样品转大货的抵款明细/加工单的来料方 废料交接的重量与去向/实际加工工序和结算单位',
+    manufacturing:'委托方签收的余料数量/返工工单的责任约定 分批验收的批次号/过磅单对应的收款人 设备作价入股的交付清单/新股东承接的未缴出资 模具交付后的归属条款/设备移交与出资约定 样品转大货的抵款明细/加工单的来料方 废料交接的重量与去向/实际加工工序和结算单位',
     logistics:'回程配载的运单号/签收记录的到离场时间 代收清单的货主编号/补差款对应的原线路 网点承运协议的签约方/仓储合同的收发货主体 车辆付款人与出资约定/线路分配的空驶费用 转运交接的起止区间/运单分段的实际承运人 加油记录与出车日期/派车单的装卸地点',
     construction:'质保释放的验收节点/复修签证的费用承担人 进度确认的计量期间/增项签证的实际完工量 更名前后的登记主体标识/展厅租约约定的使用人 项目垫款的退回条件/分配约定中尚未结清的成本 代买授权的采购方/总包结算已扣除项目 送货单与实际购买人/收款对应的增项编号',
     software:'云账单的用量和抵扣期/免费维护包含的服务边界 自动续费的撤销记录/各期验收的交付项 新股东拟承担的出资约定/原服务合同的续约主体 技术交付清单和约定权利/结算约定是否扣渠道费 开发验收的委托方/实施服务实际接收方 工时记录与对应项目/实际交付版本与合同范围',
@@ -67,7 +68,7 @@ export const CloudIndustryPlanning = (() => {
   // axes with clues intact so a registration story gets relevant context.
   const sectors=[
     ['ecommerce','电商直播',/(?<!跨境)电商|直播|带货|平台结算/,'退货运费/投流成本 平台结算周期/预售尾款 新店入驻主体/网店转让 多店铺分账/联营备货 达人推广费/代播合同 补单费用/退货记录'],
-    ['manufacturing','生产制造',/工厂|车间|代工|模具|加工厂|生产制造/,'来料损耗/返工成本 代工尾款/废料销售 工厂搬迁/厂房拆分 开模费垫付/设备折股 样品采购/委托加工 边角料回款/加工费票据'],
+    ['manufacturing','生产制造',/工厂|车间|代工|模具|加工厂|生产制造/,'来料损耗/返工成本 代工尾款/废料销售 设备入股/工厂股权转让 开模费垫付/设备折股 样品采购/委托加工 边角料回款/加工费票据'],
     ['logistics','物流运输',/货运|物流|运单|车队|运输/,'回程空车费/压车成本 代收货款/运费补差 新设货运网点/仓库迁址 车队购车出资/线路分成 转运分包/多段承运 燃油票据/空载运单'],
     ['construction','建筑装修',/工程|工地|装修|施工|家装/,'质保金/返工费 工程进度款/增项结算 装修公司更名/材料展厅选址 联合施工垫款/项目分红 材料代购/总包结算 材料发票/增项收款'],
     ['software','软件服务',/软件|订阅|系统上线/,'云资源预付/免费维护 订阅续费/分期验收 软件团队新股东/工作室转公司 技术出资/产品分成 外包开发/实施费用 研发支出/技术服务费'],
@@ -226,6 +227,10 @@ export function buildTopicRequest(ctx={},options={}){
   if(business)request.task+=' '+CloudIndustryPlanning.relationship;
   if(business&&request.preferred_format!=='口播'){
     request.task+=' '+CloudIndustryPlanning.selection;
+    if(CloudClientDuel.applies({format:request.preferred_format,message:[options.user_message,direction].filter(Boolean).join(' '),manualIds:options.casting_mode==='manual'?options.cast_actor_ids:null})){
+      request.task+=' '+CloudClientDuel.topic+' '+CloudClientDuel.direction(series);
+      request.editorial_requirements+=' conflict 写老板正在强推的决定和谁付代价，angle 写小都先做什么让他当场停手，别只抛一个谜。';
+    }
     request.diversity_requirements.conflict='用一句话写清利益、目标或认知冲突。老板原本想守住什么、照原计划谁会付出什么代价？不要只写手续卡住、缺资料或账不平。';
     request.diversity_requirements.title='从生意里让人意外的一句话、承诺或行动起题，不剧透，不以办事项目名充当标题。';
     request.editorial_requirements+=' 从第一次刷到本集的观众出发。angle 先交代哪门生意遇到了什么事、老板因此需要子都帮什么忙，再写眼下的选择。opening_image 设计能看清起因的第一场戏，并给一句当事人自然会说的开场白。金额、倒计时和阻拦要有来由。';
