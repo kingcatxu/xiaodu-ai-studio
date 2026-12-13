@@ -1398,6 +1398,9 @@ case 'new-project':case 'go-home':return goHome();
 case 'history-menu':if(state.historyMenu?.id===id)return closeHistoryMenu();return openHistoryMenu(id,{anchor:button});
 case 'history-pin':closeHistoryMenu({focus:false});return toggleConversationPin(id);
 case 'history-rename':return showConversationRename(id);
+case 'consultation':return openConsultation(button.dataset);
+case 'consultation-copy':return copyConsultation(id);
+case 'consultation-rewrite':return prepareConsultationRewrite(button.dataset);
 case 'project-outcomes':closeHistoryMenu({focus:false});return openProjectOutcomes(id);
 case 'history-delete':closeHistoryMenu({focus:false});return deleteConversation(id);
 case 'history-rename-cancel':$('#conversationRenameDialog').close();state.historyRenameId=null;return;
@@ -1702,7 +1705,7 @@ async function locateProductionFinding({stage='edit',sceneId='',clipId='',time=n
   let target=null;
   if(targetStep==='topic'&&editorialBriefFields.some(([key])=>key===validField))target=$('#editorialBrief_'+validField);
   if(targetStep==='dialogue'&&validField&&validField!=='beats'&&['audience_situation','premise','stake','hook','viewer_promise','setup','turn','payoff','ending'].includes(validField))target=$('#storyDesign_'+validField);
-  if(!target&&targetStep==='dialogue'&&Number.isInteger(line)){const index=(state.project.script?.story_design?.beats||[]).findIndex(beat=>Number(beat.line)===line);if(index>=0)target=$('[data-story-beat="'+index+'"]');}
+  if(!target&&targetStep==='dialogue'&&validField!=='body'&&Number.isInteger(line)){const index=(state.project.script?.story_design?.beats||[]).findIndex(beat=>Number(beat.line)===line);if(index>=0)target=$('[data-story-beat="'+index+'"]');}
   if(!target&&targetStep==='dialogue'&&validField==='beats')target=$('.story-beats');
   if(!target&&sceneId){const attribute=targetStep==='storyboard'?'boardScene':targetStep==='generate'?'generationScene':targetStep==='dialogue'?'dialogueScene':'';if(attribute)target=$$('[data-'+attribute.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())+']').find(node=>node.dataset[attribute]===sceneId)||null;
     if(target&&targetStep==='storyboard'&&validField&&['blocking','interaction','action','camera','setting','setup','payoff','continuity','shot_size','beat'].includes(validField))target=target.querySelector('[data-scene-field="'+validField+'"]')||target;
@@ -2411,14 +2414,65 @@ function chatResultMarkup(){
   const view=state.chatResultView||(out?'video':'script'),ready=currentTimelineReady(),active=activeProduction();
   let content='';
   if(view==='scenes')content=creativeSceneMarkup();
-  else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?'生成进展会实时出现在对话中。':'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`<button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
+  else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?'生成进展会实时出现在对话中。':'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`<button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}${consultationButton(p,out)}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
   else if(showLive)content=`<article class="creative-document"><span class="chat-draft-label" role="status">${job.status==='completed'?'正在显示已保存文案':'正在写入草稿 · 完成后保存'}</span><h3 data-canvas-chat-title="${esc(job.id)}"${presentation.title?'':' hidden'}>${esc(presentation.title)}</h3><div class="chat-stream-copy canvas-stream-copy" data-canvas-chat-body="${esc(job.id)}" aria-live="off">${esc(presentation.body)}</div></article>`;
-  else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':job?.script_recovery?'待确认时长':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:'<span class="chat-saved-label">已保存 · 可继续修改</span>'}${job?.script_recovery||job?.drama_requires_rewrite?chatBodyMarkup(body,title):creativeScriptMarkup(body,title,isDraft||syncing?null:dramaPlan())}${isDraft?originalDramaButton(originalDramaForScript(job))||dramaRewriteButton(job):''}`:continuationIntro(p)||`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>文案、人物与画面，会在这里逐渐成形。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions wrap"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<button class="btn primary" data-action="${dramaPlan()?'simple-video':'chat-send'}" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button></div>`:''}</article>`;
+  else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':job?.script_recovery?'待确认时长':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:'<span class="chat-saved-label">已保存 · 可继续修改</span>'}${job?.script_recovery||job?.drama_requires_rewrite?chatBodyMarkup(body,title):creativeScriptMarkup(body,title,isDraft||syncing?null:dramaPlan())}${isDraft?originalDramaButton(originalDramaForScript(job))||dramaRewriteButton(job):''}`:continuationIntro(p)||`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>文案、人物与画面，会在这里逐渐成形。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions wrap"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button>${syncing?'':consultationButton(p)}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<button class="btn primary" data-action="${dramaPlan()?'simple-video':'chat-send'}" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button></div>`:''}</article>`;
   return `<div class="creative-canvas-toolbar"><div class="chat-result-tabs" role="group" aria-label="作品内容"><button data-action="chat-result" data-id="script" aria-pressed="${view==='script'}">${icon('script')} 文案</button><button data-action="chat-result" data-id="scenes" aria-pressed="${view==='scenes'}">${icon('layout')} 画面${p.scenes?.length?`<span>${p.scenes.length}</span>`:''}</button><button data-action="chat-result" data-id="video" aria-pressed="${view==='video'}">${icon('play')} 成片</button></div><div class="row"><button class="icon-btn creative-canvas-toggle" data-action="creative-canvas-toggle" aria-label="${state.chatCanvasExpanded?'收起画布':'展开画布'}" title="${state.chatCanvasExpanded?'收起画布':'展开画布'}" aria-pressed="${Boolean(state.chatCanvasExpanded)}">${icon(state.chatCanvasExpanded?'panel':'expand')}</button><button class="icon-btn" data-action="creative-versions" title="版本记录" aria-label="查看作品版本">${icon('history')}</button></div></div><div class="creative-canvas-content">${content}</div><div class="creative-canvas-status"><span>${esc(p.format||'口播')} · ${storyTiming(p)}</span><span>${syncing?'保存同步中':`版本 ${Number(p.revision||1)}`}</span></div>`;
 }
 function chatQuickActionsMarkup(active=activeProduction(),hasDraft=simpleScriptLines().length>0){active=active||pendingScriptSync();return hasDraft?`<button type="button" data-action="chat-fill" data-message="文案再口语一点，像和小老板面对面聊天。"${active?' disabled':''}>更口语</button><button type="button" data-action="chat-fill" data-message="第二个镜头让两个人同框，动作自然一点。"${active?' disabled':''}>改画面</button><button type="button" data-action="chat-fill" data-message="字幕小一点，放下面，画面干净一些。"${active?' disabled':''}>调字幕</button>`:`<button type="button" data-action="chat-send" data-message="帮我想 3 个适合财税账号起号的选题"${active?' disabled':''}>帮我想选题</button><button type="button" data-action="chat-example">试试一个想法</button>`;}
 function chatSubmitMarkup(active=activeProduction()){if(state.browserExport)return `<button class="btn small creative-stop" type="button" data-action="cancel-browser-export">${icon('stop')} 停止合成</button>`;return active?`<button class="btn small creative-stop" type="button" data-action="cancel-job" data-id="${esc(active.id)}">${icon('stop')} 停止</button>`:`<button class="btn primary chat-send" type="submit"${state.chatSending||state.chatUploadBusy||pendingScriptSync()?' disabled':''}>${pendingScriptSync()?'同步中':state.chatSending?'发送中':'发送'}</button>`;}
 // Series choices are explicit. Browsing the catalogue or starting a sequel never queues a job.
+function consultationButton(p,job){
+  if(job&&!douyinButton(job))return '';
+  if(!job&&(!p.script?.body||(p.settings?.content_type||p.script.content_type||'business_story')!=='business_story'))return '';
+  return `<button class="btn" data-action="consultation" data-project="${esc(p.id)}" data-revision="${Number(p.revision)}" data-job="${esc(job?.id||'')}">引流与接待</button>`;
+}
+function consultationCurrent({project,revision}){
+  return state.view==='create'&&state.project?.id===project&&Number(state.project.revision)===Number(revision)&&!state.deletedProjectIds.has(project);
+}
+async function openConsultation(context){
+  if(state.dialogView||state.browserExport)return;
+  const epoch=state.dataEpoch;
+  const {consultationFor}=await import('./douyin.js');
+  if(epoch!==state.dataEpoch||state.dialogView||state.browserExport||!consultationCurrent(context))return;
+  const p=state.project,job=context.job?currentJobs().find(j=>j.id===context.job):null;
+  if(context.job&&(!job||!douyinButton(job)))throw new Error('成片已变化，请重新打开。');
+  renderConsultation(p,consultationFor(p,job),Boolean(job));
+}
+function renderConsultation(p,{title,current,guide},video=false){
+  const tips=current&&!state.dirty?(p.workflow?.quality?.findings||[]).filter(f=>/^CRAFT_(?:TRUST_|PROMO_ENDING)/.test(f.code)):[];
+  const review=tips.length?`<section class="client-review"><h4>发布前再看一眼</h4>${tips.map(f=>
+    `<p><strong>${Number.isInteger(f.line)?'第 '+f.line+' 句 · ':''}${esc(f.message)}</strong> ${esc(f.suggestion)}</p>`).join('')}</section>`:'';
+  const row=(id,label,text)=>`<section class="client-answer"><div class="row spread"><h4>${label}</h4><button type="button" class="text-btn" data-action="consultation-copy" data-id="${id}" aria-label="复制${label}">复制</button></div><p id="client-${id}" tabindex="0">${esc(text)}</p></section>`;
+  const response=guide||{
+    comment:'如果是你的公司，办这件事时最想先弄清哪一步？只聊情况，别贴单据或个人信息。',
+    reply:'您好，您做哪一行？眼下最着急办成的事情是什么，办到哪一步了？先说个大概，不用发账号、密码或单据。',
+    next:'您想先自己了解，还是考虑委托子都办理？如果需要，咱们约个时间，先把能办的范围和费用聊清楚。'
+  };
+  const body=`<div class="client-guide"><h3>${esc(title)}</h3>
+    ${!current?'<p>根据这条旧成片的发布文案提供建议。</p>':''}${review}
+    ${row('comment',guide?'置顶评论':'通用提问，可按剧情改写',response.comment)}
+    <div class="client-private"><h4>客户主动私信后 · 仅供接待</h4>
+    ${row('reply','先听客户说',response.reply)}${row('next','确认需求后再邀约',response.next)}</div></div>`;
+  const rewrite=!video&&['短剧','情景剧','漫剧'].includes(p.format)&&p.script?.body&&p.scenes?.length?
+    `<button class="btn primary" data-action="consultation-rewrite" data-project="${esc(p.id)}" data-revision="${Number(p.revision)}">填入剧本打磨建议</button>`:'';
+  showDialog('引流与接待',body,'<button class="btn" data-action="close-dialog">关闭</button>'+rewrite,{view:'consultation',iconName:'outcomes',width:640});
+}
+async function copyConsultation(id){
+  if(state.dialogView!=='consultation'||!['comment','reply','next'].includes(id))return;
+  const node=$('#client-'+id);if(!node)return;
+  try{await navigator.clipboard.writeText(node.textContent);toast('已复制');}
+  catch{node.focus();window.getSelection?.()?.selectAllChildren(node);toast('请手动复制这段话');}
+}
+async function prepareConsultationRewrite(context){
+  if(state.dialogView!=='consultation')return;
+  if(!consultationCurrent(context)||state.dirty||pendingScriptSync()||activeProduction())throw new Error('作品正在更新，请在保存完成后重新打开。');
+  const id=context.project;
+  if(state.chatDrafts[id]?.trim()||$('#simpleChatInput')?.value?.trim()||state.chatQuotes[id]?.length||state.chatReferences[id]?.length||state.chatTargets[id]&&state.chatTargets[id].type!=='script')
+    throw new Error('输入框有草稿、引用或其他修改对象，已为你保留。请先处理原内容。');
+  await closeDialog(true);
+  if(consultationCurrent(context))setChatTarget({type:'script'},'继续打磨整集剧本，保留人物、场地、事实、完整对白的篇幅和结局。让老板说出一件最怕交给外人办砸的事。让子都拿出他自己能验证的依据，说清还有什么没办完。用老板前后不同的一个动作演出信任。删掉硬推销和自夸，让同行看完自然愿意咨询。本轮写完整剧本，先不制作视频。');
+}
 const outcomeFields=[['views','累计播放'],['inquiries','有效咨询'],['appointments','预约'],['contracts','签约']];
 function outcomeRate(total,views){
   if(!views)return '无';

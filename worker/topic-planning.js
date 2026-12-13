@@ -13,7 +13,19 @@ export const TOPIC_HOOKS = Object.freeze({dialogue:'对白开场',action:'动作
 // These are production constraints, never ready-made ideas. Only the provider
 // writes the title, situation, choice and outcome. Keep no rotation history.
 export const CloudIndustryPlanning = (() => {
-  const brief='只写企业老板或店主委托外部财税代理公司子都办理业务，双方是客户与服务商。剧情只让老板与子都的一位受托顾问互动，沿用系列指定的顾问，未指定时用小都。禁止企业内部老板与财务、员工、合伙人、监管人员对戏。税务疑点、市监登记差异只作委托起因，不能让监管人员出面解围。写清老板为什么来、具体委托了什么、顾问亲自查办了什么、发现了什么、如何挽损或防风险。遇到不实要求要拒绝违规委托并给出合规替代方向。口播由小都单人讲解这个委托问题，不虚构业绩或承诺结果。';
+  const relationship='只写企业老板或店主委托外部财税代理公司子都办理业务，双方是客户与服务商。';
+  const brief=relationship+'剧情只让老板与子都的一位受托顾问互动，系列指定顾问优先，默认小都。禁止老板与内部财务、员工、合伙人、监管人员对戏。税务疑点、市监登记差异只作委托起因。遇到不实要求要拒绝违规委托并给出合规替代方向。'
+    +'trust_actions 按题序每题只取一个动作，结合生意改写，服从用户和系列。老板原本打算怎么做？顾问凭什么改变他的决定？用老板随后做的事表现信任，别让他夸子都靠谱。未办妥就交代谁跟进什么，不编业绩、客户证言或保证结果。口播由小都单人示范方法，不演客户反应。';
+  // Rotate the service actions separately from industry and plot. Each group
+  // contributes one cue per six ideas, including in a single vertical.
+  const actions=[
+    ['追问一个反常细节，排除最像真的解释','让老板亲手试出两种做法的差别'],
+    ['把多余的委托从方案里划掉，说清理由','先用手头已有的材料办，少让老板跑一趟'],
+    ['把已查明和暂不能下结论的部分分开','先说哪一步无权代定，再办能办的部分'],
+    ['约好遇到什么变化就回头复查','把待办接到自己手里，交代下次反馈什么'],
+    ['从老板最急的那件事倒推办理顺序','拆开被一起卡住的两件事，先推进其中一件'],
+    ['换一笔同类业务让老板自己试着判断','把最容易漏的一步放进日常交接流程']
+  ];
   const angles=[
     ['operations','老板委托子都复核结算，顾问查出被忽略的扣款或重复成本，帮老板及时止损'],
     ['finance','老板委托子都核查税务申报疑点，顾问从原始交易找出差异，准备说明或核实更正方案'],
@@ -47,6 +59,10 @@ export const CloudIndustryPlanning = (() => {
     }
     return copy;
   }
+  function trustActions(count){
+    const pairs=actions.map(shuffle);
+    return [0,1].flatMap(i=>shuffle(pairs.map(pair=>pair[i]))).slice(0,count);
+  }
   function schedule(count,{industry_id,recent=[],previous=[],solo=false}={}){
     const chosen=sectors.find(item=>item.id===industry_id);
     // Deprioritize identifiable industries on refresh. Do not infer any
@@ -70,13 +86,13 @@ export const CloudIndustryPlanning = (() => {
       return {industry:sector.name,detail,...(solo?{}:{category,decision})};
     });
   }
-  return {industries,schedule,brief};
+  return {industries,schedule,brief,relationship,trustActions};
 })();
 
 export const TOPIC_SYSTEM_PROMPT = `你是“小都说财税”的短视频选题编辑，输出合法 JSON 对象，不写 Markdown。必须按 content_type 分工，不把三种内容都写成短剧。
 简洁口播例外：当 creator_mode=simple、preferred_format=口播、content_type=business_story 时，面向想起号获客的普通经营者，推荐小都一人能讲清的实用问题、沟通方法与经营经验。此时按 simple_creator_brief 工作，以下经营剧情中的人物冲突、配角、四种故事结构和跨六个业务轴要求不适用。每条先交付具体价值，再考虑 business_goal 中的自然下一步；不编客户成功案例、不假造优惠或联系方式，不强求戏剧反转，也不要求用户补填导演提案。具体财税政策结论仍须依据，不得用日常经营口播规避事实约束。
 business_story（经营故事）：${CloudIndustryPlanning.brief} 不要把所有委托都写成对账、找单据或小都讲课。缺少政策依据时，可以写人物误会、经营选择和已经发生的业务事实。每条描述具体场景、可演的冲突，以及转折或悬念。employment 是旧分类编码，本批用于拒绝违规委托与止损。
-经营故事和简洁口播都要让观众看清：哪一行的老板正要做什么决定，哪笔钱或哪项登记会影响选择，子都的财税代理或工商代办具体做了什么。把受托行动和结果写进 angle，结尾兑现开头的得失，给出能带走的判断，不硬塞广告。删掉子都受托办理的环节仍能照演的普通纠纷要重构。
+经营故事和简洁口播都要让同行老板认出自己的难处，看懂哪笔钱或哪项登记影响选择，子都的财税代理或工商代办具体做了什么。angle 给出观众能先自己判断的一步，以及什么情况下值得找顾问，不硬塞广告。删掉子都受托办理的环节仍能照演的普通纠纷要重构。
 仅经营故事与简洁口播：用户指定的行业、题材、地区、受众与系列前情优先。未限定行业时，每题换一个行业。有 industry_slots 时按顺序设计标题和情境，detail 是可换的行业细节，decision 是决策方向，须重新构思具体事件。限定行业时就在该行业内变换交易环节、选择与结果。不要只替换行业名。税务核对和市监登记要有具体业务缘由，不把咨询、疑点或登记差异写成必然被查，不虚构执法依据、处罚或官方答复。
 knowledge_explainer（财税工商知识）：担任知识选题编辑，一集只解释一个问题，先说明主体、地区、期间与适用条件，再确定真实依据能支持的解释范围。仅使用已提供、已核实且适用的官方依据；没有足够依据时提出待核实的问题，不捏造结论或强行编一个故事。conflict 表达此集待解释的问题或条件辨析，angle 写讲解范围与证据需求；无需利益冲突、虚构人物情节、可演转折或跨六个业务轴，也不强求四种剧情结构。
 brand_intro（品牌介绍）：担任品牌内容编辑，围绕 brand_context 已提供的公司、财税代理与工商代办业务、品牌及格言提出不同介绍焦点，小都单人主讲。conflict 表达介绍焦点，angle 写呈现方式与使用的品牌事实；不虚构情节、服务案例、客户数量、资质或未提供的服务承诺，不凑政策出处，不要求跨业务轴或四种剧情结构。
@@ -129,12 +145,13 @@ export function buildTopicRequest(ctx={},options={}){
     topic_scope:scope,
     industry_slots:business&&scope==='broad'&&!options.user_message&&!options.audience
       ?CloudIndustryPlanning.schedule(count,{recent:historical.slice(0,6).map(item=>item.title),solo:simpleTalk}):[],
+    trust_actions:business&&!simpleTalk?CloudIndustryPlanning.trustActions(count):[],
     ...(scope==='focused'&&direction?{direction}:{}),
     diversity_requirements:{
       business_axes:business?(scope==='broad'?`本批至少覆盖 ${Math.min(count,6)} 个不同业务轴；6条时每个业务轴各一条。`:'保持用户指定垂直领域；不要求跳到无关业务轴。'):knowledge?'按真实依据与用户方向选择问题，不要求跨业务轴；每集明确一个问题及主体、地区、期间和适用条件。':'围绕已提供的公司、品牌及财税代理/工商代办业务提出不同介绍角度；不要求跨业务轴，不虚构政策结论、资质或服务能力。',
       story_structures:business?`本批至少使用 ${Math.min(count,4)} 种故事结构，不重复同一剧情矛盾。`:'story_structure 沿用下列 id 表示内容组织方式，可用 discovery 表示问题递进、parallel 表示条件或信息对照；不要求不同剧情结构数量，不编造剧情。',
       opening_styles:`本批至少使用 ${Math.min(count,4)} 种开场方式，不套用相同标题句式。`,
-      scene_detail:business?'angle 用2至3句、60至180个汉字写老板委托外部财税代理公司子都的具体事项、顾问受托采取的行动、发现和改变老板决定的结果。':knowledge?'angle 用2至3句说明本集的问题、适用条件、真实依据能支持的解释范围与呈现方式；缺证据就写待核实问题，不制造故事冲突。':'angle 用2至3句说明本集介绍焦点、使用的已给品牌事实和小都的呈现方式；不虚构客户、服务案例或戏剧情节。',
+      scene_detail:business?'angle 用2至3句、60至180个汉字，写老板急着委托子都办什么、顾问怎样用行内经验解决关键一步、老板据此改变了什么行动。':knowledge?'angle 用2至3句说明本集的问题、适用条件、真实依据能支持的解释范围与呈现方式；缺证据就写待核实问题，不制造故事冲突。':'angle 用2至3句说明本集介绍焦点、使用的已给品牌事实和小都的呈现方式；不虚构客户、服务案例或戏剧情节。',
       conflict:business?'conflict 用一句话概括此题独有的利益、目标或认知冲突，不复述标题或套通用话术。':knowledge?'conflict 用一句话表达待解释的问题或需要辨析的条件，不要求利益冲突。':'conflict 用一句话表达品牌介绍焦点，不要求人物冲突或故事转折。',
       title:business?'title 以具体事件或悬念命名，不添加栏目名前缀；避免整批都写成科普提问。':'title 直接表达本集具体问题或介绍焦点，不添加栏目名前缀，不用相同句式更换几个名词。',
       cast:business?'剧情的 cast_hint 仅填一位委托方老板和外部财税代理公司子都的一位受托代表，系列指定顾问优先。口播只填小都。':knowledge?'cast_hint 说明小都的讲解角色；确需辅助讲解时可提示职业关系，不编造人物经历或演员资产。':'cast_hint 仅安排小都主讲，不添加配角或虚构客户案例。',
@@ -173,7 +190,7 @@ export function buildTopicRequest(ctx={},options={}){
       editorial_brief:'由 AI 补齐同一条内容的观众处境、疑问、第一画面、信息变化和结尾回答。production_note 只需安排单人讲述与必要物件展示，不强加同框角色。'
     });
   }
-  if(business)request.task+=' '+CloudIndustryPlanning.brief;
+  if(business)request.task+=' '+CloudIndustryPlanning.relationship;
   return request;
 }
 

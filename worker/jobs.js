@@ -701,7 +701,7 @@ export const CloudJobs = (() => {
       const original=!!(originalDrama||options.revision_note&&project.script?.body);
       scriptSystemPrompt+=' '+CloudDramaWriting.storyRule({original,solo:soloDrama,series:ctx.series_context?.series||project.settings?.series});
       const fields=requestPayload.output_schema.properties;
-      fields.summary.description+=' 仅据正文写出同行老板会碰到的具体难题和眼前得失，有委托时点出客户请子都处理的事情。不写广告、评论或咨询引导。';
+      fields.summary.description+=' 仅据正文写出同行老板会碰到的具体难题和眼前得失，有委托时点出客户请子都处理的事情。说出业务名，留住还没做的决定，不揭底、不夸公司，不写广告、评论或咨询引导。';
       if(!original){
         // The compact and fixed-length schemas share these fields. Ground the
         // director's notes in the performed story without adding output tokens.
@@ -988,11 +988,17 @@ export const CloudJobs = (() => {
       return /(?:可以|能够|享受|直接|一律|全部|都|自动|按规定|适用).{0,8}(?:免税|免征|减免税)/.test(sentence)&&!/(?:不能|不一定|不代表|未必|不等于).{0,10}(?:免税|免征|减免税)/.test(sentence);
     });
   }
+  // A character can rebut a sales pitch. Exempt just the rejected words,
+  // never other claims in the same sentence.
+  function rejectsPitch(sentence,match){
+    const after=sentence.slice(match.index+match[0].length);
+    return /^[」”"']?[，,、 ]*(?:(?:这|那)(?:种话|句话|个说法|种说法|样的承诺)[，, ]*)?(?:别信|不能信|不可信|不靠谱|信不得|我(?:们)?(?:不敢|不能|不会)承诺)(?:[。！!，,、 ]|$)/.test(after);
+  }
   function hasAbsolutePromise(text){
     return (String(text||'').match(/[^。！？!?\n]+[。！？!?]?/g)||[]).some(sentence=>{
       if(/[？?]\s*$/.test(sentence))return false;
       const pattern=/(?:保证|承诺).{0,5}(?:合规|过审|避税)|(?:百分之百|100[%％]).{0,8}(?:合规|过审|成功|安全|免税)|绝对.{0,5}(?:安全|合规)|包过/g;
-      for(const match of sentence.matchAll(pattern))if(!/(?:不|不作|不做|拒绝|禁止|避免|不能|不要)(?:会|作出)?(?:承诺|保证|宣称|使用|说)?(?:任何)?$/.test(sentence.slice(Math.max(0,match.index-14),match.index)))return true;
+      for(const match of sentence.matchAll(pattern))if(!rejectsPitch(sentence,match)&&!/(?:不|不作|不做|拒绝|禁止|避免|不能|不要)(?:会|作出)?(?:承诺|保证|宣称|使用|说)?(?:任何)?$/.test(sentence.slice(Math.max(0,match.index-14),match.index)))return true;
       return false;
     });
   }
@@ -1000,7 +1006,7 @@ export const CloudJobs = (() => {
     return (String(text||'').match(/[^。！？!?\n]+[。！？!?]?/g)||[]).filter(sentence=>{
       if(/[？?]\s*$/.test(sentence)||/(?:不能|不要|不得|避免).{0,12}(?:宣称|承诺|称为|称自己)/.test(sentence))return false;
       const pattern=/(?:拥有|持有|具备|取得).{0,12}(?:代理记账许可证|政府授权|官方授权)|(?:官方|政府)指定.{0,8}(?:代理|服务|机构)/g;
-      for(const match of sentence.matchAll(pattern))if(!/(?:不|未|没有|并非|不是|并不是|无权|不曾|未曾)$/.test(sentence.slice(Math.max(0,match.index-10),match.index)))return true;
+      for(const match of sentence.matchAll(pattern))if(!rejectsPitch(sentence,match)&&!/(?:不|未|没有|并非|不是|并不是|无权|不曾|未曾)$/.test(sentence.slice(Math.max(0,match.index-10),match.index)))return true;
       return false;
     });
   }

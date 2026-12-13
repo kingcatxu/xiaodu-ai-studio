@@ -814,6 +814,15 @@ body[data-theme="light"] .live-ideas .idea-summary {color: #5a5361;}
 .creative-work-heading .series-actions {max-width: 53%;flex-shrink: 0;}
 .creative-workspace.has-session .creative-work-title h1 {overflow: hidden;text-overflow: ellipsis;white-space: nowrap;}
 #seriesForm,.series-start {overflow-wrap: anywhere;}
+.client-guide {display:grid;gap:18px;overflow-wrap:anywhere;}
+.client-guide h3,.client-guide h4,.client-guide p {margin:0;}
+.client-guide h3 {font-size:19px;}
+.client-guide h4 {font-size:15px;}
+.client-guide p {line-height:1.8;font-size:15px;user-select:text;}
+.client-answer,.client-review,.client-private {display:grid;gap:6px;}
+.client-private,.client-review {border-radius:14px;padding:16px;background:var(--accent-soft);gap:12px;}
+.client-private>h4 {color:var(--accent);}
+.client-review p {color:var(--text-secondary);}
 #outcomesForm {font-variant-numeric: tabular-nums;}
 #outcomesForm h3 {font-size: 18px;margin: 0 0 18px;overflow-wrap: anywhere;}
 .outcome-inputs,.outcome-summary > div {display: grid;gap: 12px;}

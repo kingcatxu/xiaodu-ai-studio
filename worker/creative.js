@@ -155,7 +155,9 @@ export const CloudCreative = (() => {
       options.quotes?.length||options.reference_asset_ids?.length||options.target&&options.target.type!=='script'||
       readOnly(message)||forbidsScript(message)||permitsMedia(message,'video')||permitsMedia(message,'export'))return false;
     if(/第.{1,5}(?:镜|场|句|段)|这(?:个|一)?(?:镜|场|句|段)|只改|只调|字幕|片段|剪辑|配音|音色|音量|语速|镜头时长|画幅|选题|滤镜|音乐|还原|恢复|回退|只要建议|先别改|不改动|不要改动/.test(message))return false;
-    return (options.target?.type==='script'||/剧本|文案|故事|整集|剧情|冲突|情节|全稿|整篇|逻辑|叙事|看得?明白|看得?懂|接地气/.test(message))&&
+    if(/(?:改|润色|打磨|优化)这(?:一)?行|开头那句|最后一句|[前后]两句|只(?:润色|打磨|优化|换|动)|作品简介|视频简介|置顶评论|私信|标题|封面|发布文案|引流话术|接待话术|怎么(?:才能|让|改|写|打磨)|如何(?:让|改|写|打磨)/.test(message))return false;
+    const trust=CloudStoryCraft.narrative(project,options)&&/引流|获客|信任感|(?:客户|老板|观众|子都|小都).{0,20}(?:放心|信任|信得过|靠谱|可靠|愿意咨询)/.test(message);
+    return (trust||options.target?.type==='script'||/剧本|文案|故事|整集|剧情|冲突|情节|全稿|整篇|逻辑|叙事|看得?明白|看得?懂|接地气/.test(message))&&
       /重写|重编|改写|优化|改造|润色|重构|打磨|再写|重做|改一|改下|改成|重新写|重新编|再改|调整|更自然|更接地气/.test(message);
   }
   function savedRewrite(raw,project,options={}){

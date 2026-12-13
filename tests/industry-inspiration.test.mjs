@@ -149,3 +149,56 @@ test('direction, locality, audience, established series and factual formats are 
   assert.equal(sequel.series_context.facts,'二人合开工厂');
   assert.match(sequel.diversity_requirements.cast,/不改变委托关系/);
 });
+
+test('a batch varies how the advisor earns trust even for one client industry or one continuing series',async t=>{
+  const model=provider(t);
+  await post({industry_id:'software',series_id:'fork'});
+  const [,payload,prompt]=model.mock.calls[0].arguments;
+  assert.equal(model.mock.callCount(),1);
+  const series_context=CloudSeries.context({settings:{series:{id:'partners',facts:'二人合开工厂'}}});
+  for(const batch of [payload,buildTopicRequest({},{count:12}),buildTopicRequest({},{topic_direction:'续费结算'}),buildTopicRequest({series_context})]){
+    assert.equal(batch.trust_actions.length,batch.count);
+    assert.equal(new Set(batch.trust_actions).size,batch.count);
+    for(let i=0;i<batch.count;i+=6){
+      const six=batch.trust_actions.slice(i,i+6).join(' ');
+      assert.match(six,/暂不能下结论|无权代定/);
+      assert.match(six,/多余的委托|少让老板跑一趟/);
+      assert.match(six,/复查|反馈/);
+      assert.match(six,/反常细节|亲手试出/);
+    }
+  }
+  for(const instruction of [prompt,TOPIC_SYSTEM_PROMPT]){
+    assert.match(instruction,/每题只取一个动作/);
+    assert.match(instruction,/老板随后做的事/);
+    assert.match(instruction,/不编业绩、客户证言或保证结果/);
+  }
+  for(const options of [{content_type:'knowledge_explainer'},{content_type:'brand_intro'},{creator_mode:'simple',format:'口播'}]){
+    assert.deepEqual(buildTopicRequest({},options).trust_actions,[]);
+  }
+});
+
+test('a complete commission is sent verbatim and partial requests receive only the missing context',async t=>{
+  const messages=[
+    '请写一条软件服务短剧，老板委托子都查续费，小都划掉已包含的维护费，老板把多算的钱从报价里扣掉。',
+    '写一条软件服务情景剧，阿哲找子都算续费，小都演示两种方案，阿哲改选按月付。',
+    '请写软件服务小故事，老板委托子都核实进度款，小都挑出未验收的那期，老板重新排付款计划。',
+    '请写软件服务口播，老板委托子都复核续费，小都单人示范怎样看免费维护期。',
+    '请写短剧，老板委托子都查新报价，小都帮他把重复项目划掉。',
+    '请写软件服务情景剧，老板委托子都算清预付成本，重新报价。'
+  ];
+  const model=t.mock.method(CloudJobs,'llmJSON',async(_env,{kinds})=>({items:messages.map((message,i)=>({
+    message,title:'角度'+i,note:'看清报价里多算的项目',kind:kinds[i%kinds.length]
+  }))}));
+  const {items}=await (await post({industry_id:'software'})).json();
+  assert.equal(model.mock.callCount(),1);
+  assert.deepEqual(items.slice(0,4).map(item=>item.message),messages.slice(0,4));
+  assert.equal(items[4].message.replace(/^背景为软件服务。/,''),messages[4]);
+  assert.ok(items[4].message.includes('软件服务'));
+  assert.match(items[5].message,/小都/);
+  assert.ok(items[5].message.endsWith(messages[5]));
+  for(const {message} of items){
+    assert.equal(message.split('子都').length,2);
+    assert.equal(message.split('小都').length,2);
+    assert.equal(message.split('软件服务').length,2);
+  }
+});

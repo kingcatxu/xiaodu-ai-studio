@@ -212,10 +212,16 @@ test('ordinary business money, questions and explicit denials are not fabricated
     ['business_story','这个客户还欠2万元尾款，我们先约好付款安排。'],
     ['business_story','这笔业务的税率是不是3%，适用条件是什么？'],
     ['brand_intro','我们不保证包过，不承诺保证合规。'],
+    ['business_story','老板，别人说「包过」，这种话别信。'],
+    ['business_story','官方指定代理机构？别信。'],
     ['brand_intro','我们不是官方指定代理机构，也没有取得代理记账许可证。'],
     ['brand_intro','我们提供财税代理和工商代办服务，具体情况先沟通。'],
   ];
   for(const[type,text]of allowed){const review=await CloudJobs.checkProject({...project,settings:{...project.settings,content_type:type},script:{body:'小都：'+text,source_ids:[]},scenes:[{...project.scenes.find(scene=>!scene.brand_role),text,caption:text}]},env);assert.equal(review.findings.some(item=>['CLAIM_WITHOUT_SOURCE','ABSOLUTE_PROMISE','QUALIFICATION_WITHOUT_SOURCE','BRAND_INTRO_POLICY'].includes(item.code)),false,text);}
+  for(const text of ['别人说包过，这种话别信，我们才包过。','别人说包过，别信他，我们包过。']){
+    const review=await CloudJobs.checkProject({...project,settings:{...project.settings,content_type:'business_story'},script:{body:'小都：'+text,source_ids:[]},scenes:[{...project.scenes.find(scene=>!scene.brand_role),text,caption:text}]},env);
+    assert.ok(review.findings.some(item=>item.code==='ABSOLUTE_PROMISE'),text);
+  }
   const source={id:'official_evidence',title:'已人工核验的官方原文测试记录',url:'https://www.samr.gov.cn/',region:'全国',status:'verified',content:'本测试只核对记录、域名和地区，不宣称完成语义事实审核。'};await CloudDB.put(env,'knowledge',source);
   const review=await CloudJobs.checkProject({...project,settings:{...project.settings,content_type:'knowledge_explainer',content_region:'shenzhen'},script:{body:'小都：先说明主体和时间，再根据已核实的依据讨论。',source_ids:[source.id]}},env);assert.equal(review.findings.some(item=>['KNOWLEDGE_SOURCE_REQUIRED','SOURCE_REGION_MISMATCH'].includes(item.code)),false);assert.equal(review.status,'pending');
 });

@@ -212,7 +212,8 @@ export const CloudStoryCraft = (() => {
     const series=project.settings?.series;
     return {
       ...(p.content_type==='business_story'?{
-        client_service:'每集只办一笔委托。让观众从老板催进度或顾问回话听出找子都办什么，单人讲述也说清缘由。顾问核实差异再出手，遇违法要求明确拒绝并给合规做法。只演当下做到的结果，不虚构已挽回金额或办结。'
+        client_service:'每集只办一笔委托。让观众从老板催进度或顾问回话听出找子都办什么，单人讲述也说清缘由。顾问核实差异再出手，遇违法要求明确拒绝并给合规做法。只演当下做到的结果，不虚构已挽回金额或办结。',
+        trust:'可以让观众比老板早半拍看懂小都发现了什么，再看老板据此改变手上的动作。还缺证据时，交代谁去查、查到什么再决定。删掉自夸、关系背书和包办承诺。若邀请咨询，只问同类老板卡在哪一步，别让人公开单据或账号。'
       }:{}),
       ...(p.narrative&&series?.id?{
         episode:'围绕客户老板和子都受托顾问，沿用 series_context 记载的事实。续集用旧选择现在造成的麻烦开场，先兑现一条旧伏笔，再从本集后果里引出新委托。不复述上一集，不把尚未发生的提案当事实。',
@@ -229,10 +230,78 @@ export const CloudStoryCraft = (() => {
       review:'这是一份创作提案和可定位的结构记录，不是观看效果或爆款概率。未提供的用户、客户经历、事实、政策与数据不得补造。'
     };
   }
+  // Prefer the actual dialogue after a shot edit. Inspect each sentence in
+  // isolation so a customer's question can't become the consultant's promise.
+  function spokenRows(lines,scenes){
+    const shots=scenes.some(scene=>text(scene.text))?scenes:lines.map((value,index)=>({
+      text:value,id:scenes.length===lines.length?scenes[index]?.id:undefined
+    }));
+    const rows=shots.map((scene,index)=>{
+      const line=Number.isInteger(scene.direction?.line)&&scene.direction.line>0?scene.direction.line:index+1;
+      const value=text(scene.text,10000);
+      const spoken=value.replace(/^[^：:，。！？]{1,24}(?<!说|反例|举例|广告)[：:]/u,'').trim();
+      const client=scene.actor_id==='owner'||/^(?:老板|店主|客户|owner)[：:]/u.test(value);
+      return {spoken,client,location:{field:'body',line,...(scene.id?{scene_id:scene.id}:{})}};
+    }).filter(row=>row.spoken);
+    for(const [i,row] of rows.entries()){
+      // Quoted counterexamples, refusals and requests for assurances are
+      // legitimate parts of these stories. Err on the side of leaving them in.
+      const plain=row.spoken.replace(/\s+/gu,'').replace(/“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’|"[^"]*"/gu,'');
+      const sentences=plain.replace(/[，,](?:但是|但|然而|不过)/gu,'。').match(/[^。！？!?；;]+[。！？!?；;]?/gu)||[];
+      row.claims=sentences.filter((sentence,j)=>{
+        if(/[?？]|(?:吗|么|呢|行不行|对不对|是不是)[。！!；;]?$|能不能|能否|可不可以|敢不敢|是不是|怎么能|哪能|谁能/u.test(sentence))return false;
+        if(/反例|举例|比如有人|听说|据说|(?:别人|有人|人家|对方|那家.{0,6}|他们)说|广告(?:里|上|说)|声称|号称|所谓|凡是|如果有人|这种话|这种说法|套路|骗局|骗子|虚假|别信|别听|当心|警惕|小心|不可信|信不得/u.test(sentence))return false;
+        if(/不能|不会|不可|不得|不要|不许|不敢|不作|不做|不接|不承诺|不保证|不包|不保过|不等于|不代表|不是|不信|不靠谱|没有|并非|拒绝|禁止|避免|没法|无权|别(?:把|在|发|晒|贴|留|说|承诺|保证|公开)/u.test(sentence))return false;
+        const reply=sentences[j+1]||rows[i+1]?.spoken||'';
+        return !/^(?:这(?:话|事|种说法)?[，,]?|我(?:们)?|子都|小都){0,3}可?(?:不行|不做|不接|不敢|不能|不可能|不承诺|不保证|办不到|做不到|没法|别信|别发|别听|不可信|是骗局)/u.test(reply);
+      });
+    }
+    return rows;
+  }
+  function publicDocuments(sentence){
+    if(!/评论区|留言区|公屏|弹幕|公开(?:发|贴|晒|留|上传)/u.test(sentence)||/示例|样例|空白模板|打码|脱敏|遮住/u.test(sentence))return false;
+    const document=/(?:发票|回单|流水|账单|合同|凭证|身份证|营业执照|账号|帐号|卡号|税号|手机号|电话号码)(?!问题|类型|种类|这.{0,3}字|两个字|怎么|异常)/u;
+    if(!document.test(sentence))return false;
+    // Distinguish “发票自己留好” from “评论区留账号”. The 发 in 发票
+    // is never itself a request to post something.
+    return /发(?!票|生|现|放)|贴|晒|留(?:下|个|出|一|在|#|言(?:你|您|本人|#))|打出|上传|公开|填上|写下|报出|公布/u.test(sentence.replace(document,'#'));
+  }
+  function emptySlogan(spoken){
+    const value=spoken.replace(/[\p{P}\s]/gu,'');
+    return value.length<=40&&/子都|小都|我们/u.test(value)&&/专业|靠谱|厉害|放心|省心|安心|可靠|值得信赖|值得信任/u.test(value)
+      && !value.replace(/子都|小都|我们|财税|顾问|认准|就找|选择|找|选|最|真|很|更|太|才|是|就是|又|让您|让你|让人|专业|靠谱|厉害|放心|省心|安心|可靠|值得信赖|值得信任|了|的|啊|啦/gu,'');
+  }
+  const officialTies=/(?:官方|政府|税务局|市监局)指定(?:的)?(?:代理|机构|服务商|合作方|子都)|(?:税务局|税局|工商局|市监局|局里).{0,6}(?:有熟人|有关系|有人撑腰|内部关系|有内部渠道|打过招呼|有人(?:[，,。！!]|$))/u;
+  const testimonials=/(?:服务过的|所有|全部|上万|几万|[一二三四五六七八九十百千万\d]{1,10}家)(?:客户|老板).{0,4}(?:都说好|一致好评|都推荐|都选子都)|(?:客户满意度|好评率)(?:高达|达到|是)?(?:百分之百|百分百|100[%％])|(?:客户|服务)零差评/u;
+  const promisedResult=/包(?:办)?(?:上岸|成功|过审|办成)|(?:包过|保过)(?!去|程|期)|(?:保证(?!金)|保你|保您|承诺|一定能|百分之百|百分百|100[%％]|绝对).{0,10}(?:节税|省税|减税|避税|免税|免罚|不被查|合规|过审|通过审批|上岸|办下来|办结|退税)/u;
+  function reviewTrust(rows,add){
+    const seen=new Set();
+    for(const row of rows){
+      function warn(code,message,suggestion){
+        row.reviewed=true;
+        if(seen.has(code))return;
+        seen.add(code);
+        // Location alone is sufficient. Do not echo sensitive data in the report.
+        add(code,'warning',message,{...row.location,evidence:`第 ${row.location.line} 句对白`,suggestion});
+      }
+      const claims=pattern=>row.claims.some(value=>pattern.test(value));
+      if(row.claims.some(publicDocuments))
+        warn('CRAFT_TRUST_PRIVACY','这句像是在请观众公开单据或个人信息。','只问老板在哪一步遇到了问题。公开交流时，让对方省略票据、账号和联系方式。');
+      else if(claims(officialTies)||claims(testimonials))
+        warn('CRAFT_TRUST_ENDORSEMENT','这里用了官方关系或客户口碑作背书，需核实。','没有可核实的依据就删掉。可以演小都怎么发现问题，让老板自己看懂关键差异。');
+      else if(claims(promisedResult))
+        warn('CRAFT_TRUST_PROMISE','这句把办理结果说得太满。','说清小都现在能替客户办哪一步，还有什么要等材料、回执或实际结果才能确定。');
+      else if(row===rows.at(-1)&&!row.client&&row.claims.length&&emptySlogan(row.spoken))
+        warn('CRAFT_TRUST_SLOGAN','收尾只剩品牌自夸，人物的事停住了。','试着删掉这句，停在老板改变决定的动作上。若想留下咨询入口，可以问同行哪一步也卡住了。');
+    }
+  }
   function quality(project={}) {
     const p=policy(project),scenes=project.scenes||[],story=project.script?.story_design||{},checks=[];
     const add=(code,severity,message,extra={})=>checks.push({code,severity,message,stage:'script',...extra});
     if(!modern(project))return {version:1,checks,assessment:'legacy',forecast:false};
+    const lines=String(project.script?.body||'').split(/[\r\n]+/).map(line=>line.trim()).filter(Boolean);
+    const rows=spokenRows(lines,scenes);
+    reviewTrust(rows,add);
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
       const multi=scenes.filter(scene=>visibleIds(scene).length>=2);
@@ -258,9 +327,10 @@ export const CloudStoryCraft = (() => {
     }
     if(!text(story.hook)&&scenes.length)add('CRAFT_HOOK_UNREVIEWED','warning','尚未记录开场钩子给观众的问题或期待。',{field:'story_design.hook',suggestion:'写清第一画面/第一句话让观众想知道什么，结尾如何回应。'});
     const flat=scenes.map(scene=>text(scene.text)).join(' ');
-    if(/(?:震惊|不看后悔|百分之百|百分百|稳赚|必爆|保证爆款|三天暴富|年入千万)/.test(flat))add('CRAFT_CLICHE_PROMISE','warning','对白含有夸张承诺或陈旧的吸引注意话术。',{evidence:flat.match(/(?:震惊|不看后悔|百分之百|百分百|稳赚|必爆|保证爆款|三天暴富|年入千万)/)?.[0],suggestion:'改成场景中的具体事实、人物代价或可验证的问题。'});
+    const cliche=/震惊|不看后悔|百分之百|百分百|稳赚|必爆|保证爆款|三天暴富|年入千万/u;
+    const hype=rows.find(row=>!row.reviewed&&row.claims.some(value=>cliche.test(value)));
+    if(hype)add('CRAFT_CLICHE_PROMISE','warning','对白含有夸张承诺或陈旧的吸引注意话术。',{...hype.location,evidence:hype.claims.find(value=>cliche.test(value)).match(cliche)[0],suggestion:'改成场景中的具体事实、人物代价或可验证的问题。'});
     const brief=object(project.settings?.editorial_brief)?project.settings.editorial_brief:{};
-    const lines=String(project.script?.body||'').split(/[\r\n]+/).map(line=>line.trim()).filter(Boolean);
     const lineCount=lines.length||scenes.length;
     const hasDraft=Boolean(lines.length||scenes.length);
     if(p.content_type==='business_story'&&hasDraft){
@@ -294,9 +364,8 @@ export const CloudStoryCraft = (() => {
         recent.set(key,i);
       }
       if(p.ending!=='soft_cta'){
-        const closing=scenes.some(scene=>text(scene.text))?scenes.map(scene=>scene.text):lines;
-        const i=closing.findLastIndex(line=>/点赞关注|关注(?:我|小都|子都)|评论区(?:留言|打|扣)|私信(?:我|我们|小都|子都|领取)|扫码咨询/u.test(text(line)));
-        if(i>=0&&i>=closing.length-2)add('CRAFT_PROMO_ENDING','warning','结尾的推广话术可能打断人物正在做的决定。',{field:'body',...locate(i+1),suggestion:'让顾问把能办的事办到位，让老板亲自做出选择。咨询邀请可放到发布包的置顶评论。'});
+        const promo=rows.slice(-2).findLast(row=>!row.reviewed&&row.claims.some(value=>/点赞关注|关注(?:我|小都|子都)|评论区(?:留言|打|扣)|私信(?:我|我们|小都|子都|领取)|扫码咨询/u.test(value)));
+        if(promo)add('CRAFT_PROMO_ENDING','warning','结尾的推广话术可能打断人物正在做的决定。',{...promo.location,evidence:`第 ${promo.location.line} 句对白`,suggestion:'让顾问把能办的事办到位，让老板亲自做出选择。咨询邀请可放到发布包的置顶评论。'});
       }
     }
     if(hasDraft&&!text(story.audience_situation)&&!text(brief.audience_situation))add('CRAFT_AUDIENCE_UNCLEAR','warning','还没有写清观众此刻的具体处境。',{stage:'topic',field:'settings.editorial_brief.audience_situation',suggestion:'说明谁正遇到这件小事、担心失去什么，以及他为什么会认出这个场景。'});
