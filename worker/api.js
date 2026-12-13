@@ -113,6 +113,7 @@ export const CloudAPI = (() => {
       const settings = patch.settings;
       if (!object(settings) || Object.keys(settings).length > 50 || JSON.stringify(Object.fromEntries(Object.entries(settings).filter(([key])=>key!=='effects_plan'))).length > 10000) fail(400, '项目设置无效或过大。');
       if (settings.theme && !['dark', 'light', 'creator'].includes(settings.theme)) fail(400, '未知主题。');
+      if ('director_mode' in settings&&!CloudMarket.validMode(settings.director_mode)) fail(400,'请选择已有创作方向。');
       if ('creator_mode' in settings && !['simple','advanced'].includes(settings.creator_mode)) fail(400,'创作模式须为 simple 或 advanced。');
       if ('business_goal' in settings) text(settings.business_goal,'视频目标',1000);
       if ('casting_mode' in settings && !['auto','manual'].includes(settings.casting_mode)) fail(400,'选角模式须为 auto 或 manual。');
@@ -230,7 +231,7 @@ export const CloudAPI = (() => {
     if(![source.script?.body,source.script?.hook,source.script?.cta,prior?.facts,prior?.threads].some(s=>typeof s==='string'&&s.trim())&&!source.scenes?.length)
       fail(400,'前作还没有剧情，先写正文或填入本集事实、伏笔。');
     const episode=(prior?.episode||1)+1;
-    const settings={creator_mode:'simple',content_type:'business_story',content_region:source.settings?.content_region||'national',
+    const settings={creator_mode:'simple',director_mode:'series',content_type:'business_story',content_region:source.settings?.content_region||'national',
       narrative_style:source.settings?.narrative_style||'grounded',opening_strategy:'auto',ending_strategy:'auto',
       production_brief:'续写《'+series.title+'》第'+episode+'集。接住前作留下的选择和代价，延续人物关系，演完这集的新冲突。',
       series:{id:series.id,episode,parent_id:source.id,...(input.branch?{branch:input.branch}:{}),facts:'',threads:''}};
@@ -518,7 +519,7 @@ export const CloudAPI = (() => {
       // GETs, link previews and prefetches must never trigger model charges.
       if (method !== 'POST') return json({detail:'请通过灵感参考生成新内容。'},405,{Allow:'POST'});
       const input=await body(request);
-      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries']),'灵感请求参数无效。');
+      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries','director_mode']),'灵感请求参数无效。');
       return json(await CloudInspiration.feed(env,input));
     }
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
@@ -537,7 +538,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.15',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.1.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

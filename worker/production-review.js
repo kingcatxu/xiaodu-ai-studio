@@ -1,3 +1,5 @@
+import { CloudStoryCraft } from './story-craft.js';
+
 // Read-only delivery checks and independently stored human revision notes.
 // Findings describe saved inputs, never automatic visual or audience approval.
 export const CloudProductionReview = (() => {
@@ -113,6 +115,39 @@ export const CloudProductionReview = (() => {
     }));
   }
 
+  function deliveryDirection(project,visible,clips,assetMap,known,add,locate){
+    const summary=CloudStoryCraft.directorPlan(project)?.summary;
+    if(!summary)return null;
+    const scenes=project.scenes,byScene=new Map(scenes.map((s,i)=>[s.id,i]));
+    const actual=visible.filter(c=>{
+      const scene=scenes[byScene.get(c.scene_id)];
+      return scene&&c.asset_id&&(known?assetMap.get(c.asset_id)?.kind==='video':scene.generated_video&&c.asset_id===(scene.video_asset_id||scene.asset_id));
+    });
+    const parts=summary.parts.map(part=>{
+      const first=scenes[part.first-1],clip=actual.find(c=>c.scene_id===first.id);
+      // Offsets are exact timeline positions when there is a real cut. The
+      // internal edit points of a generated one-take video are unknown.
+      return clip?{...part,...locate(clip)}:part;
+    });
+    if(project.settings?.generation_scope==='scenes'&&actual.length===scenes.length&&
+       new Set(actual.map(c=>c.scene_id)).size===scenes.length){
+      const reversed=actual.find((c,i)=>i>0&&byScene.get(c.scene_id)<byScene.get(actual[i-1].scene_id));
+      if(reversed)add('DELIVERY_SCENE_ORDER','warning','剪辑中的对白顺序与分镜不同。','若有意倒叙请保留。回放这个切点，确认提问、回应和证据仍能衔接。',locate(reversed));
+    }
+    // A music bed does not prove a dialogue track is audible. Only identify
+    // a mute on an originally voiced, uniquely placed shot, never a missing
+    // audio event inferred from script duration or an unverified waveform.
+    const audible=c=>Number(c.volume??(c.track==='audio'?1:0))>0&&assetMap.get(c.asset_id)?.has_audio!==false;
+    for(const clip of actual){
+      const scene=scenes[byScene.get(clip.scene_id)];
+      const native=clip.native_audio===true||assetMap.get(clip.asset_id)?.pipeline_audio==='native_happywan';
+      if(!scene.text||!native||audible(clip)||actual.some(c=>c!==clip&&c.scene_id===scene.id))continue;
+      if(clips.some(c=>c.track==='audio'&&c.scene_id===scene.id&&validTime(c)&&audible(c)&&
+        Number(c.start??0)<end(clip)&&end(c)>Number(clip.start??0)))continue;
+      add('DELIVERY_DIALOGUE_MUTED','warning','这一镜的原声被静音或没有可用声轨。','回放本句，检查是否已换用配音。若只听到背景音乐，请恢复原声。',locate(clip));
+    }
+    return {...summary,parts};
+  }
   async function report(project,{assets,issues=[]}={}){
     const checks=[],clips=enabled(project),videos=clips.filter(clip=>clip.track==='video'),scenes=project.scenes||[],metadataKnown=Array.isArray(assets),assetMap=new Map((assets||[]).map(asset=>[asset.id,asset]));
     const fps=finite(project.fps)&&Number(project.fps)>0?Number(project.fps):25,tolerance=Math.max(.025,1/fps)+.001;
@@ -132,8 +167,12 @@ export const CloudProductionReview = (() => {
       else if(asset&&['video','audio'].includes(asset.kind)&&finite(asset.duration)&&Number(asset.duration)>0&&validTime(clip)&&offset+Number(clip.duration)>Number(asset.duration)+tolerance)add('DELIVERY_SOURCE_OVERRUN','error','使用时长加源片起点超过了源素材长度。','缩短当前片段，或将源片起点向前调整，避免尾部定格或声音中断。',locate(clip));
       if(clip.track==='video'&&(clip.stale||sceneFor(project,clip.scene_id)?.media_stale))add('DELIVERY_STALE_SHOT','error','这段画面对应的镜头内容已修改。','只重做这个镜头，或选回与当前输入匹配的素材版本。',{...locate(clip),stage:'generate'});
     }
+    const direction=deliveryDirection(project,visibleVideos,clips,assetMap,metadataKnown,add,locate);
     if(Number(project.settings?.story_workflow_version)>=2)for(const scene of scenes){
-      const used=videos.filter(clip=>clip.scene_id===scene.id),actual=metadataKnown?used.some(clip=>assetMap.get(clip.asset_id)?.kind==='video'):used.some(clip=>clip.asset_id&&clip.asset_id===(scene.video_asset_id||scene.asset_id)&&scene.generated_video);
+      const whole=project.settings?.happywan_output_asset_id;
+      const used=videos.filter(clip=>clip.scene_id===scene.id||
+        (whole&&clip.asset_id===whole&&scene.generated_video&&scene.asset_id===whole));
+      const actual=metadataKnown?used.some(clip=>assetMap.get(clip.asset_id)?.kind==='video'):used.some(clip=>clip.asset_id&&clip.asset_id===(scene.video_asset_id||scene.asset_id)&&scene.generated_video);
       if(!scene.generated_video&&!actual)add('DELIVERY_SHOT_PENDING','error',`“${scene.title||'此镜头'}”尚未制作成视频。`,'先完成该镜头，或明确从分镜和剪辑中移除不再需要的内容。',{stage:'generate',scene_id:scene.id});
       else if(!used.length)add('DELIVERY_SCENE_OMITTED','warning',`“${scene.title||'此镜头'}”未出现在当前剪辑中。`,'确认这是有意删去的内容，并检查铺垫或结尾是否因此缺失。',{stage:'edit',scene_id:scene.id});
     }
@@ -164,7 +203,7 @@ export const CloudProductionReview = (() => {
     const projected=await projectIssues(project,issues);
     for(const issue of projected.filter(item=>item.display_status!=='resolved'))add(issue.display_status==='needs_recheck'?'DELIVERY_ISSUE_RECHECK':'DELIVERY_ISSUE_OPEN',issue.severity==='must_fix'?'error':'warning',issue.message,issue.display_status==='needs_recheck'?'相关内容又有修改，请复看后重新填写处理结论。':'按定位返回对应阶段修改，再填写处理说明。',{stage:issue.stage,issue_id:issue.id,...(issue.scene_id?{scene_id:issue.scene_id}:{}),...(issue.clip_id?{clip_id:issue.clip_id}:{}),...(issue.time_seconds!==undefined?{time_seconds:issue.time_seconds}:{})});
     const blocking=checks.filter(item=>item.level==='error').length,warnings=checks.filter(item=>item.level==='warning').length,openMustFix=projected.filter(item=>item.severity==='must_fix'&&item.display_status!=='resolved').length;
-    return {version:1,findings:checks,summary:{blocking,warnings,open_must_fix:openMustFix,blocking_count:blocking,warning_count:warnings,open_issues:projected.filter(item=>item.display_status==='open').length,needs_recheck:projected.filter(item=>item.display_status==='needs_recheck').length,must_fix_count:openMustFix},duration_seconds:duration,video_duration_seconds:videoDuration,assets_checked:metadataKnown,ready_for_final:!blocking,forecast:false,note:'这里只检查工程引用与审片记录；人物、表演、口型和故事感染力仍需实际看片。'};
+    return {version:1,findings:checks,...(direction?{direction}:{}),summary:{blocking,warnings,open_must_fix:openMustFix,blocking_count:blocking,warning_count:warnings,open_issues:projected.filter(item=>item.display_status==='open').length,needs_recheck:projected.filter(item=>item.display_status==='needs_recheck').length,must_fix_count:openMustFix},duration_seconds:duration,video_duration_seconds:videoDuration,assets_checked:metadataKnown,ready_for_final:!blocking,forecast:false,note:'这里只检查工程引用与审片记录。人物、表演、口型和故事感染力仍需实际看片。'};
   }
   return {STAGES,validateIssue,createIssue,transitionIssue,projectIssues,report};
 })();

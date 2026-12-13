@@ -1,5 +1,6 @@
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudSeries } from './series.js';
+import { CloudMarket } from './market.js';
 import { CloudDB } from './db.js';
 import { makeZip, douyinDraft, cleanDouyinSummary } from '../web/douyin-data.js';
 import { CloudWorkflow } from './workflow.js';
@@ -254,7 +255,10 @@ export const CloudJobs = (() => {
     if(!topic?.id||topic.id===project.topic_id&&Object.hasOwn(project.settings||{},'editorial_brief'))return false;
     // A new topic replaces the prior proposal, including when it has no brief.
     // Rewriting the same topic keeps the creator's edited snapshot intact.
-    project.settings={...project.settings,...(topic.id!==project.topic_id?{production_brief:clean(options.angle||topic.angle,1000)}:{}),editorial_brief:CloudStoryCraft.editorialBrief(topic.editorial_brief)};
+    const angle=clean(options.angle||topic.angle,1000);
+    const production_brief=CloudStoryCraft.modern(project)&&CloudStoryCraft.narrative(project,options)
+      ?CloudMarket.topicBrief(angle,project.settings?.production_brief):angle;
+    project.settings={...project.settings,...(topic.id!==project.topic_id?{production_brief}:{}),editorial_brief:CloudStoryCraft.editorialBrief(topic.editorial_brief)};
     project.topic_id=topic.id;return true;
   }
   function localScript(project,ctx,options) {
@@ -746,7 +750,8 @@ export const CloudJobs = (() => {
       requestPayload.original_script=scriptResponseSnapshot(project.script||{});
       requestPayload.task+=' 按 revision_note 修改 original_script，不重新选题。保留原主题、用户一句话需求、有效来源与未要求改变的事实；如要求更短或更口语，只改表达与分段。输出修改后的完整 JSON，不只输出差异。';
     }
-    if(clean(options.user_message)){requestPayload.user_message=clean(options.user_message,2000);requestPayload.task+=' user_message 是用户本次完整原话，revision_note 可能只是快捷摘要；涉及本次具体要求时以完整原话为准。';}
+    const userMessage=drama&&CloudMarket.validMode(project.settings?.director_mode)&&project._drama_request||options.user_message;
+    if(clean(userMessage)){requestPayload.user_message=clean(userMessage,2000);requestPayload.task+=' user_message 是用户本次完整原话，revision_note 可能只是快捷摘要；涉及本次具体要求时以完整原话为准。';}
     if(options.conversation_context?.length){requestPayload.conversation_context=clone(options.conversation_context);requestPayload.task+=' conversation_context 只用于理解“按刚才建议”等指代；未获用户采纳的建议不是已经确认的事实，不新增其中未经提供的品牌事实或政策结论。';}
     if(ctx.series_context){
       requestPayload.series_context=ctx.series_context;
@@ -969,7 +974,10 @@ export const CloudJobs = (() => {
     if(options.mode!=='ai')fail('写作模式须为 local 或 ai。');
     const modern=CloudStoryCraft.modern(project);
     if(modern)options={format:project.format,content_type:project.settings?.content_type||project.script?.content_type,...options};
-    const request=buildTopicRequest(ctx,{...options,story_workflow_version:modern?2:1,user_message:project._drama_request||options.user_message});
+    const request=buildTopicRequest(ctx,{
+      ...options,story_workflow_version:modern?2:1,user_message:project._drama_request||options.user_message,
+      director_mode:project.settings?.director_mode,production_brief:project.settings?.production_brief
+    });
     if(clean(options.user_message)){request.user_message=clean(options.user_message,2000);request.task+=' user_message 是本次完整原话，选题角度遵从其中的具体要求。';}
     if(simpleCreator(project,options)){
       request.output_order=['assistant_note','body','topics'];
@@ -1701,6 +1709,14 @@ export const CloudJobs = (() => {
       if(!CloudStoryCraft.modern(draft))for(const scene of draft.scenes||[]){scene.prompt=happywanVisualPrompt(scene);if(!CloudBranding.role(scene)){bodyLine++;if(!scene.prompt){const direction=fallbackDirection(draft,currentContext,options,bodyLine,scene.actor_id);scene.direction=direction;scene.prompt=directionPrompt(direction);}}}
       CloudEffects.apply(draft);
       const plan=await happywanPlan(env,draft,segmented?{...options,generation_scope:'whole'}:options,true,job._performances),media=[],references=[],speakerLines=[];
+      const directionPlan=CloudStoryCraft.directorPlan(job._draft);
+      if(segmented&&directionPlan&&plan.images.length>1){
+        // The board may list the current speaker first on alternate lines.
+        // Keep a pair's image bindings stable over retakes, without uploading
+        // anyone who isn't actually in this request.
+        const order=[...new Set(directionPlan.scenes.flatMap(CloudStoryCraft.visibleIds))];
+        plan.images.sort((a,b)=>order.indexOf(a.actor.id)-order.indexOf(b.actor.id));
+      }
       const imageIndexes=new Map(plan.images.map(({actor},index)=>[actor.id,index+1]));
       speakerLines.push(actingDirection(plan.actors));
       for(const [index,{actor,asset}] of plan.images.entries()){media.push({type:'reference_image',url:await mediaDataURI(env,asset)});references.push({kind:'image',actor_id:actor.id,asset_id:asset.id,index:index+1});speakerLines.push(`角色 ${actor.name} 的外观、服装和形象参考@图${index+1}。固定形象设定：${clean(actor.look,700)}。${clean(actor.performance,600)}`);}
@@ -1741,7 +1757,7 @@ export const CloudJobs = (() => {
         let staging='';
         if(modern){
           const narrative=CloudStoryCraft.narrative(draft);
-          const handoff=segmented&&narrative?CloudStoryCraft.shotHandoff(job._draft.scenes,shotIndex):'';
+          const handoff=directionPlan?.cue(shotIndex,segmented)||'';
           const direction=directionWithBeat(scene.direction||{},draft.script||{});
           for(const key of ['blocking','interaction','shot_size','beat','setup','payoff','scene_cut','continuity'])if(scene[key]!==undefined)direction[key]=scene[key];
           direction.visible_actor_ids=visible;
@@ -1764,7 +1780,11 @@ export const CloudJobs = (() => {
       const voiceDirection=plan.mode==='audio_track'?'固定声音要求：参考图仅决定形象，参考人声决定声音。不要从角色的外貌、体型推断声线、性别、年龄或音高；不要根据人物形象另配低沉、粗壮、咆哮或卡通声音。所有角色保持各自声音锚的音色和音高，正常原速，不变声，不重新配成另一种声线。情绪、动作、场景和特效不得覆盖这个声音约束；音效只作低音量背景，不处理主对白。':'';
       const craftPolicy=CloudStoryCraft.policy(draft,options),productionDirection=segmented?`仅生成这部中文${draft.format||'情景剧'}的第 ${job._draft.scenes.findIndex(scene=>scene.id===target.id)+1} 个镜头；本次不是独立成片，不补片头、片尾、新情节或额外台词。`: `制作一段完整的中文${draft.format||'情景剧'}。`;
       const craftDirection=segmented?CloudStoryCraft.STYLES[craftPolicy.style].direction:craftPolicy.direction;
-      const prompt=`${productionDirection}主题：${clean(draft.name,200)}。只使用指定演员，人物形象在所有镜头中保持一致，人物对白、口型和镜头动作配合，完整说出下列台词，不自行增加财税结论或改变数字。${CloudStoryCraft.modern(draft)?' '+craftDirection+' 说话人是声音分配，同镜阵容是画面分配，两者不能混淆；不因每段只有一个声音参考就只画一个人。':''}\n${speakerLines.join('\n')}\n${voiceDirection}\n分镜与对白：\n${sceneLines.join('\n')}\n画面中不要字幕、文字、水印或额外标志。不要背景音乐，保留自然环境声且低于对白。每位演员只说自己的台词，避免抢话。\n${CloudEffects.generationInstructions(draft)}`;
+      // A new work can still be named after the first 30 characters of the
+      // user's request. Only the resulting film title belongs in the prompt.
+      const topic=directionPlan?clean(draft.script?.title,200)
+        .replace(/参考样本\s*[：:]?\s*\d{17,20}/gu,'').trim()||'经营委托故事':clean(draft.name,200);
+      const prompt=`${productionDirection}主题：${topic}。只使用指定演员，人物形象在所有镜头中保持一致，人物对白、口型和镜头动作配合，完整说出下列台词，不自行增加财税结论或改变数字。${CloudStoryCraft.modern(draft)?' '+craftDirection+' 说话人是声音分配，同镜阵容是画面分配，两者不能混淆；不因每段只有一个声音参考就只画一个人。':''}\n${speakerLines.join('\n')}\n${voiceDirection}\n分镜与对白：\n${sceneLines.join('\n')}\n画面中不要字幕、文字、水印或额外标志。不要背景音乐，保留自然环境声且低于对白。每位演员只说自己的台词，避免抢话。\n${CloudEffects.generationInstructions(draft)}`;
       const seconds=Math.min(45,Math.ceil(Math.round(plan.duration*1000)/1000)+(job._shoot?.reaction||0)),ratio=draft.width===draft.height?'1:1':draft.width>draft.height?'16:9':'9:16';
       if(job._shoot){
         const used=Object.values(receipts).reduce((n,r)=>n+Number(r.requested_duration),0);
@@ -2234,11 +2254,18 @@ export const CloudJobs = (() => {
     if(simpleCreator(project,options)&&['script','topics'].includes(payload.kind)){
       const parent=source?.options;
       const history=parent?.conversation_context?.length?parent.conversation_context:options.conversation_context;
-      const requested=options.original_drama_text?'短剧':CloudStoryCraft.requestedFormat({
+      let requested=options.original_drama_text?'短剧':CloudStoryCraft.requestedFormat({
         user_message:parent?.user_message||options.user_message,
         conversation_context:history,
         revision_note:source?.result?.next_action?.options?.revision_note||options.revision_note
       });
+      // The next action may contain a model-written summary asking for a
+      // monologue. Preserve the selected drama unless the author requested it.
+      if(parent&&requested==='口播'&&CloudMarket.validMode(project.settings?.director_mode)&&
+        CloudStoryCraft.flexibleDrama(project)&&CloudStoryCraft.requestedFormat({user_message:parent.user_message})!=='口播'){
+        requested=project.format;
+        if(CloudStoryCraft.requestedFormat({user_message:options.revision_note})==='口播')options.revision_note=clean(parent.user_message,1000);
+      }
       if(parent?.conversation_context?.length){
         const turns=[...parent.conversation_context,{role:'user',content:parent.user_message}];
         if(source.result.reply)turns.push({role:'assistant',content:clean(source.result.reply,2000)});

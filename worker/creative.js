@@ -174,6 +174,7 @@ export const CloudCreative = (() => {
       !['短剧','情景剧','漫剧','小故事'].includes(format)||options.quotes?.length||options.reference_asset_ids?.length||
       options.target&&options.target.type!=='script')return '';
     const settings=project.settings||{};
+    const starting=CloudMarket.validMode(settings.director_mode)&&!project.script?.body&&!project.scenes?.length;
     const message=project._drama_request||options.user_message||options.question||'';
     const intent=message||options.revision_note||'';
     const draft=CloudDramaWriting.isDraft(intent);
@@ -181,12 +182,14 @@ export const CloudCreative = (() => {
       if(forbidsScript(intent)||permitsMedia(intent,'export')||permitsMedia(intent,'video'))return '';
       if(/单镜|只(?:改(?!变)|调|替换|润色|打磨|优化|换|动)|字幕|剪辑|配音|音色|语速|音量|滤镜|音乐|封面|画幅|视频简介|作品简介|发布文案(?!中?不得出现)|还原|恢复|回退/.test(intent))return '';
       if((project.scenes?.length||project.script?.body)&&/第.{1,5}(?:镜|场|句|段)|这(?:个|一)?(?:镜|场|句|段)|开头那句|最后一句|[前后]两句|标题|置顶评论/.test(intent))return '';
-      if(!topic&&!rewriting&&!/参考样本|短剧|情景剧|漫剧|剧本|剧情|选题|故事|思路|情节|系列|冲突|一集|这集|整集|文案|想法|灵感|引流|获客|开场|反转|结局|按.{0,5}(?:方案|建议|刚才)|写|怎么(?:拍|演|讲)/.test(intent))return '';
+      if(!topic&&!rewriting&&!/参考样本|短剧|情景剧|漫剧|剧本|剧情|选题|故事|思路|情节|系列|冲突|一集|这集|整集|文案|想法|灵感|引流|获客|开场|反转|结局|按.{0,5}(?:方案|建议|刚才)|写|怎么(?:拍|演|讲)/.test(intent)&&
+        !(starting&&!readOnly(intent)&&intent===settings.production_brief&&!/模型|超时|登录|密码|API|密钥/iu.test(intent)))return '';
     }
-    const sameWork=topic||original||rewriting||/先做一集|按.{0,5}(?:方案|建议|刚才)|继续写|开始写/.test(message);
+    const sameWork=topic||original||rewriting||starting||/先做一集|按.{0,5}(?:方案|建议|刚才)|继续写|开始写/.test(message);
     const chosen=sameWork&&!message.includes('参考样本')&&CloudMarket.selected(settings.production_brief);
     const guide=CloudMarket.guide({
       message:chosen?message+'\n参考样本 '+chosen.id:message,format,count:1,original:original??(draft||!!project.script?.body),
+      director_mode:settings.director_mode,series_id:settings.series?.id,
       industry:[options.revision_note,topic?.title,topic?.angle||settings.production_brief,project.script?.title].filter(Boolean).join(' ')
     });
     const single=solo||settings.casting_mode==='manual'&&!(settings.cast_actor_ids||[]).some(id=>id!=='xiaodu');
@@ -269,7 +272,16 @@ export const CloudCreative = (() => {
       const format=CloudStoryCraft.requestedFormat(options);
       if(format)payload.requested_format=format;
       const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
-      payload.task+=marketDirection(project,options,{format:format||project.format,original,rewriting});
+      const direction=marketDirection(project,options,{format:format||project.format,original,rewriting});
+      payload.task+=direction;
+      if(direction&&!original&&!rewriting&&!scenes.length&&!project.script?.body&&!payload.read_only&&
+        CloudMarket.validMode(settings.director_mode)){
+        payload.task+=' 本次已在剧情创作中，未明确要求换形式时保持当前剧情形式，不改成口播。';
+        if(settings.director_mode==='trend'&&!project.topic_id&&!payload.conversation_context.length&&
+          !/(?:写|作|拍|做|来|出|给)(?:出|给我|一版|一条|一个|本|个|一|这|第.{1,3})?(?:集|完整|剧本|短剧|成稿|正文|文案)|直接(?:写|拍|做)|不要选题|不用选题/.test(question)){
+          payload.task+=' 本次首次进入热门选题，除非明确要求直接写稿，先选题。intent=topics，operations=[]，next_action.type=topics。只承接一句，候选交给下一步，不提前写对白、不启动视频。';
+        }
+      }
       if(['短剧','情景剧','漫剧'].includes(format||project.format)){
         if(context.series_context?.series){
           payload.task+=' '+CloudSeries.instructions;
@@ -428,11 +440,17 @@ export const CloudCreative = (() => {
         for(const [key,value] of Object.entries(operation.values)){
           if(scriptLocked&&(STORY_SETTINGS.includes(key)||key==='format'))fail('你要求保留文案，本次不能同时改变内容安排，请重新描述要改的画面或字幕。');
           if(key==='presenter_actor_id')lookupActor(value);else if(key in SETTINGS)number(value,...SETTINGS[key],key);else if(key in ENUMS)choose(value,ENUMS[key],key);else if(FLAGS.includes(key))bool(value,key);else if(TEXT_SETTINGS.includes(key))text(value,key,1000);else if(key==='subtitle_color'&&(typeof value!=='string'||!/^#[a-f0-9]{6}$/i.test(value)))fail('字幕颜色格式不完整。');
-          if(key==='format'){if(next.format!==value){next.format=value;storyChanged=true;changes.push(`内容形式调整为${value}`);}continue;}
+          if(key==='format'){
+            // Do not let an inferred host format override an explicit director
+            // entry. The author's own request can still switch to a monologue.
+            if(value==='口播'&&CloudMarket.validMode(project.settings?.director_mode)&&CloudStoryCraft.flexibleDrama(project)&&
+              CloudStoryCraft.requestedFormat({user_message:message})!=='口播')continue;
+            if(next.format!==value){next.format=value;storyChanged=true;changes.push(`内容形式调整为${value}`);}continue;
+          }
           if(key==='aspect_ratio'){const size={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]}[value];if(next.width!==size[0]||next.height!==size[1]){[next.width,next.height]=size;changes.push(`画幅调整为 ${value}`);}continue;}
           // A model summary may omit the user's sample ID or invent another.
           // Only the user's brief can establish a link to an observed work.
-          if(key==='production_brief'&&CloudStoryCraft.modern(project)&&(sample||CloudMarket.selected(value)))continue;
+          if(key==='production_brief'&&CloudStoryCraft.modern(project)&&(sample||CloudMarket.selected(value)||CloudMarket.selected(project.settings?.production_brief)))continue;
           if(same(next.settings[key],value))continue;next.settings[key]=value;
           if(STORY_SETTINGS.includes(key))storyChanged=true;
           if(['subtitle_size','subtitle_y','subtitle_color','auto_caption'].includes(key))needsCaptions=true;

@@ -1,0 +1,161 @@
+/* Studio surfaces use the same theme palette as the creation and review dialogs. */
+body[data-theme="light"]{
+  --text-tertiary:#665c77;--accent:#6540b5;--action:#6a43d3;--success:#116854;
+  --border-subtle:#ded9e8;--border-strong:#b8aecb;--creative-violet:#7243b2
+}
+body[data-theme="light"] .btn.primary{color:white;background:#6943ce}
+body[data-theme="light"] .btn.primary:hover{background:#5832b5}
+body[data-theme="light"] .series-home-trigger,body[data-theme="light"] .creative-work-eyebrow,
+body[data-theme="light"] .creative-work-eyebrow span{color:#69449c}
+body[data-theme="light"] .chat-quick-actions button{background:#f1ecfc;color:#543588;border-color:#dcd3eb}
+body[data-theme="light"] .creative-canvas-toolbar .chat-result-tabs button:not([aria-pressed=true]) svg{color:#63409d}
+body .creative-workspace.is-welcome{
+  max-width:1140px;margin-inline:auto;padding-top:20px;background:none;
+}
+.creative-workspace.is-welcome .creative-layout,.creative-workspace.is-welcome .creative-discovery,
+.creative-workspace.is-welcome .studio-intro{width:100%;max-width:1024px;margin-inline:auto}
+.creative-workspace.is-welcome .studio-intro{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;
+}
+ .creative-workspace.is-welcome .studio-intro .creative-home-heading{margin:0;text-align:left;align-items:flex-start;min-width:0}
+.studio-intro .creative-home-heading h1{font-size:clamp(24px,2.45vw,34px);letter-spacing:-.04em}
+.studio-intro .creative-home-heading p{color:var(--text-secondary);margin-top:7px;font-size:14px}
+.studio-intro .studio-center{flex:none;min-height:41px;font-weight:600;padding-inline:16px}
+.creative-workspace.is-welcome .chat-composer{
+  border-radius:20px;padding:20px 22px 16px;box-shadow:0 10px 32px #21164412;
+}
+.creative-workspace.is-welcome .creative-discovery{margin-top:28px}
+.creative-workspace.is-welcome textarea#simpleChatInput{height:82px;min-height:70px;font-size:16px;line-height:1.65}
+.creative-workspace.is-welcome .chat-send{padding-inline:26px;background:var(--action);color:white}
+.creative-workspace.is-welcome .creative-skill-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.creative-workspace .creative-skills .section-row{justify-content:flex-start;gap:10px}
+.creative-skills h2{margin-right:auto}
+.creative-skills .creative-skill{border-radius:15px;display:flex;flex-direction:column;text-align:left;min-width:0}
+.creative-skills .skill-visual{width:100%;height:clamp(78px,8.2vw,112px)}
+.creative-skills .skill-copy{padding:13px 16px 16px;gap:5px}
+.creative-skills .skill-copy strong{font-size:16px}
+.creative-skills .skill-copy small{font-size:13px}
+.creative-workspace .creative-gallery{margin-top:26px}
+.creative-gallery .idea-notice,.studio-empty{padding:18px 16px;border-radius:12px;border:1px dashed var(--border-strong);color:var(--text-secondary);line-height:1.7}
+.creative-workspace .live-ideas .inspiration-card{padding:18px;min-height:146px}
+.creative-workspace.has-session .creative-canvas-status{display:none}
+.creative-workspace.has-session .creative-canvas-toolbar{padding:10px 12px;min-width:0;gap:4px}
+.creative-workspace.has-session .chat-result-tabs{min-width:0;gap:3px}
+.creative-workspace.has-session .chat-result-tabs button{min-height:36px;padding:7px 10px;white-space:nowrap}
+.creative-workspace.has-session .creative-document{padding:clamp(18px,2.3vw,34px);border-radius:14px;box-shadow:0 5px 26px #1609350a}
+.creative-workspace.has-session .creative-document h3{font-size:clamp(21px,1.75vw,28px);margin-bottom:16px;line-height:1.45}
+.creative-document .chat-answer-copy{display:block;white-space:normal}
+.creative-document .creative-copy-paragraph{margin:0;padding:13px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;border-bottom:1px solid var(--border-subtle)}
+.creative-document .creative-copy-paragraph>p{line-height:1.85;margin:0;padding:0;color:var(--text-primary)}
+.creative-document .creative-copy-paragraph .paragraph-edit{position:static;display:flex;align-items:center;width:fit-content;min-height:30px;margin-left:auto;font-size:12px}
+.creative-document .creative-copy-paragraph .paragraph-edit span{display:none}
+body[data-theme="light"] .creative-workspace.is-welcome textarea#simpleChatInput::placeholder{color:#776e86}
+body[data-theme="light"] .creative-skills .creative-skill[data-tone="violet"]{--tile:#f0e9ff;--tile-border:#d2bdf8}
+body[data-theme="light"] .creative-skills .creative-skill[data-tone="cyan"]{--tile:#e1f3fb;--tile-border:#abd5e8}
+body[data-theme="light"] .creative-skills .creative-skill[data-tone="amber"]{--tile:#fcebdc;--tile-border:#efd2b4}
+body[data-theme="light"] .creative-skills .creative-skill[data-tone="mint"]{--tile:#e3f4ed;--tile-border:#bbdecb}
+body[data-theme="light"] .creative-skills .creative-skill{background:var(--tile);border-color:var(--tile-border)}
+body[data-theme="light"] .creative-skills .skill-copy strong{color:var(--text-primary)}
+body[data-theme="light"] .creative-skills .skill-copy small{color:#545066}
+body[data-theme="light"] .chat-composer-tools [data-action="chat-upload"]{color:#155c5b;background:#d9f4f0}
+body[data-theme="light"] .creative-workspace .creative-canvas,body[data-theme="light"] .creative-workspace .chat-conversation{border-color:#d4cbe2}
+.creative-workspace .creative-home-heading h1,.creative-workspace .creative-home-heading p{width:100%;text-align:left}
+.creative-workspace.has-session .creative-canvas-content{scrollbar-gutter:stable}
+.creative-workspace.has-session .creative-canvas-content:has(.director-desk){padding:18px}
+.creative-workspace .desk-status>div span{font-variant-numeric:tabular-nums}
+.creative-document .simple-speaker{color:var(--accent);font-weight:650}
+.creative-workspace .creative-document-actions,.creative-workspace .creative-video-footer .row{gap:8px}
+.creative-workspace .creative-scene-copy h3{font-size:17px}
+.scene-performance{margin-block:10px}
+.scene-performance summary{cursor:pointer;color:var(--accent);font-size:14px}
+.creative-scene-copy .scene-performance p{font-size:14px;margin-top:5px;line-height:1.65}
+.creative-workspace .creative-scene-preview{background-color:var(--bg-input)}
+.director-desk,.studio-library{display:grid;gap:18px;min-width:0;line-height:1.65;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.director-desk>section{margin:0;min-width:0}
+.director-desk h3{font-size:16px;margin-bottom:8px}
+.director-desk p,.director-desk li{font-size:14px;color:var(--text-secondary);margin:5px 0;line-height:1.8}
+.director-desk ul{padding-left:20px}
+.director-basis,.desk-cuts li,.desk-alerts article,.desk-next{padding:16px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:13px}
+.director-desk .director-basis{background:var(--accent-soft)}
+.director-basis>div,.desk-next,.desk-services,.studio-tools,.studio-library article{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.director-basis a,.desk-services .text-btn{font-size:14px;color:var(--accent)}
+.desk-status>div{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding-block:9px;border-bottom:1px solid var(--border-subtle);font-size:14px}
+.desk-next{font-size:14px}
+.desk-status span{color:var(--text-secondary)}
+.desk-services h3{width:100%}
+.desk-cuts{list-style:none;padding:0;margin:0}
+.desk-cuts li,.desk-alerts article{margin:10px 0}
+.desk-cuts li b,.desk-alerts strong{color:var(--text-primary)}
+.desk-alerts article{border-left:3px solid var(--warning)}
+.desk-alerts p,.director-desk .hint{font-size:13px}
+.director-desk .production-review {padding:14px;overflow-wrap:anywhere}
+.director-desk .production-review .row,.director-desk .production-review .section-row{flex-wrap:wrap}
+.studio-library article{border-bottom:1px solid var(--border-subtle);padding:14px 0;flex-wrap:nowrap}
+.studio-library article>div{min-width:0;flex:1}
+.studio-library article p,.studio-totals small{font-size:13px;color:var(--text-secondary)}
+.studio-title{background:none;border:0;text-align:left;padding:4px 0;font:inherit;font-weight:600;cursor:pointer;color:var(--text-primary);max-width:100%;overflow-wrap:anywhere}
+.studio-title:hover{color:var(--accent)}
+.studio-tools input{flex:1;min-width:130px}
+.studio-tools select{width:auto;max-width:46%}
+.studio-totals,.studio-model-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.studio-totals>div,.studio-model-link{border:1px solid var(--border-subtle);background:var(--bg-input);border-radius:14px;padding:16px}
+.studio-totals strong{font-size:22px;line-height:1.7;display:block}
+.studio-model-nav{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 18px}
+.studio-model-link{cursor:pointer;display:grid;grid-template-columns:22px 1fr;gap:4px 10px;text-align:left;align-items:center;font-family:inherit;font-size:15px;color:var(--text-primary);background:var(--bg-surface);min-width:0}
+.studio-model-link:hover,.studio-model-link:focus-visible{border-color:var(--accent)}
+.studio-model-link b{grid-column:2;font-size:13px;font-weight:400;color:var(--text-secondary)}
+.studio-model-link svg{width:20px;height:20px;color:var(--accent)}
+.model-settings .connection-card{scroll-margin-block:18px}
+@media(max-width:1180px){
+  .creative-workspace.has-session .chat-result-tabs button{padding-inline:8px}
+  .creative-workspace.has-session .chat-result-tabs button svg{display:none}
+}
+@media(max-width:900px){
+  .creative-workspace.is-welcome .creative-skill-grid{gap:10px}
+  .creative-skills .skill-copy{padding:10px}
+  .studio-model-link{padding:12px}
+}
+@media(max-width:760px){
+  .creative-workspace.is-welcome .studio-intro{gap:8px;align-items:flex-start;position:relative}
+  .studio-intro .studio-center{font-size:13px;padding-inline:10px;min-height:36px}
+  .studio-intro .studio-center svg{display:none}
+  .studio-intro .creative-home-heading p{font-size:13px;line-height:1.6}
+  .creative-workspace.is-welcome .creative-skill-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:0;overflow:visible}
+  .creative-skills .skill-visual{height:74px}
+  .creative-skills .skill-copy strong{font-size:15px}
+  .creative-skills .skill-copy small{font-size:12px}
+  .creative-workspace.is-welcome .chat-composer{padding:14px}
+  .creative-workspace.is-welcome .chat-send{padding-inline:15px}
+  .creative-skills .btn.small{padding-inline:10px}
+  .creative-skills .btn.small svg{display:none}
+  .creative-workspace.has-session .creative-canvas-toolbar{padding:7px 6px;flex-wrap:wrap}
+  .creative-workspace.has-session .chat-result-tabs button{font-size:13px;padding-inline:6px}
+  .creative-workspace.has-session .chat-result-tabs button span{display:none}
+  .creative-workspace.has-session .creative-canvas-content{padding:12px}
+  .studio-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .studio-model-link{display:flex;flex-direction:column;align-items:center;padding:10px 5px;gap:4px;font-size:14px}
+  .studio-model-link b{font-size:12px}
+  .creative-workspace.has-session .creative-document{padding:14px}
+  .creative-workspace.has-session:not(.canvas-expanded) .creative-canvas{flex-basis:clamp(186px,42dvh,385px)}
+  .creative-workspace.has-session .creative-canvas-content:has(.director-desk){padding:12px}
+  .creative-workspace.has-session .creative-canvas-content .creative-document{margin-top:0}
+  .creative-workspace.has-session .creative-canvas-toolbar .chat-result-tabs{overflow-x:auto;flex-shrink:1}
+  .creative-workspace.is-welcome .creative-skills .skill-copy{align-items:flex-start}
+  .creative-workspace.is-welcome .creative-home-heading h1{font-size:22px}
+  .creative-workspace.is-welcome .studio-intro{margin-bottom:15px}
+  .studio-totals strong{font-size:18px}
+  .creative-workspace .creative-gallery .series-idea-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .creative-workspace .creative-gallery .series-idea-heading button{grid-row:1;grid-column:2;justify-self:end}
+  .creative-workspace .creative-gallery .series-idea-heading select{grid-row:2;width:100%;min-width:0}
+  .creative-document .creative-copy-paragraph>p{font-size:15px}
+  .director-desk .production-review{padding:10px}
+  .director-desk .production-findings article{flex-wrap:wrap}
+  .director-desk{gap:12px}
+}
+@media(max-height:685px) and (max-width:760px){
+  .creative-workspace.has-session:not(.canvas-expanded) .creative-canvas{flex-basis:clamp(137px,30dvh,200px)}
+  .creative-workspace.has-session .chat-composer textarea#simpleChatInput{height:40px;min-height:40px}
+}
+@media(prefers-reduced-motion:reduce){
+  .studio-intro button,.creative-skills .creative-skill,.studio-model-link{transition:none}
+}

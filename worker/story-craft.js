@@ -1,3 +1,5 @@
+import { CloudSeries } from './series.js';
+
 // Editorial rules are inspectable planning checks, never an audience forecast.
 // The workflow and cast/speaker separation were informed by Open AI Canvas;
 // this module is an independent implementation for the Worker runtime.
@@ -160,6 +162,99 @@ export const CloudStoryCraft = (() => {
       (motion?'上镜已完成的动作（只接末态，不重演、不朗读）：'+motion+'。':'')+pickup+
       '结尾留住这一拍的变化。';
   }
+  // Working notes for a scene and the corresponding review card are derived
+  // from the same approved board. Neither the collection of source material
+  // nor the user's private brief belongs in a paid generation prompt.
+  const names=new Map(CloudSeries.characters.map(c=>[c.id,c.name]));
+  const plainNames=cue=>cue.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g,id=>names.get(id)||id);
+  const resetAt=scene=>Boolean(scene?.scene_cut??scene?.direction?.scene_cut)||scene?.direction?.story_beat?.role==='bridge';
+  function closeupJoin(scenes,index){
+    const current=scenes[index],previous=scenes[index-1];
+    if(!previous||previous.brand_role||resetAt(current))return '';
+    const now=visibleIds(current),before=visibleIds(previous);
+    const close=s=>/特写|单人近景|推近|过肩/.test([s.shot_size,s.direction.shot_size,s.direction.camera].join(' '));
+    if(now.length===1&&before.length===2&&before.includes(now[0])&&close(current))
+      return '沿原视线轴收近，保留手势和目光朝向，让观众感到对方仍在画外。';
+    if(before.length===1&&now.length===2&&now.includes(before[0])&&close(previous))
+      return '从近景回到两人原先的位置，接住刚才的表情，人物无需再次进场。';
+    return '';
+  }
+  function actorSides(scene){
+    const ids=visibleIds(scene),blocking=text(scene.blocking??scene.direction?.blocking,400);
+    if(ids.length!==2||!blocking||/换位|换边|移到|交换左右|走到|转到|反打|越轴|绕到|走向|入场|出画|重置/.test(blocking))return null;
+    // Only flag a reversal when BOTH actors are explicitly assigned sides.
+    // An actor's left hand or a prop to the left is not a screen position.
+    const sides=new Map();
+    for(const part of blocking.split(/[，,。；;、\n]/u)){
+      const match=part.trim().match(/^([^左右，。]{1,44}?)(?:站在|坐在|站|坐|居|在|靠)?(?:画面|构图|镜头)?([左右])(?:侧|边|方)?$/u);
+      if(!match)continue;
+      const id=ids.find(id=>match[1]===id||match[1]===names.get(id)||match[1]==='老板'&&['owner','founderZhe'].includes(id));
+      if(id)sides.set(id,match[2]);
+    }
+    return sides.size===2&&new Set(sides.values()).size===2?sides:null;
+  }
+  function directorPlan(project){
+    if(!modern(project)||!narrative(project)||!project.scenes?.length)return null;
+    const beats=new Map((Array.isArray(project.script?.story_design?.beats)?project.script.story_design.beats:[])
+      .filter(b=>b&&Number.isInteger(b.line)).map(b=>[b.line,b]));
+    const scenes=project.scenes.map(scene=>{
+      const direction={...scene.direction},beat=beats.get(direction.line);
+      // A revision may have moved the reset since the board was generated.
+      if(beat||Array.isArray(project.script?.story_design?.beats))direction.story_beat=beat;
+      return {...scene,direction};
+    });
+    const total=scenes.length,shared=scenes.filter(s=>visibleIds(s).length>1).length;
+    const saved=project.script?.drama_plan?.parts;
+    const valid=Array.isArray(saved)&&saved.length>0&&saved.length<=total&&saved.at(-1)?.last_line===total&&
+      saved.every((p,i)=>p&&Number.isInteger(p.last_line)&&p.first_line===(i?saved[i-1].last_line+1:1)&&p.last_line>=p.first_line);
+    const ranges=valid?saved:[{first_line:1,last_line:total}];
+    const cues=scenes.map(s=>{
+      const d=s.direction,spoken=text(s.text,400);
+      return [s.action??d.action,d.story_beat?.action,s.interaction??d.interaction,s.continuity??d.continuity]
+        .map(field=>physicalCue(field,spoken)).find(Boolean)||'';
+    });
+    const parts=ranges.map(({first_line:first,last_line:last},i)=>{
+      const start=scenes[first-1],end=scenes[last-1],cut=resetAt(start);
+      const entry=plainNames(cues[first-1])||(cut?'交代新时空和人物位置':i?'承接上一段的停顿':'从已经开始的动作进入');
+      const exit=plainNames(cues[last-1])||(last===total?'核对结尾的动作和选择':'让动作停在下一镜能接住的位置');
+      const watch=cut?'确认换场后人物、道具和情绪按本场重新建立。':
+        i&&shotHandoff(scenes,first-1)?'回看第 '+(first-1)+'、'+first+' 镜。核对说话人、视线、手上物件和动作末态。':
+        visibleIds(start).length>1||visibleIds(end).length>1?'检查开口者与听者能否分清，反应是否晚于触发它的动作。':
+        '核对视线方向和对白起落，检查相邻镜头是否接得上。';
+      return {number:i+1,first,last,entry,exit,watch};
+    });
+    const manual=[
+      '只看开场，能否说出老板今天急着办哪件事？',
+      shared?'静音看转折，能否看清凭据的去向和听者改主意的瞬间？':'静音看转折，关键动作能否解释人物为什么改主意？',
+      '戴耳机核对人声、口型、金额与停顿，尤其留意拼接点。',
+      '看到结尾，能否说出子都查到了什么，老板接下来怎么做？'
+    ];
+    const summary={shots:total,shared,parts,manual,verified:false};
+    const episode=project.settings?.series?.episode;
+    function cue(index,segmented){
+      const scene=scenes[index];
+      if(!scene||scene.brand_role)return '';
+      const part=parts.find(p=>index>=p.first-1&&index<p.last);
+      const reset=resetAt(scene),first=index===0,end=index===total-1;
+      const atStart=segmented||first;
+      const phase=atStart&&Number.isSafeInteger(episode)&&episode>0?'第'+episode+'集。':'';
+      const position=segmented&&parts.length>1?'本集第'+part.number+'/'+parts.length+'段，段落标记不入画。':'';
+      const seam=segmented&&index+1===part.last&&!end&&!resetAt(scenes[index+1])?
+        '这里只是制作分段，保留动作末态、余光和呼吸，不收场。':'';
+      const pickup=segmented&&!reset?shotHandoff(scenes,index)||closeupJoin(scenes,index):'';
+      const cut=reset&&scene.direction.story_beat?.role==='bridge'&&dualEnding(project.settings?.series)?
+        '回到选择前，上一条路线的结果和道具变化到这里停止。':'';
+      const visible=visibleIds(scene);
+      const adviser=visible.find(id=>['xiaodu','accountantChen'].includes(id));
+      const customer=visible.find(id=>['owner','founderZhe','chefZhou','doctorTang','growerDu'].includes(id));
+      const meeting=atStart&&project.settings?.director_mode&&adviser&&customer&&visible.length===2?
+        adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。':'';
+      const attention=first&&!scene.direction.story_beat?'先让观众看清人物手上急着办的事。':
+        end&&!scene.direction.story_beat&&project.settings?.director_mode==='leads'?'停在老板看到处理结果后的反应，按原稿收尾。':'';
+      return phase+position+meeting+cut+pickup+attention+seam;
+    }
+    return {summary,scenes,cue};
+  }
   function directionPrompt(direction={}) {
     const visible=Array.isArray(direction.visible_actor_ids)?direction.visible_actor_ids:[];
     return [`竖屏 9:16；场景：${text(direction.setting,400)}`,`动作与反应：${text(direction.action,400)}`,`运镜：${text(direction.camera,250)}`,
@@ -315,9 +410,17 @@ export const CloudStoryCraft = (() => {
     const lines=String(project.script?.body||'').split(/[\r\n]+/).map(line=>line.trim()).filter(Boolean);
     const rows=spokenRows(lines,scenes);
     reviewTrust(rows,add);
+    const plan=directorPlan(project);
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
       reviewMarket(rows,add);
+      for(const [i,scene] of (plan?.scenes||[]).entries()){
+        if(!i||resetAt(scene)||/换位|走到|换边|绕到|越轴|反打|环绕|移到|转到/.test([scene.direction.action,scene.direction.camera,plan.scenes[i-1].direction.action].join(' ')))continue;
+        const sides=actorSides(scene),before=sides&&actorSides(plan.scenes[i-1]);
+        if(!before||![...sides].every(([id,side])=>before.has(id)&&before.get(id)!==side))continue;
+        add('CRAFT_AXIS_JUMP','warning','相邻双人镜头的左右站位对调了。',{stage:'storyboard',field:'direction.blocking',scene_id:scene.id,line:scene.direction.line||i+1,evidence:'第 '+i+'、'+(i+1)+' 镜',suggestion:'若两人仍在原位，沿用前一镜的左右关系。换位时给出走动、绕拍或换场。'});
+        break;
+      }
       const multi=scenes.filter(scene=>visibleIds(scene).length>=2);
       // A repeated change of scene partners in one position with no entrance
       // or scene change looks like a different person taking over mid-sentence.
@@ -417,7 +520,7 @@ export const CloudStoryCraft = (() => {
     }
     for(const [index,scene]of scenes.entries())if(/^(?:人物根据本句对白自然交流|说话者推动本句行动)/.test(text(scene.direction?.action)))add('CRAFT_GENERIC_ACTION','warning',`镜头 ${index+1} 仍在使用通用动作说明。`,{stage:'storyboard',field:'direction.action',scene_id:scene.id,line:scene.direction?.line||index+1,evidence:text(scene.direction.action,400),suggestion:'改成当前故事里的具体动作与对手反应，让镜头真正承接这一句的因果。'});
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
-    return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
+    return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,...(plan?{direction:plan.summary}:{}),coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,stageDialogue,shotHandoff,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,stageDialogue,shotHandoff,directorPlan,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
 })();

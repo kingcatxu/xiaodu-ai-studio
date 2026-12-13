@@ -1,4 +1,5 @@
 import { CloudStoryCraft } from './story-craft.js';
+import { CloudMarket } from './market.js';
 import { CloudProductionReview } from './production-review.js';
 
 // Review decisions describe an exact creative input, independently of media and
@@ -50,7 +51,8 @@ export const CloudWorkflow = (() => {
     const report=CloudStoryCraft.quality(project) || {};
     const findings=(report.findings || report.checks || []).map(item => ({...item,level:item.level || item.severity || 'warning'}));
     for(const [index,scene] of (project.scenes || []).entries())if(scene.media_stale)findings.push({level:'warning',code:'SHOT_MEDIA_STALE',scene_id:scene.id,message:`镜头 ${index+1} 的画面来自上一稿，请重新生成或明确选用匹配版本。`,evidence:scene.text,suggestion:'只重做此镜头，其余已通过镜头保留。'});
-    return {...report,findings,probability:null,note:'结构检查与人工导演审阅分开记录；不代表真实观看效果或爆款概率。'};
+    const plan=CloudMarket.plan?.(project);
+    return {...report,...(plan?{plan}:{}),findings,probability:null,note:'结构检查与人工导演审阅分开记录；不代表真实观看效果或爆款概率。'};
   }
   async function describe(project) {
     const approvals=project.workflow?.approvals || {}, stages={};

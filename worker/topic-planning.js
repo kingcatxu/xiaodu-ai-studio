@@ -193,8 +193,11 @@ export function buildTopicRequest(ctx={},options={}){
   }
   if(business)request.task+=' '+CloudIndustryPlanning.relationship;
   if(business&&Number(options.story_workflow_version)>=2&&request.preferred_format!=='口播'){
+    const message=text(options.user_message)||direction;
+    const choice=!message.includes('参考样本')&&CloudMarket.selected(options.production_brief);
     const guide=CloudMarket.guide({
-      message:text(options.user_message)||direction,
+      message:choice?message+'\n参考样本 '+choice.id:message,
+      director_mode:options.director_mode,series_id:series?.id,
       industry:[direction,text(options.audience,120)].filter(Boolean).join(' '),
       format:request.preferred_format,count,original:false
     });

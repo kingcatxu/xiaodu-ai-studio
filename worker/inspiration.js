@@ -50,7 +50,8 @@ export const CloudInspiration = (() => {
     const cast=advisor?'':solo?'由小都单人讲解。':'由小都经办。';
     return field(context+service+cast+brief,600);
   }
-  async function feed(env,{avoid=[],series_id,industry_id='',previous_industries=[]}={}){
+  async function feed(env,{avoid=[],series_id,industry_id='',previous_industries=[],director_mode}={}){
+    if(director_mode!==undefined&&!CloudMarket.validMode(director_mode))throw CloudDB.error(400,'请选择已有创作方向。');
     if(!Array.isArray(avoid)||avoid.length>6||avoid.some(value=>typeof value!=='string'||!value.trim()||value.length>80))
       throw CloudDB.error(400,'只能提供上一组的六个以内标题。');
     const selected=typeof series_id==='string'&&CloudSeries.find(series_id);
@@ -71,7 +72,7 @@ export const CloudInspiration = (() => {
     const format=selected?'聚焦选中的一个系列，优先写短剧，允许六条都是短剧。':'覆盖四种形式，短剧为主。将口播放在适合个人讲述的题材，双结局要用剧情形式。';
     const range=industry_id?'用户指定了一个行业，六条都要在该行业内，分别选不同的业务环节。':'六条覆盖六个不同行业，不能一律写餐饮或小店。';
     const trust_actions=CloudIndustryPlanning.trustActions(slots.length);
-    const guide=CloudMarket.guide({message:selected?.title||'',industry:industry_id?slots[0].industry:'',count:slots.length,format:'短剧',original:false});
+    const guide=CloudMarket.guide({message:selected?.title||'',industry:industry_id?slots[0].industry:'',director_mode,series_id,count:slots.length,format:'短剧',original:false});
     const instructions=[prompt,format,range,guide&&'仅供剧情卡片参考，不套用于口播或服务介绍，保留每个位置的行业、系列和委托关系。'+guide];
     const reply=await CloudJobs.llmJSON(env,{task:'home_inspiration',count:6,kinds,slots,trust_actions,characters,avoid,variation:batch},instructions.filter(Boolean).join('\n'));
     if(!Array.isArray(reply?.items)||reply.items.length!==6)

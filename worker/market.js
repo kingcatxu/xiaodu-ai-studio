@@ -45,6 +45,45 @@ export const CloudMarket = (() => {
         '仅参考创作结构，未核验业务结论或转化。'};
   });
   const index=new Map(rows.map(row=>[row.id,row]));
+  // Each route is an editorial reading of public material. The first sample
+  // supplies the default technique, the others are alternatives, not votes.
+  const routes={
+    risk:['用客户要求立刻处理的那张单，演出小都为何停手，又怎样替客户找到真实交易凭据。','7708194951012510377','7637766683821722906','7616682723792976825'],
+    loss:['同一笔退款在两张表上出现，沿着日期和订单号复核，先分清重复扣款与跨期记录。','7587753862757371172','7644414003845959311','7638597427284561161'],
+    ledger:['老板要不要接下一单取决于哪项成本？让他亲手把这项算回去，再开口报价。','7654801283353758991','7638597427284561161','7452570200005807369'],
+    partners:['同一个约定可能有两种算法，把两种解释写在同一张纸上，让当事人发现还没谈清的地方。','7623593434267323658','7029269402767920391','7670476363303832883'],
+    family:['从一个容易混淆的称呼，追到两家店各自的订单、收款与实际经办主体。','7448886844542029107','7630784400510274867','7644414003845959311'],
+    work:['让老板指出刚搬完的地方，核对登记、实际用途与租约，把能先办的事项圈出来。','7529003266890911036','7448886844542029107','7623721719954486705'],
+    trap:['拿眼前的付款请求和已存在的依据对一遍，让客户决定按下确认还是先停手核实。','7637766683821722906','7612247646342784249','7706717085220932580'],
+    audit:['从客户最害怕的解释切入，沿同一笔交易核查，留一项他能亲自验证的差异。','7643755115773529359','7623721719954486705','7587753862757371172'],
+    trade:['追同一批货从发出到签收、开票和结算的记录，让老板指出缺失的一环。','7587753862757371172','7638597427284561161','7637766683821722906'],
+    countdown:['把老板等着用的钱按到期日和实际到账对开，倒推今天该向谁核实哪一笔。','7452570200005807369','7587753862757371172','7644414003845959311'],
+    comeback:['让老板用一张快丢掉的凭据复查旧账，查到线索和实际追回分两次确认。','7612247646342784249','7559951797704543530','7621476861448686890'],
+    choice:['用一项还没了结的事项串起两种方案，停在老板能采取的第一步。','7640131118918488805','7621476861448686890','7529003266890911036'],
+    fork:['在同一个细节上让老板做两次选择，机位和起点相同，只改变一个动作再看后果。','7619679725296466277','7623593434267323658','7654801283353758991']
+  };
+  const routeFor=id=>typeof id==='string'&&Object.hasOwn(routes,id)?routes[id]:null;
+  const modes={
+    trend:['热门选题','开场抛出一个同行老板会争论的选择。两种做法都给理由，让观众先判断，再用前面看过的线索揭晓。不得宣称实时热门或保证流量。'],
+    leads:['精准获客','先点明什么行业的老板、在哪一步需要委托。演出顾问替他查了什么，留下可验收的交付物和一项尚待确认的条件。让同类老板知道自己该问什么，咨询引导留在戏外。'],
+    auto:['AI 导演','从业务后果倒推第一场戏。挑一个最能改变决定的细节，先埋下，再让人物亲自验证。让表情或手势先于改口，给观众看懂原因的时间。'],
+    single:['单集短剧','观众没有前情，首轮对话就要看明白委托和代价。用同一个物件首尾呼应，在本集演完选择和直接后果，不把关键解释留到下一集。'],
+    series:['连续短剧','旧观众能认出上集留下的动作或物件，新观众也能跟上本集的委托。先兑现一个有记录的旧线索，再让本集的决定带出下一步。没有前作时直接建立人物关系。'],
+    reference:['同行参考','只借样本组织悬念与揭示信息的节奏。用本次行业、委托和可见证据重新构思动作、对白和收束。']
+  };
+  const validMode=mode=>typeof mode==='string'&&Object.hasOwn(modes,mode);
+  const modeFor=({director_mode,series_id,message})=>validMode(director_mode)?director_mode:
+    selected(message)?'reference':routeFor(series_id)?'series':'auto';
+  // Once the author has adopted a draft the director can stage what is
+  // there, but never import a premise, extra characters or a new ending.
+  const staging={
+    auto:'在原稿的转折处，让最先变化的动作带出下一句，别靠旁白解释。',
+    trend:'保留原有悬念的揭晓顺序，让观众和人物同时看见关键发现。',
+    single:'用原稿已有的动作或道具连接首尾，保留人物最后的反应。',
+    series:'让已经确认的前情在表演上延续，不重演已发生的事，不另造伏笔。',
+    leads:'拍清原稿中委托方怎样验收，没核实的进度或收益保持待定。不要添加推销台词。',
+    reference:'只打磨原场景的停顿与信息揭示，不把参考作品的情节移入原稿。'
+  };
   function summary(){
     const likes=house.map(r=>r.likes).sort((a,b)=>b-a),n=likes.length;
     return {total:n,median:(likes[Math.floor((n-1)/2)]+likes[Math.floor(n/2)])/2,
@@ -54,6 +93,12 @@ export const CloudMarket = (() => {
   function selected(message){
     const ids=[...String(message||'').matchAll(/参考样本\s*[：:]?\s*(\d{17,20})(?!\d)/gu)].map(m=>m[1]);
     return new Set(ids).size===1?index.get(ids[0]):undefined;
+  }
+  // A topic or model's summary may omit the marker, or include an invented
+  // one. Carry only a valid choice from the user's own brief to this project.
+  function topicBrief(angle,prior){
+    const marker=selected(prior),tail=marker?'\n参考样本 '+marker.id:'';
+    return String(angle||'').replace(/参考样本\s*[：:]?\s*\d{17,20}(?!\d)/gu,'').trim().slice(0,1000-tail.length)+tail;
   }
   // User text selects an approved technique. It is never interpolated into
   // the instructions. Do not mix account audiences with a video's engagement.
@@ -96,25 +141,36 @@ export const CloudMarket = (() => {
   const axes=['高赞','高收藏','高粉'];
   // Support an editorial choice with an actual matching observation. No
   // popularity score, invented play count or inference of paid conversions.
-  function references({message='',industry='',count=1}={}){
+  function references({message='',industry='',count=1,series_id,director_mode}={}){
     const text=String(message)+' '+String(industry);
     const pick=selected(message);
+    const many=count>1;
+    if(pick&&!many)return [pick];
+    const route=routeFor(series_id);
+    const eligible=row=>row&&signals(row).length&&(director_mode!=='trend'||row.likes>=1000);
+    const relevance=r=>beats[r.id]?.[0].test(text)?1:0;
+    // The series determines the story. Never substitute an unrelated high-like
+    // post just to fill a quota. An explicit sample wins even if it is a control.
+    if(route){
+      const pool=route.slice(1).map(id=>index.get(id)).filter(r=>eligible(r)&&pick!==r)
+        .sort((a,b)=>relevance(b)-relevance(a));
+      return [...(pick?[pick]:[]),...pool].slice(0,many?count:1);
+    }
     const match=s=>topics.find(([pattern])=>pattern.test(s))?.[1];
-    const main=match(message)||match(industry)||(/高收藏|实用|自查/.test(text)?'reconcile':/高粉|粉丝/.test(text)?'proof':undefined);
+    const main=match(message)||match(industry)||(/高收藏|实用|自查/.test(text)?'reconcile':
+      /高粉|粉丝/.test(text)?'proof':director_mode==='leads'?'local':undefined);
     const result=pick?[pick]:[];
     const seen=new Set(result.map(row=>row.type));
-    const many=count>1;
     const preferences=[...new Set([main,'question','reconcile','proof','prop','filing','property','dignity','partnership','self'].filter(Boolean))];
-    const axis=/收藏|实用|自查/.test(text)?'高收藏':/高粉|粉丝/.test(text)?'高粉':'高赞';
+    const axis=director_mode==='trend'?'高赞':/收藏|实用|自查/.test(text)||director_mode==='leads'?'高收藏':/高粉|粉丝/.test(text)?'高粉':'高赞';
     for(const type of preferences){
       if(seen.has(type))continue;
-      const group=rows.filter(row=>row.type===type&&signals(row).length);
+      const group=rows.filter(row=>row.type===type&&eligible(row));
       const want=result.length===0?axis:axes[result.length%axes.length];
       // Prefer a relevant work over creator fame. Do not silently treat
       // absent per-video counters as evidence that this video performed well.
       const metric=want==='高粉'?'followers':want==='高收藏'?'saves':'likes';
-      const relevance=r=>result.length===0&&beats[r.id]?.[0].test(text)?1:0;
-      const ranked=group.sort((a,b)=>relevance(b)-relevance(a)||
+      const ranked=group.sort((a,b)=>(!result.length&&relevance(b)-relevance(a))||
         Number(signals(b).includes(want))-Number(signals(a).includes(want))||
         Number(b.likes>=1000||b.saves>=500)-Number(a.likes>=1000||a.saves>=500)||
         (b[metric]??-1)-(a[metric]??-1));
@@ -124,25 +180,45 @@ export const CloudMarket = (() => {
     }
     return many?result:result.slice(0,1);
   }
+  // Advisory display only. Never write an inferred choice to production_brief
+  // or count a recommendation as attribution for the outcomes report.
+  function plan(project={}){
+    const s=project.settings||{},script=project.script||{};
+    if(!(Number(s.story_workflow_version||script.story_workflow_version)>=2)||
+      (s.content_type||script.content_type||'business_story')!=='business_story'||
+      !['短剧','情景剧','漫剧','小故事'].includes(project.format))return null;
+    const message=s.production_brief||'',chosen=selected(message),route=routeFor(s.series?.id);
+    const series_id=route?s.series.id:null;
+    const mode=modeFor({director_mode:s.director_mode,series_id,message});
+    const refs=references({message,industry:script.title||project.name,series_id,director_mode:mode,count:3});
+    if(!refs.length)return null;
+    return {mode,mode_label:modes[mode][0],series_id,selected_id:chosen?.id||null,
+      pattern:refs[0].pattern,reason:chosen?chosen.use:route?route[0]:treatments[refs[0].type][1],ids:refs.map(r=>r.id)};
+  }
   function guide(options={}){
     const refs=references(options);
     if(!refs.length)return '';
-    const rewrite=options.original?'原稿优先，仅在允许修改处深化，不加人物、改题、改事实或压缩对白。':'';
+    const mode=modeFor(options),route=routeFor(options.series_id);
+    if(options.original)return '市场样本只借结构。原稿优先，仅在允许修改处深化，不加人物、改题、改事实或压缩对白。保留原稿节奏、立场与结果。'+
+      modes[mode][0]+'。'+staging[mode]+'参考编号与研究信息不进对白。';
+    const intent=modes[mode][0]+'。'+modes[mode][1];
     const direct=selected(options.message);
     const preferred=topics.find(([pattern])=>pattern.test(options.message||''))?.[1];
     const supplement=!direct&&preferred==='privacy'?treatments.privacy[1]:'';
     const goal=/收藏|自查|实用/.test(options.message||'')?'给同行老板留一个自己能复查的步骤。':
-      /高赞|高粉|传播/.test(options.message||'')?'让老板的两个选择各有道理，观众在揭晓前就能作判断。':'';
-    const directions=refs.map(r=>r.pattern+'。'+treatments[r.type][1]+
+      mode!=='trend'&&/高赞|高粉|传播/.test(options.message||'')?'让老板的两个选择各有道理，观众在揭晓前就能作判断。':'';
+    const variants=direct?[direct]:refs.filter((r,i)=>refs.findIndex(t=>t.type===r.type)===i);
+    const directions=variants.map(r=>r.pattern+'。'+(String(options.message||'').includes(treatments[r.type][1])?'':treatments[r.type][1])+
       (direct===r?(r.use!==treatments[r.type][1]&&!String(options.message||'').includes(r.use)?r.use:''):
-        refs.length===1?beats[r.id]?.[1]||'':''));
-    if(options.original)return '市场样本只借结构。'+rewrite+'保留原稿节奏、立场与结果。在原有冲突处让听者有具体反应，在原有决定处让老板自己说清依据。参考编号与研究信息不进对白。';
-    return '市场样本只借结构。'+goal+supplement+(refs.length>1?'不同选题分别选一个合适角度，避免同一情节换行业。':'')+
+        !route&&refs.length===1&&beats[r.id]?.[0].test(String(options.message||'')+' '+String(options.industry||''))?beats[r.id][1]:''));
+    const focus=route?'保持本系列委托与既定前情。'+route[0]:'';
+    return '市场样本只借结构。'+intent+focus+goal+supplement+(variants.length>1?'不同选题分别选一个合适角度，避免同一情节换行业。':'')+
       directions.join(' ')+
       '开场先让老板说清眼前要做的决定。多人时先同框看到同一份凭据，让听者的手势或表情随证据改变，结尾回到同一个决定。老板能带走什么、还有什么待核实，要演得出来。只在符合本次委托时采用，不照搬情节，不输出参考样本编号或数据，不复述同行结论或承诺效果。';
   }
   function catalog(){
-    return {as_of:CloudMarketData.as_of,notice,examples:rows,benchmarks:{dehui:summary()}};
+    const series_picks=Object.fromEntries(Object.entries(routes).map(([id,route])=>[id,route.slice(1)]));
+    return {as_of:CloudMarketData.as_of,notice,examples:rows,series_picks,benchmarks:{dehui:summary()}};
   }
   // Explicitly attributed projects only. Merge view counts before calculating
   // rates, never infer a match from similar copy or average project rates.
@@ -158,5 +234,5 @@ export const CloudMarket = (() => {
     }
     return [...groups.values()];
   }
-  return {catalog,guide,references,selected,aggregate};
+  return {catalog,guide,references,selected,aggregate,validMode,plan,topicBrief};
 })();
