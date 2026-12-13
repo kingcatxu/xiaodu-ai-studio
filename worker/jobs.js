@@ -682,7 +682,7 @@ export const CloudJobs = (() => {
       requestPayload.output_order=['assistant_note','title','body','hook','cta','casting','scene_directions','story_design','editorial_brief','source_ids','notes','summary'];
       requestPayload.task='先输出 assistant_note：用1–3句、最多160字给出可公开的创作思路摘要，具体说明这稿面对的观众、切入点与内容安排；用“准备/先从”描述计划，不用“已完成/已保存”冒充进度，不输出分析步骤、内部推理或思考轨迹。然后输出 title 和 body，再输出其余内部安排，严格按 output_order 顺序生成。'+requestPayload.task;
       requestPayload.task+=' 这是帮助普通经营者起号的简洁创作任务。用户只提供一句话需求，editorial_brief 六项、story_design 与 scene_directions 都由你根据同一份正文完成；这些内部安排不要变成要求用户填写的问卷。editorial_brief 与已有正文、画面一致，不能另编一个更精彩但正文没有发生的故事。title 使用这期内容的具体标题，不沿用“我的新视频”或“未命名”等占位名。';
-      requestPayload.conversion_requirements='先把本集问题说清、交付有用内容，再根据 business_goal 选择至多一句自然的下一步。不得假造免费资料、私域群、价格、微信号、办理承诺、成功客户或限时优惠；未提供的获客机制不写。无需每条喊关注，不在片头念公司全名或长自我介绍（本片明确介绍品牌时除外）。';
+      requestPayload.conversion_requirements=actedDrama?'用戏里解决问题的动作体现服务价值。对白和简介不插广告、引流话术或评论，不索要票据、账号等隐私。':'先把本集问题说清、交付有用内容，再根据 business_goal 选择至多一句自然的下一步。不得假造免费资料、私域群、价格、微信号、办理承诺、成功客户或限时优惠；未提供的获客机制不写。无需每条喊关注，不在片头念公司全名或长自我介绍（本片明确介绍品牌时除外）。';
       requestPayload.requirements+=' '+requestPayload.conversion_requirements;
       if(host){
         requestPayload.shot_count=budget?.recommended_body_segments||3;
@@ -692,10 +692,20 @@ export const CloudJobs = (() => {
       }
     }
     if(actedDrama){
-      // A brand asset in the roster is not a compulsory speaker in a scene.
-      brandContext.writing_rules=brandContext.writing_rules.filter(rule=>!rule.startsWith('小都固定为主角'));
       const original=!!(originalDrama||options.revision_note&&project.script?.body);
       scriptSystemPrompt+=' '+CloudDramaWriting.storyRule({original,solo:soloDrama,series:ctx.series_context?.series||project.settings?.series});
+      const fields=requestPayload.output_schema.properties;
+      fields.summary.description+=' 仅据成片情节，写出同行老板会碰到的具体难题和眼前得失。不写广告、评论或咨询引导。';
+      if(!original){
+        // The compact and fixed-length schemas share these fields. Ground the
+        // director's notes in the performed story without adding output tokens.
+        const design=fields.story_design.properties;
+        design.audience_situation.description='哪一行的老板正在办什么事、卡在哪一步。';
+        design.stake.description='两种做法分别影响哪笔钱、哪项业务或哪次办理。';
+        design.setup.description='戏里先出现的材料或操作，具体到一处差异。';
+        design.turn.description='谁凭什么改变判断，哪些事还不能断定。';
+        design.payoff.description='戏里兑现的选择或代价，同行能照做的一步。开放结局只写已摆明的取舍。';
+      }
       requestPayload.casting_requirements=soloDrama?'手动仅选小都。只写 xiaodu 的台词和动作，不安排其他人物。':
         (policy.mode==='manual'?'仅使用手动名单中的演员。':'从候选中按职业和角色关系选角。')+
         '沿用原稿和用户指定人物，多人戏保留各自的戏份。未指定时只用两位当事人。用户指定小都参演时让她实际回应，未指定时无需加入。body 中人物要互相接话，不能用旁白转述或加第三人总结。';

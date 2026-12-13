@@ -55,6 +55,32 @@ async function submit(h,values={}){
   return h.run('handleSubmit(form)');
 }
 
+test('industry and series compose in memory, with one call only on regeneration',async()=>{
+  const h=studio({view:'home'});
+  h.run("state.industry_catalog=[{id:'logistics',name:'物流运输'}];renderEditor()");
+  const cards=()=>h.node('#homeInspirationFeed').querySelectorAll('[data-inspiration]');
+  await reached(()=>cards().length===2);
+  await change(h,'#inspirationSeries','dual');
+  await change(h,'#inspirationIndustry','logistics');
+  assert.equal(cards().length,0);
+  assert.equal(h.posts('/inspiration').length,1);
+  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  assert.deepEqual(h.posts('/inspiration')[1].data,{avoid:['意外账单','合同'],series_id:'dual',industry_id:'logistics'});
+  assert.equal(cards().length,2);
+  await change(h,'#inspirationIndustry','');
+  assert.equal(cards().length,0);
+  await change(h,'#inspirationIndustry','logistics');
+  assert.equal(cards().length,2);
+  assert.equal(h.posts('/inspiration').length,2);
+  h.run("state.homeInspiration.items.forEach(item=>item.industry='物流运输')");
+  await change(h,'#inspirationIndustry','');
+  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  assert.deepEqual(h.posts('/inspiration')[2].data.previous_industries,['物流运输']);
+  h.run('discardHomeInspiration()');
+  assert.equal(h.run('state.inspirationIndustryId'),'');
+  assert.equal(h.run('state.homeInspiration.items.length'),0);
+});
+
 test('series filtering is local until explicit regeneration; choosing an idea carries the exact format into one new project',async()=>{
   const h=studio({view:'home'});
   const storage=[],original=h.box.localStorage.setItem;

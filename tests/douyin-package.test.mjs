@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {CloudJobs} from '../worker/jobs.js';
 import {CloudDB} from '../worker/db.js';
 import {createLocalEnv} from '../scripts/local-bindings.mjs';
-import {douyinZip,draftFor,topicsFrom,cropWindow,videoContainer} from '../web/douyin.js';
+import {douyinZip,draftFor,topicsFrom,cropWindow,videoContainer,suggestedComment} from '../web/douyin.js';
 import {cleanDouyinSummary,douyinDraft} from '../web/douyin-data.js';
 import {harness,job} from './creative-ui-harness.mjs';
 
@@ -65,6 +65,24 @@ async function unpack(blob){
   assert.equal(pos,end);
   return files;
 }
+
+test('pinned question stays optional and separate from the video description, using only saved public copy',async()=>{
+  const source={title:'网店退款',description:'十万差额，真的都退给买家了吗？',topics:[]};
+  const job={project_id:'p',project_revision:2,result:{douyin_draft:source}};
+  const {draft}=draftFor(job,{id:'p',revision:3,script:{title:'登记地址变更',summary:'客户临时取消签约。'}});
+  assert.match(suggestedComment(draft),/网店对账/);
+  assert.match(suggestedComment({...source,title:'登记地址失联'}),/迁址/);
+  assert.match(suggestedComment({...source,title:'工厂的质保金'}),/质保金/);
+  assert.equal(suggestedComment({...source,description:''}),'');
+  assert.equal(suggestedComment(copy),'');
+  for(const pinnedComment of [' 你家遇到过哪种差额？ ','  ']){
+    const files=await unpack(douyinZip({...copy,...source,pinnedComment,video,covers}));
+    const metadata=JSON.parse(files.get('发布信息.json').toString());
+    assert.equal(metadata.pinned_comment,pinnedComment.trim()||undefined);
+    assert.equal(metadata.description,source.description);
+    assert.equal(files.get('抖音发布文案.txt').toString().includes('置顶评论\r\n'+pinnedComment.trim()),!!pinnedComment.trim());
+  }
+});
 
 test('Douyin pack contains the exact finished video, two separate covers and editable publication copy',async()=>{
   const files=await unpack(douyinZip({...copy,video,covers}));

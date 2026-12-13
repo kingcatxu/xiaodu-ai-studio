@@ -232,6 +232,7 @@ export const CloudCreative = (() => {
           const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body);
           const solo=settings.casting_mode==='manual'&&!(settings.cast_actor_ids||[]).some(id=>id!=='xiaodu');
           payload.task+=' 仅在写经营短剧时采用以下要求。'+CloudDramaWriting.storyRule({original,solo,series:context.series_context?.series||settings.series});
+          if(!original)payload.task+=' 只讨论方案时，也要点明哪类老板卡在哪一步、两种做法的得失、什么实际操作能让观众觉得解气。不要提前揭底。成稿把它们演进戏里，不附营销分析。';
           payload.task+=solo?' 手动仅选小都，只让小都一人表演。':' 用户点名小都参演时，让她作为当事人实际回应。未指定时不必安排她出场，演员库是候选名单。';
         }
         payload.task+=' 参考每位演员的 acting 和本片 performance，在第一稿就区分语气、欲望和顾虑。用对方刚说的一句话或一个小动作引发变化，让没说话的人也在听和判断，别给所有人同一种反应。';

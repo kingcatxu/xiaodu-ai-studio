@@ -38,13 +38,36 @@ export function cropWindow(width,height,targetW,targetH,position=.5){
   return [(width-w)*position,(height-h)*position,w,h];
 }
 
-export function douyinZip({video,covers,title,description,topicText}){
+// Use the finished video's public copy only, never a later revision or private script.
+export function suggestedComment({title='',description=''}){
+  if(!description)return '';
+  const text=title+' '+description;
+  const topics=[
+    [/住所|登记地址|注册地址|迁址|搬办公室|地址变更/,'你们搬家后，谁核对过营业执照上的地址？','迁址'],
+    [/股东变更|股权转让|变更股东|变更法定代表人/,'你们的变更办到哪一步了？签完协议，还是已核对登记信息？','变更'],
+    [/公司注销|注销公司|注销登记/,'准备注销时，你们先碰到的是账务问题，还是登记问题？','注销'],
+    [/质保金|保修金|质保款/,'你们合同里留的质保金，结算单和到账记录能逐笔对上吗？','质保金'],
+    [/网店|电商|平台结算|平台扣费|直播带货|平台报送|投流费/,'你家店做账时，除了银行到账，还会交订单、退款和平台扣费明细吗？','网店对账'],
+    [/工程款|工程结算|装修增项/,'你们项目的增项签证、结算单和实际收款，哪一步最容易对不上？','工程对账'],
+    [/模具费|开模费|加工费/,'你们开模和量产分开结算吗？哪笔款最难和订单对上？','工厂对账'],
+    [/个人码|私户收款|个人账户收款/,'店里不同收款渠道的货款，月底怎样跟销售记录核对？','收款'],
+    [/发票|开票/,'你们遇到的开票问题，卡在业务内容、金额还是购买方信息？','开票'],
+    [/代收货款|运费结算|运单/,'你们按运单核过代收款和运费吗？','运单'],
+    [/团购核销|外卖账单|外卖结算/,'店里的核销记录和平台结算单，你们一般怎么对？','门店对账']
+  ];
+  const match=topics.find(([pattern])=>pattern.test(text));
+  return match?match[1]+' 想咨询子都可私信「'+match[2]+'」，只说行业和难点，不发账号或单据。':'';
+}
+
+export function douyinZip({video,covers,title,description,topicText,pinnedComment=''}){
   title=title.trim();description=description.trim();
   const topics=topicsFrom(topicText);
   if(!title||!description||!topics.length)throw new Error('请填写作品标题、作品简介和话题。');
   const videoName='成片.'+videoContainer(video);
   const entries=[[videoName,video]];
   const metadata={platform:'抖音',title,description,topics,video:videoName,covers:{}};
+  const comment=pinnedComment.trim();
+  if(comment)metadata.pinned_comment=comment;
   for(const kind of ['landscape','portrait']){
     const cover=covers[kind],bytes=cover?.bytes;
     if(!bytes||bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)
@@ -53,7 +76,7 @@ export function douyinZip({video,covers,title,description,topicText}){
     entries.push([file,bytes]);
     metadata.covers[kind]={file,width:cover.width,height:cover.height};
   }
-  entries.push(['抖音发布文案.txt',['作品标题',title,'','作品简介',description,'',topics.join(' ')].join('\r\n')],
+  entries.push(['抖音发布文案.txt',['作品标题',title,'','作品简介',description,'',topics.join(' '),...(comment?['','置顶评论',comment]:[])].join('\r\n')],
     ['发布信息.json',JSON.stringify(metadata,null,2)]);
   return makeZip(entries,{asBlob:true});
 }
@@ -174,6 +197,7 @@ export async function openDouyinPackage({job,project}){
         <div class="field"><label for="dyTitle">作品标题</label><input id="dyTitle" name="title" required autofocus></div>
         <div class="field"><label for="dyDescription">作品简介</label><textarea id="dyDescription" rows="3" required placeholder="用一两句话点出冲突，给观众留个悬念"></textarea></div>
         <div class="field"><label for="dyTopics">添加话题</label><input id="dyTopics" required placeholder="#小都说财税 #企业经营"><div class="dy-topics"></div></div>
+        <div class="field"><label for="dyComment">置顶评论（选填）</label><textarea id="dyComment" rows="3" placeholder="问同行一个具体问题，可留空"></textarea></div>
       </div><div class="dy-covers">${coverHtml('landscape')}${coverHtml('portrait')}</div></fieldset>
     </form>
     <div class="dialog-footer"><span role="status"></span><button type="button" class="btn" data-close>取消</button>
@@ -188,6 +212,8 @@ export async function openDouyinPackage({job,project}){
   for(const kind of Object.keys(sizes))covers[kind]=coverControl(find('[data-cover='+kind+']'),kind,changed);
   const title=find('#dyTitle'),description=find('#dyDescription'),topics=find('#dyTopics');
   title.value=draft.title;description.value=draft.description;topics.value=draft.topics.join(' ');
+  const comment=find('#dyComment');
+  comment.value=suggestedComment(draft);
   function showTopics(){
     const tags=topicsFrom(topics.value);
     find('.dy-topics').replaceChildren(...tags.map(tag=>{
@@ -209,7 +235,7 @@ export async function openDouyinPackage({job,project}){
     try{
       const [landscape,portrait]=await Promise.all([covers.landscape.export(),covers.portrait.export()]);
       if(!dialog.open)return;
-      const blob=douyinZip({title:title.value,description:description.value,topicText:topics.value,video,covers:{landscape,portrait}});
+      const blob=douyinZip({title:title.value,description:description.value,topicText:topics.value,pinnedComment:comment.value,video,covers:{landscape,portrait}});
       const link=document.createElement('a');
       link.download=Array.from(title.value.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,60).join('')+'_抖音发布包.zip';
       link.href=URL.createObjectURL(blob);dialog.append(link);link.click();link.remove();

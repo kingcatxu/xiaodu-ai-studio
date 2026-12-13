@@ -9,9 +9,74 @@ export const TOPIC_CATEGORIES = Object.freeze({company:'工商与公司治理',p
 export const TOPIC_STRUCTURES = Object.freeze({reversal:'反转',misunderstanding:'误会',choice:'两难选择',deadline:'限时推进',negotiation:'协商冲突',discovery:'线索发现',chain_reaction:'连锁反应',parallel:'双线对照'});
 export const TOPIC_HOOKS = Object.freeze({dialogue:'对白开场',action:'动作开场',result_first:'结果先行',object_clue:'物件线索',sudden_change:'突发变故',choice_question:'两难提问',countdown:'倒计时',contradiction:'反差开场'});
 
+// These are production constraints, never ready-made ideas. Only the provider
+// writes the title, situation, choice and outcome. Keep no rotation history.
+export const CloudIndustryPlanning = (() => {
+  const angles=[
+    ['operations','老板和财务对这笔生意的实际成本或回款条件有不同判断'],
+    ['finance','经营者带着具体申报疑点向税务窗口核对，先说清哪两件事实对不上'],
+    ['company','企业拟变更登记，向市场监管登记窗口厘清业务变化与登记信息的差异'],
+    ['partnership','合伙人对出资、垫款或分配的性质意见不一'],
+    ['contract','交易双方对合同、收款或开票主体有分歧'],
+    ['employment','负责人和员工对一笔工资、提成或垫付的算法有分歧']
+  ];
+  // Give each axis a choice of industry details in the order above. Shuffle
+  // axes with clues intact so a payroll story doesn't get a customs form.
+  const sectors=[
+    ['ecommerce','电商直播',/电商|直播|带货|退货|平台结算/,'退货运费/投流成本 平台结算周期/预售尾款 新店入驻主体/网店转让 多店铺分账/联营备货 达人推广费/代播合同 主播提成/退单扣佣'],
+    ['manufacturing','生产制造',/工厂|车间|代工|模具|加工厂|生产制造/,'来料损耗/返工成本 代工尾款/废料销售 工厂搬迁/厂房拆分 开模费垫付/设备折股 样品采购/委托加工 计件工资/夜班补贴'],
+    ['logistics','物流运输',/货运|物流|运单|车队|运输/,'回程空车费/压车成本 代收货款/运费补差 新设货运网点/仓库迁址 车队购车出资/线路分成 转运分包/多段承运 司机垫付/跟车补助'],
+    ['construction','建筑装修',/工程|工地|装修|施工|家装/,'质保金/返工费 工程进度款/增项结算 装修公司更名/材料展厅选址 联合施工垫款/项目分红 材料代购/总包结算 班组计工/驻场补贴'],
+    ['software','软件服务',/软件|订阅|系统上线/,'云资源预付/免费维护 订阅续费/分期验收 软件团队新股东/工作室转公司 技术出资/产品分成 外包开发/实施费用 驻场补助/项目奖金'],
+    ['clinic','医疗诊所',/门诊|诊所|牙科|口腔/,'耗材领用/仪器折旧 多点收款/套餐退款 诊所迁址/开设分店 合伙购置设备/装修垫款 仪器租赁/耗材配送 排班补贴/值班餐费'],
+    ['retail','商超零售',/零售|商超|超市|便利店/,'联营扣点/临期折价 商场统一收银/储值卡核销 新开分店/商铺转让 共同铺货/柜台分红 供货返利/厂商促销 导购提成/盘点补贴'],
+    ['trade','进出口贸易',/外贸|进出口|报关|出口|进口/,'海运附加费/仓储费 外币回款/分批出运 外贸公司改名/办事处迁址 样品垫款/合资采购 货代委托/第三方付款 跟单奖金/出差垫款'],
+    ['agriculture','农业种植',/种植|果园|合作社|农业|农场/,'冷库损耗/分级定价 分批收购/批发回款 种植公司新业务/合作社成员变动 农机入股/果园分成 果筐押金/保底收购 采摘计酬/运输补贴'],
+    ['hospitality','酒店民宿',/酒店|民宿|客房|旅馆/,'布草外洗/淡季包房 平台退订退款/长租预付 民宿经营主体/酒店易主 代管分成/装修投入 团队包房/协议房价 夜班津贴/清房计件'],
+    ['restaurant','餐饮门店',/餐饮|餐馆|饭店|外卖|后厨|菜品|餐厅|火锅|奶茶|套餐/,'外卖满减/备菜损耗 团购核销/宴席退款 餐馆转让/分店筹备 后厨设备出资/老店分红 宴席订金/食材代购 传菜计件/翻台奖金'],
+    ['creative','广告会展',/广告|会展|展台|展位|策展/,'布展加项/撤展成本 赞助款到账/展位退款 策展公司股东变动/广告公司迁址 场地垫款/联合办展 物料代采/搭建分包 执行团队报酬/驻展补助']
+  ].map(([id,name,match,details])=>({id,name,match,details:details.split(' ').map(pair=>pair.split('/'))}));
+  const industries=Object.freeze(sectors.map(({id,name})=>Object.freeze({id,name})));
+  function shuffle(values){
+    const copy=values.slice();
+    for(let i=copy.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [copy[i],copy[j]]=[copy[j],copy[i]];
+    }
+    return copy;
+  }
+  function schedule(count,{industry_id,recent=[],previous=[],solo=false}={}){
+    const chosen=sectors.find(item=>item.id===industry_id);
+    // Deprioritize identifiable industries on refresh. Do not infer any
+    // personal preference from old titles, or save a local queue.
+    const titles=recent.join('\n');
+    const seen=sector=>sector.match.test(titles)||sector.details.some(pair=>pair.some(detail=>titles.includes(detail)));
+    const rank=sector=>previous.includes(sector.name)?2:Number(seen(sector));
+    const pool=shuffle(sectors).sort((a,b)=>rank(a)-rank(b));
+    const plan=[];
+    // The simple composer asks for three topics. Include the boss/finance,
+    // tax window and registration perspectives even in that shorter batch.
+    const axes=angles.map((_,i)=>i);
+    while(plan.length<count){
+      const n=count-plan.length;
+      plan.push(...shuffle(n===3&&!solo?axes.slice(0,3):axes).slice(0,n));
+    }
+    return plan.map((axis,i)=>{
+      const sector=chosen||pool[i];
+      const [category,decision]=angles[axis];
+      const choices=shuffle(sector.details[axis]);
+      const detail=choices.find(value=>!titles.includes(value))||choices[0];
+      return {industry:sector.name,detail,...(solo?{}:{category,decision})};
+    });
+  }
+  return {industries,schedule};
+})();
+
 export const TOPIC_SYSTEM_PROMPT = `你是“小都说财税”的短视频选题编辑，输出合法 JSON 对象，不写 Markdown。必须按 content_type 分工，不把三种内容都写成短剧。
 简洁口播例外：当 creator_mode=simple、preferred_format=口播、content_type=business_story 时，面向想起号获客的普通经营者，推荐小都一人能讲清的实用问题、沟通方法与经营经验。此时按 simple_creator_brief 工作，以下经营剧情中的人物冲突、配角、四种故事结构和跨六个业务轴要求不适用。每条先交付具体价值，再考虑 business_goal 中的自然下一步；不编客户成功案例、不假造优惠或联系方式，不强求戏剧反转，也不要求用户补填导演提案。具体财税政策结论仍须依据，不得用日常经营口播规避事实约束。
-business_story（经营故事）：担任选题导演，让经营者愿意看故事：有人想得到什么、遇到谁的阻力、发生什么误会或选择、最后如何出现变化。小都是固定主持和故事推动者，配角由后续编剧根据剧情自动匹配。选题可以围绕工商设立与变更、合伙关系、客户沟通与合同、用工管理、经营决策、财税流程展开。不要把所有题材收束成对账、找单据、核对流水或小都讲课。缺少政策依据时，可以写人物误会、利益分歧、经营选择、沟通过程和已经发生的业务事实；不必机械变成资料核对清单。经营故事的一批题目要有不同的业务处境、核心矛盾、开场方式和故事结构；每条描述具体场景、可演的冲突，以及转折或悬念。
+business_story（经营故事）：担任选题导演，让经营者愿意看故事：有人想得到什么、遇到谁的阻力、发生什么误会或选择、最后如何出现变化。围绕一组有利害关系的人推进，小都按需要参与，避免中途换人接力讲解。选题可以围绕工商设立与变更、合伙关系、客户沟通与合同、用工管理、经营决策、财税流程展开。不要把所有题材收束成对账、找单据、核对流水或小都讲课。缺少政策依据时，可以写人物误会、利益分歧、经营选择、沟通过程和已经发生的业务事实；不必机械变成资料核对清单。经营故事的一批题目要有不同的业务处境、核心矛盾、开场方式和故事结构；每条描述具体场景、可演的冲突，以及转折或悬念。
+经营故事和简洁口播都要让观众看清：哪一行的老板正要做什么决定，哪笔钱或哪项登记会影响选择，子都的财税代理或工商代办能帮他厘清什么。把实际疑问写进 angle，结尾兑现开头的得失，给出能带走的判断或能向专业人员问清的具体问题，不硬塞广告。删掉财税或工商环节仍能照演的普通纠纷要重构。
+仅经营故事与简洁口播：用户指定的行业、题材、地区、受众与系列前情优先。未限定行业时，每题换一个行业。有 industry_slots 时按顺序设计标题和情境，detail 是可换的行业细节，decision 是决策方向，须重新构思具体事件。限定行业时就在该行业内变换交易环节、选择与结果。不要只替换行业名。税务核对和市监登记要有具体业务缘由，不把咨询、疑点或登记差异写成必然被查，不虚构执法依据、处罚或官方答复。
 knowledge_explainer（财税工商知识）：担任知识选题编辑，一集只解释一个问题，先说明主体、地区、期间与适用条件，再确定真实依据能支持的解释范围。仅使用已提供、已核实且适用的官方依据；没有足够依据时提出待核实的问题，不捏造结论或强行编一个故事。conflict 表达此集待解释的问题或条件辨析，angle 写讲解范围与证据需求；无需利益冲突、虚构人物情节、可演转折或跨六个业务轴，也不强求四种剧情结构。
 brand_intro（品牌介绍）：担任品牌内容编辑，围绕 brand_context 已提供的公司、财税代理与工商代办业务、品牌及格言提出不同介绍焦点，小都单人主讲。conflict 表达介绍焦点，angle 写呈现方式与使用的品牌事实；不虚构情节、服务案例、客户数量、资质或未提供的服务承诺，不凑政策出处，不要求跨业务轴或四种剧情结构。
 所有类型都要有不同的开场、标题与具体角度，不只是换名词套同一句“为什么要……”或“如何核对……”。直接写选题标题，不统一添加“小都说财税：”等栏目名前缀。story_structure 沿用现有字段及 id；非经营故事可用于标记问题递进或条件对照等组织方式，不代表需要编造剧情。
@@ -61,6 +126,8 @@ export function buildTopicRequest(ctx={},options={}){
     audience:text(options.audience||'小微企业经营者、创业者与公司负责人',120),
     preferred_format:formats.has(options.format)?options.format:business?'情景剧':'口播',
     topic_scope:scope,
+    industry_slots:business&&scope==='broad'&&!options.user_message&&!options.audience
+      ?CloudIndustryPlanning.schedule(count,{recent:historical.slice(0,6).map(item=>item.title),solo:simpleTalk}):[],
     ...(scope==='focused'&&direction?{direction}:{}),
     diversity_requirements:{
       business_axes:business?(scope==='broad'?`本批至少覆盖 ${Math.min(count,6)} 个不同业务轴；6条时每个业务轴各一条。`:'保持用户指定垂直领域；不要求跳到无关业务轴。'):knowledge?'按真实依据与用户方向选择问题，不要求跨业务轴；每集明确一个问题及主体、地区、期间和适用条件。':'围绕已提供的公司、品牌及财税代理/工商代办业务提出不同介绍角度；不要求跨业务轴，不虚构政策结论、资质或服务能力。',

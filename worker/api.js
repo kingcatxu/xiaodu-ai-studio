@@ -479,7 +479,7 @@ export const CloudAPI = (() => {
       // GETs, link previews and prefetches must never trigger model charges.
       if (method !== 'POST') return json({detail:'请通过灵感参考生成新内容。'},405,{Allow:'POST'});
       const input=await body(request);
-      allowed(input,new Set(['avoid','series_id']),'灵感请求参数无效。');
+      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries']),'灵感请求参数无效。');
       return json(await CloudInspiration.feed(env,input));
     }
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
@@ -490,7 +490,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.11',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.12',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -515,6 +515,7 @@ export const CloudAPI = (() => {
       state.brand_profile = await brandProfile(env);
       state.acting_emotions=CloudPerformance.emotions;
       state.series_catalog=CloudSeries.catalog;
+      state.industry_catalog=CloudInspiration.industries;
       state.actors=state.actors.map(actorPresentation);
       if(state.project)state.project=CloudJobs.withPerformance(await CloudWorkflow.enrich(state.project),state.actors);
       if(state.project){

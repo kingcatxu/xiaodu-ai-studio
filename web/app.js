@@ -49,7 +49,7 @@ const jobNames={creative:'创作',discussion:'讨论文案',topics:'想选题',s
 const statusNames={queued:'排队中',running:'执行中',completed:'已完成',failed:'需要处理',cancelled:'已取消',pending:'待审核',approved:'已通过',rejected:'需修改',draft:'草稿',idea:'备选',selected:'使用中',archived:'已归档',verified:'已人工核验',unverified:'未核验'};
 const state={project:null,projects:[],actors:[],assets:[],topics:[],knowledge:[],jobs:[],reviews:[],versions:[],settings:{},capabilities:{},view:'home',step:'topic',dirty:false,changeSeq:0,saving:false,conflict:false,dialogView:null,dialogDirty:false,pageDirty:false,actorEditor:null,editingKnowledge:null,connected:false,seenJobs:new Map(),polling:false,providerDiscovery:{},providerVerification:{},providerBusy:new Set(),advanceBusy:false,advanceErrors:new Map(),advanceLast:new Map(),autoExportJobs:new Set(),pipelineAudio:new Map(),autoExportStarting:false,jobActionBusy:new Set(),jobDetailsOpen:new Map(),jobRequests:new Map(),jobSubmitBusy:false,bForkRequest:null,bForkBusy:false,browserExport:null,lastBrowserExport:null,previewJobId:null,actorSearch:'',worksSearch:'',worksFilter:'all',jobsScope:'current',deletedProjects:[],deletedProjectsLoaded:false,deletedProjectsLoading:false,deletedProjectsError:'',appearanceBusy:false,deletedProjectIds:new Set(),projectActionBusy:false,dataEpoch:0,draftSceneRows:null,scriptFollowups:new Set(),scriptFollowupBusy:false,brand_profile:null,brandIntroBusy:false,brandIntroRequest:null,advancedEditor:false,simpleFeedback:{},simpleExportJobs:new Set(),simpleBusy:false,chatDrafts:{},chatPending:[],chatSending:false,chatStream:null,chatStreamReconnect:null,chatStreamStopped:new Set(),chatShowHistory:false,chatResultView:null,chatTargets:{},chatReferences:{},chatUploadBusy:false,creativeFollowups:new Set(),creativeFollowupBusy:false,creativeFollowupErrors:{},creativeSessionStarted:false,chatCanvasExpanded:false,creativeInspirationFilter:'all',homeDraft:'',homeReferences:[],homeSending:false,homeError:'',homeCreateRequest:null,historyOpen:false,homeInspiration:emptyHomeInspiration()};
 Object.assign(state,{chatPresentations:new Map(),chatPaintTimer:null,chatProcessExpanded:new Map(),historyMenu:null,historyMetadataBusy:new Set(),historyRenameId:null,chatQuotes:{},chatQuoteMenu:null,chatSelectionQuote:null});
-Object.assign(state,{series_catalog:[],serviceActors:false,homeSeriesId:'',homeIdeaKind:'',seriesTarget:null,seriesBusy:false,seriesRequests:new Map(),inspirationSeriesId:''});
+Object.assign(state,{series_catalog:[],industry_catalog:[],serviceActors:false,homeSeriesId:'',homeIdeaKind:'',seriesTarget:null,seriesBusy:false,seriesRequests:new Map(),inspirationSeriesId:'',inspirationIndustryId:''});
 let saveTimer,savePromise,confirmResolve,toastCounter=0;
 const editableKeys=['name','format','topic_id','width','height','fps','script','scenes','clips','settings'];
 const happywanOfficialModels=[{id:'happywan-prime',name:'HappyWan 优速版'},{id:'happywan',name:'HappyWan 标准版'},{id:'happywan-prime-us',name:'HappyWan 优速版 · 美国'}];
@@ -1066,7 +1066,7 @@ function renderEditor(){
   if(state.view!=='home')discardHomeInspiration();
   if(state.chatQuoteMenu&&state.chatQuoteMenu.projectId!==state.project?.id||state.view!=='create'){closeChatQuoteMenu();state.chatSelectionQuote=null;const quoteButton=$('#chatSelectionAction');if(quoteButton)quoteButton.hidden=true;}if(!state.project&&!['home','settings'].includes(state.view))return;if(state.view!=='create'||state.advancedEditor)stopChatStream();rememberJobDetails();renderHeader();renderStatus();document.body.dataset.view=state.view;if(state.view==='home')renderHomePage();else if(state.view==='create')renderCreatePage();else if(state.view==='works')renderWorksPage();else if(state.view==='actors')renderActorsPage();else renderSettingsPage();applyIcons();}
 async function boot(projectId,{preserveTheme=false}={}){const theme=document.body.dataset.theme,request=++state.dataEpoch;projectId ||= rememberedProjectId();try{pause();const data=await api(`/bootstrap${projectId?`?project_id=${encodeURIComponent(projectId)}`:''}`);if(request!==state.dataEpoch)return;clearTimeout(saveTimer);Object.assign(state,data);state.settings=data.settings||{};state.capabilities=data.capabilities||data.settings?.capabilities||{};state.dirty=false;state.conflict=false;state.pageDirty=false;state.previewJobId=null;state.connected=true;rememberCurrentProject(state.project?.id);rememberLegacyScriptFollowups();state.step=isDirectorProject()&&hasNativeOutput()?'edit':hasNativeOutput()||currentOutputs().length?'finish':activeProduction()?'generate':needsScriptRewrite()?'topic':state.project?.scenes?.length?'dialogue':'topic';const selectedTheme=(preserveTheme&&theme)||localStorage.getItem('xiaodu-creative-theme')||'dark';document.body.dataset.theme=selectedTheme;state.jobs.forEach(j=>state.seenJobs.set(j.id,j.status));restoreCreativeFollowups();restoreDramaExport();$('#loadingScreen').hidden=true;$('#errorStrip').hidden=true;setSaveState(state.project?`已保存 · v${state.project.revision||1}`:'准备好，开始创作');renderEditor();return data;}catch(e){if(request!==state.dataEpoch)return;if(e.status===401){showLogin();return;}if(state.project){showError(`载入作品失败：${e.message}。当前作品已保留，请重试。`);renderHeader();return;}$('#loadingScreen').hidden=false;$('#loadError').hidden=false;$('#loadError').textContent=`连接工作区失败：${e.message}`;$('#retryLoadBtn').hidden=false;state.connected=false;renderStatus();}}
-async function refreshState(includeProject=true){const epoch=state.dataEpoch,projectId=state.project?.id;const data=await api(`/bootstrap${projectId?'?project_id='+encodeURIComponent(projectId):''}`);if(epoch!==state.dataEpoch||projectId!==state.project?.id)return data;for(const key of ['projects','actors','acting_emotions','series_catalog','assets','topics','knowledge','jobs','reviews','versions','settings','capabilities','brand_profile'])if(data[key]!==undefined)state[key]=data[key];if(includeProject&&!state.dirty&&!state.saving){state.project=data.project;if(!state.conflict)setSaveState(state.project?`已保存 · v${state.project.revision}`:'准备好，开始创作');}renderHeader();renderStatus();if(!state.pageDirty&&!state.dialogDirty)renderEditor();return data;}
+async function refreshState(includeProject=true){const epoch=state.dataEpoch,projectId=state.project?.id;const data=await api(`/bootstrap${projectId?'?project_id='+encodeURIComponent(projectId):''}`);if(epoch!==state.dataEpoch||projectId!==state.project?.id)return data;for(const key of ['projects','actors','acting_emotions','series_catalog','industry_catalog','assets','topics','knowledge','jobs','reviews','versions','settings','capabilities','brand_profile'])if(data[key]!==undefined)state[key]=data[key];if(includeProject&&!state.dirty&&!state.saving){state.project=data.project;if(!state.conflict)setSaveState(state.project?`已保存 · v${state.project.revision}`:'准备好，开始创作');}renderHeader();renderStatus();if(!state.pageDirty&&!state.dialogDirty)renderEditor();return data;}
 async function selectProject(id){
   if(!id)return;
   if(id===state.project?.id&&state.view==='create'&&!state.dialogView){toggleHistory(false);return;}
@@ -1495,11 +1495,12 @@ function initEvents(){
  document.addEventListener('submit',async e=>{e.preventDefault();const form=e.target;if(form.dataset.busy==='true')return;form.dataset.busy='true';const controls=[...$$('button[type=submit]',form),...$$(`button[form="${form.getAttribute('id')}"]`)];controls.forEach(b=>b.disabled=true);try{await handleSubmit(form);}catch(err){formError(err.message);toast(err.message,'error',6500);}finally{form.dataset.busy='false';controls.forEach(b=>b.disabled=false);}});
  document.addEventListener('input',e=>{const el=e.target;if(el.closest('#workspaceDialog form')&&!['actorManageSearch','seriesSource','seriesBranch'].includes(el.id)&&(el.id!=='seriesChoice'||el.closest('#seriesForm')?.dataset.mode==='edit'))state.dialogDirty=true;if(el.closest('#settingsForm')){handleProviderEdit(el);return;}if(el.id==='simpleChatInput'){if(state.view==='home'){state.homeDraft=el.value;}else if(state.project){state.chatDrafts[state.project.id]=el.value;}return;}if(el.id==='simpleBrief'){recordEdit(p=>{p.settings.production_brief=el.value;});return;}if(el.id==='simpleFeedback'){state.simpleFeedback[state.project.id]=el.value;return;}if(el.dataset.projectField&&el.tagName!=='SELECT')recordEdit(p=>p[el.dataset.projectField]=el.value);if(el.dataset.projectSetting&&el.tagName==='TEXTAREA')recordEdit(p=>p.settings[el.dataset.projectSetting]=el.value);if(el.dataset.scriptField&&(isDirectorProject()||!needsScriptRewrite()))recordEdit(p=>p.script={...p.script,[el.dataset.scriptField]:el.value});if(el.hasAttribute('data-script-raw')&&(isDirectorProject()||!needsScriptRewrite()))recordEdit(p=>{p.script={...p.script,title:p.name,hook:'',body:el.value,cta:'',mode:'manual'};delete p.script.casting;});if(el.dataset.dialogueField==='text')editDialogue(el.dataset.id,'text',el.value);if(el.id==='actorManageSearch')$$('#actorManageList [data-search]').forEach(row=>row.hidden=!row.dataset.search.toLowerCase().includes(el.value.toLowerCase()));if(el.id==='actorSearch'||el.id==='worksSearch'){const pos=el.selectionStart;if(el.id==='actorSearch'){state.actorSearch=el.value;renderActorsPage();}else{state.worksSearch=el.value;renderWorksPage();}const next=$('#'+el.id);next?.focus();next?.setSelectionRange(pos,pos);}});
  document.addEventListener('change',async e=>{const el=e.target;try{
-   if(el.id==='inspirationSeries'){
+   if(el.id==='inspirationSeries'||el.id==='inspirationIndustry'){
      if(state.view!=='home'||state.homeInspiration.loading)return;
-     state.inspirationSeriesId=seriesFor(el.value)?.id||'';
+     if(el.id==='inspirationIndustry')state.inspirationIndustryId=state.industry_catalog.find(item=>item.id===el.value)?.id||'';
+     else state.inspirationSeriesId=seriesFor(el.value)?.id||'';
      state.creativeInspirationFilter='all';refreshHomeInspiration();
-     $('#inspirationSeries')?.focus({preventScroll:true});return;
+     $('#'+el.id)?.focus({preventScroll:true});return;
    }
    if(el.id==='seriesChoice'||el.id==='seriesSource'){updateSeriesSelection(el.closest('#seriesForm'),el.id==='seriesSource');return;}
    const voiceForm=el.closest?.('#actorForm');if(voiceForm&&el.name==='voice_preset'){applyActorVoicePreset(voiceForm,el.value);return;}if(voiceForm&&['voice_id','voice_model'].includes(el.name)){const choice=voiceForm.querySelector('[name=voice_preset]');if(choice)choice.value=actorVoicePresetId({voiceId:voiceForm.querySelector('[name=voice_id]')?.value,model:voiceForm.querySelector('[name=voice_model]')?.value});state.dialogDirty=true;return;}if(el.id==='chatKind'){await handleSimpleAction('simple-kind',{dataset:{id:el.value}});return;}if(el.id==='themeSelect'){document.body.dataset.theme=el.value;localStorage.setItem('xiaodu-creative-theme',el.value);return;}if(el.id==='previewOutputSelect'){state.previewJobId=el.value;renderCreatePage();return;}if(el.dataset.projectField&&el.tagName==='SELECT')recordEdit(p=>p[el.dataset.projectField]=el.value);if(['content_type','content_region'].includes(el.dataset.projectSetting)&&el.tagName==='SELECT'){recordEdit(p=>{const key=el.dataset.projectSetting;p.settings[key]=el.value;if(key==='content_type'&&el.value==='brand_intro'){p.format='口播';p.settings.casting_mode='auto';}},{render:true});return;}if(el.dataset.projectSetting&&el.tagName==='SELECT')recordEdit(p=>p.settings[el.dataset.projectSetting]=el.dataset.projectSetting==='planned_duration'?Number(el.value):el.value);if(el.dataset.dialogueField==='actor_id'){editDialogue(el.dataset.id,'actor_id',el.value);renderCreatePage();}if(el.name==='manual_casting'){setCastingMode(el.checked?'manual':'auto');return;}if(el.name==='cast_actor_ids'){const selected=$$('#topicSetupForm [name=cast_actor_ids]:checked').map(n=>n.value);setCastingMode('manual',selected);return;}if(el.name==='source_ids'){const selected=$$('#pageContent [name=source_ids]:checked').map(n=>n.value);recordEdit(p=>p.script={...p.script,source_ids:selected});}if(el.closest?.('#settingsForm')){handleProviderEdit(el);return;}if(el.id==='assetFileInput'){await uploadPortrait(el.files[0]);el.value='';}if(el.id==='creativeReferenceInput'){await uploadCreativeReferences(Array.from(el.files||[]));el.value='';}}catch(err){formError(err.message);toast(err.message,'error',6500);}});
@@ -2610,6 +2611,7 @@ function emptyHomeInspiration(){return {items:[],loading:false,error:'',controll
 function discardHomeInspiration(){
   const feed=state.homeInspiration;
   state.inspirationSeriesId='';
+  state.inspirationIndustryId='';
   if(!feed.loading&&!feed.items.length&&!feed.error)return;
   state.homeInspiration=emptyHomeInspiration();
   state.creativeInspirationFilter='all';
@@ -2618,17 +2620,20 @@ function discardHomeInspiration(){
 function homeInspirationFeedMarkup(){
   const feed=state.homeInspiration,filter=state.creativeInspirationFilter||'all';
   const chosen=seriesFor(state.inspirationSeriesId),selected=chosen?.id||'';
-  const switching=selected!==(feed.series_id||'');
+  const industry=state.inspirationIndustryId,changedIndustry=industry!==(feed.industry_id||'');
+  const switching=changedIndustry||selected!==(feed.series_id||'');
   const ready=providerReady('llm');
   const seriesSelector=state.series_catalog.length?`<select class="series-filter" id="inspirationSeries" aria-label="按系列筛选灵感"${feed.loading?' disabled':''}>${seriesOptions(selected,'全部系列')}</select>`:'';
-  const label=feed.loading?'生成中…':switching&&chosen?'生成本系列':feed.error?'重新生成':feed.items.length?'换一组':'生成灵感';
+  const industrySelector=state.industry_catalog.length?`<select class="series-filter" id="inspirationIndustry" aria-label="选择灵感行业"${feed.loading?' disabled':''}><option value="">跨行业</option>${state.industry_catalog.map(item=>`<option value="${esc(item.id)}"${item.id===industry?' selected':''}>${esc(item.name)}</option>`).join('')}</select>`:'';
+  const label=feed.loading?'生成中…':changedIndustry?'生成灵感':switching&&chosen?'生成本系列':feed.error?'重新生成':feed.items.length?'换一组':'生成灵感';
   const action=ready
     ?`<button type="button" class="btn small inspiration-refresh" data-action="inspiration-refresh" aria-disabled="${feed.loading}">${icon('refresh')} ${label}</button>`
     :'<button type="button" class="btn small" data-view="settings">模型设置</button>';
-  const heading=`<div class="section-row series-idea-heading"><h2 id="creativeGalleryTitle">灵感参考</h2>${seriesSelector}${action}</div>`;
+  const heading=`<div class="section-row series-idea-heading"><h2 id="creativeGalleryTitle">灵感参考</h2>${industrySelector}${seriesSelector}${action}</div>`;
   if(!ready)return heading+'<div class="idea-notice">连接创作模型后，小都就能为你生成灵感。</div>';
   if(feed.error&&!switching)return heading+`<div class="idea-notice" role="alert">${esc(feed.error)}</div>`;
   if(feed.loading)return heading+'<div class="idea-notice" role="status">小都正在生成新灵感…</div>';
+  if(changedIndustry)return heading+'<div class="idea-notice" role="status">点击「生成灵感」按当前选择创作。</div>';
   const items=feed.items.filter(item=>!chosen||item.series_id===selected);
   if(!items.length)return heading+(chosen?`<div class="idea-notice">${esc(chosen.premise)}　点击「生成本系列」查看新灵感。</div>`:'');
   const tones={'口播':'cyan','情景剧':'violet','短剧':'rose','小故事':'mint','服务介绍':'amber'};
@@ -2637,7 +2642,7 @@ function homeInspirationFeedMarkup(){
     <div class="creative-gallery-filters" role="group" aria-label="灵感类型"${kinds.length>1?'':' hidden'}>${['all',...kinds].map(value=>`<button type="button" class="inspiration-filter" data-action="inspiration-filter" data-id="${value}" aria-pressed="${filter===value}">${value==='all'?'全部':value}</button>`).join('')}</div>
     <div class="creative-gallery-grid live-ideas">${items.map(item=>`
       <button type="button" class="inspiration-card" data-tone="${tones[item.kind]}" data-kind="${esc(item.kind)}" data-inspiration="${esc(item.id)}" data-series-id="${esc(item.series_id)}" data-action="chat-fill" data-message="${esc(item.message)}"${filter!=='all'&&filter!==item.kind?' hidden':''}>
-        <span class="idea-kind">${esc([item.kind,seriesFor(item.series_id)?.title].filter(Boolean).join(' · '))}${icon('spark')}</span>
+        <span class="idea-kind">${esc([item.industry,item.kind,seriesFor(item.series_id)?.title].filter(Boolean).join(' · '))}${icon('spark')}</span>
         <strong>${esc(item.title)}</strong><span class="idea-summary">${esc(item.note)}</span>
       </button>`).join('')}</div>`;
 }
@@ -2655,12 +2660,14 @@ async function loadHomeInspiration({advance=false}={}){
   // Only entering home or explicitly requesting a new set can make a paid call.
   if(feed.loading||(!advance&&(feed.items.length||feed.error)))return;
   const avoid=feed.items.map(item=>item.title);
+  const previous_industries=[...new Set(feed.items.map(item=>item.industry).filter(Boolean))];
   const series_id=seriesFor(state.inspirationSeriesId)?.id;
-  feed.series_id=series_id;state.creativeInspirationFilter='all';
+  const industry_id=state.inspirationIndustryId;
+  feed.series_id=series_id;feed.industry_id=industry_id;state.creativeInspirationFilter='all';
   feed.controller=typeof AbortController==='function'?new AbortController():null;
   feed.loading=true;feed.error='';feed.items=[];refreshHomeInspiration();
   try{
-    const data=await api('/inspiration',{method:'POST',data:{avoid,...(series_id?{series_id}:{})},signal:feed.controller?.signal});
+    const data=await api('/inspiration',{method:'POST',data:{avoid,...(series_id?{series_id}:{}),...(industry_id?{industry_id}:previous_industries.length?{previous_industries}:{})},signal:feed.controller?.signal});
     if(feed!==state.homeInspiration||state.view!=='home')return;
     if(!Array.isArray(data?.items)||!data.items.length||data.items.some(item=>!['口播','情景剧','短剧','小故事','服务介绍'].includes(item?.kind)||!item.title||!item.message||series_id&&item.series_id!==series_id))
       throw new Error('本次灵感不完整，请重新生成。');

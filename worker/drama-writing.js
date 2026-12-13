@@ -1,6 +1,7 @@
 import { CloudDrama } from './drama.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudStoryCraft } from './story-craft.js';
+import { BRAND_PROFILE } from './brand-profile.js';
 
 // Text-only preparation. The story is fixed before any shot is timed, and
 // preparing it never grants permission to submit a voice or video job.
@@ -21,18 +22,27 @@ export const CloudDramaWriting = (() => {
     }
     return isDraft(source?.result?.reply)?source.result.reply:'';
   }
+  const {company}=BRAND_PROFILE;
+  const businessFocus=[
+    `选题贴近${company.name}的${company.services.join('和')}业务。公司信息只定方向，不念广告、不冒充真实案例，不承诺获客、节税或办成。`,
+    '从一个行业里今天要办的事入戏。让一次开票、申报或一项登记直接决定老板眼下怎么选、错选会损失什么。删掉财税或工商细节仍能成立，就重想冲突。',
+    '行业未定时，结合前文换一种业务关系和争议，例如电商退货、工厂分批交付、装修工程结算、科技公司迁址。别默认餐饮，也别只换店名。',
+    '把专业价值演出来。让人看见哪份业务材料的哪一处改变判断、它能证明什么、还有什么待核实。老板看完能照做一步，知道哪一步需要专业协助。别把每集都写成翻账本。',
+    '若写税务部门核实差额、市场监管部门核对登记事项，交代起因、具体疑点和谁有权处理。疑点不等于违法，不编造执法、处罚或政策结论，顾问不能替机关拍板。'
+  ].join('');
   // The conversation draft may itself become the approved script. Give both
   // writing passes the same scene logic, without recasting a supplied draft.
   function storyRule({original=false,solo=false,series}={}){
     const opening='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。';
     if(original)return opening+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，不加总结者。';
-    if(solo)return opening+'只让指定的单人演出。让观众从同一件物品、人物神情和前后动作看懂损失的原因与补救结果。';
+    if(solo)return opening+businessFocus+'只让指定的单人演出。让观众从同一件物品、人物神情和前后动作看懂损失的原因与补救结果。';
     const ending=series?.id==='choice'?'摆明两种选择各要付的代价，用开场物件回扣，停在动手做决定的一刻。'
       :CloudStoryCraft.dualEnding(series)?'两条路分别演清谁做了什么、谁付出什么代价，结尾用同一个开场细节对照两种结果。'
-      :'让责任人当场纠正或付出代价，观众能看见结果。最后一句或一个动作回扣开场，给受委屈的人一次回应。';
-    const focus='动笔前想清观众替谁着急、哪句话或哪个动作最解气、看完能记住哪一件事，不输出分析。税务或工商题材要让一笔申报、一次登记或一份凭证直接改变人物的利益。删掉这个业务细节故事仍然成立，就重想冲突。';
-    return opening+focus+'新写经营短剧默认固定两位当事人，在同一地点演清一条经营或财税因果。第一句说清谁吃了什么亏或受了什么委屈。对方拿出听着合理的理由，当事人抓住原话反问。让开场已出现的可见凭据推翻借口，把关键差别说出口，关掉画面也能听懂。'+ending+'不空降老师、不轮流念法条，不编新闻或处罚。'+
-      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，仅示范接话与回扣，不套用情节或数字。「我就叫了一趟车，怎么收我两笔运费？」「两张单，不就两趟？」（将两联并排）「那你念念单号。」「六零五二，六零……这是底联。多收的八十，我现在退。」（确认到账，递回底联）「车没跑第二趟，钱倒跑了个来回。」');
+      :'让当事人当场纠正一个决定或承担代价。拍到谁挽回了什么、谁改了口，最后一句或一个动作回扣开场。';
+    return opening+businessFocus+
+      '新写经营短剧默认固定两位当事人，在同一地点演清一件事。可写交易双方、老板与财务、顾问或经办人，不固定成老板施压财务拒绝。小都若出场，从一开始就参与解决问题，不空降老师。'+
+      '第一句让人听出当下的损失或两难。对方有自己的急处，当事人抓住原话反问。让开场已有的可见凭据动摇原判断，把关键差别说出口，关掉画面也能听懂。'+ending+
+      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只学接话与回扣，不照搬行业、人物或数字。「这八万的票再开一张！赶不上今天结款，又得等一个月。」「客户说没开，还是没收到？」（伸手要送货单底联）「没收到。这有区别吗？」（调出开票记录）「订单号、抬头、金额都对。可你看这邮箱。」「采购上月就换了！」（按确认过的新地址重发原票）「催了三个来回，差点一单开两遍。」');
   }
   function configure(payload,original){
     // The legacy single-clip targets would otherwise contradict the assignment.

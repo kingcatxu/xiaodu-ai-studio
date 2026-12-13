@@ -143,7 +143,7 @@ try{
   if(qc.clips.some(c=>c.peak<.00001))throw Error('Silent shot detected. Check qc.json.');
   const covers={portrait:{bytes:fs.readFileSync(output('portrait.jpg')),width:1080,height:1440},landscape:{bytes:fs.readFileSync(output('landscape.jpg')),width:1440,height:1080}};
   const topicText=publicity.topicText||publicity.topics.join(' '), {title,description}=publicity;
-  const blob=douyinZip({video,covers,title,description,topicText});
+  const blob=douyinZip({video,covers,title,description,topicText,pinnedComment:publicity.pinnedComment});
   fs.writeFileSync(output('douyin.zip'),new Uint8Array(await blob.arrayBuffer()));
   const stamp={project_id:project.id,expected_revision:project.revision,actual,bytes:video.length,zip_bytes:blob.size,sha256:(await import('node:crypto')).createHash('sha256').update(video).digest('hex')};
   writeJson(output('report.json'),stamp);console.log(JSON.stringify(stamp));

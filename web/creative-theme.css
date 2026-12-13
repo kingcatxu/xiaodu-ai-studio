@@ -845,10 +845,11 @@ body[data-theme="light"] .live-ideas .idea-summary {color: #5a5361;}
   .creative-work-heading .series-actions svg {display: none;}
   .series-intro,.series-memory {padding: 12px;}
   .series-home-trigger {padding-inline: 7px;gap: 5px;}
-  .series-idea-heading .series-filter {max-width: 42%;}
+  .series-idea-heading .series-filter {max-width: 35%;min-width: 0;}
 }
 @media (max-width: 500px) {
   .series-idea-heading .series-filter {order: 3;width: 100%;max-width: 100%;height: 40px;}
+  .series-idea-heading:has(#inspirationIndustry) .series-filter {flex: 1 1 40%;}
   .creative-work-heading .series-actions {max-width: 63%;}
   .creative-work-heading .series-actions .btn {padding-inline: 6px;}
   .series-home-trigger svg:first-child {display: none;}
