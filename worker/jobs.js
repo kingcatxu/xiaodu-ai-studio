@@ -691,24 +691,25 @@ export const CloudJobs = (() => {
         requestPayload.writing_guide={purpose:'帮助观众听懂一个具体经营问题，带走一种判断或下一步行动；品牌介绍则说明已提供的真实服务范围。',audience:'从用户需求识别谁此刻会遇到这个问题，举一个他听得懂的日常小例子，不伪装为本公司的真实客户案例。',dialogue:'以正常口播的 2–4 个完整自然段组织，每段可含两三句。开头说观众正在遇到的具体问题，中间给有用解释或经营建议，最后回应开头并自然结束。不要按短接话、问答角色或一句一镜来写。',silence:'停顿用于让观众理解，动作写在 scene_directions；不要为了填满时长补无用台词。',shot_translation:'每段对应一个连续的讲述画面，段内句子共用同一方向与机位，物件和手势服务该段内容；只有真正换场或跳时才 scene_cut=true。',internal_plan:'story_design 与 editorial_brief 记录这份实际文案的问题、解释和收束。beats 按段记录新增信息；没有戏剧反转时不编造冲突或伏笔。'};
       }
     }
+    if(modern&&craft.narrative&&format==='小故事'&&!project.script?.body)scriptSystemPrompt+=' '+CloudDramaWriting.businessFocus;
     if(actedDrama){
       const original=!!(originalDrama||options.revision_note&&project.script?.body);
       scriptSystemPrompt+=' '+CloudDramaWriting.storyRule({original,solo:soloDrama,series:ctx.series_context?.series||project.settings?.series});
       const fields=requestPayload.output_schema.properties;
-      fields.summary.description+=' 仅据成片情节，写出同行老板会碰到的具体难题和眼前得失。不写广告、评论或咨询引导。';
+      fields.summary.description+=' 仅据正文写出同行老板会碰到的具体难题和眼前得失，有委托时点出客户请子都处理的事情。不写广告、评论或咨询引导。';
       if(!original){
         // The compact and fixed-length schemas share these fields. Ground the
         // director's notes in the performed story without adding output tokens.
         const design=fields.story_design.properties;
-        design.audience_situation.description='哪一行的老板正在办什么事、卡在哪一步。';
+        design.audience_situation.description='哪一行的老板委托子都办什么事、卡在哪一步。';
         design.stake.description='两种做法分别影响哪笔钱、哪项业务或哪次办理。';
         design.setup.description='戏里先出现的材料或操作，具体到一处差异。';
-        design.turn.description='谁凭什么改变判断，哪些事还不能断定。';
-        design.payoff.description='戏里兑现的选择或代价，同行能照做的一步。开放结局只写已摆明的取舍。';
+        design.turn.description='子都核查或办理了什么，凭什么改变判断，哪些事还不能断定。';
+        design.payoff.description='子都交付什么、老板的损失或风险有何变化、同行能照做的一步。开放结局只写已摆明的取舍。';
       }
       requestPayload.casting_requirements=soloDrama?'手动仅选小都。只写 xiaodu 的台词和动作，不安排其他人物。':
-        (policy.mode==='manual'?'仅使用手动名单中的演员。':'从候选中按职业和角色关系选角。')+
-        '沿用原稿和用户指定人物，多人戏保留各自的戏份。未指定时只用两位当事人。用户指定小都参演时让她实际回应，未指定时无需加入。body 中人物要互相接话，不能用旁白转述或加第三人总结。';
+        (policy.mode==='manual'?'仅使用手动名单中的演员。':original?'沿用原稿人物，不额外加人。':'新稿默认两人，委托方老板与子都顾问 xiaodu，按指定可由子都会计 accountantChen 经办。')+
+        '保留用户指定人物，多人戏保留各自的戏份。用户指定小都参演时让她实际回应。body 中人物要互相接话，不能用旁白转述或加第三人总结。';
       requestPayload.task+=' 保留本集具体业务情境和已有事实。台词、动作与同框关系逐句对应。';
       if(policy.mode==='auto'){
         const brief=[project._drama_request,options.user_message,options.revision_note,requestPayload.production_brief,originalDrama].filter(Boolean).join('\n');
@@ -718,6 +719,14 @@ export const CloudJobs = (() => {
           // The permanent brand slot counts toward the ten stored identities.
           policy.castLimit=10;
           requestPayload.output_schema.properties.casting.maxItems=10;
+        }else if(!original&&!ctx.series_context?.series&&requestPayload.actors.length>=2){
+          const eligible=CloudDramaWriting.assignAgencyRoles(requestPayload.actors);
+          Object.assign(fields.casting,{minItems:2,maxItems:2,description:'只列两位实际当事人，委托方老板与子都经办人。保留明确指定的选角。'});
+          // Keep explicit casting, frozen rosters and shared speaker IDs intact.
+          // The default story has one agency representative and one owner.
+          if(!named.length&&eligible.some(id=>id!=='xiaodu'&&id!=='accountantChen')){
+            fields.casting.items.properties.actor_id={type:'string',enum:eligible};
+          }
         }
       }
     }
@@ -1859,6 +1868,8 @@ export const CloudJobs = (() => {
         if(job.kind==='pipeline'){if(adoptTopicBrief(draft,topics[0],options))job._settings_changed=true;draft.format=options.format||topics[0].format;draft.name=topics[0].title;job.options.topic_id=topics[0].id;}step.message=`已生成 ${topics.length} 个选题`;
       }else if(step.kind==='discussion'){
         const request=buildConversationRequest(draft,options,{...ctx,quote_sources:await quoteSources(env,options)});let raw=job._discussion_response;
+        const discussionFormat=CloudStoryCraft.requestedFormat(options)||draft.format;
+        if(discussionFormat!=='口播'&&CloudStoryCraft.narrative(draft,{...options,format:discussionFormat}))request.task+=' '+CloudDramaWriting.discussionRule;
         if(!raw){
           job._external_inflight={kind:'discussion',at:now()};job.live_preview={phase:'streaming',activity:'正在理解这条需求'};
           if(!await checkpoint(env,job))fail('讨论已停止，未发送新的请求。',409);

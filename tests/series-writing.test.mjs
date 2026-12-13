@@ -16,6 +16,28 @@ import {CloudJobs} from '../worker/jobs.js';
 import {buildTopicRequest,validateTopicBatch} from '../worker/topic-planning.js';
 import {variedTopics} from './casting-topic-fixtures.mjs';
 
+test('series pair a commissioning business owner with one external Zidu adviser while keeping existing series and supporting roles available',()=>{
+  assert.deepEqual(CloudSeries.catalog.map(s=>s.id),['risk','loss','ledger','partners','family','work','trap','audit','trade','countdown','comeback','choice','fork']);
+  assert.match(CloudSeries.relationship('accountantChen'),/子都.*外部.*受托/);
+  for(const {id,cast,premise,engine} of CloudSeries.catalog){
+    assert.equal(cast.length,2,id);
+    const [client,adviser]=cast;
+    assert.match(CloudSeries.relationship(client),/老板/,id);
+    assert.match(CloudSeries.relationship(adviser),/子都.*外部.*受.*托/,id);
+    assert.match(premise,/子都/,id);
+    assert.equal(adviser,'xiaodu',id);
+    assert.match(engine,/小都/,id);
+  }
+  assert.ok(CloudSeries.catalog.some(s=>s.examples.some(title=>title.includes('跨境'))));
+  assert.match(CloudSeries.instructions,/不加第三人对白/);
+  assert.match(CloudSeries.instructions,/拒绝/);
+  const saved={settings:{series:{id:'work',episode:2,facts:'旧厂迁址'}}};
+  const prior=[{episode:1,cast:['laborQin','hrNing'],facts:'周宁拿到了记录'}];
+  const continuation=CloudSeries.context(saved,prior);
+  assert.deepEqual(continuation.previous,prior);
+  assert.ok(prior[0].cast.every(id=>continuation.characters.some(c=>c.id===id)));
+});
+
 test('home ideas use fresh six-slot briefs, never literal series examples, stored episodes or model-supplied series',async t=>{
   const calls=[];
   t.mock.method(CloudJobs,'llmJSON',async(_env,payload,prompt)=>{
@@ -30,13 +52,28 @@ test('home ideas use fresh six-slot briefs, never literal series examples, store
   assert.deepEqual(batch.items.map(item=>item.series_id),slots.map(s=>s.id));
   assert.ok(slots.every(s=>s.engine&&!s.examples&&!s.season));
   assert.ok(!calls[0].payload.series_context);
-  assert.equal(characters.length,25);
-  assert.ok(characters.every(c=>c.name&&c.relationship));
+  const checkCast=({slots,characters})=>{
+    const clients={餐饮门店:'chefZhou',商超零售:'owner',农业种植:'growerDu',医疗诊所:'doctorTang'};
+    const expected=new Set(['xiaodu']);
+    for(const slot of slots){
+      const client=clients[slot.industry]||'founderZhe';
+      assert.deepEqual(slot.cast,[client,'xiaodu']);
+      expected.add(client);
+      assert.doesNotMatch(slot.engine,/陈姐/);
+    }
+    assert.deepEqual(characters.map(c=>c.id).sort(),[...expected].sort());
+    for(const actor of characters){
+      assert.equal(actor.name,CloudSeries.characters.find(c=>c.id===actor.id).name);
+      assert.match(actor.relationship,actor.id==='xiaodu'?/外部.*子都.*受托/:/客户老板.*委托子都/);
+    }
+  };
+  checkCast({slots,characters});
   assert.match(calls[0].prompt,/不编造法条/);
   const avoid=batch.items.map(i=>i.title);
   for(const series of CloudSeries.catalog){
     const only=await CloudInspiration.feed({},{series_id:series.id,avoid});
     const last=calls.at(-1).payload;
+    checkCast(last);
     assert.ok(only.items.every(x=>x.kind==='短剧'&&x.series_id===series.id));
     assert.ok(last.slots.every(s=>s.id===series.id));
     assert.deepEqual(last.avoid,avoid);

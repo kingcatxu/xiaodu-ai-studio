@@ -24,25 +24,49 @@ export const CloudDramaWriting = (() => {
   }
   const {company}=BRAND_PROFILE;
   const businessFocus=[
-    `选题贴近${company.name}的${company.services.join('和')}业务。公司信息只定方向，不念广告、不冒充真实案例，不承诺获客、节税或办成。`,
-    '从一个行业里今天要办的事入戏。让一次开票、申报或一项登记直接决定老板眼下怎么选、错选会损失什么。删掉财税或工商细节仍能成立，就重想冲突。',
-    '行业未定时，结合前文换一种业务关系和争议，例如电商退货、工厂分批交付、装修工程结算、科技公司迁址。别默认餐饮，也别只换店名。',
-    '把专业价值演出来。让人看见哪份业务材料的哪一处改变判断、它能证明什么、还有什么待核实。老板看完能照做一步，知道哪一步需要专业协助。别把每集都写成翻账本。',
-    '若写税务部门核实差额、市场监管部门核对登记事项，交代起因、具体疑点和谁有权处理。疑点不等于违法，不编造执法、处罚或政策结论，顾问不能替机关拍板。'
+    `每个新故事都写客户老板委托外部代理公司子都（${company.name}）经办一件${company.services.join('或')}业务。正文开头就让人听出谁委托子都办什么、眼下哪笔钱或哪项业务会受影响。`,
+    '冲突来自客户的诉求与真实业务情况。不要写成企业内部员工纠纷、老板与自家财务吵架或机关与企业对峙。行业未定时结合前文换业务，例如跨境电商结算、工厂退货、装修工程开票、科技公司迁址。别默认餐饮。',
+    '演出子都受托后亲手核查或办理的关键一步。具体到哪份材料的哪一处、能证明什么、还有什么待核实。让老板据此改变决定，看到子都如何厘清差额、挽回损失或处理风险，同行能照做一步。删掉子都的工作仍能解决，就重写。',
+    '遇到违法要求，子都明确拒绝，说明原因，当场给出并推进合规替代方案。不要硬加违法情节。税务部门或市场监管部门的核实只作事件起因，交代具体疑点，不当主角。疑点不等于违法，不编造执法或政策结论，顾问不能替机关拍板。',
+    '用子都简称自然交代关系，不念广告，不冒充真实案例，不保证节税、免责、办成或获客。'
   ].join('');
+  const clientPair='默认由客户老板与小都同框，小都代表子都，担任客户聘请的外部顾问。按用户选角可由陈姐饰演子都派来的会计，不能写成客户自己的员工。';
+  const discussionRule='仅在讨论新经营故事方案时采用以下方向，不改现稿，不安排制作。'+businessFocus+clientPair;
+  // Apply to per-request snapshots only. The actor library, existing dialogue
+  // and explicit cast choices keep their original roles and speaker IDs.
+  function assignAgencyRoles(actors){
+    const parts={
+      xiaodu:'子都外部顾问，默认受托经办人',
+      accountantChen:'子都会计，替代小都受托经办，非客户内部财务',
+      owner:'委托方老板，按本集行业经营企业或商铺',
+      founderZhe:'委托方创业公司老板',
+      clientXu:'委托方企业负责人',
+      operatorLan:'委托方电商或跨境电商老板',
+      chefZhou:'委托方餐饮老板，仅在餐饮题材选用',
+      doctorTang:'委托方诊所负责人',
+      growerDu:'委托方合作社负责人'
+    };
+    const eligible=actors.filter(actor=>Object.hasOwn(parts,actor.id));
+    for(const actor of eligible){
+      actor.role=parts[actor.id];
+      if(actor.id==='owner'&&actor.scenes)actor.scenes='客户企业的实际经营现场，行业随本集委托确定';
+      if(actor.id==='xiaodu'&&actor.scenes)actor.scenes='受客户委托查明业务事实、推进实际办理、交代处理结果';
+    }
+    return eligible.map(actor=>actor.id);
+  }
   // The conversation draft may itself become the approved script. Give both
   // writing passes the same scene logic, without recasting a supplied draft.
   function storyRule({original=false,solo=false,series}={}){
     const opening='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。';
     if(original)return opening+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，不加总结者。';
-    if(solo)return opening+businessFocus+'只让指定的单人演出。让观众从同一件物品、人物神情和前后动作看懂损失的原因与补救结果。';
+    if(solo)return opening+businessFocus+'只让指定的单人演出。用委托消息、材料和办事结果表现另一方的存在，不加第二个声音或人物。';
     const ending=series?.id==='choice'?'摆明两种选择各要付的代价，用开场物件回扣，停在动手做决定的一刻。'
       :CloudStoryCraft.dualEnding(series)?'两条路分别演清谁做了什么、谁付出什么代价，结尾用同一个开场细节对照两种结果。'
-      :'让当事人当场纠正一个决定或承担代价。拍到谁挽回了什么、谁改了口，最后一句或一个动作回扣开场。';
+      :'让老板当场纠正一个决定或承担代价。拍到子都实际交付了什么、客户处境变在哪，最后一句或一个动作回扣开场。';
     return opening+businessFocus+
-      '新写经营短剧默认固定两位当事人，在同一地点演清一件事。可写交易双方、老板与财务、顾问或经办人，不固定成老板施压财务拒绝。小都若出场，从一开始就参与解决问题，不空降老师。'+
-      '第一句让人听出当下的损失或两难。对方有自己的急处，当事人抓住原话反问。让开场已有的可见凭据动摇原判断，把关键差别说出口，关掉画面也能听懂。'+ending+
-      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只学接话与回扣，不照搬行业、人物或数字。「这八万的票再开一张！赶不上今天结款，又得等一个月。」「客户说没开，还是没收到？」（伸手要送货单底联）「没收到。这有区别吗？」（调出开票记录）「订单号、抬头、金额都对。可你看这邮箱。」「采购上月就换了！」（按确认过的新地址重发原票）「催了三个来回，差点一单开两遍。」');
+      '新写经营短剧默认固定两位当事人，在同一地点演清一件事。'+clientPair+
+      '第一句让人听出当下的损失或两难。抓住老板原话反问。让开场已有的可见凭据动摇原判断，把关键差别说出口，关掉画面也能听懂。'+ending+
+      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只学接话与回扣，不照搬行业或数字。「八万尾款又给卡了！托你们子都查的那张票，开了没？」「采购说没开，还是没收到？」（小都接过送货单底联）「没收到。有区别吗？」（调出开票记录）「同一单，抬头、金额全对。你看收件邮箱。」「采购上月就换了！」（小都指向原票）「核准新地址，把原票发过去。」（老板重发）「催了三个来回，差点一单开两遍。」');
   }
   function configure(payload,original){
     // The legacy single-clip targets would otherwise contradict the assignment.
@@ -170,5 +194,5 @@ export const CloudDramaWriting = (() => {
     script.drama_plan=plan;
     return script;
   }
-  return {isDraft,adopt,storyRule,configure,compact,exactCast,check,prepare};
+  return {isDraft,adopt,storyRule,discussionRule,businessFocus,assignAgencyRoles,configure,compact,exactCast,check,prepare};
 })();

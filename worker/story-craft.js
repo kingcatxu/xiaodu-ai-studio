@@ -189,8 +189,11 @@ export const CloudStoryCraft = (() => {
     const p=policy(project,options);
     const series=project.settings?.series;
     return {
+      ...(p.content_type==='business_story'?{
+        client_service:'每集只办一笔委托。用开场对白交代哪位企业主找到子都、请外部财税顾问办什么、今天怕失去什么。顾问先动手核实再给方案，具体展示差异、补正或被阻止的错误。其他人物的行为只提供委托背景。遇违法要求明确拒绝并给合规选择。单人讲述同样说清上述经过。顾问和老板都不能编造已挽回金额或办结结果。'
+      }:{}),
       ...(p.narrative&&series?.id?{
-        episode:'从 series_context 的关系和本集具体筹码选人，让出场人物各有想争取的东西。续集用旧选择现在造成的麻烦开场，先兑现一条旧伏笔，再从本集后果里引出新问题。不复述上一集，不把尚未发生的提案当事实。',
+        episode:'围绕客户老板和子都受托顾问，沿用 series_context 记载的事实。续集用旧选择现在造成的麻烦开场，先兑现一条旧伏笔，再从本集后果里引出新委托。不复述上一集，不把尚未发生的提案当事实。',
         ...(dualEnding(series)?{branches:'story_design.beats 至少标出共同起点、第一条路的 payoff、回到起点的 bridge、第二条路的 payoff，分属不同对白行。bridge 对应镜头 scene_cut=true，画面复现抉择前道具的位置和状态。两次 payoff 分别写出选择、代价与看得见的后果，分支标签不进台词。'}:{})
       }:{}),
       purpose:p.content_type==='brand_intro'?'用已给品牌事实回答一个具体认识问题；用明确展示、解释范围与自然收束建立认识。':p.content_type==='knowledge_explainer'?'围绕一个问题，先交代适用条件，再展示依据能支持的解释与可执行下一步。':p.narrative?'用人物的行动和后果兑现观众的期待；每句对白至少完成索取、拒绝、试探、选择或回应中的一件事。':'围绕一个具体经营处境讲清发生了什么、人物如何选择和结果如何改变；单人讲述也要有可见细节，不把经营故事自动改成政策课堂。',
@@ -238,6 +241,15 @@ export const CloudStoryCraft = (() => {
     const lines=String(project.script?.body||'').split(/[\r\n]+/).map(line=>line.trim()).filter(Boolean);
     const lineCount=lines.length||scenes.length;
     const hasDraft=Boolean(lines.length||scenes.length);
+    if(p.content_type==='business_story'&&hasDraft){
+      // Inspect what the audience can hear. Casting and notes alone do not
+      // establish that the consultant works for an outside agency.
+      const spoken=flat.trim()||lines.map(line=>line.replace(/^[^：:]{1,24}[：:]/u,'')).join(' ');
+      const relationship=/子都|委托|代账|代理记账|财税公司|财税代理|工商代办|顾问公司|代理公司|外包给|找你们.{0,8}(?:办|查|核|对|报|做)/u;
+      const action=/对账|查了|核过|查过|核实|核对|对过|对了|比过|对上|逐笔|明细|回单|结算单|更正|补正|更改|申报|勾稽|变更|递交|受理|拒绝|不能开|不能做|不能报|不接|不能记|不能办|不能签/u;
+      if(!relationship.test(spoken))add('CRAFT_COMMISSION_UNCLEAR','warning','对白里还听不出老板把什么事托给了外部财税公司。',{field:'body',suggestion:'让客户用自己的话说清找子都办什么。不要只在导演说明或片尾写身份。'});
+      else if(!action.test(spoken))add('CRAFT_SERVICE_UNCLEAR','warning','请复核观众能否听懂子都实际做了什么。',{field:'body',suggestion:'展示顾问核实的一处差异、具体办理动作或拒绝违规后能采取的做法。'});
+    }
     const rawBeats=Array.isArray(story.beats)?story.beats:[];
     const beats=rawBeats.filter(beat=>object(beat)&&Number.isInteger(beat.line)&&beat.line>0&&BEAT_ROLES.includes(beat.role)).slice().sort((a,b)=>a.line-b.line);
     const locate=line=>{

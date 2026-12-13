@@ -229,14 +229,20 @@ export const CloudCreative = (() => {
         }
         const requestedDrama=format&&settings.creator_mode==='simple';
         if(CloudStoryCraft.modern(project)&&(requestedDrama||CloudStoryCraft.narrative(project,{...options,format:format||project.format}))){
-          const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body);
+          const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
           const solo=settings.casting_mode==='manual'&&!(settings.cast_actor_ids||[]).some(id=>id!=='xiaodu');
           payload.task+=' 仅在写经营短剧时采用以下要求。'+CloudDramaWriting.storyRule({original,solo,series:context.series_context?.series||settings.series});
-          if(!original)payload.task+=' 只讨论方案时，也要点明哪类老板卡在哪一步、两种做法的得失、什么实际操作能让观众觉得解气。不要提前揭底。成稿把它们演进戏里，不附营销分析。';
-          payload.task+=solo?' 手动仅选小都，只让小都一人表演。':' 用户点名小都参演时，让她作为当事人实际回应。未指定时不必安排她出场，演员库是候选名单。';
+          if(!original){
+            payload.task+=' 只讨论方案时，也要点明哪类老板委托子都办什么、两种做法的得失、子都具体怎样处理。不要提前揭底。成稿把委托和经办动作演进戏里，不附营销分析。';
+            if(settings.casting_mode!=='manual')CloudDramaWriting.assignAgencyRoles(payload.actors);
+          }
+          if(solo)payload.task+=' 手动仅选小都，只让小都一人表演。';
+          else if(settings.casting_mode==='manual')payload.task+=' 只用手动名单和已指定角色，不增加演员。';
         }
         payload.task+=' 参考每位演员的 acting 和本片 performance，在第一稿就区分语气、欲望和顾虑。用对方刚说的一句话或一个小动作引发变化，让没说话的人也在听和判断，别给所有人同一种反应。';
         payload.task+=' 写短剧时在 body 给出可直接排演的完整原稿。每句用演员姓名加冒号单独起行，场景和动作另起一行。用户指定两人就只用两人，不额外安排总结者。时长随剧情分段，不要受默认30秒限制。next_action 选 script 时后续会沿用本文全文，revision_note 只说明要如何打磨。讨论或咨询仍然只回答问题。';
+      }else if(project.format==='小故事'&&CloudStoryCraft.narrative(project,options)){
+        payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus;
       }
       payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }

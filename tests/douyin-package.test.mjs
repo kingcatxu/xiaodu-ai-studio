@@ -73,6 +73,7 @@ test('pinned question stays optional and separate from the video description, us
   assert.match(suggestedComment(draft),/网店对账/);
   assert.match(suggestedComment({...source,title:'登记地址失联'}),/迁址/);
   assert.match(suggestedComment({...source,title:'工厂的质保金'}),/质保金/);
+  assert.match(suggestedComment({...source,title:'跨境电商老板的运费发票'}),/货代/);
   assert.equal(suggestedComment({...source,description:''}),'');
   assert.equal(suggestedComment(copy),'');
   for(const pinnedComment of [' 你家遇到过哪种差额？ ','  ']){

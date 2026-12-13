@@ -16,6 +16,16 @@ function provider(t){
     assert.equal(payload.task,'home_inspiration');
     assert.match(prompt,/财税代理或工商代办/);
     assert.match(prompt,/不得编造检查触发条件/);
+    assert.match(prompt,/委托外部财税代理公司子都/);
+    assert.match(prompt,/税务疑点、市监登记差异只作委托起因/);
+    assert.ok(payload.characters.every(x=>x.id==='xiaodu'||x.relationship.includes('客户老板')));
+    for(const slot of payload.slots){
+      assert.equal(slot.cast.length,2);
+      assert.equal(slot.cast[1],'xiaodu');
+      assert.ok(payload.characters.some(x=>x.id===slot.cast[0]&&x.relationship.includes('客户老板')));
+      assert.match(slot.decision,/老板委托子都.+顾问/);
+      assert.doesNotMatch(slot.detail+slot.decision,/员工|工资|提成|排班|老板和财务|监管窗口/);
+    }
     return {items:payload.slots.map(({industry,detail},i)=>({
       kind:payload.kinds[i%payload.kinds.length],
       title:industry+'第'+i+'个问题',
@@ -38,6 +48,8 @@ test('one transient request plans six distinct business settings, then rotates a
     assert.equal(item.industry,payload.slots[index].industry);
     assert.equal(item.message.split(item.industry).length,2);
     assert.ok(item.message.includes(payload.slots[index].detail));
+    assert.match(item.message,/老板委托外部财税代理公司子都/);
+    assert.match(item.message,item.kind==='口播'?/小都单人讲清受托查办/:/只演委托方老板与子都的小都两人/);
     assert.ok(!('secret' in item));
   }
   const next=await (await post({avoid:items.map(x=>x.title),industry_id:''})).json();
@@ -90,14 +102,27 @@ test('invalid industry filters fail before generation, bad provider responses do
   assert.equal(model.mock.callCount(),1);
 });
 
-test('broad batches cover business decisions, tax consultation and registration even in the three-topic composer',()=>{
+test('cross-border sales and domestic live shopping have different transactions and rotate independently',async t=>{
+  const model=provider(t);
+  const previous_industries=CloudInspiration.industries.filter(x=>x.id!=='trade').slice(0,6).map(x=>x.name);
+  assert.ok(previous_industries.includes('电商直播'));
+  const first=await (await post({previous_industries})).json();
+  assert.ok(first.items.some(x=>x.industry==='跨境电商与外贸'));
+  const {items}=await (await post({industry_id:'trade'})).json();
+  assert.ok(items.every(x=>x.message.includes('跨境电商与外贸')));
+  assert.ok(model.mock.calls.at(-1).arguments[1].slots.some(x=>/海外仓|跨境/.test(x.detail)));
+});
+
+test('even three topics cover outsourced loss prevention, tax and registration work',()=>{
   for(const count of [3,6,12]){
     const {industry_slots:slots}=buildTopicRequest({},{count,format:'短剧'});
     assert.equal(new Set(slots.map(x=>x.industry)).size,count);
     const decisions=slots.map(x=>x.decision).join('|');
-    assert.match(decisions,/老板和财务/);
-    assert.match(decisions,/税务窗口/);
-    assert.match(decisions,/市场监管登记窗口/);
+    assert.ok(slots.every(x=>x.decision.includes('老板委托子都')));
+    assert.match(decisions,/及时止损/);
+    assert.match(decisions,/税务申报疑点/);
+    assert.match(decisions,/市监登记信息/);
+    if(count>=6)assert.match(decisions,/拒绝违规委托/);
   }
   const recent={topics:[{title:'餐馆老板发现外卖返点算错了'}]};
   assert.ok(buildTopicRequest(recent).industry_slots.every(x=>x.industry!=='餐饮门店'));
@@ -113,6 +138,8 @@ test('direction, locality, audience, established series and factual formats are 
   assert.equal(focused.direction,'装修公司怎么处理增项');
   assert.equal(focused.content_region,'shenzhen');
   assert.deepEqual(focused.industry_slots,[]);
+  assert.match(focused.task,/委托外部财税代理公司子都/);
+  assert.match(focused.diversity_requirements.cast,/仅填一位委托方老板/);
   for(const options of [{audience:'酒店老板'},{user_message:'只看餐饮'},{content_type:'brand_intro'},{content_type:'knowledge_explainer'}]){
     assert.deepEqual(buildTopicRequest({},options).industry_slots,[]);
   }
@@ -120,4 +147,5 @@ test('direction, locality, audience, established series and factual formats are 
   const sequel=buildTopicRequest({series_context});
   assert.deepEqual(sequel.industry_slots,[]);
   assert.equal(sequel.series_context.facts,'二人合开工厂');
+  assert.match(sequel.diversity_requirements.cast,/不改变委托关系/);
 });
