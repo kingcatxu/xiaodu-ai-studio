@@ -13,6 +13,12 @@
 
 父目录名沿用服务器已有的数据盘挂载。Docker 启动检查依赖这两个挂载点，保留挂载关系。正式站容器为 `xiaodu-studio-studio-1`，重启后需要重新登录，作品和模型连接会保留。
 
+## 6.1.6 服务器继续制作
+
+- 独立站由服务进程接手用户主动提交或恢复的配音和视频任务。退出页面仍会按原范围调用已配置的服务并计费。需要中止时在工作台停止任务。关闭浏览器不等于取消制作。
+- 服务启动只读取标为 `server_managed` 且排队中或执行中的制作任务，沿用保存的服务商任务编号。失败、取消、已完成、请求结果不确定或作品已删除的任务不会自动重新提交。文字创作、最终编码和下载仍由浏览器负责。
+- 发布前核对正在执行的服务请求，避开模型提交与文件保存。队列随 Web 进程启动，收到 SIGTERM 即停止领取新步骤。不要再启动第二个后台进程。
+
 ## 6.1.5 短句配音
 
 - HappyWan 完整对白模式按文件实测时长。可解析的短 MP3 和 WAV 在本地补句尾静音，保留台词和已有音色，重新测量后才进入视频步骤。
@@ -129,7 +135,7 @@ docker run --rm --network none --user 1000:1000 -v "$PWD:/app:ro" -w /app node:2
 mkdir -p dist/release/runtime/{dist/server,scripts,drizzle}
 cp dist/server/index.js dist/release/runtime/dist/server/
 cp package.json dist/release/runtime/
-cp scripts/{serve,account,local-bindings}.mjs dist/release/runtime/scripts/
+cp scripts/{serve,account,local-bindings,media-queue}.mjs dist/release/runtime/scripts/
 cp drizzle/0000_cloud_records.sql dist/release/runtime/drizzle/
 cp deploy/{compose.yaml,nginx.conf} dist/release/
 tar -C dist/release -czf dist/xiaodu-web.tgz runtime compose.yaml nginx.conf
@@ -146,9 +152,9 @@ tar -C dist/release -czf dist/xiaodu-web.tgz runtime compose.yaml nginx.conf
 - 配好创作模型后，每次进入首页或点击“换一组”会调用一次模型，按服务商规则计费。灵感只在当前页面展示，离开首页即丢弃。选中并发送后才会创建作品。
 - 简洁创作里讨论短剧后，说“先做一集”即可沿用刚才的方案。短剧写稿和精简时会核对小都与配角的实际台词。首稿缺少对话时会额外调用一次创作模型修订，仍不合格则保留原作品。需要改写单人稿时，点击“改成双人短剧”即可重新写稿并编排分镜。已有配音或视频的作品会先另存副本，制作中的任务需先完成或停止。
 - 简洁创作中的经营短剧按完整对白分段。旧会话中可点击“用原稿打磨短剧”。系统会核对原稿人物、数字、对白轮次和篇幅，检测到删戏会请求一次补写。若两次都遗漏，且人物能唯一对应演员库，会保留原版对白，分镜需再确认。完整度检查无法代替人工审稿。
-- 短剧最多 60 镜、10 分钟。预计每段不超过 45 秒、10 镜，预估供排演参考，最终时长取决于音视频。HappyWan 按镜头独立提交并计费，点击制作前请确认镜头数量。保持工作台打开，完成后浏览器将原声画面依次合成为一条视频。长短剧合成文件上限为 96 MB，普通上传仍为 40 MB。
+- 短剧最多 60 镜、10 分钟。预计每段不超过 45 秒、10 镜，预估供排演参考，最终时长取决于音视频。HappyWan 按镜头独立提交并计费，点击制作前请确认镜头数量。生成原片时可以离开；合成时请打开作品，由浏览器将原声画面依次合成为一条视频。长短剧合成文件上限为 96 MB，普通上传仍为 40 MB。
 - 口播等定长稿自动修订后仍超长时，可选“继续精简文案”让创作模型再改一次，或保留当前稿并延长至建议时长。延长时长会沿用当前文案整理分镜，不会重新生成文案。建议时长按 5 秒向上取整，最多 45 秒。实际配音仍需通过音频时长校验。
 - 点击成片的“抖音发布包”可编辑标题、简介和话题，分别选择横竖封面的视频帧或本地图片。浏览器打包原视频、两张 JPG、文案和 JSON 后下载，封面与编辑内容不会上传或自动发布。
-- 在创作和最终导出期间保持工作台打开。确认删除会同时停止已完成原片的待导出标记，制作中或本页正在合成时仍需先停止任务。
+- 在文字创作和最终导出期间保持工作台打开。确认删除会同时停止已完成原片的待导出标记，制作中或本页正在合成时仍需先停止任务。
 - 执行 `sudo docker logs --since 30m --timestamps xiaodu-studio-studio-1` 检查服务。创作失败记录只含错误类别和状态标记。遇到 `invalid_scene` 重新选择当前镜头，遇到 `invalid_followup` 编辑原需求后再发送。
 - 登录后访问 `/api/health` 核对运行时和各服务配置。该接口不执行付费生成。

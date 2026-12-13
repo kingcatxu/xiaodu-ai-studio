@@ -538,7 +538,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.1.5',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.1.6',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -551,7 +551,7 @@ export const CloudAPI = (() => {
       const collections = ['projects','actors','assets','topics','knowledge','jobs','reviews','publications','versions','batches'];
       const values = await Promise.all(collections.map(collection => CloudDB.list(env, collection)));
       const state = Object.fromEntries(collections.map((collection,index) => [collection,values[index]]));
-      if(env.XIAODU_STANDALONE===true)state.privateAccount=true;
+      if(env.XIAODU_STANDALONE===true){state.privateAccount=true;state.server_media_queue=env.XIAODU_MEDIA_QUEUE===true;}
       state.projects = await projectListPresentation(env,state.projects.filter(project => !project.deleted_at));
       const requested = url.searchParams.get('project_id');
       state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || null;

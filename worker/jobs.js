@@ -96,15 +96,23 @@ export const CloudJobs = (() => {
     if(overrides) for(const [key,[section,field]] of Object.entries(mappings)) if(env[key]) data[section][field]=String(env[key]);
     return data;
   }
+  const serverMediaQueue=env=>env?.XIAODU_STANDALONE===true&&env.XIAODU_MEDIA_QUEUE===true;
+  function setMediaOwner(env,job){
+    delete job.server_managed;
+    if(!serverMediaQueue(env)||!isBJob(job)||!['voice','video','pipeline'].includes(job.kind))return;
+    if(!job.steps?.some(step=>step.kind==='voice'||step.kind==='video'))return;
+    job.server_managed=true;
+    job.message='服务器已接收制作任务，可离开页面。';
+  }
   function caps(data,env) {
     const status=(section)=>({configured:Boolean(data[section].api_key && data[section].model && data[section].base_url),credentials_configured:Boolean(data[section].api_key),supported:true,model:data[section].model,provider:CloudProviders.detect(data[section].base_url)});
-    return {studio_mode:'happywan_b',hosted:true,runtime:env?.XIAODU_STANDALONE===true?'node':'cloudflare-worker',ffmpeg:false,ffprobe:false,chinese_font:true,browser_export:true,scheduler:false,batch_ai:false,batch_media:false,
+    return {studio_mode:'happywan_b',hosted:true,runtime:env?.XIAODU_STANDALONE===true?'node':'cloudflare-worker',ffmpeg:false,ffprobe:false,chinese_font:true,browser_export:true,scheduler:serverMediaQueue(env),batch_ai:false,batch_media:false,
       llm:status('llm'),tts:{...status('tts'),note:'为完整对白生成参考配音；HappyWan 成片保留模型原生声音。'},video:{...status('video'),supported:false,note:'旧视频引擎已停用；历史已提交任务的查询与下载仍可恢复。'},
       happywan:{...status('happywan'),modes:['audio_track'],max_duration:45,native_audio:true,note:'B 版使用完整对白参考生成原声视频；实际生成成功后才标记验证。'},
       publish:{configured:Boolean(data.publish.webhook_url),supported:false,manual_only:true},
       local:{topics:false,script:false,storyboard:true,render:false,browser_export:true,note:'最终成片通过浏览器逐帧编码；请保持工作台打开。'},
       limits:{upload_bytes:40*1024*1024,duration_seconds:45,dialogue_segments:10},
-      task_execution:'browser_advanced',
+      task_execution:serverMediaQueue(env)?'server_media':'browser_advanced',
     };
   }
   async function capabilities(env) { return caps(await rawSettings(env),env); }
@@ -2277,6 +2285,7 @@ export const CloudJobs = (() => {
     job.message='等待从未完成步骤继续';
     applyScriptChoice(job,job,input);
     const step=job.steps[job.step_index];if(step){step.status='pending';step.message=job.message;}job.status='queued';job.error=null;job.retry_count=(job.retry_count||0)+1;delete job._lease;delete job._lease_until;delete job._external_inflight;delete job.completed_at;
+    setMediaOwner(env,job);
     return savePausedTransition(env,job,previous,project);
   }
   async function savePausedTransition(env,job,previous,project){
@@ -2305,6 +2314,7 @@ export const CloudJobs = (() => {
     const job=CloudDB.stamp({id:uid('job'),project_id:project.id,project_revision:project.revision,kind:source.kind,options:clone(source.options||{}),status:'queued',progress:source.progress||0,message:'已保留已生成产物，从未完成步骤继续制作',error:null,result:null,parent_job_id:source.id,recovery:{source_project_id:source.project_id,source_project_revision:source.project_revision,resumed_step:stepIndex},steps,step_index:stepIndex,phase:'queued',provider_tasks:clone(source.provider_tasks||[]),_draft:recoveredDraft,_media:clone(source._media||{voice:{},video:{}}),_script_responses:clone(source._script_responses||{}),_assets:clone(source._assets||[]),_topics:clone(source._topics||[]),model_usage:clone(source.model_usage||null)});
     if(Object.hasOwn(source,'_performances'))job._performances=clone(source._performances);
     applyScriptChoice(source,job,input);
+    setMediaOwner(env,job);
     const stampedProject=CloudDB.stamp(project),previous=JSON.stringify(original),parent=CloudDB.stamp({...original,recovery_job_id:job.id,recovery_project_id:project.id});
     const claim=env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=? AND EXISTS(SELECT 1 FROM records AS project WHERE project.collection='projects' AND project.id=? AND json_extract(project.payload,'$.deleted_at') IS NULL)").bind(JSON.stringify(parent),parent.updated_at,source.id,previous,source.project_id);
     const insert=(collection,record)=>env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='jobs' AND id=? AND json_extract(payload,'$.recovery_job_id')=?)").bind(collection,record.id,JSON.stringify(record),record.created_at,record.updated_at,source.id,job.id);
@@ -2519,6 +2529,7 @@ export const CloudJobs = (() => {
     const shoot=env.XIAODU_STANDALONE===true&&payload.kind==='video'&&options.generation_scope==='scenes'&&env.XIAODU_SHOOT_PLAN;
     if(shoot&&(!Number.isInteger(shoot.parallel)||shoot.parallel<1||shoot.parallel>10||![0,1].includes(shoot.reaction)||!Number.isInteger(shoot.seconds)||shoot.seconds<2||shoot.seconds>600))fail('拍摄预算参数无效。');
     const job=CloudDB.stamp({...(shoot?{_shoot:clone(shoot)}:{}),id,project_id:project.id,project_revision:project.revision,kind:payload.kind,options,status:asynchronous?'queued':'running',progress:0,message:asynchronous?'任务已保存；保持工作台打开可自动推进':'等待执行',error:null,result:null,created_at:now(),_request_fingerprint:fingerprint,_b_studio:true,...(payload.request_id?{request_id:payload.request_id}:{}),...(asynchronous?{steps:jobSteps(payload.kind,project,options),step_index:0,phase:'queued',_draft:clone(project),_media:{voice:{},video:{}}}:{_lease:uid('inline'),_lease_until:Date.now()+180000,_draft:clone(project)})});
+    setMediaOwner(env,job);
     if(performances!==undefined)job._performances=performances;
     // One D1 statement makes both same-request retries and distinct concurrent clicks safe.
     const inserted=await env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'jobs',?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND CAST(json_extract(payload,'$.revision') AS INTEGER)=? AND json_extract(payload,'$.deleted_at') IS NULL) AND NOT EXISTS(SELECT 1 FROM records WHERE collection='jobs' AND json_extract(payload,'$.project_id')=? AND json_extract(payload,'$.status') IN ('queued','running'))").bind(job.id,JSON.stringify(job),job.created_at,job.updated_at,project.id,project.revision,project.id).run();

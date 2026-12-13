@@ -6,7 +6,7 @@ services:
     working_dir: /app
     init: true
     restart: unless-stopped
-    stop_grace_period: 35s
+    stop_grace_period: 180s
     read_only: true
     security_opt:
       - no-new-privileges:true

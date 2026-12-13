@@ -4,6 +4,7 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {createLocalEnv} from './local-bindings.mjs';
 import {createAccess} from './account.mjs';
+import {startMediaQueue} from './media-queue.mjs';
 import worker from '../dist/server/index.js';
 
 process.umask(0o077);
@@ -13,6 +14,7 @@ if(!isAbsolute(directory||'')||!origin||!origin.startsWith('https://')||new URL(
 const access=await createAccess(directory,origin);
 const env=await createLocalEnv({directory});
 env.XIAODU_STANDALONE=true;
+env.XIAODU_MEDIA_QUEUE=true;
 for(const key of ['XIAODU_ALLOWED_LLM_HOSTS','XIAODU_ALLOWED_MEDIA_HOSTS'])env[key]=process.env[key]||'';
 const pending=new Set();
 const ctx={waitUntil(promise){
@@ -54,7 +56,13 @@ const server=createServer(async(req,res)=>{
     else res.destroy();
   }
 });
-server.listen(3000,'0.0.0.0',()=>console.log('Xiaodu standalone ready'));
-process.once('SIGTERM',()=>server.close(async()=>{
+let stopQueue;
+server.listen(3000,'0.0.0.0',()=>{
+  stopQueue=startMediaQueue({worker,env,origin,ctx});
+  console.log('Xiaodu standalone ready');
+});
+process.once('SIGTERM',async()=>{
+  const closed=new Promise(resolve=>server.close(resolve));
+  await Promise.all([closed,stopQueue?.()]);
   await Promise.allSettled([...pending]);env.DB.close();
-}));
+});
