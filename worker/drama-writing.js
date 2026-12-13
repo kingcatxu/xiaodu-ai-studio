@@ -24,14 +24,15 @@ export const CloudDramaWriting = (() => {
   }
   const {company}=BRAND_PROFILE;
   const businessFocus=[
-    `每个新故事都写客户老板委托外部代理公司子都（${company.name}）经办一件${company.services.join('或')}业务。正文开头就让人听出谁委托子都办什么、眼下哪笔钱或哪项业务会受影响。`,
+    `每个新故事都写客户老板委托外部代理公司子都（${company.name}）经办一件${company.services.join('或')}业务。开场几句自然听出老板委托子都办什么、耽误这一步会怎样，无需报全名或念委托书。`,
     '冲突来自客户的诉求与真实业务情况。不要写成企业内部员工纠纷、老板与自家财务吵架或机关与企业对峙。行业未定时结合前文换业务，例如跨境电商结算、工厂退货、装修工程开票、科技公司迁址。别默认餐饮。',
     '演出子都受托后亲手核查或办理的关键一步。具体到哪份材料的哪一处、能证明什么、还有什么待核实。让老板据此改变决定，看到子都如何厘清差额、挽回损失或处理风险，同行能照做一步。删掉子都的工作仍能解决，就重写。',
     '遇到违法要求，子都明确拒绝，说明原因，当场给出并推进合规替代方案。不要硬加违法情节。税务部门或市场监管部门的核实只作事件起因，交代具体疑点，不当主角。疑点不等于违法，不编造执法或政策结论，顾问不能替机关拍板。',
-    '用子都简称自然交代关系，不念广告，不冒充真实案例，不保证节税、免责、办成或获客。'
+    '不用每句称呼对方，不念广告，不冒充真实案例，不保证节税、免责、办成或获客。'
   ].join('');
+  const sceneLogic='让老板的原判断有道理，写一个他急着这么办的生活细节。顾问先有疑问，查到线索才敢改口。谁何时知道什么、钱和物在谁手里，前后都对得上。';
   const clientPair='默认由客户老板与小都同框，小都代表子都，担任客户聘请的外部顾问。按用户选角可由陈姐饰演子都派来的会计，不能写成客户自己的员工。';
-  const discussionRule='仅在讨论新经营故事方案时采用以下方向，不改现稿，不安排制作。'+businessFocus+clientPair;
+  const discussionRule='仅在讨论新经营故事方案时采用以下方向，不改现稿，不安排制作。'+businessFocus+clientPair+sceneLogic;
   // Apply to per-request snapshots only. The actor library, existing dialogue
   // and explicit cast choices keep their original roles and speaker IDs.
   function assignAgencyRoles(actors){
@@ -58,22 +59,23 @@ export const CloudDramaWriting = (() => {
   // writing passes the same scene logic, without recasting a supplied draft.
   function storyRule({original=false,solo=false,series}={}){
     const opening='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。';
-    if(original)return opening+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，不加总结者。';
+    if(original)return opening+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，保留人物各自的说话习惯、停顿与改口，不加总结者。';
     if(solo)return opening+businessFocus+'只让指定的单人演出。用委托消息、材料和办事结果表现另一方的存在，不加第二个声音或人物。';
     const ending=series?.id==='choice'?'摆明两种选择各要付的代价，用开场物件回扣，停在动手做决定的一刻。'
       :CloudStoryCraft.dualEnding(series)?'两条路分别演清谁做了什么、谁付出什么代价，结尾用同一个开场细节对照两种结果。'
       :'让老板当场纠正一个决定或承担代价。拍到子都实际交付了什么、客户处境变在哪，最后一句或一个动作回扣开场。';
     return opening+businessFocus+
       '新写经营短剧默认固定两位当事人，在同一地点演清一件事。'+clientPair+
-      '第一句让人听出当下的损失或两难。抓住老板原话反问。让开场已有的可见凭据动摇原判断，把关键差别说出口，关掉画面也能听懂。'+ending+
-      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只学接话与回扣，不照搬行业或数字。「八万尾款又给卡了！托你们子都查的那张票，开了没？」「采购说没开，还是没收到？」（小都接过送货单底联）「没收到。有区别吗？」（调出开票记录）「同一单，抬头、金额全对。你看收件邮箱。」「采购上月就换了！」（小都指向原票）「核准新地址，把原票发过去。」（老板重发）「催了三个来回，差点一单开两遍。」');
+      '第一句从正要做的事切入。允许打断、反问、嘴硬或说到一半自己停住，不轮流提问讲课。'+sceneLogic+
+      '让开场的可见凭据动摇原判断，把关键差别说出口，关掉画面也听得懂。'+ending+
+      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只借停顿和改口。老板催「再开一张」。顾问把底联翻过来。老板瞥一眼，来回按了两次笔帽，「等会儿……我给你的，好像还是老邮箱。」换行业要换情境。');
   }
   function configure(payload,original){
     // The legacy single-clip targets would otherwise contradict the assignment.
     for(const key of ['shot_count','speech_budget','target_duration_seconds'])delete payload[key];
     payload.drama_production={multipart:true,max_lines:60,part_max_seconds:45,part_max_shots:10,one_continuous_story:true};
     const solo=payload.casting_mode==='manual'&&payload.actors?.length===1;
-    const instructions='时长由实际对白决定，系统会自动分段再合成一条成片。单段限制只约束制作，不限制全剧。不要把对白缩成结论、口号或提纲。'+(solo?'用单人行动推进。':'让当事人在同一画面互动，给动作和反应留时间。')+'保留动机、争执、证据、算账的过程和人物自己作出的决定。每句按自然呼吸分行，角色 ID 加冒号，导演动作只写在镜头说明。每镜只写一个可见动作和人物反应，跨镜保持位置、道具与情绪。';
+    const instructions='时长由实际对白决定，系统会自动分段再合成一条成片。单段限制只约束制作，不限制全剧。不要把对白缩成结论、口号或提纲。'+(solo?'用单人行动推进。':'让当事人在同一画面互动，给动作和反应留时间。')+'保留动机、争执、证据、算账的过程和人物自己作出的决定。';
     payload.requirements=[instructions,payload.craft_policy.direction,payload.conversion_requirements].filter(Boolean).join(' ');
     payload.task+=' '+instructions;
     if(payload.series_context?.series){
@@ -140,11 +142,11 @@ export const CloudDramaWriting = (() => {
     ].filter(Boolean).join('\n');
     payload.requirements=(solo?'单人演出。':'在同一画面互动。')+'开场、结尾都在 body 内。每行只说一个人的台词，按自然气口分行，不念导演说明或固定栏目口号。只用演员库 ID，首尾呼应，按剧情分段合成。';
     payload.writing_guide={
-      hook:'前 3 秒让人听懂眼前要失去什么。标题点出两难，不虚构热点、真人数据或处罚。',
-      conflict:'每句接上一句的疑点或动作，推进一次攻防。让观众看见凭据怎样改变判断。涉及算账，说清数字、单位、期限和谁承担差额，不靠观众辨认小字。',
-      payoff:series?.id==='choice'?'回扣本集困境，两种代价都已摆明，停在选择的一刻。':'按本集设定兑现开场。镜头拍到选择如何改变处境，别用“以后注意”或老师总结带过。',
-      acting:'action 写说话人一个可见的脸部或手部变化。interaction 用听者姓名开头，写听见哪个词才做出的无声反应，下一句从这个反应接起。单人镜写视线落点。情绪峰值前给半拍换气，道具归属与视线接上前镜。',
-      voice:'按各人 acting 和 performance 区分语气。emotion 取枚举，intensity 用 1–5 整数，日常 1–2，转折 3，峰值 4–5 后回落。motivation 写眼下想争取或隐瞒什么，不用情绪标签代替动作。'
+      hook:'前 3 秒给个没做完的动作，听出卡在哪里。标题不虚构热点、真人数据或处罚。',
+      conflict:'先见疑点，再试着验证。让观众能跟着算清同一批次的金额和单位。前因要演在戏里，不能只写在 because。交了申请、改了单子、收到钱各有时间，不能一秒全办完。',
+      payoff:series?.id==='choice'?'回扣本集困境，两种代价都已摆明，停在选择的一刻。':'用开场那个动作的变化拍出结果。未办完就演眼下能做的一步。收在人物反应上，别再念一遍道理。',
+      acting:solo?'action 写一次具体动作。interaction 写视线落点与无声反应。动作从上镜的末态接起，保留情绪回落。':'action 只写一个动作。interaction 写听者何时才有无声反应。接着上镜手势、物件、视线演。机位先交代关系，关键处才推近，换人接话不切景。',
+      voice:solo?'按 acting 和 performance 写语气。motivation 写眼下要办成的事。允许改口、迟疑，别把解释说成报告。':'按 acting 和 performance 区分语气。motivation 写此刻想争取或掩饰什么。话和动作可相反，口头说不急，手却在看表。删去说给观众听的套话。'
     };
     // A long draft can also appear as the last assistant turn. Drop only
     // identical copies; the adopted original and other turns stay verbatim.
@@ -180,12 +182,35 @@ export const CloudDramaWriting = (() => {
     const plan=CloudDrama.plan(pieces);
     if(pieces.length!==lines.length){
       const map=new Map(),directions=script.scene_directions;
+      // A split is a production limit, not another physical event. Keep the
+      // listener's reaction on the cue word if the director specified one.
+      const reactionAt=new Map();
+      for(const [index,piece] of pieces.entries()){
+        const line=piece.original_line;
+        if(reactionAt.has(line))continue;
+        const cue=directions[line-1]?.interaction?.match(/[「“‘"]([^」”’"\n]+)[」”’"]/u)?.[1];
+        if(cue&&piece.text.includes(cue))reactionAt.set(line,index);
+      }
       script.body=pieces.map(({speaker,text})=>speaker+'：'+text).join('\n');
       script.scene_directions=pieces.map(({original_line},i)=>{
         const first=!map.has(original_line);
         if(first)map.set(original_line,i+1);
         const item={...directions[original_line-1],line:i+1};
-        if(!first){item.scene_cut=false;delete item.story_beat;item.continuity='同一人物接着说，承接上一镜的动作和道具状态。';}
+        const reaction=reactionAt.get(original_line)??(map.get(original_line)-1);
+        if(i!==reaction){
+          item.interaction=item.visible_actor_ids?.length>1
+            ?i<reaction?'听者安静看着说话者，先不抢反应':'听者保留上一拍的神情，等这句话说完'
+            :'视线沿上镜落点停留，随呼吸自然变化';
+        }
+        if(!first){
+          item.scene_cut=false;
+          delete item.story_beat;
+          item.beat='接完上句话';
+          item.effect_hint=item.setup=item.payoff='';
+          item.action='保持上镜结束时的手势和物件位置，顺着同一口气把话说下去';
+          item.camera='沿用上一镜落幅，机位和景别稳定';
+          item.continuity='同一人物接着说，不重做已完成的动作，不重启镜头运动。';
+        }
         if(item.story_beat)item.story_beat={...item.story_beat,line:i+1};
         return item;
       });

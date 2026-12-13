@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CloudEffects} from '../worker/effects.js';
+import {CloudStoryCraft} from '../worker/story-craft.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
@@ -20,6 +21,25 @@ test('ordinary dialogue retains the full composition without automatic zooms, la
   assert(!events.some(e=>['outfit','portal','clone','voice_character','reverse','whoosh'].includes(e.kind)));
   assert.equal(p.settings.effects_plan.timing,'script_estimate');
   assert.equal(p.settings.effects_plan.version,2);assert.equal(p.settings.effects_plan.presentation_version,3);
+});
+
+test('expressions and real desk props do not trigger beauty filters, transitions or typography',()=>{
+  const p=project('story'),scene=p.scenes[0];
+  const d=scene.direction={setting:'子都财税咨询室',action:'老板瞪大眼睛，手掌盖住红章，看着电脑上催款弹窗',
+    camera:'平视双人中景',continuity:'承接上一次柔光过渡后的位置',visible_actor_ids:['owner','xiaodu']};
+  const cached=CloudStoryCraft.directionPrompt(d);
+  const custom='导演要求：玻璃里的暖光保留。';
+  for(const prefix of [cached,[d.setting,d.action,d.camera,cached].join('。')]){
+    scene.prompt=prefix+'\n'+custom;
+    assert.equal(CloudEffects.visualNote(scene),custom);
+    assert.deepEqual(CloudEffects.plan(p).scenes[0].effects.map(effect=>effect.kind),['color_grade']);
+  }
+  scene.prompt=custom;
+  assert.equal(CloudEffects.visualNote(scene),custom);
+  scene.direction.effect_hint='遮挡转场，搜索框显示「对照回单」';
+  const effects=CloudEffects.plan(p).scenes[0].effects;
+  assert.ok(effects.some(e=>e.kind==='occlusion'));
+  assert.ok(effects.some(e=>e.kind==='search_box'&&e.text==='对照回单'));
 });
 
 test('explicit scene actions become model directions; concrete packaging remains separate',()=>{

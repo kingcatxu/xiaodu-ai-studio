@@ -7,6 +7,7 @@ const clone = value=>JSON.parse(JSON.stringify(value));
 const uid = prefix=>`${prefix}_${crypto.randomUUID().replace(/-/g,'').slice(0,12)}`;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,Number(n)||0));
 const icons={
+ outcomes:'M4 3v17h17M9 16v-5m5 5V6m5 10V9',
  account:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
  logout:'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11m-5-5 5 5-5 5',
  plus:'M12 5v14M5 12h14',minus:'M5 12h14',close:'m6 6 12 12M6 18 18 6',more:'M5 12h.01M12 12h.01M19 12h.01',pin:'m15 3 6 6-3 1-4 4v4l-2 2-3-5-5-3 2-2h4l4-4 1-3ZM9 15l-6 6','quote':'M10 11H5V8a3 3 0 0 1 3-3M19 11h-5V8a3 3 0 0 1 3-3M5 11h5v7H5zM14 11h5v7h-5z','chevron-down':'m6 9 6 6 6-6',
@@ -983,7 +984,7 @@ function closeHistoryMenu({focus=true}={}){
 function openHistoryMenu(id,{x,y,anchor}={}){
   const project=state.projects.find(item=>item.id===id&&!item.deleted_at);if(!project)return;
   closeChatQuoteMenu();closeHistoryMenu({focus:false});const menu=$('#conversationMenu');if(!menu)return;
-  state.historyMenu={id,anchor};menu.innerHTML=`<span class="conversation-menu-title">${esc(conversationTitle(project))}</span><button role="menuitem" data-action="history-pin" data-id="${esc(id)}">${icon('pin')}<span>${project.pinned_at?'取消置顶':'置顶'}</span></button><button role="menuitem" data-action="history-rename" data-id="${esc(id)}">${icon('edit')}<span>修改标题</span></button><div class="conversation-menu-divider"></div><button role="menuitem" class="is-danger" data-action="history-delete" data-id="${esc(id)}">${icon('trash')}<span>删除对话</span></button>`;
+  state.historyMenu={id,anchor};menu.innerHTML=`<span class="conversation-menu-title">${esc(conversationTitle(project))}</span><button role="menuitem" data-action="history-pin" data-id="${esc(id)}">${icon('pin')}<span>${project.pinned_at?'取消置顶':'置顶'}</span></button><button role="menuitem" data-action="history-rename" data-id="${esc(id)}">${icon('edit')}<span>修改标题</span></button><button role="menuitem" data-action="project-outcomes" data-id="${esc(id)}">${icon('outcomes')}<span>作品复盘</span></button><div class="conversation-menu-divider"></div><button role="menuitem" class="is-danger" data-action="history-delete" data-id="${esc(id)}">${icon('trash')}<span>删除对话</span></button>`;
   menu.hidden=false;const rect=anchor?.getBoundingClientRect?.(),width=window.innerWidth||1280,height=window.innerHeight||900;
   const measured=menu.getBoundingClientRect?.()||{width:208,height:190};menu.style.left=`${clamp(Number.isFinite(x)?x:rect?.right||20,8,Math.max(8,width-(measured.width||208)-8))}px`;menu.style.top=`${clamp(Number.isFinite(y)?y:rect?.bottom||80,8,Math.max(8,height-(measured.height||190)-8))}px`;
   $$('.history-more').forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.id===id)));menu.querySelector('button')?.focus();
@@ -1397,6 +1398,7 @@ case 'new-project':case 'go-home':return goHome();
 case 'history-menu':if(state.historyMenu?.id===id)return closeHistoryMenu();return openHistoryMenu(id,{anchor:button});
 case 'history-pin':closeHistoryMenu({focus:false});return toggleConversationPin(id);
 case 'history-rename':return showConversationRename(id);
+case 'project-outcomes':closeHistoryMenu({focus:false});return openProjectOutcomes(id);
 case 'history-delete':closeHistoryMenu({focus:false});return deleteConversation(id);
 case 'history-rename-cancel':$('#conversationRenameDialog').close();state.historyRenameId=null;return;
 case 'toggle-history':return toggleHistory();
@@ -1460,6 +1462,7 @@ case 'refresh-jobs':return refreshState(!state.dirty);
 }}
 async function handleSubmit(form){const fd=new FormData(form),value=k=>String(fd.get(k)||'');switch(form.getAttribute('id')){
 case 'seriesForm':return saveSeriesForm(form,value);
+case 'outcomesForm':return saveProjectOutcomes(form);
 case 'actingForm':return saveActingForm(form,value);
 case 'accountForm':return updateAccount('password',fd);
 case 'simpleChatForm':return sendChatMessage();
@@ -2153,7 +2156,7 @@ async function handleSimpleAction(action,button){
       state.chatDrafts[projectId]=String(job.options?.user_message||'');
       if(input)input.value=state.chatDrafts[projectId];
     }
-    if(state.project.scenes?.length&&(job.options?.target?.type==='scene'||/镜头/.test(job.error||'')))state.chatResultView='scenes';
+    if(state.project.scenes?.length&&job.options?.target?.type==='scene')state.chatResultView='scenes';
     refreshChatFragments();$('#simpleChatInput')?.focus();return true;
   }
   if(action==='creative-remove-reference'){if(state.homeSending)return true;if(state.view==='home')state.homeReferences=state.homeReferences.filter(value=>value!==id);else state.chatReferences[state.project.id]=(state.chatReferences[state.project.id]||[]).filter(value=>value!==id);refreshChatFragments();return true;}
@@ -2310,17 +2313,18 @@ function chatAssistantMarkup(job){
     text=busy?`<p>正在准备声音和画面。完成后会继续合成视频。</p><div class="chat-job-progress"><div class="progress" role="progressbar" aria-label="制作进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><span style="width:${progress}%"></span></div><span>${progress}%</span></div>`:saved?'<p>画面已经生成，可以在右侧继续合成或查看视频。</p>':'';
   }
   if(failed||job.status==='cancelled'){
-    const raw=String(job.error||''),revise=job.kind==='creative'&&job.creative_requires_revision===true;
+    const recoverDraft=failed&&job.kind==='creative'&&job.saved_rewrite_available===true&&job.project_revision===state.project?.revision;
+    const raw=String(job.error||''),revise=!recoverDraft&&job.kind==='creative'&&job.creative_requires_revision===true;
     const restore=job.kind==='script'&&job.restore_original_available===true;
     const cached=restore||!revise&&['script','creative'].includes(job.kind)&&job.text_response_saved===true;
-    const sceneProblem=job.options?.target?.type==='scene'||/镜头/.test(raw);
-    const message=revise
-      ?sceneProblem?(state.project?.scenes?.length?'原作品未改动。请重新选择要修改的镜头，再发送需求。':'当前还没有镜头。请先说明选题或文案需求，再安排画面。'):'这次创作指令无法执行，原作品未改动。请调整需求后再发送。'
+    const sceneProblem=job.options?.target?.type==='scene'&&/不存在|未匹配|顺序已经变化|已经更新|重新选择/.test(raw);
+    const message=recoverDraft?'已保留完整改稿。可以直接找回，不覆盖原分镜，也不重复请求模型。':revise
+      ?sceneProblem?(state.project?.scenes?.length?'原作品未改动。请重新选择要修改的镜头，再发送需求。':'当前还没有镜头。请先说明选题或文案需求，再安排画面。'):/镜头修改包含不支持|剪辑时长写进/.test(raw)?'模型返回的镜头参数无法应用，原作品未改动。可以保留原需求重新编辑。':'这次创作指令无法执行，原作品未改动。请调整需求后再发送。'
       :restore?'已找到完整短剧原稿，可以按原对白继续安排分镜，不会重复请求模型。'
       :cached?(job.kind==='creative'?'已保留本次创作回复，可以继续处理。':'文案已经收到，可以继续整理，不需要重新写一稿。')
       :/scene_cut/.test(raw)?'上次文案在整理画面时没完成。现在可以重新生成。':failed&&/额度|余额|欠费|配置|连接|密钥|权限|资料|官方|超时|网络|限流/.test(raw)?raw:failed?'这次制作没有完成，已有内容保留。':'已暂停，已有内容保留。';
     const rewrite=job.kind==='script'&&!cached;
-    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${revise?'creative-revise':rewrite?'chat-send':'simple-retry'}"${rewrite?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${revise?'编辑需求':restore?'用原稿继续':cached?'继续整理':rewrite?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
+    tail+=`<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small" data-action="${revise?'creative-revise':rewrite?'chat-send':'simple-retry'}"${rewrite?' data-message="重新写一稿"':` data-id="${esc(job.id)}"`}>${recoverDraft?'找回完整改稿':revise?'编辑需求':restore?'用原稿继续':cached?'继续整理':rewrite?'重新写一稿':'继续制作'}</button>${raw?`<details><summary>查看原因</summary><p>${esc(raw)}</p></details>`:''}</div>`;
   }
   return text||tail?`${text}<div data-chat-tail="${esc(job.id)}">${tail}</div>`:'<p>这次制作记录已保存。</p>';
 }
@@ -2407,7 +2411,7 @@ function chatResultMarkup(){
   const view=state.chatResultView||(out?'video':'script'),ready=currentTimelineReady(),active=activeProduction();
   let content='';
   if(view==='scenes')content=creativeSceneMarkup();
-  else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?'生成进展会实时出现在对话中。':'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`<button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
+  else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?'生成进展会实时出现在对话中。':'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`<button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
   else if(showLive)content=`<article class="creative-document"><span class="chat-draft-label" role="status">${job.status==='completed'?'正在显示已保存文案':'正在写入草稿 · 完成后保存'}</span><h3 data-canvas-chat-title="${esc(job.id)}"${presentation.title?'':' hidden'}>${esc(presentation.title)}</h3><div class="chat-stream-copy canvas-stream-copy" data-canvas-chat-body="${esc(job.id)}" aria-live="off">${esc(presentation.body)}</div></article>`;
   else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':job?.script_recovery?'待确认时长':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:'<span class="chat-saved-label">已保存 · 可继续修改</span>'}${job?.script_recovery||job?.drama_requires_rewrite?chatBodyMarkup(body,title):creativeScriptMarkup(body,title,isDraft||syncing?null:dramaPlan())}${isDraft?originalDramaButton(originalDramaForScript(job))||dramaRewriteButton(job):''}`:continuationIntro(p)||`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>文案、人物与画面，会在这里逐渐成形。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions wrap"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<button class="btn primary" data-action="${dramaPlan()?'simple-video':'chat-send'}" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button></div>`:''}</article>`;
   return `<div class="creative-canvas-toolbar"><div class="chat-result-tabs" role="group" aria-label="作品内容"><button data-action="chat-result" data-id="script" aria-pressed="${view==='script'}">${icon('script')} 文案</button><button data-action="chat-result" data-id="scenes" aria-pressed="${view==='scenes'}">${icon('layout')} 画面${p.scenes?.length?`<span>${p.scenes.length}</span>`:''}</button><button data-action="chat-result" data-id="video" aria-pressed="${view==='video'}">${icon('play')} 成片</button></div><div class="row"><button class="icon-btn creative-canvas-toggle" data-action="creative-canvas-toggle" aria-label="${state.chatCanvasExpanded?'收起画布':'展开画布'}" title="${state.chatCanvasExpanded?'收起画布':'展开画布'}" aria-pressed="${Boolean(state.chatCanvasExpanded)}">${icon(state.chatCanvasExpanded?'panel':'expand')}</button><button class="icon-btn" data-action="creative-versions" title="版本记录" aria-label="查看作品版本">${icon('history')}</button></div></div><div class="creative-canvas-content">${content}</div><div class="creative-canvas-status"><span>${esc(p.format||'口播')} · ${storyTiming(p)}</span><span>${syncing?'保存同步中':`版本 ${Number(p.revision||1)}`}</span></div>`;
@@ -2415,6 +2419,65 @@ function chatResultMarkup(){
 function chatQuickActionsMarkup(active=activeProduction(),hasDraft=simpleScriptLines().length>0){active=active||pendingScriptSync();return hasDraft?`<button type="button" data-action="chat-fill" data-message="文案再口语一点，像和小老板面对面聊天。"${active?' disabled':''}>更口语</button><button type="button" data-action="chat-fill" data-message="第二个镜头让两个人同框，动作自然一点。"${active?' disabled':''}>改画面</button><button type="button" data-action="chat-fill" data-message="字幕小一点，放下面，画面干净一些。"${active?' disabled':''}>调字幕</button>`:`<button type="button" data-action="chat-send" data-message="帮我想 3 个适合财税账号起号的选题"${active?' disabled':''}>帮我想选题</button><button type="button" data-action="chat-example">试试一个想法</button>`;}
 function chatSubmitMarkup(active=activeProduction()){if(state.browserExport)return `<button class="btn small creative-stop" type="button" data-action="cancel-browser-export">${icon('stop')} 停止合成</button>`;return active?`<button class="btn small creative-stop" type="button" data-action="cancel-job" data-id="${esc(active.id)}">${icon('stop')} 停止</button>`:`<button class="btn primary chat-send" type="submit"${state.chatSending||state.chatUploadBusy||pendingScriptSync()?' disabled':''}>${pendingScriptSync()?'同步中':state.chatSending?'发送中':'发送'}</button>`;}
 // Series choices are explicit. Browsing the catalogue or starting a sequel never queues a job.
+const outcomeFields=[['views','累计播放'],['inquiries','有效咨询'],['appointments','预约'],['contracts','签约']];
+function outcomeRate(total,views){
+  if(!views)return '无';
+  const rate=total*1000/views;
+  return rate>0&&rate<.01?'<0.01':rate.toFixed(2);
+}
+function outcomeInputs(form){
+  const values={};
+  for(const [field] of outcomeFields){
+    const raw=$('input[name="'+field+'"]',form).value.trim();
+    if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))return null;
+    values[field]=Number(raw);
+  }
+  return values;
+}
+function compareOutcomes(others){
+  const projects=new Map(state.projects.filter(p=>!p.deleted_at).map(p=>[p.id,conversationTitle(p)]));
+  const rows=others.filter(item=>projects.has(item.project_id));
+  if(!rows.length)return '';
+  return `<details class="outcome-compare"><summary>其他作品的每千次播放表现（${rows.length}）</summary>
+    <div><table><thead><tr><th scope="col">作品</th><th scope="col">累计播放</th><th scope="col">有效咨询</th><th scope="col">预约</th><th scope="col">签约</th></tr></thead>
+    <tbody>${rows.map(row=>`<tr><th scope="row">${esc(projects.get(row.project_id))}</th><td>${esc(row.views)}</td>${outcomeFields.slice(1).map(([key])=>`<td>${esc(outcomeRate(row[key],row.views))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+async function openProjectOutcomes(id){
+  const project=state.projects.find(p=>p.id===id&&!p.deleted_at);
+  if(!project||state.deletedProjectIds.has(id))throw new Error('作品已删除，请先恢复。');
+  if(state.browserExport)throw new Error('请等待导出结束再打开作品复盘。');
+  const epoch=state.dataEpoch,view=state.view;
+  const report=await api('/projects/'+encodeURIComponent(id)+'/outcomes');
+  if(epoch!==state.dataEpoch||view!==state.view||state.dialogView||state.deletedProjectIds.has(id)||state.browserExport)return;
+  if(report.project_id!==id)throw new Error('复盘数据与作品不符，请重新打开。');
+  const body=`<form id="outcomesForm" data-id="${esc(id)}" data-version="${esc(report.version)}">
+    <h3>${esc(conversationTitle(project))}</h3>
+    <div class="outcome-inputs">${outcomeFields.map(([key,label])=>`<label class="field">${label}<input name="${key}" value="${esc(report[key])}" inputmode="numeric" pattern="[0-9]+" maxlength="16" autocomplete="off" required></label>`).join('')}</div>
+    <section class="outcome-summary" aria-live="polite"><h4>每千次播放带来</h4>
+      <div>${outcomeFields.slice(1).map(([key,label])=>`<span>${label}<output data-rate="${key}"></output></span>`).join('')}</div>
+    </section>
+    <p class="hint">填这部作品发布以来的累计数。有效咨询按有明确委托需求的客户去重。</p>
+    ${compareOutcomes(report.others)}
+  </form>`;
+  showDialog('作品复盘',body,'<button class="btn" data-action="close-dialog">取消</button><button class="btn primary" form="outcomesForm" type="submit">保存复盘</button>',{view:'outcomes',iconName:'outcomes',width:680});
+  const form=$('#outcomesForm');
+  form.oninput=()=>{
+    const totals=outcomeInputs(form);
+    for(const output of $$('[data-rate]',form))output.textContent=totals?outcomeRate(totals[output.dataset.rate],totals.views):'—';
+  };
+  form.oninput();
+}
+async function saveProjectOutcomes(form){
+  if(state.dialogView!=='outcomes'||form!==$('#outcomesForm'))return;
+  const id=form.dataset.id,totals=outcomeInputs(form);
+  if(!totals)throw new Error('四项数字都需要填写零或正整数。');
+  const inputs=$$('input',form);
+  inputs.forEach(input=>input.disabled=true);
+  try{
+    await api('/projects/'+encodeURIComponent(id)+'/outcomes',{method:'PATCH',data:{...totals,expected_version:Number(form.dataset.version)}});
+    if(form===$('#outcomesForm')&&state.dialogView==='outcomes'){await closeDialog(true);toast('已保存作品复盘');}
+  }finally{inputs.forEach(input=>input.disabled=false);}
+}
 function seriesFor(id){return state.series_catalog?.find(s=>s.id===id);}
 function seriesBranch(info){return info?.branch==='A'?'结局甲':info?.branch==='B'?'结局乙':'';}
 function episodeTag(p){

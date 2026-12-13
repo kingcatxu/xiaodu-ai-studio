@@ -1,3 +1,4 @@
+import { CloudDrama } from './drama.js';
 // Recover only a complete top-level string, never guessed delimiters, inner
 // objects, hidden reasoning or an incomplete utterance. No project mutation here.
 export function closedDialogue(input){
@@ -25,9 +26,12 @@ export function stageOriginal(original,lines){
   const title=original.match(/《([^》\r\n]{1,100})》/)?.[1]||'短剧原稿';
   const cues=[...original.matchAll(/^[ \t]*[^：:\n]{1,36}[：:][ \t]*[（(]([^）)\n]{1,110})[）)][ \t]*([^\r\n]{2,})/gmu)];
   const order=[...new Set(lines.map(x=>x.speaker))];
+  const paragraphs=CloudDrama.stageParagraphs(original).cues;
+  const spoken=paragraphs.length?CloudDrama.parse(original):[];
   const scene_directions=lines.map(({speaker,text},i)=>{
     const other=[lines[i-1],lines[i+1],...lines].find(x=>x&&x.speaker!==speaker);
-    const action=cues.find(m=>text.startsWith(m[2].trim().slice(0,10)))?.[1];
+    const cueIndex=paragraphs.findIndex(c=>c.words===text&&c.speaker===spoken[i]?.speaker);
+    const action=cueIndex>=0?paragraphs.splice(cueIndex,1)[0].action:cues.find(m=>text.startsWith(m[2].trim().slice(0,10)))?.[1];
     const question=/[?？]/.test(text);
     const focus=(text.match(/[\d一二三四五六七八九十百千万亿两]{2,}[年月日号箱笔块元单]?/u)||text.match(/[“「]([^”」]+)[”」]/u))?.[0]||text.split(/[。？！，、；]/u).find(s=>s.length>=3)?.slice(-10);
     return {line:i+1,actor_id:speaker,visible_actor_ids:other?order.filter(id=>id===speaker||id===other.speaker):[speaker],setting,

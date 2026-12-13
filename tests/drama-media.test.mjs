@@ -10,6 +10,7 @@ import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
 import {CloudBranding} from '../worker/branding.js';
 import {CloudDrama} from '../worker/drama.js';
+import {CloudStoryCraft} from '../worker/story-craft.js';
 
 async function fixture(t,count=12,duration=4.5){
   const directory=await mkdtemp(join(tmpdir(),'drama-media-'));
@@ -104,6 +105,38 @@ test('a long drama survives delegated review, real duration checks, per-shot sub
   assert.equal(speech.length,12);
   assert.equal(shots.length,13);
   assert.deepEqual((await read()).scenes.slice(0,-1),out.scenes.slice(0,-1));
+});
+
+test('a second-shot retake uses the real frame, current action once and no disabled effects',async t=>{
+  const {env,call,drive,project,approve,speech,shots}=await fixture(t,3);
+  const target=project.scenes[1],d=target.direction;
+  project.width=1280;project.height=720;
+  project.settings.effects_style='off';
+  target.title='镜头 02 · 小都';
+  Object.assign(d,{camera:'平视双人中景',blocking:'owner在左，xiaodu在右',
+    action:'小都把两张银行回单摊在桌面上',interaction:'店主的笑容慢慢收住',effect_hint:'转场使用传送门'});
+  project.script.story_design={beats:[{line:2,role:'turn',action:d.action,change:'店主发现重复扣款',because:'两张回单号码相同'}]};
+  // A pre-upgrade edit repeated three cues before the formatted direction.
+  target.prompt=[d.setting,d.action,d.camera,CloudStoryCraft.directionPrompt(d)].join('。')+'\n导演要求：柜台边保留一盏暖色台灯。';
+  await CloudDB.put(env,'projects',project);
+  await approve();
+  const done=await drive(await call('jobs',{project_id:project.id,kind:'video',expected_revision:project.revision,
+    options:{generation_scope:'scenes',scene_ids:[target.id]}}));
+  assert.equal(done.status,'completed',done.error);
+  assert.equal(shots.length,1);
+  assert.deepEqual(speech,[[target.actor_id,target.text]]);
+  const [{prompt,duration,ratio}]=shots;
+  assert.equal(duration,5);assert.equal(ratio,'16:9');
+  for(const once of [d.action,d.camera,'柜台边保留一盏暖色台灯',target.text])
+    assert.equal(prompt.split(once).length,2,once);
+  assert.match(prompt,/镜头 02 · 小都/);
+  assert.match(prompt,/横屏 16:9/);
+  assert.match(prompt,/@图1中的店主在左，@图2中的小都在右/);
+  assert.match(prompt,/关键细节出现以后.*听者神态/);
+  assert.match(prompt,/不靠读屏或纸面小字/);
+  assert.doesNotMatch(prompt,/竖屏 9:16|传送门|owner|xiaodu|镜头 01 ·/);
+  assert.ok(!prompt.includes(project.scenes[0].text));
+  assert.ok(!prompt.includes(project.scenes[2].text));
 });
 
 test('five 45-second parts fit a single editable timeline, including all dialogue and native audio',async t=>{

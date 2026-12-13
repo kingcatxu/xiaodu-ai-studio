@@ -123,6 +123,40 @@ test('a visible listener cannot inherit the speaking role, unwanted dialogue or 
   assert.doesNotMatch(third.reaction,/接过核销单|小都从/);
 });
 
+test('business owners and the external advisor keep their own roles and hands in a shared shot',()=>{
+  for(const client of ['operatorLan','founderZhe','engineerLin']){
+    for(const advisor of ['xiaodu','accountantChen']){
+      const pair=[client,advisor];
+      const [one,two]=plan([
+        shot(advisor,'这两张单据一起对。',{action:'老板一愣，顾问把两张回单摊开。'},pair),
+        shot(client,'我先找出收据。',{action:'老板收回左手，顾问合上合同夹。'},pair)
+      ]);
+      assert.equal(one.emotion,'平静');
+      assert.match(one.action,/目光随指定动作/);
+      assert.match(one.reaction,/一愣/);
+      assert.match(two.reaction,/合上合同夹/);
+      assert.doesNotMatch(two.reaction,/收回左手/);
+    }
+  }
+  assert.equal(performance.frameCue({visible_actor_ids:['xiaodu']},'看回单'), '');
+});
+
+test('a change of heart can happen while listening and resets at a branch or a cut',()=>{
+  const pair=['founderZhe','xiaodu'];
+  const setup=shot(pair[0],'太过分了！',{emotion:'愤怒',intensity:4},pair);
+  const reveal=shot(pair[1],'两次催款的合同号一样。',{interaction:'老板松了一口气，把手机放下'},pair);
+  const pickup=shot(pair[0],'我再核一次。',{},pair);
+  const beats=plan([setup,reveal,pickup]);
+  assert.equal(beats[1].emotion,'平静');
+  assert.equal(beats[2].emotion,'释然');
+  assert.match(beats[2].prompt,/接住听话时的释然/);
+  const directed=plan([setup,reveal,{...pickup,direction:{emotion:'坚定',intensity:4}}])[2];
+  assert.equal(directed.emotion,'坚定');
+  assert.equal(directed.intensity,4);
+  for(const direction of [{scene_cut:true},{story_beat:{role:'bridge'}}])
+    assert.deepEqual(plan([setup,reveal,{...pickup,direction}])[2],plan([pickup])[0]);
+});
+
 test('a reaction lingers briefly, repeated gestures change and a cut resets continuity',()=>{
   const setup=shot('chefZhou','凭什么！',{intensity:4},['chefZhou','xiaodu']);
   const next=shot('chefZhou','我再核一次。',{},setup.visible_actor_ids);

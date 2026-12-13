@@ -16,6 +16,96 @@ const invented={type:'scene',id:'scene_1',values:{text:'不应该写入的台词
 const requestTypes=request=>request.output_schema.properties.operations.items.oneOf.map(item=>item.properties.type.enum[0]);
 const actionShapes=request=>Object.fromEntries(request.output_schema.properties.next_action.anyOf.filter(x=>x.type==='object').map(x=>[x.properties.type.enum[0],x.properties.options]));
 
+function revisionFixture(selected){
+  const project=CloudDB.createProject();
+  project.format='短剧';
+  Object.assign(project.settings,{creator_mode:'simple',story_workflow_version:2,brand_ai_label:false});
+  project.script={title:'原稿',body:'阿哲：这十万呢？\n小都：先看退款。\n阿哲：只退了六万。'};
+  project.scenes=Array.from({length:16},(_,i)=>({id:'old_'+i,actor_id:i%2?'xiaodu':'founderZhe',text:'原镜头'+i,duration:6}));
+  project.clips=[{id:'vid1',scene_id:'old_0',track:'video',duration:6}];
+  const opts={user_message:'再优化，改造，要让客户观众看的明白我们到底在讲啥。要有夸张和冲突。',...(selected?{target:{type:'script',project_revision:project.revision}}:{})};
+  const operations=Array.from({length:selected?16:18},(_,i)=>({type:'scene',id:project.scenes[i%16].id,values:{text:'错误的同步写入',duration:10,intensity:4}}));
+  if(!selected)operations.push({type:'voice',actor_id:'founderZhe',preset:'current'},{type:'voice',actor_id:'xiaodu',preset:'vivi2'},
+    {type:'settings',values:{narrative_style:'satire'}},{type:'reorder',scene_ids:project.scenes.map(s=>s.id).reverse()});
+  const raw={...reply('script',operations,{type:'script',options:{revision_note:'保留人物，讲清楚差异。'}}),
+    body:'《找回差额》\n阿哲：我委托子都查的那十万呢？\n小都：退款只找到六万。\n阿哲：那四万谁拿走的？\n小都：您当时选的货款扣费。'};
+  return {project,opts,raw};
+}
+
+test('a whole-story rewrite does not paste new dialogue, duplicate IDs or timing over an old timeline',()=>{
+  for(const selected of [true,false]){
+    const {project,opts,raw}=revisionFixture(selected);
+    const before=structuredClone(project),request=CloudCreative.request(project,opts);
+    assert.deepEqual(request.capabilities.operations,[]);
+    assert.equal(request.output_schema.properties.operations.maxItems,0);
+    assert.deepEqual(Object.keys(actionShapes(request)),['script']);
+    assert.deepEqual(request.current_work.clips,[]);
+    assert.ok(request.current_work.scenes.every(x=>!('duration' in x||'id' in x)));
+    const snapshot=CloudCreative.responseSnapshot(raw,project,opts);
+    assert.deepEqual(snapshot.operations,[]);
+    assert.deepEqual(CloudCreative.responseSnapshot(snapshot,project,opts),snapshot);
+    const result=CloudCreative.apply(project,snapshot,opts);
+    assert.equal(result.reply,raw.body);
+    assert.deepEqual(result.next_action,raw.next_action);
+    assert.equal(result.project_patch,undefined);
+    assert.deepEqual(project,before);
+  }
+});
+
+test('local edits cannot be upgraded to an entire rewrite or used to misdirect paid media',()=>{
+  const {project,opts,raw}=revisionFixture(false);
+  for(const other of [{target:{type:'scene',id:'old_0'}},{quotes:[{}]},{user_message:'只改第二镜'},{user_message:'优化剧本，台词保持不变'},{user_message:'重写剧本，生成视频'}]){
+    assert.ok(CloudCreative.responseSnapshot(raw,project,{...opts,...other}).operations.length);
+  }
+  for(const obj of [{body:'准备重写。'},{intent:'edit'},{next_action:{type:'video',options:{scene_ids:['old_0']}}}]){
+    assert.ok(CloudCreative.responseSnapshot({...raw,...obj},project,opts).operations.length);
+  }
+  const edit=duration=>CloudCreative.responseSnapshot(reply('edit',[{type:'scene',id:'old_0',values:{action:'把合同放下',duration}}]),project,{user_message:'改动作'});
+  assert.deepEqual(edit(6).operations[0].values,{action:'把合同放下'});
+  assert.throws(()=>CloudCreative.apply(project,edit(9),{user_message:'改动作'}),/剪辑时长/);
+  assert.throws(()=>CloudCreative.apply(project,raw,opts),/改写整集/);
+});
+
+test('a one-shot gesture update replaces its old beat but retains custom art direction',()=>{
+  const {project}=revisionFixture(false);
+  const beat={line:1,role:'hook',change:'暂缓付款',action:'拿起红章'};
+  project.script.story_design={beats:[beat]};
+  const direction={line:1,actor_id:'founderZhe',action:beat.action,story_beat:beat};
+  Object.assign(project.scenes[0],{direction,prompt:'保留木质柜台'});
+  project.script.scene_directions=[direction];
+  const opts={user_message:'改成把章放回去',target:{type:'scene',id:'old_0'}};
+  const {project_patch:patch}=CloudCreative.apply(project,reply('edit',[{type:'scene',id:'old_0',values:{action:'把红章放回抽屉'}}]),opts);
+  assert.equal(patch.script.story_design.beats[0].action,'把红章放回抽屉');
+  assert.equal(patch.scenes[0].direction.story_beat.action,'把红章放回抽屉');
+  assert.equal(patch.script.story_design.beats[0].change,beat.change);
+  assert.equal(beat.action,'拿起红章');
+  assert.equal(patch.scenes[0].prompt.match(/把红章放回抽屉/g).length,1);
+  assert.match(patch.scenes[0].prompt,/保留木质柜台/);
+});
+
+test('retry on a legacy blocked draft only restores its text, never a chain, never a paid generation',async t=>{
+  const {env}=await fixture(t);
+  const {project,opts,raw}=revisionFixture(false);
+  const p=await CloudDB.put(env,'projects',project);
+  const job=await CloudDB.put(env,'jobs',{id:CloudDB.uid('job'),kind:'creative',project_id:p.id,project_revision:p.revision,options:opts,
+    status:'failed',progress:0,step_index:0,steps:[{kind:'creative',status:'failed'}],creative_requires_revision:true,
+    _draft:structuredClone(p),_creative_response:raw});
+  const call=async action=>{
+    const request=new Request('https://studio.example/api/jobs/'+job.id+action,action?{method:'POST',body:'{}'}:{});
+    return (await CloudJobs.handle(request,env,{})).json();
+  };
+  assert.equal((await call('')).saved_rewrite_available,true);
+  assert.equal((await call('/retry')).status,'queued');
+  const done=await call('/advance');
+  assert.equal(done.status,'completed',done.error);
+  assert.equal(done.result.reply,raw.body);
+  assert.equal(done.has_original_drama,true);
+  assert.equal(done.result.next_action,null);
+  assert.equal(done.result.project_patch,undefined);
+  assert.deepEqual(await CloudDB.get(env,'projects',p.id),p);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
+});
+
 test('new projects never advertise missing scene or clip IDs and constrain each action separately',()=>{
   const project=CloudDB.createProject(),request=CloudCreative.request(project,options);
   const types=requestTypes(request),actions=actionShapes(request);

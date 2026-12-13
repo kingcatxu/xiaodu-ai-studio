@@ -4,6 +4,7 @@ import { CloudPerformance } from './performance.js';
 import { CloudSeries } from './series.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudDramaWriting } from './drama-writing.js';
+import { CloudEffects } from './effects.js';
 
 // Natural language is interpreted by the configured model; only this bounded
 // production vocabulary may change a saved project. No model code is executed.
@@ -146,6 +147,23 @@ export const CloudCreative = (() => {
   }
   function publicQuotes(quotes){return quotes.map(({binding,...quote})=>({...quote,editable:Boolean(binding),...(binding?{scene_id:binding.scene_id,scene_index:binding.scene_index}:{}),usage:binding?'仅可用 quote 操作替换这段已核验原文，保留段落前后文字。':'只讨论或在新回复中改写引用文字，不修改当前作品。'}));}
   function asksEdit(message){const value=String(message);if(readOnly(value))return false;if(/(?:怎么|如何)(?:改|修改|调整|换|润色)|(?:给|提).{0,6}(?:建议|思路|方案)/.test(value)&&!/(?:直接|现在).{0,12}(?:改|修改|替换|润色|精简)/.test(value))return false;return /(?:改|修改|调整|替换|删|删除|去掉|换|重写|精简|缩短|扩写|润色|补充|增加|添加|让.{0,30}(?:更|改|换)|把.{0,40}(?:说成|写成))/.test(value);}
+  // A replacement screenplay and edits against an existing timeline have
+  // different identities. New dialogue may be longer or change speaker order.
+  function wholeStory(project,options={}){
+    const message=String(options.user_message||'');
+    if(!project?.scenes?.length||!project.script?.body||!['短剧','情景剧','漫剧'].includes(project.format)||
+      options.quotes?.length||options.reference_asset_ids?.length||options.target&&options.target.type!=='script'||
+      readOnly(message)||forbidsScript(message)||permitsMedia(message,'video')||permitsMedia(message,'export'))return false;
+    if(/第.{1,5}(?:镜|场|句|段)|这(?:个|一)?(?:镜|场|句|段)|只改|只调|字幕|片段|剪辑|配音|音色|音量|语速|镜头时长|画幅|选题|滤镜|音乐|还原|恢复|回退|只要建议|先别改|不改动|不要改动/.test(message))return false;
+    return (options.target?.type==='script'||/剧本|文案|故事|整集|剧情|冲突|情节|全稿|整篇|逻辑|叙事|看得?明白|看得?懂|接地气/.test(message))&&
+      /重写|重编|改写|优化|改造|润色|重构|打磨|再写|重做|改一|改下|改成|重新写|重新编|再改|调整|更自然|更接地气/.test(message);
+  }
+  function savedRewrite(raw,project,options={}){
+    if(!wholeStory(project,options)||raw?.intent!=='script'||raw.next_action!=null&&raw.next_action.type!=='script'||
+      typeof raw.body!=='string'||raw.body.length>4000||raw.body.includes('\0')||
+      !Array.isArray(raw.operations)||!raw.operations.every(op=>['scene','reorder','voice','settings'].includes(op?.type)))return false;
+    return CloudDramaWriting.isDraft(raw.body);
+  }
   function request(project,options={},context={}){
     const question=text(options.user_message,'消息',2000);if(!question)fail('请说说这条视频想做什么。');
     const selected=target(options.target,project,context.actors,context.versions),quotes=resolveQuotes(project,options,context,selected),ids=options.reference_asset_ids||[];
@@ -209,12 +227,13 @@ export const CloudCreative = (() => {
     if(quotes.length)payload.capabilities.operations=[{type:'quote',quote_id:'quotes中editable=true的id',replacement:'仅替换该段已核验原文，不能修改整段、其他镜头或全稿'}];
     const allowed=new Set(output_schema.properties.operations.items.oneOf.map(item=>item.properties.type.enum[0]));
     payload.capabilities.operations=payload.capabilities.operations.filter(operation=>allowed.has(operation.type));
-    if(allowed.has('scene')){
+    const rewriting=wholeStory(project,options);
+    if(allowed.has('scene')&&!rewriting){
       for(const [index,scene] of payload.current_work.scenes.entries()){
         const direction=scenes[index].direction||{};
         for(const key of Object.keys(actingFields()))if(direction[key]!==undefined)scene.direction[key]=direction[key];
       }
-      payload.task+=' 调整表演用 scene 操作。按演员 performance 和 acting 区分表演习惯。emotion 取枚举，intensity 为 1–5 整数，motivation 写本句想达到的目的，action 写动作与神情，interaction 写听者的无声反应。只改表演时保留原台词和时长。';
+      payload.task+=' 调整表演用 scene 操作。按演员 performance 和 acting 区分表演习惯。emotion 取枚举，intensity 为 1–5 整数，motivation 写本句想达到的目的，action 写动作与神情，interaction 写听者的无声反应。只改表演时保留原台词和时长。scene.values 只写改动字段，不能写 duration 或整份 direction。剪辑时长只用 clip 操作。整稿改写用 script，operations=[]，不可同时覆盖旧镜头。';
     }
     if(!scenes.length&&!quotes.length)payload.task+=' 当前还没有镜头，不要生成镜头 ID 或执行分镜、剪辑操作。新的文案或分镜要求交给 script，想选题用 topics。';
     if(!quotes.length)payload.task+=' next_action 的 options 可省略。严格按 output_schema 传参，不要额外传入主题、模型、提示词或任务设置。';
@@ -246,15 +265,39 @@ export const CloudCreative = (() => {
       }
       payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }
+    if(rewriting){
+      // Do not advertise clip IDs, writable timing or duplicate scene text
+      // in a request dedicated to new writing. Preserve all source dialogue.
+      payload.current_work.scenes=scenes.map((s,index)=>({index:index+1,actor_id:s.actor_id,setting:bounded(s.direction?.setting,200),action:bounded(s.direction?.action,180)}));
+      payload.current_work.clips=[];payload.scene_order=[];
+      payload.capabilities.operations=[];
+      const schema=output_schema.properties;
+      schema.intent.enum=['script','discuss'];
+      schema.operations={type:'array',maxItems:0,items:{type:'object'}};
+      schema.next_action={anyOf:[{type:'null'},actionShape('script',{revision_note:short})]};
+      payload.task+=' 本轮只打磨整集剧本。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';
+    }
     return payload;
   }
   function responseSnapshot(raw,project,options={}){
     if(!object(raw)||JSON.stringify(raw).length>100000)fail('本次创作回复格式异常，原作品未改动。');
     const safe=value=>Array.isArray(value)?value.map(safe):object(value)?Object.fromEntries(Object.entries(value).filter(([k])=>!k.startsWith('_')&&!['api_key','token','secret','credentials','path','reasoning','reasoning_content','chain_of_thought','__proto__','prototype','constructor'].includes(k)).map(([k,v])=>[k,safe(v)])):value;
     const result={...Object.fromEntries(['assistant_note','body','intent','operations','next_action'].filter(k=>k in raw).map(k=>[k,safe(raw[k])])),_generation:copy(raw._generation||{})};
+    if(savedRewrite(result,project,options)){
+      // A draft is input to writing only. Do not partially commit even valid
+      // settings, order or voice suggestions against the previous revision.
+      result.operations=[];
+      const note=result.next_action?.options?.revision_note;
+      result.next_action={type:'script',options:typeof note==='string'&&note.trim()&&note.length<=1000&&!note.includes('\0')?{revision_note:note}:{}};
+    }
     // Model-only compatibility boundary. Public API edits and apply() keep a
     // strict typed contract; only finite equivalent encodings are repaired.
     for(const operation of Array.isArray(result.operations)?result.operations:[])if(operation?.type==='scene'&&object(operation.values)){
+      // Some models echo a read-only duration alongside a performance edit.
+      // Only a verified unchanged value is safe to remove. Never infer a trim.
+      if(Object.hasOwn(operation.values,'duration')&&Object.keys(operation.values).length>1&&
+        typeof operation.values.duration==='number'&&project?.scenes?.some(s=>s.id===operation.id&&s.duration===operation.values.duration))
+        delete operation.values.duration;
       const value=operation.values.intensity;
       if(typeof value==='string'&&/^[1-5]$/.test(value))operation.values.intensity=Number(value);
     }
@@ -296,6 +339,8 @@ export const CloudCreative = (() => {
     if(!Array.isArray(raw.operations)||raw.operations.length>24)fail('修改内容过多，原作品未改动。');
     const message=options.user_message||'',scriptLocked=forbidsScript(message),selected=target(options.target,project,context.actors,context.versions),quotes=resolveQuotes(project,options,context,selected),read_only=readOnly(message)||raw.intent==='discuss'||quotes.length>0&&(!asksEdit(message)||!quotes.some(quote=>quote.binding));
     if(read_only)return {reply:raw.operations.length?'这次先讨论，当前作品保持原样。可以继续告诉我你想了解哪一处安排。':body,assistant_note:raw.operations.length?'本次仅回复，没有执行修改。':note,changes:[],next_action:null};
+    if(wholeStory(project,options)&&(raw.intent!=='script'||raw.operations.length||raw.next_action!=null&&raw.next_action.type!=='script'))
+      fail('本次要求改写整集，模型却返回了旧分镜的修改指令。作品未改动。');
     if(quotes.length){
       if(raw.operations.some(operation=>operation?.type!=='quote')||raw.intent!=='edit'||raw.next_action!=null)fail('这次只能修改引用的原文，不能改整段、其他镜头或重新生成全稿。');
     }else if(selected?.type==='scene'){
@@ -363,6 +408,7 @@ export const CloudCreative = (() => {
       }else if(operation.type==='scene'){
         fields(operation,['type','id','values'],'镜头修改');text(operation.id,'镜头',128);const scene=next.scenes.find(s=>s.id===operation.id);if(!scene)fail(next.scenes.length?'未匹配到当前稿的镜头，原作品未改动。请选中要改的镜头后重新发送。':'当前还没有镜头，请先生成文案和分镜，再选择要改的镜头。');
         if(selected?.type==='scene'&&selected.id!==scene.id)fail('本次只能修改选中的镜头，请重新说明范围。');
+        if(object(operation.values)&&Object.hasOwn(operation.values,'duration'))fail('模型把剪辑时长写进了镜头指令。本次未调整时长或改动作品。');
         fields(operation.values,[...DIRECTION,...Object.keys(actingFields()),'text','actor_id','visible_actor_ids','scene_cut','reference_asset_ids'],'镜头修改');
         const before=copy(scene);scene.direction||={};
         for(const [key,value] of Object.entries(operation.values)){
@@ -385,7 +431,8 @@ export const CloudCreative = (() => {
         if(!same(before,scene)){
           // Emotion changes have a separate prompt channel. Keep a director's
           // existing camera or art instructions intact for performance edits.
-          if(Object.keys(operation.values).some(key=>!Object.hasOwn(actingFields(),key)))scene.prompt=[scene.direction.setting,scene.direction.action,scene.direction.camera,CloudStoryCraft.directionPrompt(scene.direction)].filter(Boolean).join('。');
+          if(Object.keys(operation.values).some(key=>DIRECTION.includes(key)||['scene_cut','actor_id','visible_actor_ids'].includes(key)))
+            scene.prompt=[CloudStoryCraft.directionPrompt(scene.direction),CloudEffects.visualNote(before)].filter(Boolean).join('\n');
           touchedScenes.add(scene.id);changes.push(`已调整${sceneLabel(scene.id)}${scene.visible_actor_ids.length>1?'，安排人物同框':''}`);
         }
       }else if(operation.type==='voice'){
@@ -430,6 +477,20 @@ export const CloudCreative = (() => {
     }
     for(const id of new Set(quoteEdits.map(edit=>edit.binding.scene_id))){const scene=next.scenes.find(scene=>scene.id===id),edits=quoteEdits.filter(edit=>edit.binding.scene_id===id).sort((a,b)=>b.binding.start-a.binding.start);let value=scene.text;for(const edit of edits){if(scene.text!==edit.binding.original)conflict('引用对应的原文已经更新，请重新选择。');value=value.slice(0,edit.binding.start)+edit.replacement+value.slice(edit.binding.end);}if(!value.trim())fail('这一镜的台词不能全部删除。');if(value.length>2000)fail('替换后的这一段过长，请精简本次引用文字。');if(value!==scene.text){scene.text=value;scene.caption=value;touchedScenes.add(id);changes.push(`已替换${sceneLabel(id)}中引用的文字`);}}
     if(touchedScenes.size){synchronizeScript();const speakers=[...new Set(next.scenes.map(scene=>scene.actor_id))];if(!scopedIds.size&&next.format==='口播'&&speakers.length===1&&next.scenes.some(scene=>scene.actor_id!==(project.scenes||[]).find(old=>old.id===scene.id)?.actor_id))next.settings.presenter_actor_id=speakers[0];}if(needsCaptions)captions(next);
+    // Both the live shot and the script's beat are used to prompt a retake.
+    // A replaced gesture must not be replayed from a stale copy of that beat.
+    for(const id of touchedScenes){
+      const before=project.scenes.find(s=>s.id===id),after=next.scenes.find(s=>s.id===id);
+      const line=after.direction?.line,action=after.direction?.action;
+      if(!Number.isInteger(line)||action===before.direction?.action||typeof action!=='string'||
+        next.scenes.some(s=>s.id!==id&&s.direction?.line===line))continue;
+      const beat=next.script.story_design?.beats?.find(item=>item.line===line);
+      if(!beat)continue;
+      beat.action=action.slice(0,600);
+      for(const direction of [after.direction,next.script.scene_directions?.find(d=>d.line===line)]){
+        if(direction?.story_beat)direction.story_beat=copy(beat);
+      }
+    }
     if(storyChanged&&[next.script?.hook,next.script?.body,next.script?.cta].some(Boolean))next.settings.script_needs_rewrite=true;
     if(!scopedIds.size)next.settings.brand_ai_label=false;
     let action=raw.next_action;
@@ -457,5 +518,5 @@ export const CloudCreative = (() => {
     const scopedReply=changes.length&&scopedIds.size?(quotes.length?changes.join('；')+'。'+(quoteEdits.some(edit=>edit.replacement)?'\n\n'+quoteEdits.map(edit=>edit.replacement).filter(Boolean).join('\n\n'):''):selectedTextChanged?`第 ${selected.scene_index} 个镜头的台词已更新：\n\n${selectedScene.text}`:`第 ${selected.scene_index} 个镜头已按这条要求更新。`):body;
     return {reply:scopedReply,assistant_note:note,changes:[...new Set(changes)].filter(Boolean),next_action:action||null,...(scopedIds.size?{applied_scope:{scene_ids:[...scopedIds],scene_indexes:[...scopedIds].map(id=>project.scenes.findIndex(scene=>scene.id===id)+1),quote_ids:quoteEdits.map(edit=>edit.id)}}:{}),...(restoredVersion?{restored_version_id:restoredVersion}:{}),...(Object.keys(patch).length?{project_patch:patch}:{})};
   }
-  return {SYSTEM,request,apply,responseSnapshot,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,quoteShape,resolveQuotes,publicQuotes};
+  return {SYSTEM,request,apply,responseSnapshot,savedRewrite,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,quoteShape,resolveQuotes,publicQuotes};
 })();

@@ -2,15 +2,29 @@
 // Model directions are requests, never an assertion that generated pixels passed review.
 import { BRAND_PROFILE } from './brand-profile.js';
 import { CloudBranding } from './branding.js';
+import { CloudStoryCraft } from './story-craft.js';
 
 export const CloudEffects = (() => {
   const styles = new Set(['auto', 'subtle', 'story', 'off']);
   const clean = (value, max = 1000) => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
   const round = value => Math.round(value * 1000) / 1000;
   const safeDuration = value => Math.min(120, Math.max(.04, Number(value) || 4));
+  // A storyboard caches the formatted direction for display. It isn't a
+  // second set of instructions. Strip only a matching generated copy, including
+  // the old editor's prefixed copy, and preserve handwritten additions.
+  function visualNote(scene) {
+    const value=String(scene.prompt||'').trim(),d=scene.direction;
+    if(!value||!d||!value.includes('竖屏 9:16；场景：'))return value;
+    const generated=CloudStoryCraft.directionPrompt(d);
+    const legacy=[d.setting,d.action,d.camera,generated].filter(Boolean).join('。');
+    for(const template of [legacy,generated]){
+      if(value.startsWith(template))return value.slice(template.length).trim();
+    }
+    return value;
+  }
   const rules = [
     {kind:'portal',label:'烟雾传送',match:/瞬移|传送门|穿越到|走进门.*(?:来到|出现在)|烟雾转场/,description:'按明确剧情用一次柔和烟雾遮挡完成场景转换，人物从遮挡前的动作连续进入新场景，保留原人物身份；不附加闪烁或提示音。'},
-    {kind:'occlusion',label:'遮挡转场',match:/遮挡转场|遮住镜头|挡住镜头|手掌盖住|书本遮|衣服遮/,description:'让剧本指定的手、书本或衣物自然遮满镜头，再揭开到下一场景，动作方向连续。'},
+    {kind:'occlusion',label:'遮挡转场',match:/遮挡转场|(?:遮住|挡住|盖住|遮满)(?:整个)?(?:镜头|画面|视野)/,description:'让剧本指定的手、书本或衣物自然遮满镜头，再揭开到下一场景，动作方向连续。'},
     {kind:'dissolve',label:'溶解转场',match:/溶解|叠化|回忆画面|回到过去|梦境/,description:'在场景转换处使用短溶解叠化，保持主体位置衔接，不在一句对白中间突兀换人。'},
     {kind:'day_night',label:'昼夜变化',match:/白天变黑夜|黑夜变白天|天亮了|夜幕降临|日夜切换|昼夜变化/,description:'用手势或环境光变化引出昼夜转换，天空与环境亮度渐变，人物身份和动作保持连续。'},
     {kind:'outfit',label:'动作换装',match:/换装|换衣服|换妆|一键变身|转圈变身/,description:'在拍手、转身或遮挡的明确动作节点完成指定服装或妆容变化，保留脸型、发型基线与角色身份。'},
@@ -22,7 +36,7 @@ export const CloudEffects = (() => {
     {kind:'depth',label:'背景虚化',match:/背景虚化|浅景深|背景模糊/,description:'主体和关键道具清晰，背景柔和虚化，财税凭据的重要信息不被无意遮盖。'},
     {kind:'privacy_blur',label:'局部模糊',match:/局部马赛克|隐去.*(?:号码|姓名)|打码|隐私模糊/,description:'根据剧情描述给指定信息区域加入模糊或遮挡；这只是画面生成要求，不作为真实隐私信息已可靠脱敏的证明。'},
     {kind:'lighting',label:'剧情光影',match:/霓虹|漏光|投影特效|影子特效|光影变化/,description:'用与场景动机一致的霓虹、漏光或投影强化气氛，保持人脸清楚，避免连续强闪烁。'},
-    {kind:'beauty',label:'柔和人像',match:/磨皮|瘦脸|大眼|美颜/,description:'使用轻度柔光和肤质整理，以参考人物的辨识度为优先，保留脸部比例和自然细节。'},
+    {kind:'beauty',label:'柔和人像',match:/磨皮|瘦脸|大眼(?:特效|滤镜|效果)|美颜/,description:'使用轻度柔光和肤质整理，以参考人物的辨识度为优先，保留脸部比例和自然细节。'},
     {kind:'makeover',label:'发妆变化',match:/换发型|换脸|AI换妆|换妆容/,description:'根据剧本明确说明的造型变化调整发型或妆容，主体仍以已选演员身份为准，不凭空引入其他真人面孔。'},
     {kind:'clone',label:'角色分身',match:/分身|自己和自己对话|一人分饰两角/,description:'让同一参考角色以两个明确站位出现，服装或动作区分两个分身，每句只由指定一方说出，避免串音。'},
     {kind:'ar',label:'趣味贴饰',match:/猫耳|AR贴纸|动态妆容|戴上皇冠|墨镜特效/i,description:'按剧情给指定角色添加轻量猫耳、眼镜或皇冠贴饰，与头部运动保持一致，不遮挡眼睛和嘴部表演。'},
@@ -57,13 +71,14 @@ export const CloudEffects = (() => {
     let cursor=0,emphasisCount=0,soundCount=0,transitionCount=0;
     for(let i=0;i<entries.length;i++){
       const scene=entries[i],duration=safeDuration(scene.duration),start=round(cursor);cursor+=duration;
-      const spoken=clean(scene.text||scene.caption,3000),direction=scene.direction||{},context=clean(scene.prompt,3000);
+      const spoken=clean(scene.text||scene.caption,3000),direction=scene.direction||{},context=clean(visualNote(scene),3000);
       const visible=[...new Set((scene.visible_actor_ids||direction.visible_actor_ids||[scene.actor_id]).filter(Boolean))];
       const brandRole=branded&&scene.actor_id==='xiaodu'&&((i===0&&scene.brand_role==='intro')||(i===entries.length-1&&scene.brand_role==='outro'))?scene.brand_role:null;
       // Dialogue is not an effect command. Global creative requests are
       // assigned once, not blindly repeated on every shot.
-      const request=[context,direction.action,direction.camera,direction.effect_hint,i===0?brief:''].map(value=>clean(value,3000)).join('。');
-      const positive=request.split(/[。；;，,!?！？\n]/).filter(part=>!negative.test(part.trim())).join('。');
+      const requestedText=values=>values.map(value=>clean(value,3000)).join('。').split(/[。；;，,!?！？\n]/).filter(part=>!negative.test(part.trim())).join('。');
+      const instructions=requestedText([direction.effect_hint,i===0?brief:'']);
+      const positive=requestedText([instructions,context,direction.setting,direction.action,direction.camera]);
       const effects=[];
       const add=(kind,label,delivery,description,reason,relative=0,length=duration,extra={})=>{
         const local=Math.max(0,Math.min(duration-.04,relative));
@@ -82,8 +97,11 @@ export const CloudEffects = (() => {
         for(const rule of matching)add(rule.kind,rule.label,'model',rule.description,'明确的剧情动作或场景要求',0,duration,{explicit:true});
         if(/轻推镜|缓慢推进|镜头推近|推近镜头|push\s*in/i.test(positive))
           add('push_in','有动机的镜头推进','model',visible.length>1?'只有在不裁掉任何同镜人物及关键道具时缓慢推进，优先维持关系镜的完整空间；无法兼顾时使用稳定构图。':'按本镜明确机位安排缓慢推进，人物和关键道具保持完整；不叠加后期中心裁切。','明确的机位要求',0,duration,{explicit:true});
-        const phrase=keyword(positive)||keyword(spoken),textLimit=style==='story'?2:1;
-        const textRequest=/关键词(?:提示|标注|包装|卡)|文字(?:提示|标注|包装|跟踪)|打字机|搜索框|聊天框|弹窗/.test(positive);
+        const phrase=keyword(instructions)||keyword(positive)||keyword(spoken),textLimit=style==='story'?2:1;
+        // On-screen banking messages are story props, not a command to add
+        // captions. Explicit overlay instructions still go to the exporter.
+        const textRequest=/关键词(?:提示|标注|包装|卡)|文字(?:提示|标注|包装|跟踪)|打字机|(?:叠加|添加|包装|加上|制作)(?:一个)?(?:搜索框|聊天框|弹窗)/.test(positive)||
+          /搜索框|聊天框|弹窗/.test(instructions);
         if(phrase&&textRequest&&emphasisCount<textLimit){
           emphasisCount++;
           const kind=/搜索框/.test(positive)?'search_box':/打字机|逐字|聊天框/.test(positive)?'typewriter':'keyword';
@@ -124,5 +142,5 @@ export const CloudEffects = (() => {
     const voiceConstraint=value.voice_policy==='reference_only'?'每位角色全片保持各自绑定参考声音的音色、音高与语速，不从动物外形、剧情情绪或画面特效重新设计声线，不使用变声；背景音效不处理或替换人声。':'仅在明确剧情中安排角色声音变化。';
     return `按场景安排特效：\n${lines.join('\n')}\n${value.style==='off'?'剧情特效关闭，仅保留旧稿首尾对白的自然表演。\n':''}导演约束：特效服务于剧情因果，不连续堆叠。主角身份以参考图为准；仅在明确剧情中安排变装或分身。${voiceConstraint}涉及变速、倒放、定格只作用于无对白动作，不改变人声音轨的速度和方向。不要生成可读字幕、搜索框、品牌文字或重复的提示音；只有明确要求的文字和独立音效由工作台导出时添加。${value.brand_policy==='fixed_bookends'?'蓝色 Logo 与克制小署名由工作台导出时添加，不能替代小都说出这两句完整对白；不额外生成促销按钮、贴饰或音效。':''}普通对白保持稳定构图；只有明确机位要求才推进，多人镜头保留全部可见演员和关键道具，不做无目的中心裁切。`;
   }
-  return {plan,apply,generationInstructions};
+  return {plan,apply,generationInstructions,visualNote};
 })();

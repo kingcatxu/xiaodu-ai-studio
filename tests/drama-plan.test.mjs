@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CloudDrama} from '../worker/drama.js';
+import {stageOriginal} from '../worker/script-rescue.js';
+
+test('separate action paragraphs stay with the next performer and never enter the previous voice track',()=>{
+  const parts=['《到账差额》','场景：两人坐在打包桌前。',
+    '阿哲把电脑转到小都面前。','阿哲：少了十万！',
+    '小都没有立刻接电脑，慢慢把单子推向阿哲。','小都：实际退了多少？',
+    '他猛地抓起手机，笑容僵住。','阿哲：六万。我刚看完记录。'];
+  for(const sep of ['\n\n','\r\n\r\n']){
+    const source=parts.join(sep);
+    const parsed=CloudDrama.parse(source);
+    assert.deepEqual(parsed.map(line=>line.text),['少了十万！','实际退了多少？','六万。我刚看完记录。']);
+    const restored=stageOriginal(source,parsed.map(l=>({...l,speaker:l.speaker==='小都'?'xiaodu':'founderZhe'})));
+    assert.deepEqual(restored.scene_directions.map(d=>d.action),[parts[2],parts[4],parts[6]]);
+    assert.equal(restored.body.includes('抓起'),false);
+  }
+  assert.equal(CloudDrama.parse('阿哲：我已经查过了。\n\n这笔钱没有退。\n\n小都：那你查的是什么？')[0].text,'我已经查过了。 这笔钱没有退。');
+});
 
 const original=[
   '【经营情景短剧：卖得越多，怎么越不赚钱？】',

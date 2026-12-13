@@ -9,8 +9,29 @@ export const CloudDrama=(()=>{
   // Outline and branch headings are directions. A season outline must not
   // be adopted as a multi-speaker draft when the user approves one episode.
   const heading=/^(?:第[一二三四五六七八九十百零〇\d]+集|EP\d+|分集大纲|集名|本集冲突|本集|前情|上集|下集|伏笔|线索|代价|选择|后果|看点|转折|结局|人物关系|共同起点|同一时刻|回到起点|回到选择前|回到抉择前|(?:分支|结局|选择|路线|走向)[AB一二12甲乙]|第[一二12](?:种结局|条路))$/iu;
+  // A labelled speech can be preceded by its own action paragraph. Match
+  // the following speaker, not the preceding one. A wrapped line of actual
+  // dialogue must retain its words, even if it mentions someone by name.
+  function stageParagraphs(text){
+    const blocks=String(text||'').split(/\r?\n[ \t]*\r?\n+/u);
+    const cues=[];
+    if(blocks.length<2)return {text:String(text||''),cues};
+    const physical=/^(?:把|将|没有|一把|一愣|愣|拿|放|盯|猛|抬|抓|握|举|立刻|俯|松|笑|点|摇|慢慢|往|伸|竖|低|赶紧|快|推|压|转|收|摊|翻|皱|指|站|坐|停|靠|攥|拍|看|捏|递|掏|扑|沉默|张|捂|倒吸|深吸|长出)/u;
+    for(let i=1;i<blocks.length;i++){
+      const speech=blocks[i].trim().replace(/\*\*|__|\x60/g,'');
+      const match=speech.match(/^([\p{Script=Han}·]{1,7}|[a-zA-Z][\w-]{0,79})(?:[（(][^）)\n]{1,40}[）)])?[ \t]*[：:][ \t]*(\S[^\r\n]*)$/u);
+      if(!match||field.test(match[1])||heading.test(match[1]))continue;
+      const action=blocks[i-1].trim().replace(/\*\*|__|\x60/g,'');
+      if(!action||action.length>300||/[\r\n]/u.test(action)||/^[^：:]{1,25}[：:]/u.test(action))continue;
+      const start=action.startsWith(match[1])?match[1]:/^[他她]/u.test(action)?action[0]:'';
+      if(!start||!physical.test(action.slice(start.length)))continue;
+      cues.push({speaker:name(match[1]),words:match[2].trim(),action});
+      blocks[i-1]='';
+    }
+    return {text:blocks.join('\n\n'),cues};
+  }
   function parse(text){
-    const raw=String(text||'').replace(/\*\*|__|\x60/g,'')
+    const raw=stageParagraphs(text).text.replace(/\*\*|__|\x60/g,'')
       .replace(/\*([^*\n]+)\*/g,'$1')
       .replace(/^[ \t]*(?:[>#*+-]+|\d+[.、])[ \t]*/gm,'')
       .replace(/【([^：:\n】]{1,16})】(?=\s*[：:])/g,'$1')
@@ -139,5 +160,5 @@ export const CloudDrama=(()=>{
     }
     return {ok:true,reason:''};
   }
-  return {parse,split,plan,check};
+  return {parse,stageParagraphs,split,plan,check};
 })();

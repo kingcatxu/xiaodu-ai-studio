@@ -21,6 +21,18 @@ function open(record,{scene=false}={}){
   return {h,recovery,button,click:()=>h.run('handleAction(recoveryButton.dataset.action,recoveryButton)')};
 }
 
+test('a saved replacement story can be recovered without falsely asking for a shot selection',()=>{
+  const record=job('job_saved_story',{status:'failed',creative_requires_revision:true,text_response_saved:true,
+    options:{user_message:'重写整集'},error:'镜头修改包含不支持的操作，原作品未改动。',project_revision:4,saved_rewrite_available:true});
+  const {button,recovery}=open(record,{scene:true});
+  assert.equal(button.dataset.action,'simple-retry');
+  assert.match(button.textContent,/找回完整改稿/);
+  assert.doesNotMatch(recovery.textContent,/重新选择/);
+  const blocked=open({...record,saved_rewrite_available:false},{scene:true});
+  assert.equal(blocked.button.dataset.action,'creative-revise');
+  assert.doesNotMatch(blocked.recovery.textContent,/重新选择/);
+});
+
 test('editing an obsolete shot request restores only its words and never retries the old job',async()=>{
   const {h,recovery,button,click}=open(revisionRequired,{scene:true});
   assert.equal(button.textContent,'编辑需求');

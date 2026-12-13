@@ -106,7 +106,12 @@ export const CloudStoryCraft = (() => {
         if(speakers.length===2&&!fixed){
           d.visible_actor_ids=[...order];
           d.blocking=order[0]+'在画面左侧，'+order[1]+'在右侧，相互看得到对方；守住视线轴，换人说话时不交换位置';
-          if(!raw?.shot_size)d.shot_size='双人中景';
+          // The compact screenplay includes camera but no shot_size. Do not
+          // contradict a deliberate push-in by labeling every shot "medium".
+          if(!raw?.shot_size){
+            const size=raw?.camera?.match(/(?:双人|两人)?(?:中远景|中近景|全景|中景|近景|远景)/gu)?.at(-1);
+            d.shot_size=size?.replace(/^(?:双人|两人)?/u,'双人')||'双人中景';
+          }
           if(!raw?.camera)d.camera='同一侧平视双人构图，保留听者的脸和双方的手，停在反应上';
           if(!raw?.interaction)d.interaction='说话时对方先看手上的动作，再抬眼接话；两人不重置姿势';
         }else if(speakers.length>2&&!fixed&&!raw?.visible_actor_ids){
@@ -125,18 +130,35 @@ export const CloudStoryCraft = (() => {
   }
   // Called with the full timeline even for one retake or concurrent shots.
   // Only physical state crosses a cut. Never include another line of dialogue.
+  function physicalCue(value,spoken){
+    let cue=text(value,400);
+    if(!cue||/人物根据本句|当前说话人|说话者推动|听者保留上一拍|保持上镜结束时/.test(cue))return '';
+    // A direction may include the words that triggered a reaction. A later
+    // video request needs the gesture, not another actor's quoted dialogue.
+    if(spoken===cue)return '';
+    if(spoken.length>=4)cue=cue.replaceAll(spoken,'');
+    cue=cue.replace(/(?:听到|听见|说到|念到|读到)?[「“‘"]([^」”’"\n]*)[」”’"](?:时|后|这句|几个字)?/gu,'')
+      .replace(/(?:听到|听见|说到|念到|读到)[^，。！？；]{1,45}?(?:时|后|才|，)/gu,'')
+      .replace(/(?:台词|旁白|对白|说|喊|念|读|问|答)\s*[：:].*$/u,'')
+      .replace(/^[，。、\s]+|[，。、\s]+$/gu,'').trim();
+    if(/[「“‘"」”’]|[！？]/u.test(cue))return '';
+    return cue.slice(-75);
+  }
   function shotHandoff(scenes,index){
     const current=scenes[index],previous=scenes[index-1];
     if(!current||!previous||current.brand_role||previous.brand_role||
        (current.scene_cut??current.direction?.scene_cut)||current.direction?.story_beat?.role==='bridge')return '';
     const ids=visibleIds(current),before=visibleIds(previous);
     if(!ids.length||ids.length!==before.length||!before.every(id=>ids.includes(id)))return '';
-    const prior=previous.direction||{};
+    const prior=previous.direction||{},spoken=text(previous.text,400);
     const motion=[previous.action??prior.action,previous.interaction??prior.interaction]
-      .map(v=>text(v,75)).filter(v=>v&&!/人物根据本句|当前说话人|说话者推动/.test(v)).join('；');
+      .map(v=>physicalCue(v,spoken)).filter(Boolean).join('；');
+    const pickup=current.actor_id&&current.actor_id===previous.actor_id
+      ?'还是上一人开口，承接自己的呼吸和手势，不重复拿放物件。'
+      :'从听者刚才的反应接起，换人开口不换景。';
     return '同场接戏，沿用上一镜的机位方向、服装、照明和道具归属。'+
-      (motion?'上镜已完成的动作（只接末态，不重演、不朗读）：'+motion+'。':'')+
-      '从听者刚才的反应接起，换人开口不换景，结尾停在本句造成的新动作上。';
+      (motion?'上镜已完成的动作（只接末态，不重演、不朗读）：'+motion+'。':'')+pickup+
+      '结尾留住这一拍的变化。';
   }
   function directionPrompt(direction={}) {
     const visible=Array.isArray(direction.visible_actor_ids)?direction.visible_actor_ids:[];
@@ -190,7 +212,7 @@ export const CloudStoryCraft = (() => {
     const series=project.settings?.series;
     return {
       ...(p.content_type==='business_story'?{
-        client_service:'每集只办一笔委托。用开场对白交代哪位企业主找到子都、请外部财税顾问办什么、今天怕失去什么。顾问先动手核实再给方案，具体展示差异、补正或被阻止的错误。其他人物的行为只提供委托背景。遇违法要求明确拒绝并给合规选择。单人讲述同样说清上述经过。顾问和老板都不能编造已挽回金额或办结结果。'
+        client_service:'每集只办一笔委托。让观众从老板催进度或顾问回话听出找子都办什么，单人讲述也说清缘由。顾问核实差异再出手，遇违法要求明确拒绝并给合规做法。只演当下做到的结果，不虚构已挽回金额或办结。'
       }:{}),
       ...(p.narrative&&series?.id?{
         episode:'围绕客户老板和子都受托顾问，沿用 series_context 记载的事实。续集用旧选择现在造成的麻烦开场，先兑现一条旧伏笔，再从本集后果里引出新委托。不复述上一集，不把尚未发生的提案当事实。',
@@ -199,7 +221,7 @@ export const CloudStoryCraft = (() => {
       purpose:p.content_type==='brand_intro'?'用已给品牌事实回答一个具体认识问题；用明确展示、解释范围与自然收束建立认识。':p.content_type==='knowledge_explainer'?'围绕一个问题，先交代适用条件，再展示依据能支持的解释与可执行下一步。':p.narrative?'用人物的行动和后果兑现观众的期待；每句对白至少完成索取、拒绝、试探、选择或回应中的一件事。':'围绕一个具体经营处境讲清发生了什么、人物如何选择和结果如何改变；单人讲述也要有可见细节，不把经营故事自动改成政策课堂。',
       audience:'把“企业经营者”落到一个此刻的处境：他正在等什么、担心失去什么，为什么会认出画面里的小事。',
       causality:p.narrative?'先写可见的触发动作，再写人物的选择与后果；because 指向此前实际出现的动作或信息。转折使用已埋的线索，结尾用动作、关系或理解的变化兑现。':p.content_type==='business_story'?'通过同一经营事件的触发、行动和结果回应开头的问题。单人讲述允许用道具与小动作呈现变化，不为凑结构编政策结论或增加配角。':'先提出需要认识或解释的点，再交代条件、信息或品牌事实，最后给出与开头对应的回答；不要强加冲突、反转或配角。',
-      dialogue:'优先自然口语和不同人物立场；可以有短回答、停顿和未说满的话，不为字数把每句撑成完整演讲。短反应与相邻对白/动作共同成立，不把所有信息塞进小都总结。',
+      dialogue:p.narrative?'老板用本行的说法，顾问把术语翻成手头这笔生意。允许短回答、停顿和改口，一个人抢答，另一个人先干活再开口。让观众从动作猜到嘴上没说的担心，避免轮流报数、一起点头或让小都总结。':'像给眼前一位经营者解释，用完整短句讲清事实和条件。停顿写在镜头说明里。',
       silence:'停顿、看向道具、递物、收回手或欲言又止写在 action；不要把导演说明塞进朗读台词。留白应改变人物反应或观众理解，不用空镜填时长。',
       style:p.direction,
       beat_contract:'beats 只标有作用的正文行；line 从 1 起且不重复。role 为 hook/setup/pressure/turn/payoff/bridge，action 写可见行动或展示，change 写这一句之后新增的信息/结果，because 写承接的前因（首句或过渡可空）。钩子、铺垫和兑现必须在实际正文及 scene_directions 中发生，不能只写在故事设计里。',
@@ -245,7 +267,7 @@ export const CloudStoryCraft = (() => {
       // Inspect what the audience can hear. Casting and notes alone do not
       // establish that the consultant works for an outside agency.
       const spoken=flat.trim()||lines.map(line=>line.replace(/^[^：:]{1,24}[：:]/u,'')).join(' ');
-      const relationship=/子都|委托|代账|代理记账|财税公司|财税代理|工商代办|顾问公司|代理公司|外包给|找你们.{0,8}(?:办|查|核|对|报|做)/u;
+      const relationship=/子都|委托|代账|代理记账|财税公司|财税代理|工商代办|顾问公司|代理公司|外包给|(?:托|找|请)你们.{0,8}(?:办|查|核|对|报|做)/u;
       const action=/对账|查了|核过|查过|核实|核对|对过|对了|比过|对上|逐笔|明细|回单|结算单|更正|补正|更改|申报|勾稽|变更|递交|受理|拒绝|不能开|不能做|不能报|不接|不能记|不能办|不能签/u;
       if(!relationship.test(spoken))add('CRAFT_COMMISSION_UNCLEAR','warning','对白里还听不出老板把什么事托给了外部财税公司。',{field:'body',suggestion:'让客户用自己的话说清找子都办什么。不要只在导演说明或片尾写身份。'});
       else if(!action.test(spoken))add('CRAFT_SERVICE_UNCLEAR','warning','请复核观众能否听懂子都实际做了什么。',{field:'body',suggestion:'展示顾问核实的一处差异、具体办理动作或拒绝违规后能采取的做法。'});
@@ -256,6 +278,27 @@ export const CloudStoryCraft = (() => {
       const scene=scenes.find(item=>item.direction?.line===line)||(!scenes.some(item=>Number.isInteger(item.direction?.line))&&scenes.length===lineCount?scenes[line-1]:null);
       return {line,...(scene?.id?{scene_id:scene.id}:{}),evidence:text(lines[line-1]||scene?.text,400)};
     };
+    if(p.narrative&&hasDraft){
+      // Warn on observable staging repetitions only. A reset, an explicitly
+      // repeated gesture or two different people handling a prop are valid.
+      const recent=new Map();
+      for(const [i,scene] of scenes.entries()){
+        const d=scene.direction||{},actor=scene.actor_id||d.actor_id,action=text(scene.action??d.action,400);
+        if((scene.scene_cut??d.scene_cut)||d.story_beat?.role==='bridge')recent.clear();
+        if(!actor||!/拿起|递给|推给|交给|抽出|掏出|放下|盖章|摁下|按下|签字|点确认|点击付款/u.test(action)||/又|再|重复|重新|第二次|另一/u.test(action))continue;
+        const key=actor+'|'+action.replace(/[\p{P}\s]/gu,''),before=recent.get(key);
+        if(before!==undefined&&i-before<=2){
+          add('CRAFT_REPLAYED_ACTION','warning',`镜头 ${before+1} 和 ${i+1} 的人物重复做了同一动作。`,{stage:'storyboard',field:'direction.action',scene_id:scene.id,line:d.line||i+1,evidence:action,suggestion:'核对道具还在谁手上。若只是接着说话，保留上个动作的结果，改拍当事人的反应。'});
+          break;
+        }
+        recent.set(key,i);
+      }
+      if(p.ending!=='soft_cta'){
+        const closing=scenes.some(scene=>text(scene.text))?scenes.map(scene=>scene.text):lines;
+        const i=closing.findLastIndex(line=>/点赞关注|关注(?:我|小都|子都)|评论区(?:留言|打|扣)|私信(?:我|我们|小都|子都|领取)|扫码咨询/u.test(text(line)));
+        if(i>=0&&i>=closing.length-2)add('CRAFT_PROMO_ENDING','warning','结尾的推广话术可能打断人物正在做的决定。',{field:'body',...locate(i+1),suggestion:'让顾问把能办的事办到位，让老板亲自做出选择。咨询邀请可放到发布包的置顶评论。'});
+      }
+    }
     if(hasDraft&&!text(story.audience_situation)&&!text(brief.audience_situation))add('CRAFT_AUDIENCE_UNCLEAR','warning','还没有写清观众此刻的具体处境。',{stage:'topic',field:'settings.editorial_brief.audience_situation',suggestion:'说明谁正遇到这件小事、担心失去什么，以及他为什么会认出这个场景。'});
     const promise=text(story.viewer_promise)||text(brief.viewer_question);
     if(hasDraft&&promise&&!text(story.payoff)&&!text(story.ending))add('CRAFT_PROMISE_WITHOUT_PAYOFF','warning','已经记录观众期待，但没有记录结尾如何回应。',{field:'story_design.payoff',evidence:promise,suggestion:p.narrative?'把答案落到人物最后的动作、选择或关系变化里。':'用已给事实或适用依据回答开头的问题，不用关注口播代替答案。'});

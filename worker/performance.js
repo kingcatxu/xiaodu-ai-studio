@@ -160,7 +160,14 @@ export const CloudPerformance = (() => {
   // Extract the acting cue for one person only. In "老周皱眉，阿岚忍笑",
   // neither the feeling nor the gesture should leak to the other face.
   function stageCues(direction,who,people){
-    const labels=people.flatMap(({id,name})=>[actorName({name}),id,id==='owner'?'老板':'',...CloudGuestCast.aliases(id)].filter(Boolean).map(label=>({id,label})))
+    // A client can be played by the founder, shopkeeper, exporter or seller.
+    // Resolve generic job titles only when the on-screen pair is unambiguous.
+    const advisors=people.filter(a=>['xiaodu','accountantChen'].includes(a.id));
+    const client=people.find(a=>['owner','founderZhe','clientXu','operatorLan','chefZhou','doctorTang','growerDu','engineerLin','foremanDeng','producerSong'].includes(a.id));
+    const advisor=people.length===2&&client&&advisors.length===1?advisors[0].id:'';
+    const labels=people.flatMap(({id,name})=>[actorName({name}),id,...CloudGuestCast.aliases(id),
+      ...(id==='owner'||advisor&&advisor!==id?['老板','店主','客户老板']:[]),
+      ...(advisor===id?['子都顾问','顾问']:[])].filter(Boolean).map(label=>({id,label})))
       .sort((a,b)=>b.label.length-a.label.length);
     const cues=new Map(people.map(person=>[person.id,[]]));
     for(const key of ['action','interaction']){
@@ -196,13 +203,15 @@ export const CloudPerformance = (() => {
     犹豫:'把动作停在原处，耐心等待',心虚:'微抬一侧眉梢',释然:'肩颈也跟着放松',疑惑:'短暂停顿后才回看对方',
     坚定:'眼神跟随对方的决定',尴尬:'稍稍移开视线给对方台阶',委屈:'听完才微微颔首',得意:'眼角微弯，等对方说完'
   };
+  const propAction=/摊开|摊平|打开|合上|盖上|翻开|翻出|翻到|推回|推向|推到|递给|递出|递过|交还|按住|按下|接过|收回|收好|攥紧|放下|划掉|比对|对齐|移开|标出|圈出|取消转账|掏出|拿起|夹住|拦住|抽回|拉开|摁住|悬在/;
+  const speechCue=/开口|接话|讲话|唱|跟读|说话|复述|口型|台词|回答|喊|抢话|说出|说完|朗读|念出|听话者|说话者|当前|其他可见|动作反应/;
   function listen(person,cues,settings,leading,unknown,emotion,seen){
     const named=actorName(person)||unknown;
-    const sign=cues.find(line=>line.length<=16&&/目光|视线|眼|眉|手|点头|停|愣|看|低头|摇头|侧身|回头|呼吸|抬头|笑|颤|忍|肩|接过|放下|推到|扣在|挪|靠近|凑近|按住|垫住|拖到|移到|翻过/.test(line)&&
-      !/开口|接话|讲话|唱|跟读|说话|复述|口型|台词|回答|喊|抢话|说出|说完|朗读|念出|听话者|说话者|当前|其他可见|动作反应/.test(line));
+    const sign=cues.find(line=>line.length<=16&&(propAction.test(line)||/目光|视线|眼|眉|手|点头|停|愣|看|低头|摇头|侧身|回头|呼吸|抬头|笑|颤|忍|肩|扣在|挪|靠近|凑近|垫住|拖到|移到|翻过/.test(line))&&
+      !speechCue.test(line));
     const note=manual(person,settings);
     let response=sign;
-    if(!response&&note)response='依照指定表演用眼神回应';
+    if(!response&&(note||cues.some(line=>propAction.test(line))))response='依照指定表演用眼神回应';
     if(!response&&leading){
       const options=[part(person.id).listen,listenerBeats[emotion],'眨一下眼，略微侧头细听'];
       response=options.find(item=>item&&!seen.get(person.id)?.includes(item))||options[0];
@@ -219,6 +228,9 @@ export const CloudPerformance = (() => {
     const stressed=['愤怒','担忧','心虚','不甘','害怕','悲伤','尴尬','委屈'].includes(emotion);
     const posture=stressed?role.pressure:role.profile.gesture;
     if(directed&&directed.length<=26)return directed;
+    // Keep a hand occupied with the scripted prop. Adding a signature gesture
+    // here can pull a pen away mid-signature or drop the document between cuts.
+    if(terms.some(line=>propAction.test(line)&&!speechCue.test(line)))return '目光随指定动作变化，完成后收住';
     if(take>0){
       const changes=[beats[emotion][2],beats[emotion][3],'承接前一句的眼神，收小动作',role.profile.restraint];
       return changes[(take-1)%changes.length];
@@ -255,29 +267,56 @@ export const CloudPerformance = (() => {
     return (Array.isArray(scenes)?scenes:[]).map((shot,index)=>{
       const scene=shot||{},d=scene.direction||{};
       const direction={...d,...Object.fromEntries(['action','interaction','scene_cut','emotion','intensity','motivation'].filter(k=>d[k]===undefined&&scene[k]!==undefined).map(k=>[k,scene[k]]))};
-      if(direction.scene_cut===true){last.clear();seen.clear();}
+      if(scene.interaction!==undefined)direction.interaction=scene.interaction;
+      if((scene.scene_cut??direction.scene_cut)===true||direction.story_beat?.role==='bridge'){last.clear();seen.clear();}
       const people=visible(scene,actorMap),[speaker,...listeners]=people;
       const role=part(speaker.id),previous=last.get(speaker.id),cues=stageCues(direction,speaker.id,people);
       const terms=cues.get(speaker.id)||[],stage=terms.join('，'),text=clean(scene.text,600),override=manual(speaker,settings);
       const specified=emotions.includes(direction.emotion)?direction.emotion:'';
       const inferred=specified||infer(override)||infer(stage)||infer(text)||infer(direction.beat);
       // Let the previous beat subside over the next line, not the whole scene.
-      const residual=!inferred&&previous&&previous.index>=index-2&&previous.intensity>=3;
+      const residual=!inferred&&previous&&(previous.silent?previous.index===index-1:previous.index>=index-2&&previous.intensity>=3);
       const emotion=inferred||(residual?previous.emotion:'平静');
-      const intensity=direction.intensity??(residual?previous.intensity-1:undefined);
+      const intensity=direction.intensity??(residual?Math.max(1,previous.intensity-1):undefined);
       const level=strength(intensity,stage+' '+text,emotion,direction);
       const motivation=clean(direction.motivation,100)||intentions.find(([regex])=>regex.test(text))?.[1]||beats[emotion][0];
       const repeat=previous?.emotion===emotion&&previous.index>=index-2;
       const take=repeat?previous.take+1:0;
       const action=act(role,emotion,level,take,override,terms);
-      const transition=residual?'余韵渐弱':previous&&previous.index>=index-2&&previous.emotion!=='平静'&&!repeat?'从'+previous.emotion+'转入本句':'';
+      const transition=previous?.silent&&previous.index===index-1?'接住听话时的'+previous.emotion+'再开口':
+        residual?'余韵渐弱':previous&&previous.index>=index-2&&previous.emotion!=='平静'&&!repeat?'从'+previous.emotion+'转入本句':'';
       const reaction=listeners.length?[...listeners.slice(0,2).map((a,i)=>listen(a,cues.get(a.id)||[],settings,!i,i?'另一人':'听者',emotion,seen)), ...(listeners.length>2?['其余人安静观察']:[])].join('，')+'，全程闭口无声':'';
       const {tone,tts}=speak(speaker.id,emotion,level,override,terms);
       const title=clean(actorName(speaker)||'说话人',6)+emotion+' '+level+'/5，'+levels[level];
       const prompt=[title,cue(motivation,18),transition,cue(action,26),'沿用参考音频，语气'+tone,reaction].filter(Boolean).join('。')+'。';
       last.set(speaker.id,{index,emotion,intensity:level,take});
+      // In a two-shot the silent listener can already have changed their
+      // mind. Track only explicit stage directions, never infer their mood
+      // from another actor's dialogue or from generated fallback gestures.
+      if(listeners.length===1){
+        const id=listeners[0].id,gesture=(cues.get(id)||[]).filter(line=>!speechCue.test(line)).join('，');
+        const response=infer(gesture);
+        if(response)last.set(id,{index,emotion:response,intensity:strength(null,gesture,response,{}),take:0,silent:true});
+      }
       return {emotion,intensity:level,motivation,action,reaction,tone,tts,prompt};
     });
   }
-  return {profile,plan,emotions};
+  // One attention shift per dramatic beat. The actual camera, blocking,
+  // line length and actors come from the approved shot, not this cue.
+  function frameCue(direction,text){
+    if(direction.visible_actor_ids?.length!==2)return '';
+    const focus={
+      hook:'开场动作已经在进行，直接入戏，双方不等镜头再起势。',
+      setup:'让两道视线在关键动作处交会，给观众看清动作去向。',
+      pressure:'一人急着推进，另一人先观察，反应错开，不一起比划。',
+      turn:'关键细节出现以后再让听者神态发生变化，别提前演出答案。',
+      payoff:'让观众看清决定落地的动作，再看另一人如何回应，保留呼吸。',
+      bridge:'按本镜设定重新确立方位和道具状态。'
+    };
+    const role=direction.story_beat?.role;
+    const timing=Object.hasOwn(focus,role)?focus[role]:'反应紧跟触发它的动作或声音，两人不同时摆姿势。';
+    const evidence=/手机|屏幕|电脑|平板|单据|小票|发票|回单|合同|账单|流水|凭据|数字|纸面|签字/.test([direction.action,direction.interaction,text].join(' '));
+    return timing+(evidence?'用手势、物件位置和视线说明关键变化，不靠读屏或纸面小字。':'');
+  }
+  return {profile,plan,emotions,frameCue};
 })();

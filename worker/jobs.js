@@ -504,7 +504,12 @@ export const CloudJobs = (() => {
     const beat=script.story_design?.beats?.find(item=>item.line===direction.line);
     const next={...direction};delete next.story_beat;if(beat)next.story_beat=clone(beat);return next;
   }
-  function beatPrompt(direction){const beat=direction.story_beat;return beat?` 本镜对应剧情节拍：${beat.role}；可见行动：${beat.action}；发生的变化：${beat.change}${beat.because?'；承接原因：'+beat.because:''}。把变化拍进人物行动、物件或关系，不用字幕代替表演，不朗读导演说明。`:'';}
+  function beatPrompt(direction){
+    const beat=direction.story_beat;if(!beat)return '';
+    const shot=clean(direction.action),action=clean(beat.action);
+    const physical=action&&!shot.includes(action)?'；可见行动：'+action:'';
+    return ` 本镜对应剧情节拍：${beat.role}${physical}；发生的变化：${beat.change}${beat.because?'；承接原因：'+beat.because:''}。把变化拍进人物行动、物件或关系，不用字幕代替表演，不朗读导演说明。`;
+  }
   function directionPrompt(direction) {
     if(Array.isArray(direction.visible_actor_ids))return CloudStoryCraft.directionPrompt(direction);
     return `竖屏 9:16；场景：${direction.setting}；动作与反应：${direction.action}；运镜：${direction.camera}${direction.effect_hint?`；特效意图：${direction.effect_hint}`:''}。动作说明不作为台词朗读。`;
@@ -1192,6 +1197,14 @@ export const CloudJobs = (() => {
       Array.isArray(job._draft?._casting_candidates)&&
       !!CloudDramaWriting.exactCast(job.options.original_drama_text,job._draft._casting_candidates);
   }
+  function recoverableCreativeDraft(job){
+    // Old models sometimes emitted both a full replacement story and edits
+    // to its previous timeline. A saved full script can be shown on its own.
+    return job.kind==='creative'&&job.status==='failed'&&job.creative_requires_revision===true&&
+      job.steps?.length===1&&job.steps[0].kind==='creative'&&job.step_index===0&&
+      !job._external_inflight&&!job._creative_result&&!job.recovery_job_id&&
+      CloudCreative.savedRewrite(job._creative_response,job._draft,job.options);
+  }
   function publicJob(job){
     if(!job)return job;
     const hidden=new Set(['api_key','token','secret','credentials','path','reasoning','reasoning_content','reasoning_details','thinking','analysis','chain_of_thought','raw_response']);
@@ -1202,6 +1215,7 @@ export const CloudJobs = (() => {
     else delete result.live_preview;
     if(isObject(job._script_responses?.initial)||isObject(job._discussion_response)||isObject(job._creative_response)||isObject(job._topics_response))result.text_response_saved=true;
     if(canRestoreDrama(job))result.restore_original_available=true;
+    if(recoverableCreativeDraft(job))result.saved_rewrite_available=true;
     const choice=scriptRecovery(job);
     if(choice){
       result.script_recovery=choice.info;
@@ -1708,13 +1722,30 @@ export const CloudJobs = (() => {
       let cursor=0;const sceneLines=plan.scenes.map((scene,index)=>{
         const actor=plan.actors.find(a=>a.id===scene.actor_id),start=cursor;cursor+=Number(scene.duration);
         const audio=plan.mode==='audio_track'?`${actor.name} 说话时直接使用@音频${index+1}的人声音轨，按参考音频的正常原速播放，保留台词、音色、音高、语速和停顿，不变声、不跨角色串音。句尾静默时人物保持自然呼吸、视线和听者反应，嘴停止说话，不添加新台词或尴尬定格。`:'';
-        const title=/^镜头\s+\d+\s*·/.test(scene.title||'')?`镜头 ${String(index+1).padStart(2,'0')} · ${actor.name}`:clean(scene.title,100);
+        const shotIndex=segmented?job._draft.scenes.findIndex(s=>s.id===scene.id):index;
+        const title=/^镜头\s+\d+\s*·/.test(scene.title||'')?`镜头 ${String(shotIndex+1).padStart(2,'0')} · ${actor.name}`:clean(scene.title,100);
         const visible=CloudStoryCraft.visibleIds(scene),castNames=visible.map(id=>`@图${imageIndexes.get(id)}中的${plan.actors.find(item=>item.id===id)?.name||id}`);
-        const handoff=segmented&&CloudStoryCraft.modern(draft)&&CloudStoryCraft.narrative(draft)
-          ?CloudStoryCraft.shotHandoff(job._draft.scenes,job._draft.scenes.findIndex(s=>s.id===scene.id)):'';
-        const staging=CloudStoryCraft.modern(draft)?`${handoff}本镜出镜阵容：${castNames.join('、')}。${visible.length>1?'以上人物必须同时出现在同一镜头的同一空间，保持相互视线与动作反应；不得拆成单人轮切、头像拼图或分屏。':'本镜允许单人近景，保持前后空间方向。'}${CloudStoryCraft.directionPrompt({...scene.direction,...Object.fromEntries(['blocking','interaction','shot_size','beat','setup','payoff','scene_cut','continuity'].filter(key=>scene[key]!==undefined).map(key=>[key,scene[key]])),visible_actor_ids:visible})}${beatPrompt(directionWithBeat(scene.direction||{},draft.script||{}))}`:'';
+        const modern=CloudStoryCraft.modern(draft);
+        let staging='';
+        if(modern){
+          const narrative=CloudStoryCraft.narrative(draft);
+          const handoff=segmented&&narrative?CloudStoryCraft.shotHandoff(job._draft.scenes,shotIndex):'';
+          const direction=directionWithBeat(scene.direction||{},draft.script||{});
+          for(const key of ['blocking','interaction','shot_size','beat','setup','payoff','scene_cut','continuity'])if(scene[key]!==undefined)direction[key]=scene[key];
+          direction.visible_actor_ids=visible;
+          if(draft.settings?.effects_style==='off')delete direction.effect_hint;
+          const composition=visible.length>1?'以上人物必须同时出现在同一镜头的同一空间，保持相互视线与动作反应；不得拆成单人轮切、头像拼图或分屏。':'本镜允许单人近景，保持前后空间方向。';
+          const frame=draft.width===draft.height?'方形 1:1':draft.width>draft.height?'横屏 16:9':'竖屏 9:16';
+          const blocking=CloudStoryCraft.directionPrompt(direction).replace(/^竖屏 9:16/,frame);
+          // A model sees numbered images, not internal casting IDs such as
+          // founderZhe. Resolve those IDs in directions, never in spoken text.
+          const names=new Map(visible.map((id,i)=>[id,castNames[i]]));
+          const guide=(handoff+blocking+beatPrompt(direction)).replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g,id=>names.get(id)||id);
+          staging=`本镜出镜阵容：${castNames.join('、')}。${composition}${guide}`+
+            (narrative?CloudPerformance.frameCue(direction,scene.text):'');
+        }
         const acting=performances[scene.id];
-        const visual=clean(scene.prompt,1200);
+        const visual=clean(modern?CloudEffects.visualNote(scene):scene.prompt,1200);
         const extra=visual&&!staging.includes(visual)?visual+'。':'';
         return `${start.toFixed(2)}–${cursor.toFixed(2)}秒，${title}：${extra}${staging}表演指导：${acting.prompt}说话人为@图${imageIndexes.get(actor.id)}中的${actor.name}，台词「${spokenText(scene,actor)}」。${audio}`;
       });
@@ -1887,6 +1918,12 @@ export const CloudJobs = (() => {
         job.model_usage={...raw._generation,repair_count:0,attempts:[{kind:'discussion',...raw._generation,status:'completed'}]};step.message='已回复，当前文案保持原样';
       }else if(step.kind==='creative'){
         const llmConfig=(await rawSettings(env)).llm,creativeContext={...ctx,versions:await CloudDB.list(env,'versions'),quote_sources:await quoteSources(env,options),configured_script_model:{provider:llmConfig.provider,model:llmConfig.model}},request=CloudCreative.request(current,options,creativeContext),scoped=request.target?.type==='scene'||request.quotes.length>0,scopeNote=request.target?.type==='scene'?`本次只处理第 ${request.target.scene_index} 个镜头，先核对原文和修改范围。`:'先核对引用的来源与当前原文；能精确对应的部分才会修改。';let raw=job._creative_response&&CloudCreative.responseSnapshot(job._creative_response,current,options);
+        if(job._recover_story_only){
+          if(!raw||!CloudCreative.savedRewrite(raw,current,options))fail('原稿与本次任务不匹配，作品未改动。',409);
+          // Only publish the saved text to this private conversation. Do not
+          // replay operations or let a browser start a paid child on recovery.
+          raw={...raw,intent:'discuss',operations:[],next_action:null,assistant_note:'已找回完整改稿。原分镜和成片保持不变，可以先读稿再决定是否采用。'};
+        }
         if(!raw){
           job._external_inflight={kind:'creative',at:now()};job.live_preview={phase:'streaming',activity:scoped?(request.target?.type==='scene'?`正在检查第 ${request.target.scene_index} 个镜头的修改`:'正在核对引用和修改范围'):'正在理解这条需求',...(scoped?{assistant_note:scopeNote}:{})};
           if(!await checkpoint(env,job))fail('创作已停止，未发送新的请求。',409);
@@ -1902,8 +1939,7 @@ export const CloudJobs = (() => {
         try{
           result=CloudCreative.apply(job._creative_result?current:draft,raw,options,creativeContext);
         }catch(error){
-          // A rejected edit cannot be fixed by replaying the exact same saved
-          // instructions. Storage failures remain retryable without a new call.
+          // Do not repeat invalid model edits, even on retry.
           if(error.status===502)job.creative_requires_revision=true;
           throw error;
         }
@@ -2002,7 +2038,11 @@ export const CloudJobs = (() => {
     const previous=JSON.stringify(job);
     if(!['failed','cancelled'].includes(job.status))fail('只能重试失败或已取消的任务。');
     if(job.recovery_job_id)fail('此任务已保留产物并另存新工程，请打开恢复工程继续。',409);
-    if(job.creative_requires_revision)fail(job.message||'请调整创作要求后重新发送。',409);
+    if(job.creative_requires_revision){
+      if(!recoverableCreativeDraft(job))fail(job.message||'请调整创作要求后重新发送。',409);
+      job._recover_story_only=true;
+      delete job.creative_requires_revision;
+    }
     if(job.drama_requires_rewrite)fail('上一稿没有通过短剧对白检查，请重新写双人短剧。',409);
     if(job._external_inflight||job.diagnostics?.uncertain_external_request)fail('上次媒体服务提交结果尚未确认，请先核对服务商记录，不能直接重复提交。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.video||{}).some(receipt=>['expired','unknown'].includes(receipt.status)))fail('HappyWan 原任务已超过查询期限；任务 ID 已保留，不能通过重试自动创建第二个付费任务。请先在服务商核对原成片；确需重做时请新建制作任务。',409);

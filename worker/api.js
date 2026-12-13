@@ -421,6 +421,44 @@ export const CloudAPI = (() => {
     try { return json(await CloudDB.put(env, 'assets', record), 201); }
     catch (error) { await env.BUCKET.delete(key); throw error; }
   }
+  // Publication totals belong to the work across edits, never to its creative
+  // revision. Keep them out of model context, project snapshots and exports.
+  const outcomeFields={views:'累计播放',inquiries:'有效咨询',appointments:'预约',contracts:'签约'};
+  function outcomeTotals(row){
+    const totals={};
+    for(const [key,label] of Object.entries(outcomeFields)){
+      totals[key]=number(row[key],label,0,Number.MAX_SAFE_INTEGER,true);
+    }
+    return totals;
+  }
+  async function projectOutcomes(env,id){
+    const rows=await env.DB.prepare(`SELECT o.id,o.payload FROM records AS o JOIN records AS p
+      ON p.collection='projects' AND p.id=o.id
+      WHERE o.collection='project_outcomes' AND json_extract(p.payload,'$.deleted_at') IS NULL
+      ORDER BY o.updated_at DESC,o.id`).all();
+    const reports=(rows.results||[]).map(row=>{
+      const data=JSON.parse(row.payload);
+      return {project_id:row.id,version:data.version,...outcomeTotals(data)};
+    });
+    const current=reports.find(row=>row.project_id===id)||
+      {project_id:id,version:0,views:0,inquiries:0,appointments:0,contracts:0};
+    return {...current,others:reports.filter(row=>row.project_id!==id)};
+  }
+  async function saveProjectOutcomes(env,id,payload){
+    allowed(payload,new Set(['expected_version',...Object.keys(outcomeFields)]),'作品复盘只接受四项累计数字和版本号。');
+    const expected=number(payload.expected_version,'复盘版本',0,Number.MAX_SAFE_INTEGER-1,true);
+    const totals=outcomeTotals(payload),stamp=CloudDB.now();
+    const next={project_id:id,version:expected+1,...totals};
+    const serialized=JSON.stringify({...next,id,updated_at:stamp});
+    const active="EXISTS(SELECT 1 FROM records AS p WHERE p.collection='projects' AND p.id=? AND json_extract(p.payload,'$.deleted_at') IS NULL)";
+    const write=expected===0
+      ?env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'project_outcomes',?,?,?,? WHERE "+active)
+        .bind(id,serialized,stamp,stamp,id)
+      :env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='project_outcomes' AND id=? AND json_extract(payload,'$.version')=? AND "+active)
+        .bind(serialized,stamp,id,expected,id);
+    if((await write.run()).meta?.changes!==1)fail(409,'复盘数据或作品状态已变化，请重新打开作品复盘后核对。');
+    return next;
+  }
   function productionReviewState(project,record){
     if(record==null)return {issues:[],revision:0};
     // A damaged saved review must never turn into an empty, approved review.
@@ -490,7 +528,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.12',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.13',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -539,6 +577,12 @@ export const CloudAPI = (() => {
     }
     const episodeMatch=/^\/api\/projects\/([^/]+)\/next-episode$/.exec(path);
     if(episodeMatch&&method==='POST')return json(await projectPresentation(env,await nextEpisode(env,episodeMatch[1],await body(request))),201);
+    const outcomesMatch=/^\/api\/projects\/([^/]+)\/outcomes$/.exec(path);
+    if(outcomesMatch){
+      if(!['GET','PATCH'].includes(method))return json({detail:'请使用 GET 或 PATCH。'},405,{Allow:'GET, PATCH'});
+      const project=await get(env,'projects',outcomesMatch[1]);
+      return json(method==='GET'?await projectOutcomes(env,project.id):await saveProjectOutcomes(env,project.id,await body(request)));
+    }
     const conversationMatch=/^\/api\/projects\/([^/]+)\/conversation$/.exec(path);
     if(conversationMatch&&method==='PATCH'){
       const payload=await body(request);

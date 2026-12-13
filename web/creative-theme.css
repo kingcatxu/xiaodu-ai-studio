@@ -814,6 +814,29 @@ body[data-theme="light"] .live-ideas .idea-summary {color: #5a5361;}
 .creative-work-heading .series-actions {max-width: 53%;flex-shrink: 0;}
 .creative-workspace.has-session .creative-work-title h1 {overflow: hidden;text-overflow: ellipsis;white-space: nowrap;}
 #seriesForm,.series-start {overflow-wrap: anywhere;}
+#outcomesForm {font-variant-numeric: tabular-nums;}
+#outcomesForm h3 {font-size: 18px;margin: 0 0 18px;overflow-wrap: anywhere;}
+.outcome-inputs,.outcome-summary > div {display: grid;gap: 12px;}
+.outcome-inputs {grid-template-columns: repeat(4,minmax(0,1fr));}
+.outcome-inputs .field {display: grid;gap: 6px;font-size: 14px;color: var(--text-secondary);min-width: 0;margin: 0;}
+.outcome-inputs input {min-width: 0;width: 100%;}
+.outcome-summary {background: var(--accent-soft);border-radius: 12px;padding: 16px 18px;margin: 18px 0 10px;}
+.outcome-summary h4 {margin: 0 0 10px;font-size: 15px;}
+.outcome-summary > div {grid-template-columns: repeat(3,minmax(0,1fr));}
+.outcome-summary span {font-size: 14px;color: var(--text-secondary);}
+.outcome-summary output {display: block;color: var(--accent);font-size: clamp(18px,3vw,24px);font-weight: 600;overflow-wrap: anywhere;}
+.outcome-compare {margin-top: 20px;}
+.outcome-compare summary {cursor: pointer;color: var(--text-secondary);font-size: 14px;}
+.outcome-compare > div {overflow: auto;max-height: 220px;}
+.outcome-compare table {width: 100%;border-collapse: collapse;font-size: 14px;}
+.outcome-compare :is(th,td) {padding: 10px 6px;border-bottom: 1px solid var(--border-subtle);text-align: right;white-space: nowrap;}
+.outcome-compare th:first-child {text-align: left;min-width: 110px;max-width: 240px;white-space: normal;overflow-wrap: anywhere;}
+.outcome-compare tbody th {font-weight: 400;}
+@media (max-width: 580px) {
+  .outcome-inputs {grid-template-columns: repeat(2,minmax(0,1fr));}
+  .outcome-summary {padding-inline: 12px;}
+  .outcome-summary > div {gap: 6px;}
+}
 #seriesForm > h3,.series-start > h3,.series-memory > h3 {margin: 0 0 14px;font-size: 18px;font-weight: 600;}
 #seriesForm textarea {min-height: 76px;}
 #seriesForm .field {gap: 6px;margin-bottom: 14px;}
