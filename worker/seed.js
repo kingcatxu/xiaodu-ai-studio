@@ -4,3 +4,4 @@ export const CloudSeed = {"actors":[{"id":"producerSong","name":"宋然（文旅
 
 CloudSeed.actors.push(...CloudGuestCast.actors);
 CloudSeed.assets.push(...CloudGuestCast.assets);
+CloudSeed.projects.find(project=>project.id==='project_demo').script.summary='新店准备上线，老板只顾着看新规。店里卖什么、在哪儿卖，他都问清楚了吗？';

@@ -33,7 +33,7 @@ const source=check?{project:{id:'test',revision:1,name:'连贯性测试',setting
 const {project}=source;
 const opts=fs.existsSync(local('publish.json'))?readJson(local('publish.json')):{};
 const publicity={...douyinDraft(project),...(check?{title:'第一个决定',description:'离线合成检查',coverLines:['三段影像','一次合成']}:{}),...opts};
-if(!publicity.description)publicity.description=String(project.script?.body||'').slice(0,180)||publicity.title;
+if(!publicity.description?.trim())publicity.description=publicity.title;
 const directorMix=publicity.directorMix===true,originalFrame=directorMix||!!(publicity.landscapeSource||publicity.portraitSource);
 let mixLines=[],localExport;
 if(directorMix&&!packOnly){

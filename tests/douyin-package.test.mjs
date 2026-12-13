@@ -8,12 +8,41 @@ import {CloudJobs} from '../worker/jobs.js';
 import {CloudDB} from '../worker/db.js';
 import {createLocalEnv} from '../scripts/local-bindings.mjs';
 import {douyinZip,draftFor,topicsFrom,cropWindow,videoContainer} from '../web/douyin.js';
+import {cleanDouyinSummary,douyinDraft} from '../web/douyin-data.js';
 import {harness,job} from './creative-ui-harness.mjs';
 
 const video=await readFile(new URL('./fixtures/native-audio.mp4',import.meta.url));
 const cover=(width,height,id)=>({width,height,bytes:Buffer.from([255,216,id,255,217])});
 const covers={landscape:cover(1440,1080,1),portrait:cover(1080,1440,2)};
 const copy={title:'小店的第一笔订单',description:'开店第一天，谁来接第一单？',topicText:' #深圳创业 ＃小都说财税，深圳创业#企业经营 '};
+
+test('publishing copy favors an original teaser and never uses dialogue or the host introduction',()=>{
+  const script={title:'仓库的灯',hook:'我是小都，这里是小都说财税。',body:'accountantChen：你数过了吗？\nowner：我再数一遍。'};
+  for(const summary of [undefined,script.hook,script.body,'陈姐：你数过了吗？ 老板：我再数一遍。','我再数一遍。','请让 taxGu 出场。','小都（叹气）：我再数一遍。']){
+    assert.equal(douyinDraft({script:{...script,summary}}).description,'');
+  }
+  script.story_design={stake:'钱已到账，仓库却少了两箱货',payoff:'店主承认没记账'};
+  const settings={editorial_brief:{viewer_question:'签收单背面写了谁的名字？'}};
+  assert.equal(douyinDraft({script,settings}).description,'钱已到账，仓库却少了两箱货。签收单背面写了谁的名字？');
+  const summary='小店收了1.86万元，钱却没进店里的账。谁该先着急？';
+  assert.equal(douyinDraft({script:{...script,summary},settings}).description,summary);
+  assert.equal(cleanDouyinSummary('收货时是19:30，谁签了字？'),'收货时是19:30，谁签了字？');
+});
+
+test('legacy transcript snapshots are repaired without changing a valid title or consulting a newer script',async()=>{
+  const source={title:'仓库的灯',topics:['#小店故事'],description:'accountantChen：数完了？ owner：还差一箱。'};
+  const job={project_id:'p',result:{output_revision:3,douyin_draft:source}};
+  const summary='打烊两小时了，她为什么还在数货？';
+  const project={id:'p',revision:3,script:{title:'旧剧本',body:source.description,summary}};
+  const {draft}=draftFor(job,project);
+  assert.deepEqual(draft,{...source,description:summary});
+  assert.equal(draftFor(job,{...project,revision:4}).draft.description,'');
+  assert.equal(draftFor(job,null).draft.description,'');
+  assert.match(source.description,/accountantChen/);
+  const files=await unpack(douyinZip({...draft,topicText:draft.topics.join(' '),video,covers}));
+  assert.equal(JSON.parse(files.get('发布信息.json').toString()).description,summary);
+  assert.doesNotMatch(files.get('抖音发布文案.txt').toString(),/accountantChen|owner/);
+});
 
 async function unpack(blob){
   assert.equal(blob.type,'application/zip');

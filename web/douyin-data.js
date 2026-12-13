@@ -34,14 +34,34 @@ export function makeZip(entries,{asBlob=false}={}){
   return out;
 }
 
+const douyinText=value=>typeof value==='string'?value.replace(/\s+/gu,' ').trim():'';
+
+// Shared by writing, saved render snapshots and the offline packager. Do not
+// truncate a transcript into copy: even one speaker prefix is a failed draft.
+export function cleanDouyinSummary(value,script={}){
+  const text=douyinText(value);
+  if(!text||Array.from(text).length>100||/[#＃]|^[(（【\[{]|^(?:作品简介|视频简介|镜头|分镜|旁白|角色|台词|场景|脚本|创作思路|画面|拍摄|本片旨在|让观众|通过本片|我是小都)/u.test(text))return '';
+  if(/\b(?:owner|xiaodu|actor_\w+|[a-z]{2,}[A-Z][a-zA-Z0-9]*|[a-z]+_[a-z0-9_]+)\b/u.test(text))return '';
+  if(/(?:^|[\s。？！?!])(?:[a-zA-Z][\w-]*|[\p{Script=Han}]{1,6})(?:[（(][^()（）]{1,20}[)）])?\s*[：:]/u.test(text))return '';
+  if([script.title,script.hook,script.cta,script.body].some(s=>douyinText(s)===text))return '';
+  const body=douyinText(script.body);
+  if(body&&body.includes(text))return '';
+  return text;
+}
+
 // Freeze only public copy for the exact exported revision. Do not pick text
 // from a newer script when the user packages an older saved video.
 export function douyinDraft(project){
   const script=project?.script||{},settings=project?.settings||{};
-  const clean=value=>typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
-  const title=clean(script.title)||clean(project?.name)||'小都说财税';
-  const description=[script.summary,script.story_design?.viewer_promise,settings.editorial_brief?.viewer_question,
-    script.hook,script.body].map(clean).find(line=>line&&line!==title&&line.length<=800)||'';
+  const title=douyinText(script.title)||douyinText(project?.name)||'小都说财税';
+  const story=script.story_design||{},brief=settings.editorial_brief||{};
+  const usable=v=>cleanDouyinSummary(v,script);
+  const first=(...values)=>values.map(usable).find(s=>s&&s!==title)||'';
+  const question=first(brief.viewer_question,script.editorial_brief?.viewer_question,/[？?]$/u.test(story.hook)?story.hook:'');
+  const context=first(story.stake,story.premise,story.audience_situation,brief.audience_situation);
+  const teaser=context&&question&&context!==question
+    ?usable(context.replace(/[，,；;]$/u,'').replace(/([^。？！?!])$/u,'$1。')+question):'';
+  const description=first(script.summary,teaser,question,story.viewer_promise,context);
   const type=settings.content_type||script.content_type;
   const topic=type==='knowledge_explainer'?'财税知识':type==='brand_intro'?'企业服务':'创业故事';
   return {title,description,topics:['#小都说财税','#'+topic,settings.content_region==='shenzhen'?'#深圳创业':'#企业经营']};

@@ -1,4 +1,4 @@
-import {douyinDraft,makeZip} from './douyin-data.js';
+import {cleanDouyinSummary,douyinDraft,makeZip} from './douyin-data.js';
 
 const sizes={
   landscape:[[1440,1080,'4:3'],[1920,1080,'16:9']],
@@ -14,7 +14,13 @@ export function draftFor(job,project){
   const revision=job.result.output_revision??job.project_revision;
   const current=job.project_id===project?.id&&!job.result.stale&&revision===project?.revision;
   const source=job.result.douyin_draft;
-  if(source)return {draft:source,current};
+  if(source){
+    // Older exports could freeze the entire script in this field. Keep valid
+    // snapshots as-is. Only the exact same revision may supply replacement copy.
+    if(cleanDouyinSummary(source.description,current?project.script||{}:{}))return {draft:source,current};
+    const description=current?douyinDraft(project).description:'';
+    return {draft:{...source,description},current};
+  }
   if(current)return {draft:douyinDraft(project),current:true};
   const name=job.result.assets?.[0]?.name?.replace(/\.(mp4|webm)$/i,'');
   return {draft:{title:name||'',description:'',topics:[]},current:false};
@@ -166,7 +172,7 @@ export async function openDouyinPackage({job,project}){
       <fieldset><div class="dy-copy">
         ${current?'':'<p class="dy-warning">正在打包此前保存的成片，请核对发布文案。</p>'}
         <div class="field"><label for="dyTitle">作品标题</label><input id="dyTitle" name="title" required autofocus></div>
-        <div class="field"><label for="dyDescription">作品简介</label><textarea id="dyDescription" rows="5" required placeholder="介绍这条作品的看点"></textarea></div>
+        <div class="field"><label for="dyDescription">作品简介</label><textarea id="dyDescription" rows="3" required placeholder="用一两句话点出冲突，给观众留个悬念"></textarea></div>
         <div class="field"><label for="dyTopics">添加话题</label><input id="dyTopics" required placeholder="#小都说财税 #企业经营"><div class="dy-topics"></div></div>
       </div><div class="dy-covers">${coverHtml('landscape')}${coverHtml('portrait')}</div></fieldset>
     </form>

@@ -82,6 +82,62 @@ export const CloudStoryCraft = (() => {
     const raw=Array.isArray(scene?.visible_actor_ids)?scene.visible_actor_ids:Array.isArray(scene?.direction?.visible_actor_ids)?scene.direction.visible_actor_ids:[scene?.actor_id];
     return [...new Set(raw.filter(id=>typeof id==='string'&&id))];
   }
+  // Dialogue rows are sound cues. Establish the stage once per continuous
+  // encounter; a new speaker alone never reverses the axis or cuts the scene.
+  function stageDialogue(directions,rawByLine=new Map()){
+    const staged=directions.slice();
+    for(let start=0;start<directions.length;){
+      if(!directions[start]){start++;continue;}
+      let end=start+1;
+      while(end<directions.length&&directions[end]&&!directions[end].scene_cut)end++;
+      const group=directions.slice(start,end);
+      const speakers=[...new Set(group.map(d=>d.actor_id))];
+      const pair=group.find(d=>d.visible_actor_ids?.length===2&&speakers.every(id=>d.visible_actor_ids.includes(id)));
+      const order=pair?.visible_actor_ids||speakers;
+      const established=group.find(d=>d.setting&&d.source==='llm'&&rawByLine.get(d.line)?.setting)?.setting;
+      const entered=new Set();
+      for(let i=start;i<end;i++){
+        const current=directions[i],raw=rawByLine.get(current.line);
+        entered.add(current.actor_id);
+        if(raw===current)continue; // saved or manually staged shot
+        const d={...current},ids=visibleIds(d);
+        const deliberateSolo=ids.length===1&&/特写|单人|独处|独自|独白|画外|空镜|电话另一端|尚未入场|出画/.test([raw?.camera,raw?.shot_size,raw?.blocking,raw?.action].join(' '));
+        const fixed=raw?.blocking||deliberateSolo||ids.some(id=>!speakers.includes(id));
+        if(speakers.length===2&&!fixed){
+          d.visible_actor_ids=[...order];
+          d.blocking=order[0]+'在画面左侧，'+order[1]+'在右侧，相互看得到对方；守住视线轴，换人说话时不交换位置';
+          if(!raw?.shot_size)d.shot_size='双人中景';
+          if(!raw?.camera)d.camera='同一侧平视双人构图，保留听者的脸和双方的手，停在反应上';
+          if(!raw?.interaction)d.interaction='说话时对方先看手上的动作，再抬眼接话；两人不重置姿势';
+        }else if(speakers.length>2&&!fixed&&!raw?.visible_actor_ids){
+          const onStage=speakers.slice(0,Math.max(2,entered.size));
+          const partner=[...group.slice(0,i-start)].reverse().find(other=>other.actor_id!==d.actor_id);
+          d.visible_actor_ids=onStage.length<=3?onStage:speakers.filter(id=>id===partner?.actor_id||id===d.actor_id);
+          d.shot_size='关系中景';
+          d.blocking='同一空间，已入场人物保持左右位置，新人从画面边缘入场，保留听者反应';
+        }
+        if(established&&(!raw?.setting||speakers.length===2&&!fixed))d.setting=established;
+        staged[i]=d;
+      }
+      start=end;
+    }
+    return staged;
+  }
+  // Called with the full timeline even for one retake or concurrent shots.
+  // Only physical state crosses a cut. Never include another line of dialogue.
+  function shotHandoff(scenes,index){
+    const current=scenes[index],previous=scenes[index-1];
+    if(!current||!previous||current.brand_role||previous.brand_role||
+       (current.scene_cut??current.direction?.scene_cut)||current.direction?.story_beat?.role==='bridge')return '';
+    const ids=visibleIds(current),before=visibleIds(previous);
+    if(!ids.length||ids.length!==before.length||!before.every(id=>ids.includes(id)))return '';
+    const prior=previous.direction||{};
+    const motion=[previous.action??prior.action,previous.interaction??prior.interaction]
+      .map(v=>text(v,75)).filter(v=>v&&!/人物根据本句|当前说话人|说话者推动/.test(v)).join('；');
+    return '同场接戏，沿用上一镜的机位方向、服装、照明和道具归属。'+
+      (motion?'上镜已完成的动作（只接末态，不重演、不朗读）：'+motion+'。':'')+
+      '从听者刚才的反应接起，换人开口不换景，结尾停在本句造成的新动作上。';
+  }
   function directionPrompt(direction={}) {
     const visible=Array.isArray(direction.visible_actor_ids)?direction.visible_actor_ids:[];
     return [`竖屏 9:16；场景：${text(direction.setting,400)}`,`动作与反应：${text(direction.action,400)}`,`运镜：${text(direction.camera,250)}`,
@@ -155,6 +211,19 @@ export const CloudStoryCraft = (() => {
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
       const multi=scenes.filter(scene=>visibleIds(scene).length>=2);
+      // A repeated change of scene partners in one position with no entrance
+      // or scene change looks like a different person taking over mid-sentence.
+      for(let i=2;i<scenes.length;i++){
+        const run=scenes.slice(i-2,i+1),frames=run.map(visibleIds);
+        if(frames.some(ids=>ids.length!==2)||run.slice(1).some(s=>s.scene_cut||s.direction?.scene_cut||
+          /走进|入场|进门|离开|退场|进来|换班|转身走|出画/.test(s.direction?.action||'')))continue;
+        const anchor=frames[0].find(id=>frames.every(ids=>ids.includes(id)));
+        if(!anchor)continue;
+        const [a,b,c]=frames.map(ids=>ids.find(id=>id!==anchor));
+        if(a===b||b===c)continue;
+        add('CRAFT_PARTNER_CHANGE','warning','连续三镜更换对戏人物，缺少交接动作。',{stage:'storyboard',field:'visible_actor_ids',scene_id:run[1].id,line:i,suggestion:'让当事人把这场争执演完。确需换人时，先交代谁进门、谁离开或何时换场。'});
+        break;
+      }
       if(scenes.length&&!multi.length)add('CRAFT_NO_RELATION_SHOT','error','剧情分镜没有多人同框的关系镜头。',{stage:'storyboard',field:'scenes',evidence:'所有镜头的可见角色都少于 2 人。',suggestion:'在开场、冲突或转折处安排双人/群像镜头，写清共同空间、站位和互动。'});
       else if(multi.length)add('CRAFT_RELATION_SHOTS','info',`已安排 ${multi.length} 个多人同镜分镜；实际生成后仍需逐镜核对。`,{stage:'storyboard',evidence:multi.map(scene=>scene.title||scene.id).join('、')});
       for(const scene of multi){const d=scene.direction||{};if(!text(d.blocking||scene.blocking)||!text(d.interaction||scene.interaction))add('CRAFT_BLOCKING_MISSING','warning','多人镜头还缺少站位或角色互动说明。',{stage:'storyboard',field:'direction.blocking',scene_id:scene.id,suggestion:'写清谁在前景/后景、谁看谁、谁递物或作出反应，避免只列人物名字。'});}
@@ -212,5 +281,5 @@ export const CloudStoryCraft = (() => {
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
     return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,stageDialogue,shotHandoff,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
 })();

@@ -85,6 +85,9 @@ test('a long drama survives delegated review, real duration checks, per-shot sub
     assert.equal(shot.media.filter(m=>m.type==='reference_audio').length,1);
     assert.equal(shot.media.filter(m=>m.type==='reference_image').length,2);
     assert.ok(shot.prompt.includes(project.scenes[i].text));
+    assert.ok(shot.prompt.includes('说话人为@图'+(i%2+1)+'中的'));
+    if(i)assert.match(shot.prompt,/同场接戏[\s\S]*老板递小票，小都低头看/);
+    else assert.doesNotMatch(shot.prompt,/同场接戏/);
   }
   assert.equal(new Set(polls).size,12);
   assert.equal((await call('jobs',payload)).id,done.id);
