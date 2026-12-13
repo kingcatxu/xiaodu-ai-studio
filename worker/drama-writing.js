@@ -28,8 +28,13 @@ export const CloudDramaWriting = (() => {
     '给子都一个经得起追问的动作。比如主动划掉还没必要做的项目，替被误会的一方找出依据，或把未办完的那一项连同谁跟进、拿什么确认交回老板手里。三者择其合适的一个或另创，别每集都递清单。',
     '让老板凭自己的经验看懂、亲手复核，再改一个原本不肯改的决定。给他留面子。删掉「专业、靠谱、放心」和客户夸奖，观众仍能说清换成自己，愿意把哪一步交给子都。别让顾问抢最后一句。'
   ].join('');
+  // The viewer can hear the scene, but cannot see the director's brief.
+  const opening='观众从没见过这两个人，也没看过标题和剧情简介。先演事情怎么发生。首句说一件生活里刚发生的具体事，下一句接住这件事，顺着说清老板委托子都办什么。让观众在前两三句听懂老板做哪门生意、眼前出了什么事、为什么现在来找顾问。关系从称呼和请求听出来，不念身份介绍。'+
+    '先让人知道这笔钱买什么或这件事因何而起，再报金额、倒计时、质问或拦人。先有动作才有人回应。悬念留给怎么解决，别把事情的起因藏起来。第一镜让人看到这件事发生的环境和人，特写留给已有来由的线索。';
+  const openingCheck='交稿前只听开头两三句，遮住标题、创作思路、动作说明和屏幕文字。陌生人若要问“谁在说什么事，为什么着急”，就在本次输出前把缺的前因补进自然对白。每句只说对面此刻需要知道的事。';
   const businessFocus=[
-    `每个新故事都写客户老板委托外部代理公司子都（${company.name}）经办一件${company.services.join('或')}业务。开场几句自然听出老板委托子都办什么、耽误这一步会怎样，无需报全名或念委托书。`,
+    `每个新故事都写客户老板委托外部代理公司子都（${company.name}）经办一件${company.services.join('或')}业务。让老板的一句具体请求带出委托，耽误这一步会怎样要有生活细节。`,
+    opening,openingCheck,
     '冲突来自客户的诉求与真实业务情况。不要写成企业内部员工纠纷、老板与自家财务吵架或机关与企业对峙。行业未定时结合前文换业务，例如跨境电商结算、工厂退货、装修工程开票、科技公司迁址。别默认餐饮。',
     '演出子都受托后亲手核查或办理的关键一步。具体到哪份材料的哪一处、能证明什么、还有什么待核实。让老板据此改变决定，看到子都如何厘清差额、挽回损失或处理风险，同行能照做一步。删掉子都的工作仍能解决，就重写。',
     '遇到违法要求，子都明确拒绝，说明原因，当场给出并推进合规替代方案。不要硬加违法情节。税务部门或市场监管部门的核实只作事件起因，交代具体疑点，不当主角。疑点不等于违法，不编造执法或政策结论，顾问不能替机关拍板。',
@@ -64,18 +69,19 @@ export const CloudDramaWriting = (() => {
   // The conversation draft may itself become the approved script. Give both
   // writing passes the same scene logic, without recasting a supplied draft.
   function storyRule({original=false,solo=false,series}={}){
-    const opening='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。';
-    if(original)return opening+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，保留人物各自的说话习惯、停顿与改口，不加总结者。'+
-      '仅在已有子都经办的戏里，在原有事实和选择范围内深化这份委托，不补造报价、进度、成果、资质或承诺。不借打磨增减角色、改结局或压缩原戏。'+earnedTrust;
-    if(solo)return opening+businessFocus+'只让指定的单人演出。用委托消息、材料和办事结果表现另一方的存在，不加第二个声音或人物。';
+    const priority='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。';
+    if(original)return priority+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，保留人物各自的说话习惯、停顿与改口，不加总结者。'+
+      '仅在已有子都经办的戏里，在原有事实和选择范围内深化这份委托，不补造报价、进度、成果、资质或承诺。不借打磨增减角色、改结局或压缩原戏。'+
+      '如允许修改开头，只从原稿已有事实和动作里找前因，自然地提前到第一轮对话。已锁定的原文逐句保留，前因不明时用原稿已有的现场细节建立情境，不补造事实。'+earnedTrust;
+    if(solo)return priority+businessFocus+'只让指定的单人演出。用委托消息、材料和办事结果表现另一方的存在，不加第二个声音或人物。';
     const ending=series?.id==='choice'?'摆明两种选择各要付的代价，用开场物件回扣，停在动手做决定的一刻。'
       :CloudStoryCraft.dualEnding(series)?'两条路分别演清谁做了什么、谁付出什么代价，结尾用同一个开场细节对照两种结果。'
       :'让老板当场纠正一个决定或承担代价。拍到子都实际交付了什么、客户处境变在哪，最后一句或一个动作回扣开场。';
-    return opening+businessFocus+
+    return priority+businessFocus+
       '新写经营短剧默认固定两位当事人，在同一地点演清一件事。'+clientPair+
-      '第一句从正要做的事切入。允许打断、反问、嘴硬或说到一半自己停住，不轮流提问讲课。'+sceneLogic+
+      '第一句先让人听懂发生了什么，事情讲明白后再打断、反问、嘴硬或说到一半自己停住，不轮流提问讲课。'+sceneLogic+
       '让开场的可见凭据动摇原判断，把关键差别说出口，关掉画面也听得懂。'+ending+
-      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只借停顿和改口。老板催「再开一张」。顾问把底联翻过来。老板瞥一眼，来回按了两次笔帽，「等会儿……我给你的，好像还是老邮箱。」换行业要换情境。');
+      (series?.id==='choice'||CloudStoryCraft.dualEnding(series)?'':'节奏示例，只借停顿和改口。老板说「客户没收到发票，货款压了半个月了」。顾问把写着收件地址的底联翻过来。老板瞥一眼，来回按了两次笔帽，「等会儿……我给你的，好像还是老邮箱。」换行业要换情境。');
   }
   function configure(payload,original){
     // The legacy single-clip targets would otherwise contradict the assignment.
@@ -87,7 +93,7 @@ export const CloudDramaWriting = (() => {
     payload.task+=' '+instructions;
     if(payload.series_context?.series){
       payload.drama_production.episode=payload.series_context.episode;
-      payload.task+=' 同一集的分段是拍摄安排，不能每段重新开场。保持人物身份、关系、已经知道的信息以及道具去向。续集从前情造成的新变化进入，核对本集已确认的事实和未解线索。';
+      payload.task+=' 同一集的分段是拍摄安排，不能每段重新开场。保持人物身份、关系、已经知道的信息以及道具去向。续集让当事人提到上次具体做了什么、今天带来了什么变化，让第一次看到本集的人也能听懂。';
       if(CloudStoryCraft.dualEnding(payload.series_context.series)){
         payload.drama_production.dual_ending=true;
         payload.task+=' 两条路合成同一集，逐句演出两次选择和后果。在 story_design.beats 中保持共同起点、payoff、bridge、payoff 的顺序。bridge 对应的分镜标明 scene_cut=true，重置到同一抉择前。';
@@ -150,7 +156,8 @@ export const CloudDramaWriting = (() => {
     payload.requirements=(solo?'单人演出。':'在同一画面互动。')+'开场、结尾都在 body 内。每行只说一个人的台词，按自然气口分行，不念导演说明或固定栏目口号。只用演员库 ID，首尾呼应，按剧情分段合成。';
     payload.writing_guide={
       client:'让同行听完能问出一句跟自己生意有关的问题。用一处客户能自己核实的细节回答，留给他选择。咨询引导放在戏外，别编造服务时限或索取客户资料。',
-      hook:'前 3 秒给个没做完的动作，听出卡在哪里。标题不虚构热点、真人数据或处罚。',
+      hook:original?'用原稿已交代的事建立情境。尊重逐字保留要求，只在授权范围内调整开头。本次以原稿和用户修改要求为准，不补回选题提案里未采用的开场。标题不虚构热点、真人数据或处罚。':'第一轮对白先演出起因和委托。听懂这是什么生意、遇到什么麻烦后，再让人物争论如何解决。标题不虚构热点、真人数据或处罚。',
+      opening_check:original?'开头允许修改时，'+openingCheck+'原文锁定时只检查，保持原文。':openingCheck,
       conflict:'先见疑点，再试着验证。让观众能跟着算清同一批次的金额和单位。前因要演在戏里，不能只写在 because。交了申请、改了单子、收到钱各有时间，不能一秒全办完。',
       payoff:series?.id==='choice'?'回扣本集困境，两种代价都已摆明，停在选择的一刻。':'用开场那个动作的变化拍出结果。未办完就演眼下能做的一步。收在人物反应上，别再念一遍道理。',
       acting:solo?'action 写一次具体动作。interaction 写视线落点与无声反应。动作从上镜的末态接起，保留情绪回落。':'action 只写一个动作。interaction 写听者何时才有无声反应。接着上镜手势、物件、视线演。机位先交代关系，关键处才推近，换人接话不切景。',
@@ -227,5 +234,5 @@ export const CloudDramaWriting = (() => {
     script.drama_plan=plan;
     return script;
   }
-  return {isDraft,adopt,storyRule,discussionRule,businessFocus,assignAgencyRoles,configure,compact,exactCast,check,prepare};
+  return {isDraft,adopt,storyRule,discussionRule,businessFocus,opening,openingCheck,assignAgencyRoles,configure,compact,exactCast,check,prepare};
 })();

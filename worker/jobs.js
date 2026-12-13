@@ -856,7 +856,16 @@ export const CloudJobs = (() => {
         // Missing planning fields are derived from this actual response, never
         // handed back as an empty form or represented as a human review.
         const derived={audience_situation:design.audience_situation||requestPayload.topic?.audience||'正在处理本片经营问题的小微企业经营者',viewer_question:design.viewer_promise||design.hook||paragraphs[0]?.text||'',opening_image:directions[0]?.action||'',turn_or_change:design.turn||design.beats?.find(beat=>beat.role==='turn')?.change||paragraphs[Math.max(0,paragraphs.length-2)]?.text||'',payoff:design.payoff||design.ending||paragraphs.at(-1)?.text||'',production_note:[...new Set(directions.map(direction=>direction.setting).filter(Boolean))].join('；')};
-        prepared.editorial_brief=Object.fromEntries(CloudStoryCraft.BRIEF_FIELDS.map(key=>[key,clean(supplied[key]||existing[key]||derived[key],600)]));
+        // A topic is a proposal. Rebind automatic beat notes to the actual
+        // performance, without replacing a director's edited brief.
+        const prior=project.script||{},priorDesign=prior.story_design||{};
+        const previous={opening_image:prior.scene_directions?.[0]?.action,turn_or_change:priorDesign.turn||priorDesign.beats?.find(beat=>beat.role==='turn')?.change,payoff:priorDesign.payoff||priorDesign.ending};
+        prepared.editorial_brief=Object.fromEntries(CloudStoryCraft.BRIEF_FIELDS.map(key=>{
+          const automatic=multipart&&['opening_image','turn_or_change','payoff'].includes(key)&&(
+            existing[key]===requestPayload.topic?.editorial_brief?.[key]||
+            prior.editorial_brief_source==='derived_from_script'&&existing[key]===previous[key]&&existing[key]===prior.editorial_brief?.[key]);
+          return [key,clean(supplied[key]||(automatic&&derived[key])||existing[key]||derived[key],600)];
+        }));
         prepared.editorial_brief_source=raw.editorial_brief?'model':'derived_from_script';
       }
       if(multipart){

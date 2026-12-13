@@ -306,7 +306,7 @@ export const CloudPerformance = (() => {
   function frameCue(direction,text){
     if(direction.visible_actor_ids?.length!==2)return '';
     const focus={
-      hook:'开场动作已经在进行，直接入戏，双方不等镜头再起势。',
+      hook:'顺着现场的事自然行动，先看清触发动作，再让对方接住。',
       setup:'让两道视线在关键动作处交会，给观众看清动作去向。',
       pressure:'一人急着推进，另一人先观察，反应错开，不一起比划。',
       turn:'关键细节出现以后再让听者神态发生变化，别提前演出答案。',

@@ -16,6 +16,9 @@ export const CloudReasoning=(()=>{
   }
   // The same creative endpoint accepts many kinds of instructions. Look at
   // this turn only. Explicit local text edits win over surrounding shot names.
+  function openingFeedback(text){
+    return /开头|开场|一上来|一开始|前情|前因|前面的事|开始.{0,8}突然/.test(text)&&/突兀|突然|没看懂|一头雾水|看不懂|听不懂|莫名其妙|怎么回事|没交代|不明白/.test(text);
+  }
   function conversation(request,wholeStory=false){
     const text=String(request.question||'').trim();
     if(wholeStory)return 'rewrite';
@@ -24,6 +27,10 @@ export const CloudReasoning=(()=>{
     if(/(?:文案|对白|剧本|台词).{0,8}(?:口语|接地气|生活化|更自然|精简)|(?:改|写)得.{0,6}口语/.test(text))return 'rewrite';
     if(/字幕.{0,10}(?:一点|大小|位置|颜色|上移|下移|放在|放下|字体|字号)/.test(text))return 'edit';
     if(/错别字|错字|标点|拼写|语病|(?:改|换|删|润色|精简|替换).{0,8}(?:这句|这句话|这段话|一句|标题|字幕|简介|两个字)|(?:这句|这行|这段|一句|标题|字幕|简介).{0,8}(?:改|换|删|润色|精简|替换)/.test(text))return 'edit';
+    if(/开头|开场|一上来|一开始|前情|前因/.test(text)){
+      if(/(?:打磨|重写|改写|重新写|重做|修改|调整|补全|改下|改一改).{0,8}(?:开场|开头|前因|前情)|(?:开场|开头).{0,8}(?:改自然|改成|改一下|重新写|重写)/.test(text))return 'rewrite';
+    }
+    if(openingFeedback(text))return 'review';
     if(/审稿|审片|审剧本|审查|复盘|剧情漏洞|穿帮|逻辑.{0,6}(?:问题|通|错|合理|漏洞|矛盾)|(?:检查|评估|审核|评审|分析|看看|判断|挑).{0,20}(?:情节|剧本|剧情|逻辑|连贯|合理|问题|毛病|漏洞)|(?:剧情|情节|故事|剧本).{0,12}(?:说得通|讲得通|合理|连贯|看得懂|哪里有问题|漏洞|成立)/.test(text))return 'review';
     if(/表演|演技|动作设计|情绪|表情|神态|眼神|喜怒哀乐|语气|神情|肢体|停顿|反应戏|怎么演|演得|演出.{0,5}(?:感觉|愤怒|紧张)/.test(text))return 'performance';
     if(/分镜|调度|运镜|机位|景别|构图|同框|站位|转场|走位|特写|近景|远景|全景|切镜|镜头衔接|镜头语言|拍摄方案|怎么拍/.test(text))return 'storyboard';
@@ -57,5 +64,5 @@ export const CloudReasoning=(()=>{
     }
     return metadata({reasoning_profile:profile,reasoning_effort:level});
   }
-  return {defaults,valid,profiles,metadata,conversation,script,apply,totalMs};
+  return {defaults,valid,profiles,metadata,conversation,openingFeedback,script,apply,totalMs};
 })();

@@ -67,13 +67,13 @@ export const CloudStoryCraft = (() => {
     const opening=requestedOpening==='auto'?(type==='brand_intro'?'brand_intro':format==='口播'||type==='knowledge_explainer'?'question':'cold_open'):requestedOpening;
     const ending=requestedEnding==='auto'?(format==='口播'||type!=='business_story'?'soft_cta':format==='小故事'?'reflection':'payoff'):requestedEnding;
     const formatDirection=type==='knowledge_explainer'?'表现方式只决定画面语言，内容仍以解释一个具体问题为目标；给出有依据的答案，在观众需要时说明影响结论的适用条件，不另编剧情。':type==='brand_intro'?'表现方式服务真实品牌介绍，人物与场景克制自然，不增加虚构客户或戏剧冲突。':{
-      '漫剧':'首画面给关系、动作或物件线索。沿用本片演员的参考画风，镜头组保留人物反应与空间关系，通过视线、姿态和动作停顿表现潜台词，避免轮流展示头像。',
-      '短剧':'从正在发生的冲突切入，建立谁要什么、谁挡住了谁；用关系镜头、动作和必要特写完成因果与转折。',
+      '漫剧':'首画面让人认出人物在什么地方、遇上什么事。沿用本片演员的参考画风，镜头组保留人物反应与空间关系，通过视线、姿态和动作停顿表现潜台词，避免轮流展示头像。',
+      '短剧':'先演老板生意里刚发生的一件事，顺着他的求助引出分歧。观众知道他为什么着急，才会替他捏把汗。',
       '情景剧':'先建立共同空间和人物关系，在一件日常小事中呈现目标冲突、递进与回应；保留接话、听话和动作反应。',
       '口播':'用观众具体问题或可验证的反常识点开场，清楚交付一个价值；允许单人，以有用的结论或轻提醒收束。',
       '小故事':'让具体人物在一次选择里发生变化；开场给事件，收尾回收细节或留下情绪余味，不强塞品牌关注话术。'
     }[format]||'';
-    const openingDirection={cold_open:'首句直接进入事件、关系或行动中的疑问，不先问好或报栏目名。',question:'开头提出一个具体问题或给出有依据的反差，随后兑现解释；不做夸大惊吓。',brand_intro:'自然介绍本片需要的品牌身份与服务，可以一句带过；不强制复用固定问好。',none:'不另加片头，第一句就是正文。'}[opening];
+    const openingDirection={cold_open:'从引发这场谈话的那件事开场，先给出缘由，给解决办法留悬念。',question:'问题里带出具体处境，让第一次听的人也知道在问什么。随后回应这个问题。',brand_intro:'自然介绍本片需要的品牌身份与服务，可以一句带过；不强制复用固定问好。',none:'不另加片头，第一句就是正文。'}[opening];
     const endingDirection={payoff:'结尾兑现开头承诺，回收此前线索，并让人物行动、关系或认知发生可见变化。',cliffhanger:'先兑现本集的一个信息点，再由已铺垫的因果留下下一问；不故意省去核心答案。',reflection:'通过动作、回看细节或克制的一句话留下余味，不追加说教。',soft_cta:'先交付可用的答案，再用与本片内容相关的一句轻提醒收束；无需每条都喊关注。',none:'在事件完成或观点交付处干净结束，不另加片尾。'}[ending];
     const plot=narrative(project,options);
     const direction=[formatDirection,openingDirection,endingDirection,STYLES[style].direction];
@@ -215,7 +215,7 @@ export const CloudStoryCraft = (() => {
     });
     const parts=ranges.map(({first_line:first,last_line:last},i)=>{
       const start=scenes[first-1],end=scenes[last-1],cut=resetAt(start);
-      const entry=plainNames(cues[first-1])||(cut?'交代新时空和人物位置':i?'承接上一段的停顿':'从已经开始的动作进入');
+      const entry=plainNames(cues[first-1])||(cut?'交代新时空和人物位置':i?'承接上一段的停顿':'让观众看清人物在什么地方遇上了什么事');
       const exit=plainNames(cues[last-1])||(last===total?'核对结尾的动作和选择':'让动作停在下一镜能接住的位置');
       const watch=cut?'确认换场后人物、道具和情绪按本场重新建立。':
         i&&shotHandoff(scenes,first-1)?'回看第 '+(first-1)+'、'+first+' 镜。核对说话人、视线、手上物件和动作末态。':
@@ -224,7 +224,7 @@ export const CloudStoryCraft = (() => {
       return {number:i+1,first,last,entry,exit,watch};
     });
     const manual=[
-      '只看开场，能否说出老板今天急着办哪件事？',
+      '遮住片名和说明，只听前两句，第一次看的观众能说出老板遇到什么事、找谁帮什么忙吗？',
       shared?'静音看转折，能否看清凭据的去向和听者改主意的瞬间？':'静音看转折，关键动作能否解释人物为什么改主意？',
       '戴耳机核对人声、口型、金额与停顿，尤其留意拼接点。',
       '看到结尾，能否说出子都查到了什么，老板接下来怎么做？'
@@ -249,7 +249,7 @@ export const CloudStoryCraft = (() => {
       const customer=visible.find(id=>['owner','founderZhe','chefZhou','doctorTang','growerDu'].includes(id));
       const meeting=atStart&&project.settings?.director_mode&&adviser&&customer&&visible.length===2?
         adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。':'';
-      const attention=first&&!scene.direction.story_beat?'先让观众看清人物手上急着办的事。':
+      const attention=first?'首镜按原稿交代人物所在的环境和事情的起因，让人看清动作后再看反应。':
         end&&!scene.direction.story_beat&&project.settings?.director_mode==='leads'?'停在老板看到处理结果后的反应，按原稿收尾。':'';
       return phase+position+meeting+cut+pickup+attention+seam;
     }
@@ -311,9 +311,10 @@ export const CloudStoryCraft = (() => {
         trust:'可以让观众比老板早半拍看懂小都发现了什么，再看老板据此改变手上的动作。还缺证据时，交代谁去查、查到什么再决定。删掉自夸、关系背书和包办承诺。若邀请咨询，只问同类老板卡在哪一步，别让人公开单据或账号。'
       }:{}),
       ...(p.narrative&&series?.id?{
-        episode:'围绕客户老板和子都受托顾问，沿用 series_context 记载的事实。续集用旧选择现在造成的麻烦开场，先兑现一条旧伏笔，再从本集后果里引出新委托。不复述上一集，不把尚未发生的提案当事实。',
+        episode:'围绕客户老板和子都受托顾问，沿用 series_context 记载的事实。续集让当事人顺口说出上次做了什么、今天出了什么事，让没看过上一集的人也能听懂。先兑现一条旧伏笔，再从本集后果里引出新委托。不把尚未发生的提案当事实。',
         ...(dualEnding(series)?{branches:'story_design.beats 至少标出共同起点、第一条路的 payoff、回到起点的 bridge、第二条路的 payoff，分属不同对白行。bridge 对应镜头 scene_cut=true，画面复现抉择前道具的位置和状态。两次 payoff 分别写出选择、代价与看得见的后果，分支标签不进台词。'}:{})
       }:{}),
+      ...(p.narrative?{opening:options.original_drama_text?'保留原稿指定的开场与对白。只在允许调整处用现有事实补足前因。':'第一轮对话先说清老板生意上出了什么事、需要顾问帮什么忙，再谈金额、期限或争执。只听前两三句就能听懂，片名、简介和镜头说明不能代替对白。'}:{}),
       purpose:p.content_type==='brand_intro'?'用已给品牌事实回答一个具体认识问题；用明确展示、解释范围与自然收束建立认识。':p.content_type==='knowledge_explainer'?'围绕一个问题，先交代适用条件，再展示依据能支持的解释与可执行下一步。':p.narrative?'用人物的行动和后果兑现观众的期待；每句对白至少完成索取、拒绝、试探、选择或回应中的一件事。':'围绕一个具体经营处境讲清发生了什么、人物如何选择和结果如何改变；单人讲述也要有可见细节，不把经营故事自动改成政策课堂。',
       audience:'把“企业经营者”落到一个此刻的处境：他正在等什么、担心失去什么，为什么会认出画面里的小事。',
       causality:p.narrative?'先写可见的触发动作，再写人物的选择与后果；because 指向此前实际出现的动作或信息。转折使用已埋的线索，结尾用动作、关系或理解的变化兑现。':p.content_type==='business_story'?'通过同一经营事件的触发、行动和结果回应开头的问题。单人讲述允许用道具与小动作呈现变化，不为凑结构编政策结论或增加配角。':'先提出需要认识或解释的点，再交代条件、信息或品牌事实，最后给出与开头对应的回答；不要强加冲突、反转或配角。',
@@ -390,10 +391,32 @@ export const CloudStoryCraft = (() => {
         warn('CRAFT_TRUST_SLOGAN','收尾只剩品牌自夸，人物的事停住了。','试着删掉这句，停在老板改变决定的动作上。若想留下咨询入口，可以问同行哪一步也卡住了。');
     }
   }
+  // Flag a narrow set of starts that sound like an answer to a missing line.
+  // A short interruption is fine if the next speaker supplies the situation.
+  // Use the heard lines alone, never a title, a direction or a later reveal.
+  function reviewOpening(rows,add){
+    if(!rows.length)return;
+    const heard=rows.slice(0,2).map(row=>row.spoken.slice(0,140).replace(/[\s「」“”『』"']/gu,''));
+    const first=heard[0].replace(/^(?:小都|老板|陈姐|师傅)[，,！!]?/u,'');
+    const interruption=/^[你您]?先?(?:别拦|别催|别急|住手|等等|等一下|来不及了|快点|赶紧|别再?(?:转|签|付|打款)|停一下)/u.test(first);
+    const money=/^[你您我他她这那就还差多少先要把才又再转付了共只剩给]{0,6}(?:[￥¥]?\d[\d,.，]{0,12}[万千百块元亿]|[￥¥]?\d{1,3}[,，]?\d{2,}|[一二两三四五六七八九十百千万零点]{1,8}[百千万亿块元])/u.test(first);
+    const missingReferent=/^.{0,6}[这那](?:笔钱|笔款|钱|张单|一笔|个数|事|次|回).{0,18}[？?]/u.test(first);
+    if(!interruption&&!money&&!missingReferent)return;
+    const start=heard.join('。');
+    // Concrete subjects and named transactions are counterexamples. Err on
+    // the side of allowing an unusual but intelligible hook.
+    const business=/工厂|厂里|车间|生产线|机器|设备|机子|店里|门店|网店|客户|顾客|买家|卖家|甲方|乙方|供应商|房东|合伙人|平台|经销商|税局|税务|市监|员工|工人/u;
+    const event=/货款|房租|租金|工资|工程款|定金|押金|订单|合同|发票|开票|收据|纳税|申报|营业执照|注销|注册|停工|停产|断货|退货|退单|退款|发错|付重|重复扣|多扣|多收|少收/u;
+    if(business.test(start)||event.test(start))return;
+    add('CRAFT_OPENING_CONTEXT','warning','开头像是从半句话开始。观众可能还得猜他们在谈哪笔生意。',{
+      ...rows[0].location,evidence:heard.length===1?'首句对白':'开头两句对白',
+      suggestion:'先让老板用自己的话说一件刚发生的事，让顾问接着问清要帮什么忙。等观众听懂缘由，再引出金额或分歧。'
+    });
+  }
   function reviewMarket(rows,add){
     const flags=[
       ['OPENING',rows.slice(0,2).find(r=>/^(?:各位老板|老板们|各位朋友|家人们|大家好|朋友们|今天)[，,！!。 ]*(?:大家好[，,！!。 ]*)?(?:今天|欢迎|咱们|我来|给大家|我们|一起|来聊|一起来|给你|教你|讲一讲)/u.test(r.spoken)),
-        '前两句还在报题，老板眼前的事可以先出现。','让老板先问一句今天就要决定的事，再用手里那份材料带出原因。'],
+        '前两句还在报题，老板眼前的事可以先出现。','先让老板说出今天碰到的麻烦，再请顾问帮忙。'],
       ['TRACE',rows.find(r=>/参考样本\s*[：:]?\s*\d{17,20}|(?:同行|对标|爆款|市场)样本(?:编号|结构|数据|分析)|douyin\.com\/video\/\d+/iu.test(r.spoken)),
         '对白里出现了选样记录。','删掉参考编号和研究说明，让角色只说眼前这笔生意。'],
       ['RIDICULE',rows.find(r=>!r.client&&/你(?:连.{1,14}都不懂|这点.{0,8}都不懂|怎么当的老板)|这都不懂.{0,5}还(?:当|做|开)/u.test(r.spoken)&&!/别说|不能说|听说|[「“]/u.test(r.spoken)),
@@ -413,6 +436,7 @@ export const CloudStoryCraft = (() => {
     const plan=directorPlan(project);
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
+      if(!project.script?.original_dialogue_restored)reviewOpening(rows,add);
       reviewMarket(rows,add);
       for(const [i,scene] of (plan?.scenes||[]).entries()){
         if(!i||resetAt(scene)||/换位|走到|换边|绕到|越轴|反打|环绕|移到|转到/.test([scene.direction.action,scene.direction.camera,plan.scenes[i-1].direction.action].join(' ')))continue;
@@ -463,7 +487,7 @@ export const CloudStoryCraft = (() => {
     const beats=rawBeats.filter(beat=>object(beat)&&Number.isInteger(beat.line)&&beat.line>0&&BEAT_ROLES.includes(beat.role)).slice().sort((a,b)=>a.line-b.line);
     const locate=line=>{
       const scene=scenes.find(item=>item.direction?.line===line)||(!scenes.some(item=>Number.isInteger(item.direction?.line))&&scenes.length===lineCount?scenes[line-1]:null);
-      return {line,...(scene?.id?{scene_id:scene.id}:{}),evidence:text(lines[line-1]||scene?.text,400)};
+      return {line,...(scene?.id?{scene_id:scene.id}:{}),evidence:text(scene?.text||lines[line-1],400)};
     };
     if(p.narrative&&hasDraft){
       // Warn on observable staging repetitions only. A reset, an explicitly
@@ -511,7 +535,10 @@ export const CloudStoryCraft = (() => {
         if(cut?.scene_cut!==true)add('CRAFT_FORK_CUT','warning','第二条路需要明确回到选择前的时刻。',{field:'direction.scene_cut',stage:'storyboard',...marker,suggestion:'勾选换场，重置人物、道具和表情。避免把第一个结局带入第二条路。'});
       }
     }
-    if(firstHook?.line>1)add('CRAFT_HOOK_LATE','warning',`钩子当前标在第 ${firstHook.line} 句，请确认第一画面已经给出继续看的理由。`,{field:'story_design.beats',...locate(firstHook.line),suggestion:'可以前移异常、问题或动作，也可以明确保留铺垫；不要为了提前钩子删除必要条件。'});
+    if(firstHook?.line>1){
+      const setup=p.narrative&&firstHook.line<=3;
+      add('CRAFT_HOOK_LATE',setup?'info':'warning','看点标在第 '+firstHook.line+' 句。',{field:'story_design.beats',...locate(firstHook.line),suggestion:setup?'前面可以留给事情的起因和人物关系。':'检查开头是否交代了事情的来由。保留必要的前因，精简没有推进作用的部分。'});
+    }
     if(p.narrative&&firstTurn?.line>1&&firstSetup&&firstSetup.line>firstTurn.line)add('CRAFT_SETUP_AFTER_TURN','warning','当前节拍把伏笔安排在转折之后。',{field:'story_design.beats',...locate(firstTurn.line),suggestion:'若不是有意倒叙，把可观察线索放在转折前；结果先行也应在后续补全因果。'});
     if(mapped.length&&p.ending!=='none'&&!lastPayoff)add('CRAFT_PAYOFF_BEAT_MISSING','warning','已有节拍表，但尚未标出回应开头的结尾。',{field:'story_design.beats',suggestion:p.narrative?'将最后的选择、动作或情绪落点标为兑现；连载也先交付本集的一点变化。':'将最后的答案、条件归纳或真实品牌信息标为兑现，不必编造反转。'});
     for(let i=0;i<mapped.length;i++)for(let j=i+1;j<mapped.length;j++){

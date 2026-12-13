@@ -192,6 +192,9 @@ export function buildTopicRequest(ctx={},options={}){
     });
   }
   if(business)request.task+=' '+CloudIndustryPlanning.relationship;
+  if(business&&request.preferred_format!=='口播'){
+    request.editorial_requirements+=' 从第一次刷到本集的观众出发。angle 先交代哪门生意遇到了什么事、老板因此需要子都帮什么忙，再写眼下的选择。opening_image 设计能看清起因的第一场戏，并给一句当事人自然会说的开场白。金额、倒计时和阻拦要有来由。';
+  }
   if(business&&Number(options.story_workflow_version)>=2&&request.preferred_format!=='口播'){
     const message=text(options.user_message)||direction;
     const choice=!message.includes('参考样本')&&CloudMarket.selected(options.production_brief);

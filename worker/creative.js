@@ -6,6 +6,7 @@ import { CloudGuestCast } from './guest-cast.js';
 import { CloudDramaWriting } from './drama-writing.js';
 import { CloudMarket } from './market.js';
 import { CloudEffects } from './effects.js';
+import { CloudReasoning } from './reasoning.js';
 
 // Natural language is interpreted by the configured model; only this bounded
 // production vocabulary may change a saved project. No model code is executed.
@@ -41,6 +42,7 @@ export const CloudCreative = (() => {
 
   function readOnly(message){
     const source=String(message).trim(),clauses=source.split(/[，,。；;！!\n]/).map(s=>s.trim()).filter(Boolean);
+    if(CloudReasoning.openingFeedback(source)&&!/(?:帮我|请|直接|重新|给我|替我).{0,12}(?:改|调|换|补|写|做)|打磨|改成|重写|重做|润色|调整|补上|补充|修改|改下|改一|优化|生成|拍摄|导出|删除|替换/.test(source))return true;
     // Local prohibitions (keep the words, do not generate yet) constrain their
     // own operation. They must not erase an unrelated caption/voice/shot edit.
     if(/(?:先(?:只)?(?:讨论|聊聊|解释|分析|给建议)|只(?:讨论|解释|给建议)|(?:不要|别|先不)(?:进行|执行|做)?任何(?:修改|改动|操作)|什么都(?:不要|别|先不)改|(?:先别|不要)动(?:手|任何东西))/.test(source))return true;
@@ -158,7 +160,7 @@ export const CloudCreative = (() => {
     if(/第.{1,5}(?:镜|场|句|段)|这(?:个|一)?(?:镜|场|句|段)|只改|只调|字幕|片段|剪辑|配音|音色|音量|语速|镜头时长|画幅|选题|滤镜|音乐|还原|恢复|回退|只要建议|先别改|不改动|不要改动/.test(message))return false;
     if(/(?:改|润色|打磨|优化)这(?:一)?行|开头那句|最后一句|[前后]两句|只(?:润色|打磨|优化|换|动)|作品简介|视频简介|置顶评论|私信|标题|封面|发布文案|引流话术|接待话术|怎么(?:才能|让|改|写|打磨)|如何(?:让|改|写|打磨)/.test(message))return false;
     const trust=CloudStoryCraft.narrative(project,options)&&/引流|获客|信任感|(?:客户|老板|观众|子都|小都).{0,20}(?:放心|信任|信得过|靠谱|可靠|愿意咨询)/.test(message);
-    return (trust||options.target?.type==='script'||/剧本|文案|故事|整集|剧情|冲突|情节|全稿|整篇|逻辑|叙事|看得?明白|看得?懂|接地气/.test(message))&&
+    return (trust||options.target?.type==='script'||/剧本|文案|故事|整集|剧情|冲突|情节|全稿|整篇|逻辑|叙事|看得?明白|看得?懂|接地气|(?:重写|打磨|改写|润色)(?:开场|开头)/.test(message))&&
       /重写|重编|改写|优化|改造|润色|重构|打磨|再写|重做|改一|改下|改成|重新写|重新编|再改|调整|更自然|更接地气/.test(message);
   }
   function savedRewrite(raw,project,options={}){
@@ -316,7 +318,7 @@ export const CloudCreative = (() => {
       schema.intent.enum=['script','discuss'];
       schema.operations={type:'array',maxItems:0,items:{type:'object'}};
       schema.next_action={anyOf:[{type:'null'},actionShape('script',{revision_note:short})]};
-      payload.task+=' 本轮只打磨整集剧本。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';
+      payload.task+=' 本轮只打磨整集剧本。若用户要求改开场，把缺的前因接进日常对白，让初次见到老板的观众听懂委托，接顺原有后文，不改无关情节。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';
     }
     return payload;
   }
