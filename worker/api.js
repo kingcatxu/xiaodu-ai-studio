@@ -8,6 +8,7 @@ import { CloudAppearance } from './appearance.js';
 import { CloudPerformance } from './performance.js';
 import { BRAND_PROFILE } from './brand-profile.js';
 import { CloudWorkflow } from './workflow.js';
+import { CloudMarket } from './market.js';
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudProductionReview } from './production-review.js';
 import { CloudJobEvents } from './job-events.js';
@@ -523,12 +524,20 @@ export const CloudAPI = (() => {
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
     if(jobEventsMatch&&method==='GET')return CloudJobEvents.open(request,env,jobEventsMatch[1]);
     await CloudDB.ensureSeed(env);
+    if(path==='/api/market-examples'){
+      if(method!=='GET')return json({detail:'同行样本仅供查阅。'},405,{Allow:'GET'});
+      const reports=await env.DB.prepare(`SELECT json_extract(p.payload,'$.settings.production_brief') AS brief,o.payload
+        FROM records AS o JOIN records AS p ON p.collection='projects' AND p.id=o.id
+        WHERE o.collection='project_outcomes' AND json_extract(p.payload,'$.deleted_at') IS NULL`).all();
+      const results=CloudMarket.aggregate((reports.results||[]).map(row=>({...JSON.parse(row.payload),brief:row.brief})));
+      return json({...CloudMarket.catalog(),results});
+    }
     if (/^\/api\/(jobs|batches|publications|settings)(\/|$)/.test(path)) return jobResponse(request, env, ctx);
     if (/^\/api\/projects\/[^/]+\/captions\/rebuild$/.test(path)) return jobResponse(request, env, ctx);
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.14',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'6.0.15',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

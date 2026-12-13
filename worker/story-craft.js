@@ -295,6 +295,19 @@ export const CloudStoryCraft = (() => {
         warn('CRAFT_TRUST_SLOGAN','收尾只剩品牌自夸，人物的事停住了。','试着删掉这句，停在老板改变决定的动作上。若想留下咨询入口，可以问同行哪一步也卡住了。');
     }
   }
+  function reviewMarket(rows,add){
+    const flags=[
+      ['OPENING',rows.slice(0,2).find(r=>/^(?:各位老板|老板们|各位朋友|家人们|大家好|朋友们|今天)[，,！!。 ]*(?:大家好[，,！!。 ]*)?(?:今天|欢迎|咱们|我来|给大家|我们|一起|来聊|一起来|给你|教你|讲一讲)/u.test(r.spoken)),
+        '前两句还在报题，老板眼前的事可以先出现。','让老板先问一句今天就要决定的事，再用手里那份材料带出原因。'],
+      ['TRACE',rows.find(r=>/参考样本\s*[：:]?\s*\d{17,20}|(?:同行|对标|爆款|市场)样本(?:编号|结构|数据|分析)|douyin\.com\/video\/\d+/iu.test(r.spoken)),
+        '对白里出现了选样记录。','删掉参考编号和研究说明，让角色只说眼前这笔生意。'],
+      ['RIDICULE',rows.find(r=>!r.client&&/你(?:连.{1,14}都不懂|这点.{0,8}都不懂|怎么当的老板)|这都不懂.{0,5}还(?:当|做|开)/u.test(r.spoken)&&!/别说|不能说|听说|[「“]/u.test(r.spoken)),
+        '这句可能让委托人觉得自己在被嘲笑。','交代老板为什么会这样理解。让他自己看出差异，笑点留给误会。']
+    ];
+    for(const [key,row,message,suggestion] of flags)if(row){
+      add('CRAFT_MARKET_'+key,'warning',message,{...row.location,evidence:'第 '+row.location.line+' 句对白',suggestion});
+    }
+  }
   function quality(project={}) {
     const p=policy(project),scenes=project.scenes||[],story=project.script?.story_design||{},checks=[];
     const add=(code,severity,message,extra={})=>checks.push({code,severity,message,stage:'script',...extra});
@@ -304,6 +317,7 @@ export const CloudStoryCraft = (() => {
     reviewTrust(rows,add);
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
+      reviewMarket(rows,add);
       const multi=scenes.filter(scene=>visibleIds(scene).length>=2);
       // A repeated change of scene partners in one position with no entrance
       // or scene change looks like a different person taking over mid-sentence.

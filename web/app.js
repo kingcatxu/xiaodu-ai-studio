@@ -2075,6 +2075,8 @@ async function maybeSimpleAutoExport(){
 }
 async function handleSimpleAction(action,button){
   const id=button?.dataset?.id;
+  if(action==='market-examples'){await openMarketExamples();return true;}
+  if(action==='market-use'){await fillMarketIdea(button);return true;}
   if(action==='original-drama'){
     if(dramaRewriteBusy()||state.creativeFollowupBusy||state.creativeFollowups.has(id))return true;
     const p=state.project,source=currentJobs().find(j=>j.id===id),text=originalDramaReply(source);
@@ -2440,7 +2442,7 @@ async function openConsultation(context){
   renderConsultation(p,consultationFor(p,job),Boolean(job));
 }
 function renderConsultation(p,{title,current,guide},video=false){
-  const tips=current&&!state.dirty?(p.workflow?.quality?.findings||[]).filter(f=>/^CRAFT_(?:TRUST_|PROMO_ENDING)/.test(f.code)):[];
+  const tips=current&&!state.dirty?(p.workflow?.quality?.findings||[]).filter(f=>/^CRAFT_(?:TRUST_|PROMO_ENDING|MARKET_)/.test(f.code)):[];
   const review=tips.length?`<section class="client-review"><h4>发布前再看一眼</h4>${tips.map(f=>
     `<p><strong>${Number.isInteger(f.line)?'第 '+f.line+' 句 · ':''}${esc(f.message)}</strong> ${esc(f.suggestion)}</p>`).join('')}</section>`:'';
   const row=(id,label,text)=>`<section class="client-answer"><div class="row spread"><h4>${label}</h4><button type="button" class="text-btn" data-action="consultation-copy" data-id="${id}" aria-label="复制${label}">复制</button></div><p id="client-${id}" tabindex="0">${esc(text)}</p></section>`;
@@ -2707,6 +2709,106 @@ async function saveSeriesForm(form,value){
   }finally{state.seriesBusy=false;}
 }
 
+const marketMarker=/参考样本\s*[：:]?\s*\d{17,20}(?!\d)/;
+const marketVideoId=value=>typeof value==='string'&&/^\d{17,20}$/.test(value);
+function marketCount(value){
+  return Number.isFinite(value)&&value>=0?value.toLocaleString('zh-CN'):'—';
+}
+function marketResults(row){
+  if(!row||!(row.works>0))return '';
+  const rates=outcomeFields.slice(1).map(([key,label])=>{
+    const rate=row.views>0&&Number.isFinite(row[key])?outcomeRate(row[key],row.views):'—';
+    return `<span>${label} <b>${esc(rate)}</b></span>`;
+  }).join(' ');
+  return `<div class="market-results"><strong>我的 ${marketCount(row.works)} 部作品 · ${marketCount(row.views)} 次播放</strong>
+    <div>每千播放 ${rates}</div>仅汇总已填复盘，不能据此判断样本带来的效果。</div>`;
+}
+function marketCard(item,result,metric,draft,blocked){
+  const counts=[['likes','作品点赞'],['saves','作品收藏'],['followers','账号粉丝']];
+  const interactions=[['comments','评论'],['shares','分享']].filter(([key])=>Number.isFinite(item[key])&&item[key]>=0)
+    .map(([key,label])=>label+' '+marketCount(item[key])).join(' · ');
+  return `<article class="market-card">
+    <div class="market-head"><h3>${esc(item.title)}</h3><span class="pill accent">${esc(item.signal)}</span></div>
+    <p class="market-author">${esc(item.author)}${item.date?' · '+esc(item.date)+' 发布':''}</p>
+    <div class="market-counts">${counts.map(([key,label])=>`<span${key===metric?' class="selected"':''}>${label} <b>${marketCount(item[key])}</b></span>`).join('')}</div>
+    <p class="market-use"><strong>${esc(item.pattern)}</strong> ${esc(item.use)}</p>
+    ${marketResults(result)}
+    <div class="market-foot">
+      <details><summary>观察依据 · ${esc(item.source)}</summary>
+        ${interactions?`<p>${interactions}</p>`:''}
+        ${item.observation?`<p>${esc(item.observation)}</p>`:''}${item.limit?`<p>${esc(item.limit)}</p>`:''}
+        ${marketVideoId(item.shipin)?`<p><a href="https://www.douyin.com/shipin/${item.shipin}" target="_blank" rel="noopener noreferrer">查看抖音聚合文稿 ↗</a></p>`:''}
+      </details>
+      <a href="https://www.douyin.com/video/${item.id}" target="_blank" rel="noopener noreferrer" aria-label="在抖音查看${esc(item.title)}，新窗口打开">抖音原作 ↗</a>
+      <button type="button" class="btn small" data-action="market-use" data-id="${item.id}" data-use="${esc(item.use)}"${blocked?' disabled':''}>${draft?'追加到草稿':'按此方向写'}</button>
+    </div>
+  </article>`;
+}
+async function openMarketExamples(){
+  const epoch=state.dataEpoch;
+  const available=()=>state.view==='home'&&state.dataEpoch===epoch&&!state.dialogView&&!state.homeSending&&!state.browserExport;
+  if(!available())return;
+  const data=await api('/market-examples');
+  if(!available())return;
+  // Douyin IDs exceed the safe integer range. Only link to a known video path.
+  const examples=data.examples.filter(row=>marketVideoId(row?.id));
+  const results=new Map((data.results||[]).map(row=>[row.id,row]));
+  const dehui=data.benchmarks?.dehui,series=seriesFor(state.homeSeriesId);
+  const draft=$('#simpleChatInput')?.value||state.homeDraft||'';
+  const blocked=state.homeCreateRequest?'上一条创作尚未提交完成。':marketMarker.test(draft)?'草稿中已有参考样本。更换前请先移除原来的参考要求。':'';
+  const preview=draft?Array.from(draft).slice(0,60).join('')+(Array.from(draft).length>60?'…':''):series?.premise||'老板带着难题委托子都，小都查明原因，帮老板做决定。';
+  const body=`<section class="market-examples" data-epoch="${epoch}">
+    <p class="market-context"><strong>${esc(series?.title||'本集方向')}</strong> ${esc(preview)}</p>
+    <details class="market-notice"><summary>${esc(data.as_of)} 公开数据快照 · 查看样本口径</summary>
+      <p>${esc(data.notice)}</p><p>— 代表未获取。粉丝数属于账号，作品互动量不代表获客效果。</p>
+      ${dehui?`<p>海南德汇财税的 ${marketCount(dehui.total)} 条样本中，点赞中位数为 ${marketCount(dehui.median)}，前三条占这批作品点赞的 ${marketCount(dehui.top3_share)}%。</p>`:''}
+    </details>
+    <div class="market-tools">
+      <input type="search" id="marketSearch" aria-label="搜索账号、主题或写法" placeholder="搜索账号、主题或写法" maxlength="80">
+      <select id="marketOrder" aria-label="按数值从高到低排序"><option value="likes">作品点赞 ↓</option><option value="saves">作品收藏 ↓</option><option value="followers">账号粉丝 ↓</option></select>
+    </div>
+    <p id="marketMessage" role="status">${esc(blocked||'选择写法后只填入创作框，确认后再发送。')}</p>
+    <div id="marketList"></div>
+  </section>`;
+  const footer=`<nav class="market-pages" aria-label="样本翻页"><span id="marketCount" aria-live="polite"></span>
+    <button class="btn small" id="marketPrevious" type="button">上一页</button><button class="btn small" id="marketNext" type="button">下一页</button></nav>`;
+  showDialog('同行样本',body,footer,{view:'market-examples',iconName:'outcomes',width:780});
+  const list=$('#marketList'),search=$('#marketSearch'),order=$('#marketOrder'),previous=$('#marketPrevious'),next=$('#marketNext');
+  const size=5;
+  let page=0;
+  function draw(index){
+    const query=search.value.trim().toLowerCase(),metric=order.value||'likes';
+    const rows=examples.filter(row=>[row.author,row.title,row.pattern,row.use,row.signal].join(' ').toLowerCase().includes(query));
+    rows.sort((a,b)=>(b[metric]??-1)-(a[metric]??-1));
+    const pages=Math.ceil(rows.length/size);
+    page=Math.max(0,Math.min(index,pages-1));
+    list.innerHTML=rows.slice(page*size,(page+1)*size).map(item=>marketCard(item,results.get(item.id),metric,draft,blocked)).join('')||
+      '<p>没有找到样本，试试其他关键词。</p>';
+    $('#marketCount').textContent=rows.length?`${rows.length} 条 · ${page+1} / ${pages} 页`:'0 条';
+    previous.disabled=!page;next.disabled=page+1>=pages;
+    $('#dialogBody').scrollTop=0;
+  }
+  list._draft=draft;
+  previous.onclick=()=>draw(page-1);next.onclick=()=>draw(page+1);
+  search.oninput=order.onchange=()=>draw(0);
+  draw(0);
+}
+async function fillMarketIdea(button){
+  const list=$('#marketList'),input=$('#simpleChatInput'),id=button?.dataset.id;
+  if(state.dialogView!=='market-examples'||state.view!=='home'||!list?.contains(button)||button.disabled||
+    list.closest('.market-examples').dataset.epoch!==String(state.dataEpoch)||!marketVideoId(id))return;
+  const draft=list._draft;
+  if(state.homeSending||state.homeCreateRequest||state.browserExport||!input||input.value!==draft||state.homeDraft!==draft){
+    $('#marketMessage').textContent='创作状态已变化，已保留原稿。请重新打开同行样本。';return;
+  }
+  const message=`${draft?draft+'\n\n':''}帮我写一集经营短剧，老板委托子都处理具体的财税或工商难题。小都当面查清关键细节，让老板看懂后果，作出选择。${button.dataset.use}
+请原创人物经历、冲突、对白和结局，只借鉴叙事方法。编号仅用于匹配，剧本和发布文案中不得出现样本编号或来源。参考样本 ${id}`;
+  if(message.length>2000){$('#marketMessage').textContent='加上参考要求会超过 2000 字，已保留原稿。请先精简草稿。';return;}
+  await closeDialog(true);
+  state.homeIdeaKind='短剧';
+  await handleSimpleAction('chat-fill',{dataset:{message}});
+}
+
 function creativeInspirationMarkup(){
   const skills=[
     {title:'口播创作',note:'小都解答委托难题',tone:'cyan',image:'talk-studio',symbol:'audio',message:'帮我写一版适合小都说财税的口播文案，由小都讲一家企业老板委托子都做财税代理或工商代办时遇到的具体难题、处理过程和结果。'},
@@ -2718,7 +2820,7 @@ function creativeInspirationMarkup(){
   ];
   return `<div class="creative-inspiration creative-discovery">
     <section class="creative-skills" aria-labelledby="creativeSkillsTitle">
-      <div class="section-row"><h2 id="creativeSkillsTitle">从一个想法开始</h2><span>选个方向，直接开聊</span></div>
+      <div class="section-row"><h2 id="creativeSkillsTitle">从一个想法开始</h2><button type="button" class="btn small market-open" data-action="market-examples" aria-haspopup="dialog">${icon('outcomes')} 同行样本</button></div>
       <div class="creative-skill-grid">${skills.map(skill=>`<button type="button" class="creative-skill" data-tone="${skill.tone}" data-action="${skill.action||'chat-fill'}"${skill.message?` data-message="${esc(skill.message)}"`:''}><span class="skill-visual"><img src="/creative/${skill.image}.webp" alt="" width="240" height="160"><span class="skill-symbol">${icon(skill.symbol)}</span></span><span class="skill-copy"><strong>${skill.title}</strong><small>${skill.note}</small></span></button>`).join('')}</div>
     </section>
     <section class="creative-gallery" aria-labelledby="creativeGalleryTitle" id="homeInspirationFeed">${homeInspirationFeedMarkup()}</section>
@@ -2960,8 +3062,9 @@ async function uploadCreativeReferences(files){
 }
 function homeProjectData(message,requestId,seriesId=state.homeSeriesId,kind=state.homeIdeaKind){
   const s=seriesFor(seriesId),series=s?{id:s.id,episode:1,parent_id:null,facts:'',threads:''}:null;
+  const marketDrama=kind==='短剧'&&message.includes('写一集经营短剧')&&marketMarker.test(message);
   return {
-  request_id:requestId,name:Array.from(message.replace(/\s+/g,' ').trim()).slice(0,30).join('')||'新的创作',format:s&&['短剧','情景剧','小故事','口播'].includes(kind)?kind:s?'短剧':'口播',
+  request_id:requestId,name:Array.from(message.replace(/\s+/g,' ').trim()).slice(0,30).join('')||'新的创作',format:marketDrama?'短剧':s&&['短剧','情景剧','小故事','口播'].includes(kind)?kind:s?'短剧':'口播',
   settings:{...(series?{series}:{}),creator_mode:'simple',business_goal:'吸引有需要的客户咨询',production_brief:message,video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false,brand_mark:true,brand_ai_label:false,brand_motto:false,effects_style:'subtle',brand_bookends:false,story_workflow_version:2,opening_strategy:'auto',ending_strategy:'auto',narrative_style:'grounded',planned_duration:30,casting_mode:'auto',content_type:'business_story',content_region:'national'}
 };}
 async function sendHomeMessage(provided){

@@ -1,6 +1,7 @@
 import {buildBrandContext} from './brand-profile.js';
 import {CloudStoryCraft} from './story-craft.js';
 import {CloudSeries} from './series.js';
+import {CloudMarket} from './market.js';
 
 // Topic planning has a separate creative brief from policy-sensitive script
 // writing. The checks below detect measurable near-duplicates, not all semantic
@@ -191,6 +192,14 @@ export function buildTopicRequest(ctx={},options={}){
     });
   }
   if(business)request.task+=' '+CloudIndustryPlanning.relationship;
+  if(business&&Number(options.story_workflow_version)>=2&&request.preferred_format!=='口播'){
+    const guide=CloudMarket.guide({
+      message:text(options.user_message)||direction,
+      industry:[direction,text(options.audience,120)].filter(Boolean).join(' '),
+      format:request.preferred_format,count,original:false
+    });
+    if(guide)request.task+='\n仅供经营剧情选题参考，不用于口播。'+guide;
+  }
   return request;
 }
 

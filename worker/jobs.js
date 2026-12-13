@@ -676,6 +676,7 @@ export const CloudJobs = (() => {
     }
     const drama=CloudStoryCraft.flexibleDrama(project,options);
     const originalDrama=drama?options.original_drama_text||'':'';
+    const original=!!(originalDrama||options.revision_note&&project.script?.body);
     // Respect an explicit short cut. The duration field itself is always sent
     // by legacy clients, including when the author specified no duration.
     const fixedCut=/(?:压缩到|精简到|控制在|不超过|限定|只要|只做|做成|改成|限制在)\s*(?:[1-3]\d|4[0-5])\s*秒/.test(project._drama_request||options.user_message||'');
@@ -698,7 +699,6 @@ export const CloudJobs = (() => {
     }
     if(modern&&craft.narrative&&format==='小故事'&&!project.script?.body)scriptSystemPrompt+=' '+CloudDramaWriting.businessFocus;
     if(actedDrama){
-      const original=!!(originalDrama||options.revision_note&&project.script?.body);
       scriptSystemPrompt+=' '+CloudDramaWriting.storyRule({original,solo:soloDrama,series:ctx.series_context?.series||project.settings?.series});
       const fields=requestPayload.output_schema.properties;
       fields.summary.description+=' 仅据正文写出同行老板会碰到的具体难题和眼前得失，有委托时点出客户请子都处理的事情。说出业务名，留住还没做的决定，不揭底、不夸公司，不写广告、评论或咨询引导。';
@@ -779,6 +779,9 @@ export const CloudJobs = (() => {
         }
       }
     }
+    // compact() replaces the writing task. Add the same reference once to
+    // both schemas and keep it out of subsequent length-only repairs.
+    if(modern&&craft.narrative)requestPayload.task+=CloudCreative.marketDirection(project,options,{format,original,solo:soloDrama,topic:requestPayload.topic});
     requestPayload.task+=' 最后另写 summary 作为抖音作品简介，按 schema 要求写给观众，不混入对白。';
     const choice=savedResponses.choice;
     const attempts=choice?clone(choice.attempts):[];
@@ -964,7 +967,10 @@ export const CloudJobs = (() => {
     if(simpleCreator(project,options))options={format:project.format||'口播',content_type:project.settings?.content_type||'business_story',content_region:project.settings?.content_region||'national',...options,creator_mode:'simple',business_goal:businessGoal(project,options),topic_direction:options.topic_direction||options.angle||project.settings?.production_brief||''};
     if((options.mode||'local')==='local')return localTopics(ctx,options);
     if(options.mode!=='ai')fail('写作模式须为 local 或 ai。');
-    const request=buildTopicRequest(ctx,options);if(clean(options.user_message)){request.user_message=clean(options.user_message,2000);request.task+=' user_message 是本次完整原话，选题角度遵从其中的具体要求。';}
+    const modern=CloudStoryCraft.modern(project);
+    if(modern)options={format:project.format,content_type:project.settings?.content_type||project.script?.content_type,...options};
+    const request=buildTopicRequest(ctx,{...options,story_workflow_version:modern?2:1,user_message:project._drama_request||options.user_message});
+    if(clean(options.user_message)){request.user_message=clean(options.user_message,2000);request.task+=' user_message 是本次完整原话，选题角度遵从其中的具体要求。';}
     if(simpleCreator(project,options)){
       request.output_order=['assistant_note','body','topics'];
       request.task='先输出 assistant_note：用1–3句、最多160字说明准备从哪些实际需求筛选选题、怎样提供具体价值。这是可公开的创作思路摘要，不输出内部推理，不提前声称已给出或已完成。然后输出 body：一句不超过120字的承接话，不在正文重复列出选题；最后输出 topics。严格按 output_order 顺序生成。'+request.task.replace('输出 JSON {topics:','输出 JSON {assistant_note,body,topics:');
@@ -1905,8 +1911,9 @@ export const CloudJobs = (() => {
         if(job.kind==='pipeline'){if(adoptTopicBrief(draft,topics[0],options))job._settings_changed=true;draft.format=options.format||topics[0].format;draft.name=topics[0].title;job.options.topic_id=topics[0].id;}step.message=`已生成 ${topics.length} 个选题`;
       }else if(step.kind==='discussion'){
         const request=buildConversationRequest(draft,options,{...ctx,quote_sources:await quoteSources(env,options)});let raw=job._discussion_response;
-        const discussionFormat=CloudStoryCraft.requestedFormat(options)||draft.format;
+        const discussionFormat=CloudStoryCraft.requestedFormat({...options,user_message:request.question})||draft.format;
         if(discussionFormat!=='口播'&&CloudStoryCraft.narrative(draft,{...options,format:discussionFormat}))request.task+=' '+CloudDramaWriting.discussionRule;
+        request.task+=CloudCreative.marketDirection(draft,options,{format:discussionFormat});
         if(!raw){
           job._external_inflight={kind:'discussion',at:now()};job.live_preview={phase:'streaming',activity:'正在理解这条需求'};
           if(!await checkpoint(env,job))fail('讨论已停止，未发送新的请求。',409);
@@ -2221,6 +2228,9 @@ export const CloudJobs = (() => {
       }
       if(!CloudDramaWriting.isDraft(options.original_drama_text))fail('这份回复没有完整的角色对白，请选择原版剧本。',409);
     }
+    // The client often sends only an action and its parent ID. Recover the
+    // validated user request for local matching even if the model paraphrased it.
+    if(CloudStoryCraft.modern(project)&&['script','topics'].includes(payload.kind)&&source?.options?.user_message)project._drama_request=source.options.user_message;
     if(simpleCreator(project,options)&&['script','topics'].includes(payload.kind)){
       const parent=source?.options;
       const history=parent?.conversation_context?.length?parent.conversation_context:options.conversation_context;
@@ -2238,7 +2248,6 @@ export const CloudJobs = (() => {
       if(payload.kind==='script'&&options.format)project.format=options.format;
       if(['短剧','情景剧','漫剧'].includes(requested))options.content_type='business_story';
       if(payload.kind==='script'&&CloudStoryCraft.flexibleDrama(project,options)&&!options.original_drama_text){
-        if(parent?.user_message)project._drama_request=parent.user_message;
         const adopted=CloudDramaWriting.adopt(source,options);
         if(adopted)options.original_drama_text=adopted;
       }

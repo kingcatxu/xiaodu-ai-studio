@@ -4,6 +4,7 @@ import { CloudPerformance } from './performance.js';
 import { CloudSeries } from './series.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudDramaWriting } from './drama-writing.js';
+import { CloudMarket } from './market.js';
 import { CloudEffects } from './effects.js';
 
 // Natural language is interpreted by the configured model; only this bounded
@@ -166,6 +167,31 @@ export const CloudCreative = (() => {
       !Array.isArray(raw.operations)||!raw.operations.every(op=>['scene','reorder','voice','settings'].includes(op?.type)))return false;
     return CloudDramaWriting.isDraft(raw.body);
   }
+  // Only whole-story requests can borrow a structure. The lookup is local.
+  // Never treat an assistant reply, a quote or an uploaded file as a sample choice.
+  function marketDirection(project,options,{format,original,topic,rewriting=false,solo=false}={}){
+    if(!CloudStoryCraft.modern(project)||!CloudStoryCraft.narrative(project,{...options,format})||
+      !['短剧','情景剧','漫剧','小故事'].includes(format)||options.quotes?.length||options.reference_asset_ids?.length||
+      options.target&&options.target.type!=='script')return '';
+    const settings=project.settings||{};
+    const message=project._drama_request||options.user_message||options.question||'';
+    const intent=message||options.revision_note||'';
+    const draft=CloudDramaWriting.isDraft(intent);
+    if(!draft){
+      if(forbidsScript(intent)||permitsMedia(intent,'export')||permitsMedia(intent,'video'))return '';
+      if(/单镜|只(?:改(?!变)|调|替换|润色|打磨|优化|换|动)|字幕|剪辑|配音|音色|语速|音量|滤镜|音乐|封面|画幅|视频简介|作品简介|发布文案(?!中?不得出现)|还原|恢复|回退/.test(intent))return '';
+      if((project.scenes?.length||project.script?.body)&&/第.{1,5}(?:镜|场|句|段)|这(?:个|一)?(?:镜|场|句|段)|开头那句|最后一句|[前后]两句|标题|置顶评论/.test(intent))return '';
+      if(!topic&&!rewriting&&!/参考样本|短剧|情景剧|漫剧|剧本|剧情|选题|故事|思路|情节|系列|冲突|一集|这集|整集|文案|想法|灵感|引流|获客|开场|反转|结局|按.{0,5}(?:方案|建议|刚才)|写|怎么(?:拍|演|讲)/.test(intent))return '';
+    }
+    const sameWork=topic||original||rewriting||/先做一集|按.{0,5}(?:方案|建议|刚才)|继续写|开始写/.test(message);
+    const chosen=sameWork&&!message.includes('参考样本')&&CloudMarket.selected(settings.production_brief);
+    const guide=CloudMarket.guide({
+      message:chosen?message+'\n参考样本 '+chosen.id:message,format,count:1,original:original??(draft||!!project.script?.body),
+      industry:[options.revision_note,topic?.title,topic?.angle||settings.production_brief,project.script?.title].filter(Boolean).join(' ')
+    });
+    const single=solo||settings.casting_mode==='manual'&&!(settings.cast_actor_ids||[]).some(id=>id!=='xiaodu');
+    return guide?'\n仅在讨论或写经营故事时参考。'+guide+(single?'遵从单人演出，不加配角或第二个声音。':''):'';
+  }
   function request(project,options={},context={}){
     const question=text(options.user_message,'消息',2000);if(!question)fail('请说说这条视频想做什么。');
     const selected=target(options.target,project,context.actors,context.versions),quotes=resolveQuotes(project,options,context,selected),ids=options.reference_asset_ids||[];
@@ -242,6 +268,8 @@ export const CloudCreative = (() => {
     if(!quotes.length&&selected?.type!=='scene'&&!payload.keep_script_unchanged){
       const format=CloudStoryCraft.requestedFormat(options);
       if(format)payload.requested_format=format;
+      const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
+      payload.task+=marketDirection(project,options,{format:format||project.format,original,rewriting});
       if(['短剧','情景剧','漫剧'].includes(format||project.format)){
         if(context.series_context?.series){
           payload.task+=' '+CloudSeries.instructions;
@@ -250,7 +278,6 @@ export const CloudCreative = (() => {
         }
         const requestedDrama=format&&settings.creator_mode==='simple';
         if(CloudStoryCraft.modern(project)&&(requestedDrama||CloudStoryCraft.narrative(project,{...options,format:format||project.format}))){
-          const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
           const solo=settings.casting_mode==='manual'&&!(settings.cast_actor_ids||[]).some(id=>id!=='xiaodu');
           payload.task+=' 仅在写经营短剧时采用以下要求。'+CloudDramaWriting.storyRule({original,solo,series:context.series_context?.series||settings.series});
           if(!original){
@@ -350,6 +377,7 @@ export const CloudCreative = (() => {
     }
     const scopedIds=new Set(selected?.type==='scene'?[selected.id]:quotes.filter(quote=>quote.binding).map(quote=>quote.binding.scene_id));
     const next=copy(project);next.settings||={};next.scenes||=[];next.clips||=[];
+    const sample=CloudStoryCraft.modern(project)&&CloudMarket.selected(message);
     const changes=[],touchedScenes=new Set(),quoteEdits=[];let storyChanged=false,needsCaptions=false,restoredVersion=null,scriptOrderChanged=false;
     const actorIds=new Set((context.actors||[]).map(a=>a.id));
     const lookupActor=id=>{text(id,'演员',128);if(!actorIds.has(id))fail('这位人物还没有可用形象，请使用已有角色。');return context.actors.find(a=>a.id===id);};
@@ -402,6 +430,9 @@ export const CloudCreative = (() => {
           if(key==='presenter_actor_id')lookupActor(value);else if(key in SETTINGS)number(value,...SETTINGS[key],key);else if(key in ENUMS)choose(value,ENUMS[key],key);else if(FLAGS.includes(key))bool(value,key);else if(TEXT_SETTINGS.includes(key))text(value,key,1000);else if(key==='subtitle_color'&&(typeof value!=='string'||!/^#[a-f0-9]{6}$/i.test(value)))fail('字幕颜色格式不完整。');
           if(key==='format'){if(next.format!==value){next.format=value;storyChanged=true;changes.push(`内容形式调整为${value}`);}continue;}
           if(key==='aspect_ratio'){const size={'9:16':[1080,1920],'16:9':[1920,1080],'1:1':[1080,1080]}[value];if(next.width!==size[0]||next.height!==size[1]){[next.width,next.height]=size;changes.push(`画幅调整为 ${value}`);}continue;}
+          // A model summary may omit the user's sample ID or invent another.
+          // Only the user's brief can establish a link to an observed work.
+          if(key==='production_brief'&&CloudStoryCraft.modern(project)&&(sample||CloudMarket.selected(value)))continue;
           if(same(next.settings[key],value))continue;next.settings[key]=value;
           if(STORY_SETTINGS.includes(key))storyChanged=true;
           if(['subtitle_size','subtitle_y','subtitle_color','auto_caption'].includes(key))needsCaptions=true;
@@ -508,7 +539,9 @@ export const CloudCreative = (() => {
     if(action?.type==='script'&&scriptLocked)action=null;
     if(action?.type==='script'){
       action={type:'script',options:{revision_note:text(action.options?.revision_note||message.slice(0,1000),'改稿要求',1000)}};
-      if(!next.settings.production_brief&&!project.script?.body){next.settings.production_brief=message.slice(0,1000);changes.push('已记录这条视频的想法');}
+      if((sample&&sample.id!==CloudMarket.selected(next.settings.production_brief)?.id)||(!next.settings.production_brief&&!project.script?.body)){
+        next.settings.production_brief=sample?message:message.slice(0,1000);changes.push('已记录这条视频的想法');
+      }
     }else if(action?.type==='topics')action={type:'topics',options:{angle:message.slice(0,1000),count:3}};
     else if(action?.type==='video'){
       if(!permitsMedia(message,'video'))action=null;
@@ -520,5 +553,5 @@ export const CloudCreative = (() => {
     const scopedReply=changes.length&&scopedIds.size?(quotes.length?changes.join('；')+'。'+(quoteEdits.some(edit=>edit.replacement)?'\n\n'+quoteEdits.map(edit=>edit.replacement).filter(Boolean).join('\n\n'):''):selectedTextChanged?`第 ${selected.scene_index} 个镜头的台词已更新：\n\n${selectedScene.text}`:`第 ${selected.scene_index} 个镜头已按这条要求更新。`):body;
     return {reply:scopedReply,assistant_note:note,changes:[...new Set(changes)].filter(Boolean),next_action:action||null,...(scopedIds.size?{applied_scope:{scene_ids:[...scopedIds],scene_indexes:[...scopedIds].map(id=>project.scenes.findIndex(scene=>scene.id===id)+1),quote_ids:quoteEdits.map(edit=>edit.id)}}:{}),...(restoredVersion?{restored_version_id:restoredVersion}:{}),...(Object.keys(patch).length?{project_patch:patch}:{})};
   }
-  return {SYSTEM,request,apply,responseSnapshot,savedRewrite,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,quoteShape,resolveQuotes,publicQuotes};
+  return {SYSTEM,request,apply,responseSnapshot,savedRewrite,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,marketDirection,quoteShape,resolveQuotes,publicQuotes};
 })();
