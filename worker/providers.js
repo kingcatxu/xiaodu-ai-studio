@@ -1,4 +1,5 @@
 import { CloudSeed } from './seed.js';
+import { CloudReasoning } from './reasoning.js';
 import { BRAND_PRONUNCIATION } from './brand-profile.js';
 
 /* Official adapter contracts checked 2026-12-11:
@@ -175,6 +176,8 @@ export const CloudProviders = (() => {
     return object(value)?JSON.stringify(value):visibleContent(value);
   }
   async function requestChatStream(config,url,payload,onContent){
+    const deep=payload.thinking?.type==='enabled',high=payload.reasoning_effort==='high';
+    let visible=false;
     const controller=new AbortController();
     let reader,deadline,timeoutPhase='',streamRequestId='',response_content_type='',content='',model='',usage={},finishReason=null;
     const abort=phase=>{
@@ -184,8 +187,8 @@ export const CloudProviders = (() => {
       if(reader)reader.cancel().catch(()=>{});
     };
     const watch=(phase,ms)=>{clearTimeout(deadline);deadline=setTimeout(()=>abort(phase),ms);};
-    const timer=setTimeout(()=>abort('total'),CHAT_TOTAL_MS);
-    watch('first_text',CHAT_FIRST_TEXT_MS);
+    const timer=setTimeout(()=>abort('total'),high?CloudReasoning.totalMs:CHAT_TOTAL_MS);
+    watch('first_text',high?300000:deep?210000:CHAT_FIRST_TEXT_MS);
     const result=()=>({data:{model:model||config.model,usage,choices:[{message:{content},finish_reason:finishReason}]},request_id:streamRequestId,response_content_type});
     try{
       const response=await fetch(url,{method:'POST',redirect:'manual',signal:controller.signal,headers:{'Authorization':'Bearer '+normalizeCredential(config.api_key),'Content-Type':'application/json','Accept':'text/event-stream'},body:JSON.stringify(payload)});
@@ -218,6 +221,10 @@ export const CloudProviders = (() => {
         if(object(data.usage))usage=data.usage;
         const choice=Array.isArray(data.choices)?data.choices.find(item=>item?.index===0)||data.choices.find(item=>item?.index===undefined):null;
         if(!choice||finishReason)return;
+        // Only genuine reasoning tokens extend the pre-text wait. Heartbeats
+        // never keep a silent provider alive. The total deadline is fixed.
+        if(deep&&!visible&&typeof choice.delta?.reasoning_content==='string'&&choice.delta.reasoning_content.trim())
+          watch('first_text',high?300000:210000);
         let delta=visibleContent(choice.delta?.content);
         // Some gateways repeat the whole response in the last message.
         if(!delta&&choice.message){
@@ -229,7 +236,7 @@ export const CloudProviders = (() => {
         if(delta){
           content+=delta;
           if(content.length>160000)fail('模型文案流超过允许长度，未保存文案。',502,{provider_code:'response_size_limit',request_id:streamRequestId,response_content_type});
-          if(delta.trim())watch('idle',CHAT_IDLE_MS);
+          if(delta.trim()){visible=true;watch('idle',deep?105000:CHAT_IDLE_MS);}
           await onContent(delta,content);
         }
         if(choice.finish_reason){
@@ -256,7 +263,7 @@ export const CloudProviders = (() => {
         if(timeoutPhase)throw new DOMException('Timed out','AbortError');
         if(next.done){buffer+=decoder.decode();await consume(true);break;}
         total+=next.value.byteLength;
-        if(total>2000000)fail('模型文案流超过允许大小，已停止读取。',502,{provider_code:'response_size_limit',request_id:streamRequestId,response_content_type});
+        if(total>(deep?12000000:2000000))fail('模型文案流超过允许大小，已停止读取。',502,{provider_code:'response_size_limit',request_id:streamRequestId,response_content_type});
         buffer+=decoder.decode(next.value,{stream:true});
         await consume();
       }
@@ -375,18 +382,19 @@ export const CloudProviders = (() => {
     }
     fail('模型输出不是完整的 JSON 对象，未保存为正式稿。',502,{provider_code:'invalid_model_content'});
   }
-  async function chat(config,system,payload,env={},maxTokens=5000,{onContent}={}){
+  async function chat(config,system,payload,env={},maxTokens=5000,{onContent,profile}={}){
     const endpoint=base('llm',config,env);if(!config.model)fail('请先自动获取并选择文本模型。');
     const body={model:config.model,messages:[{role:'system',content:String(system)+'\n仅返回一个合法 JSON 对象。不要 Markdown，字符串内换行用 \\n，台词内引用用中文引号，最后一项后不加逗号。'},{role:'user',content:typeof payload==='string'?payload:JSON.stringify(payload)}],stream:false,response_format:{type:'json_object'},max_tokens:maxTokens};
-    // Seed 2.x defaults to lengthy reasoning. Short production scripts use its
-    // documented direct-answer mode; do not send this parameter to unknown models.
-    if(detect(endpoint).id==='ark'&&/^doubao-seed-(?:2-[01]-|character-)/.test(config.model))body.thinking={type:'disabled'};
-    const streaming=typeof onContent==='function';if(streaming){body.stream=true;body.stream_options={include_usage:true};}
+    const metadata=detect(endpoint).id==='ark'?CloudReasoning.apply(body,config,profile):{};
+    // Stream deep calls even without a preview: the service can send headers
+    // and reasoning activity early. A normal JSON reply is also accepted.
+    const streaming=typeof onContent==='function'||body.thinking?.type==='enabled';
+    if(streaming){body.stream=true;body.stream_options={include_usage:true};}
     const started=Date.now();
     let receipt,finishReason=null,content='';
     try{
       const url=endpoint+'/chat/completions';
-      receipt=streaming?await requestChatStream(config,url,body,onContent):await requestJSON(config,url,'POST',body,maxTokens===200?90000:CHAT_TOTAL_MS);
+      receipt=streaming?await requestChatStream(config,url,body,onContent||(()=>{})):await requestJSON(config,url,'POST',body,maxTokens===200?90000:CHAT_TOTAL_MS);
       receipt.request_id||=clip(receipt.data?.id,180);
       const {data,request_id,response_content_type}=receipt;
       const choice=data?.choices?.[0];
@@ -395,7 +403,7 @@ export const CloudProviders = (() => {
       if(['length','max_tokens'].includes(finishReason))fail('模型达到输出上限，结果未完整生成，未保存为正式稿。',502,{provider_code:'output_length_limit'});
       if(finishReason==='content_filter'||choice?.message?.refusal)fail('模型未能完成这次内容生成，未保存为正式稿。',502,{provider_code:'content_filter'});
       const result=parseJSONContent(content);
-      return {data:result,model:clip(data.model||config.model,200),usage:object(data.usage)?data.usage:{},request_id,response_content_type};
+      return {...metadata,data:result,model:clip(data.model||config.model,200),usage:object(data.usage)?data.usage:{},request_id,response_content_type};
     }catch(error){
       // Record counts and transport metadata only. The job's onContent callback
       // already has the visible draft; never attach user text to diagnostics.

@@ -273,6 +273,74 @@ function providerConnectionLabel(key){
 function keyPlaceholder(key){
   return hasProviderKey(key)?'留空保留原密钥':'输入 API Key';
 }
+const reasoningTasks={
+  topics:['选题策划','high'],script:['剧本创作','high'],rewrite:['剧本打磨','high'],storyboard:['分镜设计','high'],
+  performance:['表演指导','high'],review:['剧情审校','high'],chat:['创作对话','medium'],edit:['局部修改','low']
+};
+const reasoningLevels={high:'高',medium:'中',low:'低',disabled:'关闭'};
+function supportsDoubaoReasoning(address,model){
+  if(!/^doubao-seed-(?:2-1-(?:pro|lite|turbo)|2-0-(?:pro|lite|mini|code-preview)|character)(?:-\d{6})?$/.test(model?.trim().toLowerCase()))return false;
+  try{
+    const url=new URL(address);
+    return url.protocol==='https:'&&!url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&
+      ['ark.cn-beijing.volces.com','ark.cn-shanghai.volces.com'].includes(url.hostname);
+  }catch{return false;}
+}
+function savedReasoningLevel(task){
+  const level=state.settings?.llm?.reasoning_profiles?.[task];
+  return Object.hasOwn(reasoningLevels,level)?level:reasoningTasks[task][1];
+}
+function reasoningSettingsMarkup(){
+  return `<section class="reasoning-settings" aria-labelledby="reasoningTitle" aria-describedby="reasoningHelp" hidden>
+    <div class="reasoning-heading">
+      <h3 id="reasoningTitle">豆包深度思考</h3>
+      <span class="reasoning-state" aria-live="polite"></span>
+      <button type="button" class="text-btn" data-action="reset-reasoning">恢复推荐</button>
+    </div>
+    <p id="reasoningHelp">“高”为最高档，可能增加等待时间和用量。整稿里的分镜和表演随剧本档位，单独提要求时按对应档位处理。</p>
+    <div class="reasoning-grid">${Object.entries(reasoningTasks).map(([task,[label]])=>`
+      <div class="field">
+        <label for="reasoning_${task}">${label}</label>
+        <select id="reasoning_${task}" data-reasoning-task="${task}">${Object.entries(reasoningLevels).map(([value,name])=>
+          `<option value="${value}"${value===savedReasoningLevel(task)?' selected':''}>${name}</option>`).join('')}</select>
+      </div>`).join('')}</div>
+  </section>
+  <p class="hint reasoning-switch" role="status" hidden>当前模型不使用豆包思考设置。保存会放弃本次档位修改，切回豆包可继续编辑。</p>`;
+}
+// Serialize a single nested settings object, never individual provider parameters.
+function changedReasoningProfiles(block){
+  const profiles={};
+  let changed=false;
+  for(const field of block.querySelectorAll('[data-reasoning-task]')){
+    const task=field.dataset.reasoningTask;
+    profiles[task]=field.value;
+    if(field.value!==savedReasoningLevel(task))changed=true;
+  }
+  return changed?profiles:null;
+}
+function syncReasoningSettings(block,dirty){
+  const panel=block.querySelector('.reasoning-settings');
+  if(!panel)return;
+  const model=dirty?$('#manualModel_llm').value.trim()||$('#modelSelect_llm').value:state.settings.llm?.model;
+  panel.hidden=!supportsDoubaoReasoning($('#providerUrl_llm').value,model);
+  let recommended=true;
+  for(const field of panel.querySelectorAll('[data-reasoning-task]')){
+    if(!dirty)field.value=savedReasoningLevel(field.dataset.reasoningTask);
+    if(panel.hidden)field.disabled=true;
+    if(field.value!==reasoningTasks[field.dataset.reasoningTask][1])recommended=false;
+  }
+  const reset=panel.querySelector('[data-action="reset-reasoning"]');
+  reset.disabled=reset.disabled||panel.hidden||recommended;
+  const changed=changedReasoningProfiles(panel);
+  block.querySelector('.reasoning-switch').hidden=!panel.hidden||!changed;
+  panel.querySelector('.reasoning-state').textContent=changed?(settingsSaving?'保存中…':'待保存'):recommended?'推荐设置':'自定义';
+}
+function resetReasoningSettings(button){
+  const panel=button.closest('.reasoning-settings');
+  if(!panel||panel.hidden||button.disabled)return;
+  for(const field of panel.querySelectorAll('[data-reasoning-task]'))field.value=reasoningTasks[field.dataset.reasoningTask][1];
+  handleProviderEdit(button);
+}
 function renderHappyWanSettings(){return connectionCard('happywan');}
 // ID-only input selects Beijing. Keep the entire host for other saved regions.
 function workspaceFieldValue(address=''){
@@ -332,6 +400,7 @@ function connectionCard(key){
         <span id="modelDetail_${key}" class="hint model-detail"></span>
       </div>
       <div class="provider-status" id="providerResult_${key}">${providerStatusMarkup(key)}</div>
+      ${key==='llm'?reasoningSettingsMarkup():''}
       <details class="provider-advanced">
         <summary>${video?'接入说明与密钥管理':'服务地址与高级选项'}</summary>
         ${video?`<div class="row wrap"><a href="https://bailian.console.aliyun.com/" target="_blank" rel="noopener noreferrer">百炼控制台</a><a href="https://help.aliyun.com/zh/model-studio/happywan-video-generation-api-reference" target="_blank" rel="noopener noreferrer">接入说明</a></div>`:
@@ -371,6 +440,7 @@ function syncProviderStatus(key){
   const controlsLocked=pending||(settingsSaving&&!state.providerBusy.size);
   for(const input of block.querySelectorAll('input, select'))input.disabled=controlsLocked||(remove&&input===field);
   for(const button of block.querySelectorAll('button[data-action]'))button.disabled=Boolean(settingsSaving||state.providerBusy.size||remove);
+  if(key==='llm')syncReasoningSettings(block,dirty);
   const save=$('#saveModelSettings');if(save)save.disabled=Boolean(settingsSaving||state.providerBusy.size);
   const result=$(`#providerResult_${key}`);if(result)result.innerHTML=dirty?'':providerStatusMarkup(key);
   updateModelDetail(key);
@@ -406,7 +476,9 @@ function handleProviderEdit(el){
   const model=manual?.value.trim()||select.value;
   const title=$(`#providerModel_${key}`);if(title)title.textContent=model;
   const initialAddress=key==='happywan'?workspaceFieldValue(config.base_url||''):config.base_url||'';
-  block.dataset.dirty=String(Boolean(secret.value.trim()||clear?.checked||model!==(config.model||'')||$(`#providerUrl_${key}`).value.trim()!==initialAddress));
+  const address=$(`#providerUrl_${key}`).value.trim();
+  const reasoningChanged=key==='llm'&&supportsDoubaoReasoning(address,model)&&changedReasoningProfiles(block);
+  block.dataset.dirty=String(Boolean(secret.value.trim()||clear?.checked||model!==(config.model||'')||address!==initialAddress||reasoningChanged));
   state.pageDirty=Boolean($('#settingsForm').querySelector('[data-dirty="true"]'));
   syncProviderStatus(key);
 }
@@ -476,6 +548,10 @@ async function saveSettingsForm(form,rerender=true,{only,discover=true}={}){
     }
     const manual=form.querySelector(`#manualModel_${provider}`)?.value.trim();
     if(manual)fields.model=manual;
+    if(provider==='llm'&&supportsDoubaoReasoning(fields.base_url,fields.model)){
+      const changes=changedReasoningProfiles(form);
+      if(changes)fields.reasoning_profiles=changes;
+    }
     if(only&&fields.api_key_clear)throw new Error('请先保存或取消清除密钥。');
     if(fields.api_key_clear)delete fields.api_key;
     if(provider==='happywan'&&Object.hasOwn(fields,'base_url'))fields.base_url=checkHappyWanAddress(form,fields.api_key);
@@ -1462,6 +1538,7 @@ case 'fork-job':return forkJob(id);
 case 'continue-render':return continuePipelineRender(id);
 case 'discover-provider':return discoverProvider(id,{save:true});
 case 'test-provider':return verifyProvider(id);
+case 'reset-reasoning':return resetReasoningSettings(button);
 case 'refresh-jobs':return refreshState(!state.dirty);
 }}
 async function handleSubmit(form){const fd=new FormData(form),value=k=>String(fd.get(k)||'');switch(form.getAttribute('id')){

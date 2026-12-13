@@ -5,6 +5,7 @@ import { CloudDB } from './db.js';
 import { makeZip, douyinDraft, cleanDouyinSummary } from '../web/douyin-data.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudProviders } from './providers.js';
+import { CloudReasoning } from './reasoning.js';
 import { inspectMP4 } from './mp4.js';
 import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
@@ -27,7 +28,7 @@ import { CloudCreative } from './creative.js';
  */
 export const CloudJobs = (() => {
   const defaults = {
-    llm: { provider: 'ark', base_url: 'https://ark.cn-beijing.volces.com/api/v3', model: '', api_key: '' },
+    llm: { provider: 'ark', base_url: 'https://ark.cn-beijing.volces.com/api/v3', model: '', api_key: '', reasoning_profiles: CloudReasoning.defaults },
     tts: { provider: 'doubao', base_url: 'https://voice.cn-beijing.volces.com', model: 'doubao-seed-tts-3.0', api_key: '' },
     video: { provider: 'ark', base_url: 'https://ark.cn-beijing.volces.com/api/v3', model: '', api_key: '', poll_interval: 3 },
     happywan: { provider: 'happywan', base_url: '', model: 'happywan-prime', api_key: '', poll_interval: 15 },
@@ -87,6 +88,7 @@ export const CloudJobs = (() => {
     const record = await CloudDB.get(env,'settings','workspace');
     const data = clone(defaults);
     for(const section of Object.keys(defaults)) Object.assign(data[section],record?.data?.[section]||{});
+    data.llm.reasoning_profiles=CloudReasoning.profiles(data.llm.reasoning_profiles);
     const secrets = await unseal(env,record?.secrets);
     for(const [key,value] of Object.entries(secrets)) { const [section,field]=key.split('.'); if(data[section]) data[section][field]=value; }
     if(overrides) for(const [key,[section,field]] of Object.entries(mappings)) if(env[key]) data[section][field]=String(env[key]);
@@ -187,7 +189,7 @@ export const CloudJobs = (() => {
     return url.toString().replace(/\/$/,'');
   }
   async function updateSettings(env,patch) {
-    if(Object.keys(patch).some(k=>!(k in defaults))) fail('未知的配置分区。');
+    if(Object.keys(patch).some(k=>!Object.hasOwn(defaults,k))) fail('未知的配置分区。');
     const data=await rawSettings(env,false);
     for(const [section,fields] of Object.entries(patch)) {
       if(!isObject(fields)) fail('配置项须为对象。');
@@ -195,10 +197,14 @@ export const CloudJobs = (() => {
       if(['llm','tts','video','happywan'].includes(section)&&fields.base_url&&data[section].api_key&&!normalizedKey){const oldProvider=CloudProviders.detect(data[section].base_url),newProvider=CloudProviders.detect(fields.base_url);let hostChanged=false;try{hostChanged=new URL(fields.base_url).hostname!==new URL(data[section].base_url).hostname;}catch{}const sameTrustedProvider=oldProvider.id===newProvider.id&&['ark','doubao','doubao-tts','volcengine-tts'].includes(oldProvider.id);if(hostChanged&&!sameTrustedProvider)fail('更换服务厂商或业务空间后请填写对应的新 API Key，避免把已有密钥发送到其他服务。');}
       for(const [key,value] of Object.entries(fields)) {
         if(['api_key_clear','token_clear'].includes(key)) { if(value===true) data[section][key.replace('_clear','')]=''; continue; }
-        if(!(key in defaults[section])) fail(`未知配置项：${section}.${key}`);
+        if(!Object.hasOwn(defaults[section],key)) fail(`未知配置项：${section}.${key}`);
         if(['api_key','token'].includes(key)&&!value) continue;
         if(['base_url','webhook_url'].includes(key)) { if(typeof value!=='string'||value.length>2048) fail('服务地址过长。'); data[section][key]=serviceUrl(value,section,env); }
         else if(key==='api_key') { if(normalizedKey)data[section][key]=normalizedKey; }
+        else if(section==='llm'&&key==='reasoning_profiles') {
+          if(!isObject(value)||Object.entries(value).some(([task,level])=>!CloudReasoning.valid(task,level)))fail('请选择有效的创作任务和思考强度。');
+          Object.assign(data.llm.reasoning_profiles,value);
+        }
         else if(key==='poll_interval') { if(!Number.isFinite(value)||value<1||value>60) fail('轮询间隔应为 1–60 秒。'); data[section][key]=value; }
         else if(key==='auto_save') { if(typeof value!=='boolean') fail('自动保存须为布尔值。'); data[section][key]=value; }
         else { if(typeof value!=='string'||value.length>4096) fail('配置值应为最多 4096 字符的文本。'); if(key==='theme'&&!['dark','light','creator'].includes(value)) fail('主题不存在。'); data[section][key]=value.trim(); }
@@ -647,16 +653,19 @@ export const CloudJobs = (() => {
     }):scalar(raw.scene_directions);
     if(Object.hasOwn(raw,'story_design')){result.story_design=pick(raw.story_design,CloudStoryCraft.DESIGN_FIELDS);if(isObject(raw.story_design)&&Object.hasOwn(raw.story_design,'beats'))result.story_design.beats=array(raw.story_design.beats,['line','role','action','change','because']);}
     if(Object.hasOwn(raw,'editorial_brief'))result.editorial_brief=pick(raw.editorial_brief,CloudStoryCraft.BRIEF_FIELDS);
-    const meta=raw._generation||{};result._generation={model:clean(meta.model,200),request_id:meta.request_id?clean(meta.request_id,300):null,usage:isObject(meta.usage)?Object.fromEntries(Object.entries(meta.usage).filter(([key,value])=>/^[a-zA-Z_]{1,60}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>=0)):null};
+    const meta=raw._generation||{};result._generation={...CloudReasoning.metadata(meta),model:clean(meta.model,200),request_id:meta.request_id?clean(meta.request_id,300):null,usage:isObject(meta.usage)?Object.fromEntries(Object.entries(meta.usage).filter(([key,value])=>/^[a-zA-Z_]{1,60}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>=0)):null};
     return result;
   }
-  async function llmJSON(env,requestPayload,prompt=systemPrompt,{onContent}={}) {
+  async function llmJSON(env,requestPayload,prompt=systemPrompt,{onContent,profile='chat'}={}) {
     const config=(await rawSettings(env)).llm;
     if(!config.api_key||!config.model)fail('请先保存文本服务密钥并获取模型列表。');
     serviceUrl(config.base_url,'llm',env);
-    const result=await CloudProviders.chatJSON(config,prompt,requestPayload,env,...(typeof onContent==='function'?[{onContent}]:[]));
+    const result=await CloudProviders.chatJSON(config,prompt,requestPayload,env,{profile,onContent});
     if(!isObject(result.data))fail('文本模型未返回有效 JSON 对象。',502);
-    return {...result.data,_generation:{model:result.model||config.model,usage:result.usage||null,request_id:result.request_id||null}};
+    const usage=isObject(result.usage)?Object.fromEntries(Object.entries(result.usage).filter(([key,n])=>/^[a-zA-Z_]{1,60}$/.test(key)&&Number.isFinite(n)&&n>=0)):null;
+    const tokens=result.usage?.completion_tokens_details?.reasoning_tokens;
+    if(usage&&Number.isSafeInteger(tokens)&&tokens>=0)usage.reasoning_tokens=tokens;
+    return {...result.data,_generation:{model:result.model||config.model,usage,request_id:result.request_id||null,...CloudReasoning.metadata(result)}};
   }
   function normalizedSources(ids,ctx) { if(!Array.isArray(ids)||ids.some(x=>typeof x!=='string'||!ctx.knowledge.some(k=>k.id===x))) fail('模型引用了不存在的知识条目，未写入项目。',502); return ids; }
   async function createScript(env,project,ctx,options,{onRepair,onRequest,onResponse,onPreview,savedResponses={}}={}) {
@@ -793,7 +802,7 @@ export const CloudJobs = (() => {
     const generation=(latest=attempts.at(-1)||{})=>{
       const usage={};let hasUsage=false;
       for(const attempt of attempts)if(isObject(attempt.usage))for(const[key,value]of Object.entries(attempt.usage))if(typeof value==='number'&&Number.isFinite(value)){usage[key]=(usage[key]||0)+value;hasUsage=true;}
-      return {model:latest.model||null,usage:hasUsage?usage:null,request_id:latest.request_id||null,repair_count:attempts.filter(item=>item.kind==='budget_repair').length,attempts:clone(attempts)};
+      return {...CloudReasoning.metadata(latest),model:latest.model||null,usage:hasUsage?usage:null,request_id:latest.request_id||null,repair_count:attempts.filter(item=>item.kind==='budget_repair').length,attempts:clone(attempts)};
     };
     const normalize=raw=>{
       const content=Array.isArray(raw.body)?raw.body.map(x=>isObject(x)?(x.actor_id?`${x.actor_id}：`:'')+(x.text||''):x).join('\n'):raw.body;
@@ -870,7 +879,7 @@ export const CloudJobs = (() => {
       if(speakers.size<2)
         throw Object.assign(new Error('这次只写出了单人讲解。请让原定的当事人各自开口，互相回应。'),{status:502,drama_requires_rewrite:true});
     }
-    const record=(raw,kind)=>{const item={kind,model:raw._generation.model,usage:raw._generation.usage,request_id:raw._generation.request_id,status:'completed'};if(attempts.at(-1)?.kind===kind&&attempts.at(-1)?.status==='running')attempts[attempts.length-1]=item;else attempts.push(item);};
+    const record=(raw,kind)=>{const item={kind,...CloudReasoning.metadata(raw._generation),model:raw._generation.model,usage:raw._generation.usage,request_id:raw._generation.request_id,status:'completed'};if(attempts.at(-1)?.kind===kind&&attempts.at(-1)?.status==='running')attempts[attempts.length-1]=item;else attempts.push(item);};
     function restoreSource(error,kind,full){
       // Never mistake a cut-off preview for a finished script. If we can
       // identify every source speaker, use that exact complete source.
@@ -890,7 +899,10 @@ export const CloudJobs = (() => {
       if(onRequest)await onRequest(kind);
       let raw,received='';
       try{
-        raw=await llmJSON(env,payload,scriptSystemPrompt,simple&&onPreview?{onContent:(_delta,full)=>{received=full;onPreview(kind,full);}}:{});
+        raw=await llmJSON(env,payload,scriptSystemPrompt,{
+          profile:CloudReasoning.script(kind,project,options),
+          onContent:simple&&onPreview?(_delta,full)=>{received=full;onPreview(kind,full);}:undefined,
+        });
       }catch(error){raw=restoreSource(error,kind,received);}
       record(raw,kind);
       const response=scriptResponseSnapshot(raw);if(raw._restored)response._restored=raw._restored;
@@ -901,7 +913,7 @@ export const CloudJobs = (() => {
       try{prepared=normalize(raw);}
       catch(error){
         if(choice||!error.drama_requires_rewrite)throw error;
-        if(onRepair)await onRepair({message:originalDrama?'正在对照原稿补回遗漏的情节和对白。':'正在把单人讲解调整为人物对话。',generation:generation()});
+        if(onRepair&&await onRepair({message:originalDrama?'正在对照原稿补回遗漏的情节和对白。':'正在把单人讲解调整为人物对话。',generation:generation()}))return null;
         const original=scriptResponseSnapshot(raw);
         delete original._generation;
         raw=await requestText('dialogue_repair',{...requestPayload,original_script:originalDrama?requestPayload.original_script:original,
@@ -936,7 +948,7 @@ export const CloudJobs = (() => {
       catch(error){
         if(!error.script_budget_violation||choice?.action==='extend')throw error;
         current.validation={ok:false,...error.budget_feedback};
-        if(onRepair)await onRepair({message:choice?'正在精简当前文案，保留原来的时长。':'脚本长度未达标，正在自动精简一次（1/1）；暂不准备配音。',generation:generation(),feedback:error.budget_feedback});
+        if(onRepair&&await onRepair({message:choice?'正在精简当前文案，保留原来的时长。':'脚本长度未达标，正在自动精简一次（1/1）；暂不准备配音。',generation:generation(),feedback:error.budget_feedback}))return null;
         if(choice){
           const target=budget.recommended_body_characters||Math.floor(budget.body_character_budget*.85);
           requestPayload.revision_note=`只精简当前稿，保持 ${budget.target_duration_seconds} 秒。现有 ${error.budget_feedback.body_characters} 净字，请改到约 ${target} 净字，最多 ${budget.body_character_budget} 净字。优先删掉重复观点、套话与不必要的修饰，保留关键事实、条件和结论。`;
@@ -983,7 +995,7 @@ export const CloudJobs = (() => {
       request.output_order=['assistant_note','body','topics'];
       request.task='先输出 assistant_note：用1–3句、最多160字说明准备从哪些实际需求筛选选题、怎样提供具体价值。这是可公开的创作思路摘要，不输出内部推理，不提前声称已给出或已完成。然后输出 body：一句不超过120字的承接话，不在正文重复列出选题；最后输出 topics。严格按 output_order 顺序生成。'+request.task.replace('输出 JSON {topics:','输出 JSON {assistant_note,body,topics:');
     }
-    const raw=isObject(savedResponse)?clone(savedResponse):topicResponseSnapshot(await llmJSON(env,request,TOPIC_SYSTEM_PROMPT,{onContent}));
+    const raw=isObject(savedResponse)?clone(savedResponse):topicResponseSnapshot(await llmJSON(env,request,TOPIC_SYSTEM_PROMPT,{onContent,profile:'topics'}));
     if(!savedResponse&&onResponse)await onResponse(raw);
     // Validate the entire batch before any row is persisted. Near-duplicate
     // checks are bounded heuristics, not a claim of perfect semantic matching.
@@ -1281,7 +1293,7 @@ export const CloudJobs = (() => {
   async function checkpoint(env,job){
     // Keep the current owner through each long text stream, including repairs.
     if(job._lease&&['topics','discussion','creative','script'].includes(job._external_inflight?.kind))
-      job._lease_until=Date.now()+450000;
+      job._lease_until=Date.now()+CloudReasoning.totalMs+30000;
     const stamped=CloudDB.stamp(job);
     const result=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND json_extract(payload,'$._lease')=? AND json_extract(payload,'$.status') IN ('queued','running')")
       .bind(JSON.stringify(stamped),stamped.updated_at,job.id,job._lease).run();
@@ -1323,9 +1335,9 @@ export const CloudJobs = (() => {
     };
     return {update,flush};
   }
-  async function previewedJSON(env,job,payload,prompt,{kind='reply',bodyLimit=4000,suppressPreview=false}={}){
+  async function previewedJSON(env,job,payload,prompt,{kind='reply',bodyLimit=4000,suppressPreview=false,wholeStory=false}={}){
     const preview=previewWriter(env,job,{kind,bodyLimit});
-    try{return await llmJSON(env,payload,prompt,{onContent:(_delta,full)=>{if(!suppressPreview)preview.update(full);}});}
+    try{return await llmJSON(env,payload,prompt,{profile:CloudReasoning.conversation(payload,wholeStory),onContent:(_delta,full)=>{if(!suppressPreview)preview.update(full);}});}
     // Once a complete paid response exists, let its caller retain the receipt
     // even if cancellation won the preview write. The final CAS still governs
     // whether anything may be applied to the project.
@@ -1890,6 +1902,12 @@ export const CloudJobs = (() => {
     const previous=JSON.stringify(job),lease=uid('lease');job._lease=lease;job._lease_until=Date.now()+180000;job.status='running';job.updated_at=now();
     const claimed=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=?").bind(JSON.stringify(job),job.updated_at,id,previous).run();
     if(claimed.meta?.changes!==1)return publicJob(await CloudDB.get(env,'jobs',id));
+    const advanceStarted=Date.now();
+    async function releaseProgress(){
+      delete job._lease;delete job._lease_until;
+      const stamped=CloudDB.stamp(job),persist=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND json_extract(payload,'$._lease')=? AND json_extract(payload,'$.status')='running'").bind(JSON.stringify(stamped),stamped.updated_at,id,lease).run();
+      return publicJob(persist.meta?.changes===1?stamped:await CloudDB.get(env,'jobs',id));
+    }
     try{
       const current=await requireProject(env,job.project_id);if(current.revision!==job.project_revision)throw revisionConflict(job.project_revision,current,'项目已被编辑。任务已暂停，已有模型产物保留在素材库，未覆盖当前项目。');
       job._draft ||= clone(current);job.steps ||= jobSteps(job.kind,current,job.options||{});upgradeScriptSteps(job,job._draft);job.step_index ||= 0;job._media ||= {voice:{},video:{}};const step=job.steps[job.step_index];
@@ -1960,7 +1978,7 @@ export const CloudJobs = (() => {
         if(!raw){
           job._external_inflight={kind:'creative',at:now()};job.live_preview={phase:'streaming',activity:scoped?(request.target?.type==='scene'?`正在检查第 ${request.target.scene_index} 个镜头的修改`:'正在核对引用和修改范围'):'正在理解这条需求',...(scoped?{assistant_note:scopeNote}:{})};
           if(!await checkpoint(env,job))fail('创作已停止，未发送新的请求。',409);
-          raw=CloudCreative.responseSnapshot(await previewedJSON(env,job,request,CloudCreative.SYSTEM,{suppressPreview:scoped}),current,options);
+          raw=CloudCreative.responseSnapshot(await previewedJSON(env,job,request,CloudCreative.SYSTEM,{suppressPreview:scoped,wholeStory:CloudCreative.wholeStory(current,options)}),current,options);
           job._creative_response=raw;delete job._external_inflight;
           if(!await checkpoint(env,job)){
             const stopped=await CloudDB.get(env,'jobs',job.id);
@@ -2010,8 +2028,15 @@ export const CloudJobs = (() => {
             }
             fail('任务已停止，已返回的文案保留在任务记录中。',409);
           },
-          onRepair:async update=>{job.message=update.message;step.message=update.message;job.model_usage=update.generation;if(!await checkpoint(env,job))fail('任务已停止，未继续自动修订。',409);}
+          onRepair:async update=>{
+            job.message=update.message;step.message=update.message;job.model_usage=update.generation;
+            if(!await checkpoint(env,job))fail('任务已停止，未继续自动修订。',409);
+            // Leave 30s of headroom below nginx's 600s deadline. The next
+            // advance reuses the paid responses saved before this callback.
+            return Date.now()-advanceStarted+CloudReasoning.totalMs>=570000;
+          }
         });}finally{await scriptPreview?.flush().catch(()=>{});}if(!await freshActive(env,job))return publicJob(await CloudDB.get(env,'jobs',id));delete job._external_inflight;
+        if(!script)return await releaseProgress();
         draft.script=script;draft.topic_id=options.topic_id||draft.topic_id;draft.format=options.format||draft.format;draft._casting_pending=false;
         if(simpleCreator(draft,options))job.live_preview={phase:'validating',activity:'正在检查并保存',title:script.title,body:script.body,assistant_note:script.assistant_note||''};
         if(script.casting){draft.settings={...draft.settings,casting_mode:script.casting.mode,content_type:script.content_type||draft.settings?.content_type||'business_story',content_region:script.content_region||draft.settings?.content_region||'national'};CloudBranding.retainVisuals(draft,script.casting.actor_ids);job._settings_changed=true;}
@@ -2040,9 +2065,7 @@ export const CloudJobs = (() => {
         job.message='';delete job._external_inflight;job.phase=options.render?'awaiting_browser_render':'completed';
         return publicJob(await finalizeJob(env,job,{id:job.project_id,revision:job.project_revision},result));
       }
-      delete job._lease;delete job._lease_until;
-      const stamped=CloudDB.stamp(job),persist=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND json_extract(payload,'$._lease')=? AND json_extract(payload,'$.status')='running'").bind(JSON.stringify(stamped),stamped.updated_at,id,lease).run();
-      return publicJob(persist.meta?.changes===1?stamped:await CloudDB.get(env,'jobs',id));
+      return await releaseProgress();
     }catch(error){
       const latest=await CloudDB.get(env,'jobs',id);if(latest?.status==='cancelled'||latest?._lease!==job._lease)return publicJob(latest);
       if(error.drama_requires_rewrite)job.drama_requires_rewrite=true;

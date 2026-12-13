@@ -571,5 +571,5 @@ export const CloudCreative = (() => {
     const scopedReply=changes.length&&scopedIds.size?(quotes.length?changes.join('；')+'。'+(quoteEdits.some(edit=>edit.replacement)?'\n\n'+quoteEdits.map(edit=>edit.replacement).filter(Boolean).join('\n\n'):''):selectedTextChanged?`第 ${selected.scene_index} 个镜头的台词已更新：\n\n${selectedScene.text}`:`第 ${selected.scene_index} 个镜头已按这条要求更新。`):body;
     return {reply:scopedReply,assistant_note:note,changes:[...new Set(changes)].filter(Boolean),next_action:action||null,...(scopedIds.size?{applied_scope:{scene_ids:[...scopedIds],scene_indexes:[...scopedIds].map(id=>project.scenes.findIndex(scene=>scene.id===id)+1),quote_ids:quoteEdits.map(edit=>edit.id)}}:{}),...(restoredVersion?{restored_version_id:restoredVersion}:{}),...(Object.keys(patch).length?{project_patch:patch}:{})};
   }
-  return {SYSTEM,request,apply,responseSnapshot,savedRewrite,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,marketDirection,quoteShape,resolveQuotes,publicQuotes};
+  return {SYSTEM,request,apply,responseSnapshot,wholeStory,savedRewrite,actorFor,actingFields,actingNotes,captions,readOnly,permitsMedia,marketDirection,quoteShape,resolveQuotes,publicQuotes};
 })();

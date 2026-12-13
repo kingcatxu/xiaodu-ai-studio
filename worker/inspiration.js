@@ -74,7 +74,7 @@ export const CloudInspiration = (() => {
     const trust_actions=CloudIndustryPlanning.trustActions(slots.length);
     const guide=CloudMarket.guide({message:selected?.title||'',industry:industry_id?slots[0].industry:'',director_mode,series_id,count:slots.length,format:'短剧',original:false});
     const instructions=[prompt,format,range,guide&&'仅供剧情卡片参考，不套用于口播或服务介绍，保留每个位置的行业、系列和委托关系。'+guide];
-    const reply=await CloudJobs.llmJSON(env,{task:'home_inspiration',count:6,kinds,slots,trust_actions,characters,avoid,variation:batch},instructions.filter(Boolean).join('\n'));
+    const reply=await CloudJobs.llmJSON(env,{task:'home_inspiration',count:6,kinds,slots,trust_actions,characters,avoid,variation:batch},instructions.filter(Boolean).join('\n'),{profile:'topics'});
     if(!Array.isArray(reply?.items)||reply.items.length!==6)
       throw CloudDB.error(502,'模型没有返回完整的六条灵感，请重新生成。');
     const seen=new Set(avoid.map(key));

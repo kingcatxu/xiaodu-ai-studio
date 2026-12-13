@@ -78,6 +78,28 @@ body[data-theme="light"] .model-settings {
 .model-settings .btn:not(.primary):hover:not(:disabled) {border-color: var(--settings-blue);color: var(--settings-blue);}
 .model-settings .provider-status {margin: 0;}
 .model-settings .model-detail:empty, .model-settings .provider-status:empty, .model-settings [hidden] {display: none;}
+.model-settings .reasoning-settings {
+  min-width: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--settings-border);
+}
+.model-settings .reasoning-heading {display: flex;align-items: center;flex-wrap: wrap;gap: 4px 10px;}
+.model-settings .reasoning-heading h3 {font-size: 15px;}
+.model-settings .reasoning-heading .text-btn {
+  min-height: 36px;
+  margin-left: auto;
+  padding: 4px 0 4px 6px;
+  color: var(--settings-blue);
+  font-size: 14px;
+}
+.model-settings .reasoning-state {color: var(--settings-blue);font-size: 13px;}
+.model-settings .reasoning-settings p {color: var(--text-secondary);font-size: 13px;line-height: 1.65;}
+.model-settings .reasoning-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 12px;
+  margin-top: 14px;
+}
 .model-settings .provider-advanced {margin: 0;padding-top: 12px;border-color: var(--settings-border);}
 .model-settings .provider-advanced > summary {color: var(--text-secondary);}
 .model-settings .provider-advanced > summary:hover {color: var(--settings-blue);}
@@ -90,6 +112,7 @@ body[data-theme="light"] .model-settings {
   .model-settings .connection-summary {padding: 15px;gap: 10px;}
   .model-settings .connection-details {padding: 16px;gap: 15px;}
   .model-settings .model-picker, .model-settings .advanced-fields {grid-template-columns: minmax(0,1fr);}
+  .model-settings .reasoning-grid {grid-template-columns: repeat(2, minmax(0,1fr));}
   .model-settings .provider-row {grid-template-columns: minmax(0,1fr) 108px;gap: 8px;}
   .model-settings .provider-row .btn {padding-inline: 8px;}
 }
@@ -101,4 +124,10 @@ body[data-theme="light"] .model-settings {
   .model-settings .provider-row {grid-template-columns: minmax(0,1fr);}
   .model-settings .btn, .model-settings input:not([type="checkbox"]), .model-settings select {height: 44px;}
   .model-settings .model-save .btn {width: 100%;}
+}
+@container (max-width: 300px) {
+  .model-settings .reasoning-heading {row-gap: 0;}
+  .model-settings .reasoning-grid {grid-template-columns: minmax(0,1fr);}
+  .model-settings .reasoning-grid .field {flex-direction: row;align-items: center;}
+  .model-settings .reasoning-grid label {flex: 0 0 auto;}
 }
