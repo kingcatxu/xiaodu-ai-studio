@@ -1,4 +1,5 @@
 import { CloudGuestCast } from './guest-cast.js';
+import { CloudVoicePadding } from './voice-padding.js';
 import { CloudSeries } from './series.js';
 import { CloudMarket } from './market.js';
 import { CloudDB } from './db.js';
@@ -1298,6 +1299,8 @@ export const CloudJobs = (() => {
     const hidden=new Set(['api_key','token','secret','credentials','path','reasoning','reasoning_content','reasoning_details','thinking','analysis','chain_of_thought','raw_response']);
     const safe=value=>Array.isArray(value)?value.map(safe):isObject(value)?Object.fromEntries(Object.entries(value).filter(([key])=>!key.startsWith('_')&&!hidden.has(key)).map(([key,child])=>[key,safe(child)])):value;
     const result=safe(job);
+    if(job.status==='failed'&&!job._external_inflight&&!job.diagnostics?.uncertain_external_request&&
+      !job.recovery_job_id&&shortReferences(job).length&&!job._padding_failed)result.voice_padding='pending';
     if(job.kind==='creative'&&job.status==='completed')result.has_original_drama=!job.result?.stale&&CloudDramaWriting.isDraft(job.result?.reply);
     if(isObject(job.live_preview))result.live_preview={phase:['streaming','validating','saved','failed','stale'].includes(job.live_preview.phase)?job.live_preview.phase:'validating',...Object.fromEntries([['assistant_note',160],['title',160],['body',10000],['activity',80]].filter(([key])=>typeof job.live_preview[key]==='string').map(([key,max])=>[key,clean(job.live_preview[key],max)]))};
     else delete result.live_preview;
@@ -1894,6 +1897,83 @@ export const CloudJobs = (() => {
     if(CloudStoryCraft.flexibleDrama(draft))return Math.min(45,padded);
     return reused?Math.max(Number(scene.duration)||0,padded):padded;
   }
+  // The requested pause is only a hint to TTS. Check actual audio frames,
+  // never round a short file up by changing the duration field alone.
+  function extendVoice(bytes,mime){
+    const hold=CloudVoicePadding.pad(bytes,mime);
+    if(!hold)return null;
+    const measured=audioDuration(hold.bytes,mime);
+    if(!(measured>=2&&measured<=45)||Math.abs(measured-hold.duration)>.001)return null;
+    return {bytes:hold.bytes,duration:hold.duration,meta:{original_duration:hold.original_duration,padding_ms:hold.padding_ms}};
+  }
+  function shortReferences(job){
+    if(!isBJob(job))return [];
+    return Object.entries(job._media?.voice||{}).filter(([,r])=>r?.completed&&r.duration>0&&r.duration<2);
+  }
+  // A former build could checkpoint "completed" before rejecting the file.
+  // Repair that receipt before preflight, which also validates shot length.
+  // Never submit speech, edit the saved master or guess which shot was billed.
+  async function repairShortReferences(env,job){
+    if(!isBJob(job))return;
+    const receipts=Object.values(job._media?.voice||{});
+    if(receipts.some(r=>r.invalid_happywan_reference&&r.duration>45))
+      fail('有一句配音超过 45 秒，直接重试不能修复。请把这句分成两个镜头后重新制作。',409);
+    if(receipts.some(r=>r.invalid_happywan_reference&&!(r.completed&&r.duration>0&&r.duration<2)))
+      fail('无法核实原始配音，未重新请求配音服务。',409);
+    for(const [id,receipt] of shortReferences(job)){
+      const scene=job._draft?.scenes?.find(item=>item.id===id);
+      const source=receipt.asset_id&&await CloudDB.get(env,'assets',receipt.asset_id);
+      const problem='该句的原始音频缺失或格式不完整，无法安全补停顿。已停止重发，请只处理此镜头。';
+      if(!scene||!source||source.kind!=='audio'||source.origin!=='ai-voice'||source.id!==scene.audio_asset_id||
+        source.scene_id!==id||source.actor_id!==scene.actor_id||source.text!==scene.text||
+        !source.voice_fingerprint||source.voice_fingerprint!==receipt.voice_fingerprint||
+        !/^outputs\/[\w-]+\/voice_\d+\.(mp3|wav)$/.test(source.storage_key)||source.url!=='/media/'+source.storage_key)
+        fail(problem,409);
+      const obj=await env.BUCKET.get(source.storage_key);
+      if(!obj||obj.size!==source.size||obj.size>12*1024*1024)fail(problem,409);
+      const hold=extendVoice(new Uint8Array(await obj.arrayBuffer()),source.mime);
+      if(!hold||Math.abs(hold.meta.original_duration-receipt.duration)>.001)fail(problem,409);
+      const key=source.storage_key.replace(/\.(wav|mp3)$/,'_hold.$1');
+      const assetId=source.id+'_hold';
+      // The source ID identifies one immutable provider response. A retry of
+      // the local operation can reuse its derivative, including after a crash.
+      let asset=await CloudDB.get(env,'assets',assetId);
+      if(asset){
+        if(asset.padded_from!==source.id||asset.storage_key!==key||asset.voice_fingerprint!==source.voice_fingerprint||
+          asset.duration!==hold.duration||asset.size!==hold.bytes.length)fail(problem,409);
+        const stored=await env.BUCKET.get(key);
+        if(!stored||stored.size!==hold.bytes.length)fail(problem,409);
+        const actual=new Uint8Array(await stored.arrayBuffer());
+        if(!actual.every((b,i)=>b===hold.bytes[i]))fail(problem,409);
+      }else{
+        const url=await output(env,key,hold.bytes,source.mime);
+        asset=await CloudDB.put(env,'assets',{...source,id:assetId,url,storage_key:key,padded_from:source.id,
+          duration:hold.duration,...hold.meta,size:hold.bytes.length,metadata_status:'audio_frames',created_at:now()});
+      }
+      scene.audio_asset_id=asset.id;scene.audio_duration=asset.duration;
+      scene.duration=dialogueDuration(job._draft,scene,asset.duration);
+      Object.assign(receipt,{asset_id:asset.id,duration:asset.duration,...hold.meta});
+      delete receipt.invalid_happywan_reference;
+      job._assets=(job._assets||[]).filter(item=>item.id!==source.id);
+      job._assets.push(asset);
+    }
+  }
+  // Offline maintenance entry point. The existing job stays paused until
+  // the creator elects to continue the remaining billable work.
+  async function repairPausedVoice(env,id){
+    const job=await CloudDB.get(env,'jobs',id);
+    if(job?.status!=='failed'||job.phase!=='voice'||job._external_inflight||job.diagnostics?.uncertain_external_request||
+      job.recovery_job_id||!isBJob(job))fail('任务状态已变化，未处理配音。',409);
+    const previous=JSON.stringify(job),project=await requireProject(env,job.project_id);
+    if(project.revision!==job.project_revision)fail('请在当前版本的任务中恢复配音。',409);
+    if(job.voice_padding==='ready')return publicJob(job);
+    if(!shortReferences(job).length)fail('没有需要补停顿的已保存配音。',409);
+    await repairShortReferences(env,job);
+    job.voice_padding='ready';
+    job.error=job.message='已在原配音末尾补好停顿，已完成的配音将继续使用。';
+    job.steps[job.step_index].message=job.message;
+    return savePausedTransition(env,job,previous,project);
+  }
   async function mediaVoiceStep(env,job,step){
     const draft=job._draft,options=job.options||{},scenes=(draft.scenes||[]).filter(scene=>(!options.scene_id||scene.id===options.scene_id)&&(!options.scene_ids||options.scene_ids.includes(scene.id)));
     if(!scenes.length)fail('请先生成分镜，再为台词配音。');
@@ -1913,16 +1993,23 @@ export const CloudJobs = (() => {
     if(!config.api_key||!config.model)fail('请先保存配音服务密钥并获取模型。');
     const speechOptions=dialogueSpeechRequest(scene,actor,draft,job._performances?.[scene.id]),voice_profile=CloudProviders.speechProfile(config,speechOptions.actor,env,speechOptions),voice_fingerprint=await voiceFingerprint(voice_profile);
     job.message=`正在为 ${actor.name} 合成新台词（${scenes.indexOf(scene)+1}/${scenes.length}）`;job.current_scene=scene.id;job._external_inflight={kind:'voice',scene_id:scene.id,at:now()};if(!await checkpoint(env,job))return false;
-    const audio=await CloudProviders.speech(config,{text:voiceText,...speechOptions},env),data=audio.bytes instanceof Uint8Array?audio.bytes:new Uint8Array(audio.bytes);
-    const measured=audioDuration(data,audio.mime),duration=measured||Number(audio.duration);if(!Number.isFinite(duration)||duration<=0)fail('语音已返回，但未取得可解析时长。请核对服务音频格式后重试。',502);
+    const audio=await CloudProviders.speech(config,{text:voiceText,...speechOptions},env);
+    const raw=audio.bytes instanceof Uint8Array?audio.bytes:new Uint8Array(audio.bytes);
+    const measured=audioDuration(raw,audio.mime);
+    const hold=measured&&measured<2?extendVoice(raw,audio.mime||'audio/mpeg'):null;
+    const data=hold?.bytes||raw,duration=hold?.duration||measured||Number(audio.duration);
+    if(!Number.isFinite(duration)||duration<=0)fail('语音已返回，但未取得可解析时长。请核对服务音频格式后重试。',502);
     const index=draft.scenes.findIndex(item=>item.id===scene.id),ext=(audio.mime||'').includes('wav')?'wav':'mp3',key=`outputs/${job.id}/voice_${index+1}.${ext}`;
     const url=await output(env,key,data,audio.mime||'audio/mpeg');
-    const asset=await CloudDB.put(env,'assets',{id:`${job.id}_voice_${index+1}`,name:`${actor.name}_${String(index+1).padStart(2,'0')}_固定音色.${ext}`,kind:'audio',mime:audio.mime||'audio/mpeg',url,storage_key:key,duration,width:0,height:0,size:data.length,origin:'ai-voice',actor_id:actor.id,scene_id:scene.id,project_id:job.project_id,text:voiceText,voice_id:audio.voice_id,model:audio.model||voice_profile.model,voice_profile,voice_fingerprint,...(job._performances?{delivery_version:1}:{}),request_id:audio.request_id,metadata_status:measured?'audio_frames':'provider_duration',created_at:now()});
+    const asset=await CloudDB.put(env,'assets',{id:`${job.id}_voice_${index+1}`,name:`${actor.name}_${String(index+1).padStart(2,'0')}_固定音色.${ext}`,kind:'audio',mime:audio.mime||'audio/mpeg',url,storage_key:key,duration,width:0,height:0,size:data.length,origin:'ai-voice',actor_id:actor.id,scene_id:scene.id,project_id:job.project_id,text:voiceText,voice_id:audio.voice_id,model:audio.model||voice_profile.model,voice_profile,voice_fingerprint,...hold?.meta,...(job._performances?{delivery_version:1}:{}),request_id:audio.request_id,metadata_status:measured?'audio_frames':'provider_duration',created_at:now()});
     if(!await freshActive(env,job))return false;
     scene.text=voiceText;scene.caption=voiceText;scene.audio_asset_id=asset.id;scene.audio_duration=duration;scene.duration=dialogueDuration(draft,scene,duration);
-    job._media.voice[scene.id]={completed:true,asset_id:asset.id,duration,voice_fingerprint,request_id:audio.request_id,usage:audio.usage||null};job._assets ||= [];job._assets.push(asset);delete job._external_inflight;
+    job._media.voice[scene.id]={completed:true,asset_id:asset.id,duration,voice_fingerprint,...hold?.meta,request_id:audio.request_id,usage:audio.usage||null};job._assets ||= [];job._assets.push(asset);delete job._external_inflight;
     const complete=scenes.filter(item=>job._media.voice[item.id]?.completed).length;step.message=`已生成 ${complete}/${scenes.length} 段真实配音`;step.completed=complete;step.total=scenes.length;job.message=step.message;await checkpoint(env,job);
-    if(isBJob(job)&&duration<2){job._media.voice[scene.id].invalid_happywan_reference=true;await checkpoint(env,job);fail('此段配音不足 HappyWan 要求的 2 秒，已保存音频且不会自动重做。请调整该句或句尾停顿后只重做此镜头配音，再检查真实时长。');}
+    if(duration<2){
+      job._media.voice[scene.id].invalid_happywan_reference=true;job._padding_failed=true;
+      await checkpoint(env,job);fail('这段配音短于 2 秒且无法安全补停顿。原始音频已保存，未重复请求配音，请检查本镜的音频文件。',409);
+    }
     if(isBJob(job)&&duration>45&&CloudStoryCraft.flexibleDrama(draft)){
       job._media.voice[scene.id].invalid_happywan_reference=true;await checkpoint(env,job);
       fail(`第 ${index+1} 句实测配音超过 45 秒。已保留音频，请把这句分成同一人物连续说的两个镜头。`);
@@ -1976,6 +2063,10 @@ export const CloudJobs = (() => {
       // null marks a new pipeline that had no storyboard at submission.
       // Older job records have no such field and must retain their paid audio.
       if(job._performances===null&&['voice','video'].includes(step.kind))job._performances=performanceMap(draft,ctx.actors);
+      if(step.kind==='voice'&&shortReferences(job).length){
+        await repairShortReferences(env,job);
+        if(!await checkpoint(env,job))return publicJob(await CloudDB.get(env,'jobs',id));
+      }
       if(usesHappyWan(job.kind,options)&&!job._media?.video?.happywan_story?.id){if(!isBJob(job))retiredProduction();await happywanPlan(env,draft,options,!['topics','script','storyboard'].includes(step.kind),job._performances);}
       if(!isBJob(job)&&['pipeline','voice','video'].includes(job.kind)&&['topics','script'].includes(step.kind))retiredProduction();
       if(job._commit_only&&job.step_index===job.steps.length-1&&['voice','assemble'].includes(step.kind)){
@@ -2158,12 +2249,12 @@ export const CloudJobs = (() => {
     if(job.drama_requires_rewrite)fail('上一稿没有通过短剧对白检查，请重新写双人短剧。',409);
     if(job._external_inflight||job.diagnostics?.uncertain_external_request)fail('上次媒体服务提交结果尚未确认，请先核对服务商记录，不能直接重复提交。',409);
     if(job.options?.video_engine==='happywan'&&Object.values(job._media?.video||{}).some(receipt=>['expired','unknown'].includes(receipt.status)))fail('HappyWan 原任务已超过查询期限；任务 ID 已保留，不能通过重试自动创建第二个付费任务。请先在服务商核对原成片；确需重做时请新建制作任务。',409);
-    if(job.options?.video_engine==='happywan'&&Object.values(job._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference&&receipt.duration>45))fail('有一句配音超过 45 秒，直接重试不能修复。请把这句分成两个镜头后重新制作。',409);
-    if(job.options?.video_engine==='happywan'&&Object.values(job._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference))fail('已生成的对白不足 2 秒，直接重试不能修复且可能重复计费。请另存 B 版并扩写该句后重新制作。',409);
     if(job.kind==='publish')fail('B 版工作台已移除外部发布，请下载成片后按需发布。',410);if(job.kind==='render')fail('请在导出面板重新合成成片。');
     if(!job.steps&&Object.hasOwn(input,'script_action'))fail('这条任务没有可调整的脚本。',409);
     if(!job.steps)return submitJob(env,{kind:job.kind,project_id:job.project_id,options:job.options||{}});
     const project=await requireProject(env,job.project_id);if(project.revision!==job.project_revision)throw revisionConflict(job.project_revision,project,'项目版本已变化，请保留产物另存新项目后继续；原工程和已有产物不会被覆盖。');
+    await repairShortReferences(env,job);
+    delete job.voice_padding;delete job._padding_failed;
     if(canRestoreDrama(job)&&!Object.hasOwn(input,'script_action')){
       const lines=CloudDramaWriting.exactCast(job.options.original_drama_text,job._draft._casting_candidates);
       const source=stageOriginal(job.options.original_drama_text,lines);
@@ -2185,7 +2276,10 @@ export const CloudJobs = (() => {
     if((savedText||finishedMedia)&&job.steps.length&&job.step_index>=job.steps.length)job.step_index=job.steps.length-1;
     job.message='等待从未完成步骤继续';
     applyScriptChoice(job,job,input);
-    const step=job.steps[job.step_index];if(step)step.status='pending';job.status='queued';job.error=null;job.retry_count=(job.retry_count||0)+1;delete job._lease;delete job._lease_until;delete job._external_inflight;delete job.completed_at;
+    const step=job.steps[job.step_index];if(step){step.status='pending';step.message=job.message;}job.status='queued';job.error=null;job.retry_count=(job.retry_count||0)+1;delete job._lease;delete job._lease_until;delete job._external_inflight;delete job.completed_at;
+    return savePausedTransition(env,job,previous,project);
+  }
+  async function savePausedTransition(env,job,previous,project){
     const stamped=CloudDB.stamp(job);
     const saved=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=? AND EXISTS(SELECT 1 FROM records AS project WHERE project.collection='projects' AND project.id=? AND CAST(json_extract(project.payload,'$.revision') AS INTEGER)=? AND json_extract(project.payload,'$.deleted_at') IS NULL) AND NOT EXISTS(SELECT 1 FROM records AS other WHERE other.collection='jobs' AND other.id<>? AND json_extract(other.payload,'$.project_id')=? AND json_extract(other.payload,'$.status') IN ('queued','running'))").bind(JSON.stringify(stamped),stamped.updated_at,job.id,previous,project.id,project.revision,job.id,project.id).run();
     if(saved.meta?.changes!==1)fail('作品或任务状态已变化，或已有制作任务，请刷新后再继续。',409);
@@ -2196,8 +2290,11 @@ export const CloudJobs = (() => {
     if(source.recovery_job_id){const existing=await CloudDB.get(env,'jobs',source.recovery_job_id);if(existing)return publicJob(existing);fail('恢复任务记录不完整，请刷新后重试。',409);}
     if(!['pipeline','voice','video','script'].includes(source.kind)||!['failed','cancelled'].includes(source.status)||!source._draft||!Array.isArray(source.steps))fail('仅已暂停且保留了制作草稿的生产任务可以另存继续。',409);
     if(source._external_inflight||source.diagnostics?.uncertain_external_request)fail('上次付费调用结果仍未确认，请先核对服务商任务，避免重复生成。',409);
-    if(source.options?.video_engine==='happywan'&&Object.values(source._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference&&receipt.duration>45))fail('有一句配音超过 45 秒，保留原步骤继续不能修复。请把这句分成两个镜头后重新制作。',409);
-    if(source.options?.video_engine==='happywan'&&Object.values(source._media?.voice||{}).some(receipt=>receipt.invalid_happywan_reference))fail('此任务含不足 2 秒的对白，保留原步骤继续不能修复。请另存 B 版并扩写台词后重新制作。',409);
+    const original=source;
+    if(isBJob(source)){
+      source=clone(source);
+      await repairShortReferences(env,source);
+    }
     const upgraded={kind:source.kind,steps:clone(source.steps)};upgradeScriptSteps(upgraded,source._draft);
     const stepIndex=Number(source.step_index)||0;if(stepIndex>=upgraded.steps.length)fail('所有生成步骤已经完成，请直接导出已有项目。',409);
     const draft=source._draft,project=CloudDB.createProject(clean((draft.name||'恢复项目')+'（继续制作）',200),draft.format||'口播');
@@ -2208,7 +2305,7 @@ export const CloudJobs = (() => {
     const job=CloudDB.stamp({id:uid('job'),project_id:project.id,project_revision:project.revision,kind:source.kind,options:clone(source.options||{}),status:'queued',progress:source.progress||0,message:'已保留已生成产物，从未完成步骤继续制作',error:null,result:null,parent_job_id:source.id,recovery:{source_project_id:source.project_id,source_project_revision:source.project_revision,resumed_step:stepIndex},steps,step_index:stepIndex,phase:'queued',provider_tasks:clone(source.provider_tasks||[]),_draft:recoveredDraft,_media:clone(source._media||{voice:{},video:{}}),_script_responses:clone(source._script_responses||{}),_assets:clone(source._assets||[]),_topics:clone(source._topics||[]),model_usage:clone(source.model_usage||null)});
     if(Object.hasOwn(source,'_performances'))job._performances=clone(source._performances);
     applyScriptChoice(source,job,input);
-    const stampedProject=CloudDB.stamp(project),previous=JSON.stringify(source),parent=CloudDB.stamp({...source,recovery_job_id:job.id,recovery_project_id:project.id});
+    const stampedProject=CloudDB.stamp(project),previous=JSON.stringify(original),parent=CloudDB.stamp({...original,recovery_job_id:job.id,recovery_project_id:project.id});
     const claim=env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=? AND EXISTS(SELECT 1 FROM records AS project WHERE project.collection='projects' AND project.id=? AND json_extract(project.payload,'$.deleted_at') IS NULL)").bind(JSON.stringify(parent),parent.updated_at,source.id,previous,source.project_id);
     const insert=(collection,record)=>env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='jobs' AND id=? AND json_extract(payload,'$.recovery_job_id')=?)").bind(collection,record.id,JSON.stringify(record),record.created_at,record.updated_at,source.id,job.id);
     // The parent CAS and both inserts form one transaction; duplicate requests reuse its recovery link.
@@ -2536,5 +2633,5 @@ export const CloudJobs = (() => {
     if(match&&['POST','PATCH','DELETE'].includes(method))fail('外部发布入口已移除；历史记录仍保留。',410);
     return null;
   }
-  return {handle,settings,capabilities,llmJSON,checkProject,scriptText,storyboard,localTopics,localScript,subtitleText,makeZip,audioDuration,buildTimeline,assembleShots,withPerformance,publicJob};
+  return {handle,settings,capabilities,llmJSON,checkProject,scriptText,storyboard,localTopics,localScript,subtitleText,makeZip,audioDuration,buildTimeline,assembleShots,withPerformance,publicJob,repairPausedVoice};
 })();

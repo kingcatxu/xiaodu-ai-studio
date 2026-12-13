@@ -288,13 +288,26 @@ test('cancellation while loading references prevents the subsequent paid submit'
   const result=await advance(env,job);assert.equal(result.status,'cancelled');assert.equal(submits,0);
 });
 
-test('new dialogue shorter than two seconds is retained and retry does not repeat its paid synthesis',async t=>{
+test('short dialogue is padded locally before a whole film is sent, without double synthesis',async t=>{
   const {env,project}=await fixture(t,{tracks:false});await call(env,'/api/settings',{tts:{api_key:'tts-test-key'}},'PATCH');
-  const audio=new Uint8Array(48044),view=new DataView(audio.buffer);for(const[offset,value]of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])audio.set(new TextEncoder().encode(value),offset);view.setUint32(4,audio.length-8,true);view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,24000,true);view.setUint32(28,48000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);view.setUint32(40,48000,true);
-  let calls=0;stub(t,{speech:async()=>{calls++;return{bytes:audio,mime:'audio/wav',duration:1,voice_id:'test-voice'};},submitHappyWan:async()=>{throw new Error('must not generate video');}});
-  const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'audio_track'}}));assert.equal(job.status,'failed');assert.match(job.error,/不足.*2 秒/);assert.equal(calls,1);
-  const receipt=Object.values((await CloudDB.get(env,'jobs',job.id))._media.voice).find(receipt=>receipt.invalid_happywan_reference);assert.equal(receipt.invalid_happywan_reference,true);assert.ok(await CloudDB.get(env,'assets',receipt.asset_id));
-  await assert.rejects(call(env,`/api/jobs/${job.id}/retry`,{}),e=>e.status===409);await assert.rejects(call(env,`/api/jobs/${job.id}/fork`,{}),e=>e.status===409);assert.equal(calls,1);
+  const seen=normalProviders(t);downloader(t);
+  let calls=0;
+  // normalProviders already restores the speech method after this test.
+  CloudProviders.speech=async(config,{actor})=>{calls++;return{bytes:referenceWav(1),mime:'audio/wav',duration:1,voice_id:actor.voice.voiceId,model:config.model};};
+  const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'audio_track'}}));
+  assert.equal(job.status,'completed',job.error);assert.equal(calls,2);assert.equal(seen.submits,1);
+  const slots=seen.input.media.filter(m=>m.type==='reference_audio'&&m.duration===2.08);
+  assert.equal(slots.length,2);
+  for(const slot of slots)assert.equal(Buffer.from(slot.url.split(',')[1],'base64').length,44+48000*2.08);
+});
+test('damaged short dialogue stays saved, yet cannot trigger new charges on retry or fork',async t=>{
+  const {env,project}=await fixture(t,{tracks:false});await call(env,'/api/settings',{tts:{api_key:'tts-test-key'}},'PATCH');
+  let calls=0;stub(t,{speech:async()=>{calls++;return{bytes:referenceWav(1).slice(0,-4),mime:'audio/wav',duration:1,voice_id:'test-voice'};},submitHappyWan:async()=>assert.fail('must not generate video')});
+  const job=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{video_engine:'happywan',happywan_mode:'audio_track'}}));
+  assert.equal(job.status,'failed');assert.match(job.error,/无法安全补停顿/);assert.equal(calls,1);
+  const receipt=Object.values((await CloudDB.get(env,'jobs',job.id))._media.voice).find(receipt=>receipt.invalid_happywan_reference);
+  assert.equal(receipt.invalid_happywan_reference,true);assert.ok(await CloudDB.get(env,'assets',receipt.asset_id));
+  await assert.rejects(call(env,'/api/jobs/'+job.id+'/retry',{}),e=>e.status===409);await assert.rejects(call(env,'/api/jobs/'+job.id+'/fork',{}),e=>e.status===409);assert.equal(calls,1);
 });
 
 test('local provider validation remains retryable, while expired tasks never create a second generation',async t=>{

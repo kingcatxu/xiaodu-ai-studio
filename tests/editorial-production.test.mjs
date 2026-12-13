@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createLocalEnv} from '../scripts/local-bindings.mjs';
 import {CloudDB} from '../worker/db.js';
+import {CloudJobs} from '../worker/jobs.js';
 import {CloudAPI} from '../worker/api.js';
 import {CloudProviders} from '../worker/providers.js';
 import {CloudWorkflow} from '../worker/workflow.js';
@@ -39,11 +40,89 @@ test('natural short dialogue requests an actual trailing hold and cached audio r
   job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'voice'}));assert.equal(job.status,'completed',job.error);assert.equal(calls.length,2,'identical audio is not charged again');project=await api(env,`/api/projects/${project.id}`);assert.deepEqual(project.scenes.map(scene=>scene.audio_asset_id),originalAssets);
 });
 
-test('a provider ignoring the requested hold fails on measured audio and preserves its single paid response',async t=>{
-  const {env,project}=await fixture(t);let calls=0,videoCalls=0;
-  stub(t,'speech',async(config,input)=>{calls++;assert.ok(input.silence_duration>0);const profile=CloudProviders.speechProfile(config,input.actor,env,input);return {bytes:wave(.8),duration:3,mime:'audio/wav',voice_id:profile.voice_id,model:profile.model};});stub(t,'submitHappyWan',async()=>{videoCalls++;throw new Error('not allowed');});
-  const job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'video',options:{scene_ids:[project.scenes[0].id]}}));assert.equal(job.status,'failed');assert.match(job.error,/不足.*2 秒/);assert.equal(calls,1);assert.equal(videoCalls,0);
-  const assets=(await CloudDB.list(env,'assets')).filter(asset=>asset.id.startsWith(job.id+'_voice_'));assert.equal(assets.length,1);assert.equal(assets[0].duration,.8);assert.equal(assets[0].metadata_status,'audio_frames');await api(env,`/api/jobs/${job.id}/advance`,{});assert.equal(calls,1);
+test('short response overrides the inaccurate provider duration, then reuses the measured file',async t=>{
+  const {env,project}=await fixture(t);let calls=0;
+  stub(t,'speech',async(config,input)=>{calls++;assert.ok(input.silence_duration>0);const profile=CloudProviders.speechProfile(config,input.actor,env,input);return {bytes:wave(.8),duration:3,mime:'audio/wav',voice_id:profile.voice_id,model:profile.model};});
+  const job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'voice'}));
+  assert.equal(job.status,'completed',job.error);assert.equal(calls,2);
+  const assets=(await CloudDB.list(env,'assets')).filter(asset=>asset.id.startsWith(job.id+'_voice_'));
+  assert.equal(assets.length,2);
+  for(const asset of assets){
+    assert.equal(asset.duration,2.08);assert.equal(asset.original_duration,.8);assert.equal(asset.padding_ms,1280);
+    const stored=await env.BUCKET.get(asset.storage_key);
+    assert.equal(CloudJobs.audioDuration(new Uint8Array(await stored.arrayBuffer()),asset.mime),asset.duration);
+  }
+  const replay=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'voice'}));
+  assert.equal(replay.status,'completed',replay.error);assert.equal(calls,2);
+});
+
+// Simulate a pre-fix checkpoint after the paid response was saved but before
+// the remaining dialogue or video could be submitted.
+async function paused(t){
+  const {env,project}=await fixture(t),spoken=[],submitted=[];
+  stub(t,'speech',async(config,input)=>{
+    spoken.push(input.text);
+    const profile=CloudProviders.speechProfile(config,input.actor,env,input);
+    return {bytes:wave(2.7),mime:'audio/wav',voice_id:profile.voice_id,model:profile.model,request_id:'original-'+spoken.length};
+  });
+  stub(t,'submitHappyWan',async(config,input)=>{submitted.push(input);return {id:'first-shot',status:'pending',model:config.model};});
+  let job=await api(env,'/api/jobs',{project_id:project.id,kind:'video',options:{scene_ids:project.scenes.map(s=>s.id)}});
+  await api(env,'/api/jobs/'+job.id+'/advance',{});
+  job=await CloudDB.get(env,'jobs',job.id);
+  const s=job._draft.scenes[0],r=job._media.voice[s.id],a=await CloudDB.get(env,'assets',r.asset_id);
+  const bytes=wave(.8);
+  await env.BUCKET.put(a.storage_key,bytes,{httpMetadata:{contentType:a.mime}});
+  const original=await CloudDB.put(env,'assets',{...a,size:bytes.length,duration:.8});
+  Object.assign(s,{audio_duration:.8,duration:1.04});
+  Object.assign(r,{invalid_happywan_reference:true,duration:.8});
+  Object.assign(job,{_assets:[original],status:'failed',phase:'voice',error:'此段配音不足 HappyWan 要求的 2 秒'});
+  job.steps[0].status='failed';job.steps[0].message=job.error;
+  job=await CloudDB.put(env,'jobs',job);
+  assert.equal(CloudJobs.publicJob(job).voice_padding,'pending');
+  return {job,env,spoken,submitted,original,project};
+}
+for(const mode of ['offline','retry','fork'])test('resume legacy short audio before shot preflight via '+mode,async t=>{
+  const {env,job,project,spoken,submitted,original}=await paused(t);
+  const path='/api/jobs/'+job.id;
+  if(mode==='offline'){
+    const saved=await CloudJobs.repairPausedVoice(env,job.id);
+    assert.equal(saved.status,'failed');assert.equal(saved.voice_padding,'ready');
+    assert.deepEqual(await CloudJobs.repairPausedVoice(env,job.id),saved);
+    assert.equal((await api(env,path+'/advance',{})).status,'failed');
+    assert.equal((await CloudDB.get(env,'projects',project.id)).revision,project.revision);
+  }
+  const resumed=await api(env,path+(mode==='fork'?'/fork':'/retry'),{});
+  assert.equal(resumed.status,'queued');assert.equal(resumed.voice_padding,undefined);
+  assert.equal(spoken.length,1);assert.equal(submitted.length,0);
+  const current=await CloudDB.get(env,'jobs',resumed.id),first=current._draft.scenes[0],r=current._media.voice[first.id];
+  assert.equal(r.invalid_happywan_reference,undefined);assert.equal(r.request_id,'original-1');
+  assert.equal(first.audio_duration,2.08);assert.ok(first.duration>=first.audio_duration);
+  assert.equal(r.asset_id,first.audio_asset_id);assert.equal(current._assets[0].id,r.asset_id);
+  const padded=await CloudDB.get(env,'assets',r.asset_id);
+  assert.equal(padded.voice_fingerprint,original.voice_fingerprint);assert.equal(padded.padded_from,original.id);
+  assert.notEqual(padded.storage_key,original.storage_key);assert.equal((await env.BUCKET.get(original.storage_key)).size,original.size);
+  if(mode==='fork'){
+    assert.notEqual(job.id,current.id);
+    assert.deepEqual((await CloudDB.get(env,'jobs',job.id))._media,job._media);
+    assert.equal((await api(env,path+'/fork',{})).id,current.id);
+    return;
+  }
+  let next=await api(env,path+'/advance',{});
+  assert.equal(next.status,'running',next.error);
+  assert.deepEqual(spoken,['你签的？','没有。']);
+  next=await api(env,path+'/advance',{});
+  assert.equal(next.status,'running',next.error);assert.equal(submitted.length,1);
+  const track=submitted[0].media.find(m=>m.type==='reference_audio');
+  assert.equal(track.duration,2.08);assert.equal(Buffer.from(track.url.split(',')[1],'base64').length,44+2.08*16000);
+});
+test('paused audio repair does not overwrite a newer script or resubmit an uncertain request',async t=>{
+  const {env,job,project,spoken}=await paused(t);
+  await CloudDB.put(env,'jobs',{...job,_external_inflight:{kind:'voice'}});
+  await assert.rejects(CloudJobs.repairPausedVoice(env,job.id),e=>e.status===409);
+  await CloudDB.put(env,'jobs',job);
+  await CloudDB.put(env,'projects',{...project,revision:project.revision+1});
+  await assert.rejects(CloudJobs.repairPausedVoice(env,job.id),e=>e.status===409);
+  assert.equal(spoken.length,1);
 });
 
 test('live causal beats reach video prompts and only the affected shot becomes stale',async t=>{
