@@ -14,6 +14,31 @@ const shotList=[
 ];
 const play=(scenes=shotList,settings={},work=project)=>performance.plan(scenes,actors,settings,work);
 
+test('approved writers-room performances carry the actual pair of gestures and their timing into a shot',()=>{
+  const work={...project,script:{...project.script,writers_room:{version:1,note:'绝不转给镜头的试读记录'}}};
+  const scenes=[shot('xiaodu','pressure',{action:'小都把杯子端起来',interaction:'老板把胶搓成小球'}),
+    shot('owner','turn',{action:'老板碰了一下纸杯，随即把杯子搁回原处',interaction:'小都听见“谁要你送，该多少钱多少钱”后才低头忍笑'}),
+    shot('owner','payoff',{action:'老板把胶按回桌沿',interaction:'小都不动，瞥一眼他手里的纸杯'})];
+  const before=structuredClone(scenes);
+  const takes=play(scenes,{},work);
+  assert.equal(takes[0].action,'把杯子端起来');
+  assert.match(takes[0].reaction,/店主把胶搓成小球，全程闭口无声/);
+  assert.match(takes[1].prompt,/碰了一下纸杯，随即把杯子搁回原处.*小都低头忍笑/);
+  assert.match(takes[2].prompt,/把胶按回桌沿.*小都不动/);
+  for(const take of takes)assert.doesNotMatch(take.prompt,/拍板|先占住|轻喜剧|拿回主动|干脆改口|慢半拍才反应|试读记录|谁要你送|该多少钱/);
+  const direction={...scenes[0].direction,visible_actor_ids:scenes[0].visible_actor_ids};
+  assert.match(performance.frameCue(direction,'',project),/急着推进/);
+  assert.doesNotMatch(performance.frameCue(direction,'',work),/急着推进/);
+  assert.deepEqual(scenes,before);
+  const manual={actor_performance_overrides:{owner:'不做手势，轻声问。'}};
+  assert.deepEqual(play(scenes,manual,work),play(scenes,manual));
+  for(const script of [{...work.script,mode:'manual'},{...work.script,original_dialogue_restored:true}]){
+    assert.deepEqual(play(scenes,{}, {...project,script}),play(scenes,{},null));
+  }
+  const edited=scenes.map(s=>({...s,direction:{...s.direction,source:'manual'}}));
+  assert.deepEqual(play(edited,{},work),play(edited,{},null));
+});
+
 test('the marked pair use contrasting tempo and silent reaction while preserving assigned movements and audio timing',()=>{
   const scenes=structuredClone(shotList);
   const takes=play(scenes),plain=play(scenes,{},null);

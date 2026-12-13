@@ -35,6 +35,24 @@ test('existing original scripts and manual casting keep their own direction',()=
   assert.ok(eligible({original:true,message:'让小都拿回主动'}));
   assert.ok(eligible({project:{...project,script:{client_duel:true}},original:true}));
 });
+test('role relationship is independent of catchphrases, the speaker at the turn and the opening order',()=>{
+  const guide=CloudStoryCraft.writingGuide(project);
+  assert.match(duel.writing,/经办本领拿回主动/);
+  assert.match(duel.writing,/她听不到老板心里的话/);
+  assert.match(guide.dialogue,/遮住姓名试读/);
+  assert.doesNotMatch(duel.writing+guide.dialogue+duel.guide(),/必须主动打断|开头抢着|先.*再用一句短话|一个人抢答/);
+  const p={...project,script:{client_duel:true,body:'小都：对面只回了九家。\n阿哲：我做了十家。\n阿哲：我怎么跟他开口？\n小都：先结他签过的。',story_design:{beats:[
+    {line:1,role:'pressure',change:'少一间店的付款确认'},
+    {line:3,role:'turn',action:'小都将九份回签单独列明',change:'老板知道不用等最后一家'},
+    {line:4,role:'payoff',action:'阿哲把请款单发过去',change:'分开请款'}
+  ]}}};
+  const check=()=>CloudStoryCraft.quality(p).checks.filter(c=>c.code==='CRAFT_CLIENT_DUEL');
+  assert.deepEqual(check(),[]);
+  p.script.story_design.beats.pop();
+  assert.equal(check().length,1);
+  p.script.original_dialogue_restored=true;
+  assert.deepEqual(check(),[]);
+});
 test('advisory checks and the director view use the actual sequence, with no draft mutation',()=>{
   const beats=[{line:1,role:'pressure',change:'承诺<加倍>'},{line:2,role:'turn',change:'小都让他读客户的回话'},{line:3,role:'payoff',change:'老板另筹资金'}];
   const p={...project,script:{client_duel:true,body:'店主：奖金翻倍！\n小都：明早的布款呢？\n店主：我拿自己的钱。',story_design:{beats,stake:'明天开工'},scene_directions:['owner','xiaodu','owner'].map((actor_id,i)=>({line:i+1,actor_id}))}};

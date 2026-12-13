@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createLocalEnv} from '../scripts/local-bindings.mjs';
+import {CloudAPI} from '../worker/api.js';
+import {CloudProviders} from '../worker/providers.js';
+import {CloudDB} from '../worker/db.js';
+import {CloudCreative} from '../worker/creative.js';
+import {CloudPerformance} from '../worker/performance.js';
+import {CloudWritersRoom} from '../worker/writers-room.js';
+
+const lines=['药房的六万你替我催一催。','回签只认了九家，五万四。','开业那天，我跟他客气了几句。','您能具体描述一下当时的情况吗？','我说这块招牌算我送的。','那我把签过的九家先递过去。','电话我打。'];
+const speaker=i=>i%2?'xiaodu':'owner';
+const body=lines.map((l,i)=>speaker(i)+'：'+l).join('\n');
+const alternative='那天，您原话怎么说的？';
+const draft={assistant_note:'从老板怕打的电话开始。',title:'师父接电话了',body,source_ids:[],notes:'',
+  commission:'招牌厂委托子都催款。',service:'先核对回签一致的九家。',turn:'争议款分开处理，方总自己拨电话。',
+  facts:['药房仅回签了五万四。'],gestures:[{line:3,action:'抠桌边的胶'}],
+  roles:[{actor_id:'owner',goal:'催款',private_context:'师父借钱买机器',cue_line:3},
+    {actor_id:'xiaodu',goal:'核对争议',private_context:'约了药房会计',cue_line:4}]};
+const phases=['writer_draft','writer_first','writer_second','writer_edit','writer_stage'];
+function response(stage){
+  if(stage==='writer_draft')return draft;
+  if(stage==='writer_first')return {reaction:'搓着衣角',alternative:'那天喝多了。'};
+  if(stage==='writer_second')return {reaction:'等他把话说完',alternative};
+  if(stage==='writer_edit')return {edits:[{line:4,original:lines[3],text:alternative,reason:'口吻'}],note:'秘密备注'};
+  if(stage==='writer_stage')return {body:'不准替换的台词',summary:'十块招牌，老师傅只肯认九块？',
+    story_design:{turn:'老板说出了当初的约定',beats:[{line:3,role:'pressure',action:'抠胶',change:'顾问注意到迟疑',because:'问到当日'}]},
+    scene_directions:lines.map((_,i)=>({line:i+1,visible_actor_ids:['owner','xiaodu'],setting:'招牌厂办公室',
+      action:i===2?'抠桌边的胶':'坐在桌前',camera:'双人中景',interaction:'听对方说完再抬头',emotion:'不甘',intensity:2,motivation:'留住交情'}))};
+  assert.fail('unexpected request '+stage);
+}
+test('a lost optional request is retired once, then resume uses the stored draft',async t=>{
+  const {job,calls,post,env,advance,finish}=await fixture(t);
+  await advance();
+  const state=await CloudDB.get(env,'jobs',job.id);
+  state._external_inflight={kind:'script',attempt:'writer_first'};
+  state._lease='lost';state._lease_until=1;
+  await CloudDB.put(env,'jobs',state);
+  const stopped=await advance();
+  assert.equal(stopped.status,'failed');
+  assert.equal(calls.length,1);
+  assert.match(stopped.error,/跳过/);
+  const retry=await post('jobs/'+job.id+'/retry',{});
+  assert.equal(retry.status,'queued');
+  await advance();
+  const p=await finish();
+  assert.equal(p.script.writers_room.readers,1);
+  assert.deepEqual(calls.map(x=>x.payload.writing_stage),phases.filter(s=>s!=='writer_first'));
+});
+test('a verbatim assignment cannot swap the speakers or silently revise punctuation',async t=>{
+  const original=body.replaceAll('owner：','店主：').replaceAll('xiaodu：','小都：');
+  const {finish,calls}=await fixture(t,()=>({title:'招牌',body:body.replace('owner：','xiaodu：').replace('原话','旧话'),source_ids:[]}),
+    {user_message:'逐字保留原话和说话人',original_drama_text:original});
+  const {script}=await finish();
+  assert.equal(script.body,body);
+  assert.equal(calls.length,1);
+  assert.equal(script.writers_room,undefined);
+});
+async function fixture(t,override=()=>{},options={}){
+  const directory=await mkdtemp(join(tmpdir(),'writer-room-'));
+  const env=await createLocalEnv({directory,memory:true});
+  t.after(async()=>{env.DB.close();await rm(directory,{recursive:true,force:true});});
+  Object.assign(env,{XIAODU_LLM_MODEL:'mock',XIAODU_LLM_API_KEY:'fixture-only',XIAODU_STANDALONE:true});
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async()=>assert.fail('no external calls'));
+  t.mock.method(CloudProviders,'chatJSON',async(config,system,payload,env,options)=>{
+    calls.push({system,payload,profile:options.profile});
+    const stage=payload.writing_stage;
+    const value=override(stage,payload)??response(stage);
+    return {model:'mock',data:{...value,reasoning_content:'隐藏回答'},usage:{total_tokens:40},request_id:stage||'repair'};
+  });
+  const post=async(path,value,method='POST')=>{
+    const r=await CloudAPI.handle(new Request('http://studio.invalid/api/'+path,{method,headers:{'content-type':'application/json'},body:JSON.stringify(value)}),env,{});
+    const j=await r.json();assert.ok(r.ok,JSON.stringify(j));return j;
+  };
+  const p=await post('projects',{name:'试读样片',format:'短剧',settings:{creator_mode:'simple'}});
+  let job=await post('jobs',{kind:'script',project_id:p.id,expected_revision:p.revision,options:{mode:'ai',format:'短剧',user_message:'写招牌厂委托子都催款的短剧',...options}});
+  const advance=async()=>{
+    const before=calls.length;
+    job=await post('jobs/'+job.id+'/advance',{});
+    assert.ok(calls.length-before<=1);
+    assert.doesNotMatch(JSON.stringify(job),/师父借钱买机器|约了药房会计|隐藏回答|秘密备注|搓着衣角|_script_responses/);
+    return job;
+  };
+  const finish=async()=>{
+    for(let n=0;n<9&&['running','queued'].includes(job.status);n++)await advance();
+    assert.equal(job.status,'completed',String(job.error));
+    return CloudDB.get(env,'projects',p.id);
+  };
+  return {p,env,post,job,calls,advance,finish};
+}
+test('real job boundaries isolate both readers, bind the approved words and preserve performed shots',async t=>{
+  const {p,env,calls,advance,finish}=await fixture(t);
+  const other=CloudDB.createProject('旧集','短剧');
+  other.script={title:'另一笔生意',body:'不发送旧稿全文',story_design:{stake:'退货损失',turn:'核对签收记录',payoff:'先支付无争议部分'}};
+  await CloudDB.put(env,'projects',other);
+  for(const phase of phases.slice(0,-1)){
+    const state=await advance();assert.equal(state.status,'running');
+    assert.equal(calls.at(-1).payload.writing_stage,phase);
+    assert.equal((await CloudDB.get(env,'projects',p.id)).revision,p.revision);
+    assert.equal(state.live_preview.body,body);
+  }
+  const saved=await finish(),s=saved.script;
+  assert.deepEqual(calls.map(c=>c.profile),['script','performance','performance','review','storyboard']);
+  const [start,first,second,editor,stage]=calls.map(c=>c.payload);
+  assert.equal(start.output_schema.properties.scene_directions,undefined);
+  assert.ok(start.recent_stories.some(r=>r.title==='另一笔生意'));
+  assert.doesNotMatch(JSON.stringify(start),/不发送旧稿全文/);
+  assert.equal(first.personal_history,'师父借钱买机器');
+  assert.equal(second.personal_history,'约了药房会计');
+  assert.doesNotMatch(JSON.stringify(first),/约了药房会计|开业那天|招牌算我送|电话我打/);
+  assert.doesNotMatch(JSON.stringify(second),/师父借钱买机器|招牌算我送|搓着衣角|具体描述/);
+  assert.equal(second.heard.at(-1).action,'抠桌边的胶');
+  assert.equal(editor.readings.length,2);
+  assert.equal(stage.numbered_lines[3].text,alternative);
+  assert.equal(stage.output_schema.properties.body,undefined);
+  assert.deepEqual(stage.output_schema.properties.scene_directions.items.properties.emotion.enum,CloudPerformance.emotions);
+  assert.match(stage.output_schema.properties.summary.description,/抖音观众/);
+  assert.equal(stage.output_schema.properties.summary.maxLength,100);
+  assert.equal(s.body,body.replace(lines[3],alternative));
+  assert.equal(s.writers_room.edits,1);assert.equal(s.writers_room.readers,2);
+  assert.equal(s.writers_room.warnings.length,0);
+  assert.equal(s.generation.usage.total_tokens,200);
+  assert.deepEqual(s.generation.attempts.map(a=>a.kind),phases);
+  assert.equal(saved.scenes[2].direction.action,'抠桌边的胶');
+  assert.equal(saved.scenes[3].text,alternative);
+  assert.equal(s.summary,response('writer_stage').summary);
+  assert.equal(saved.scenes.length,lines.length);
+});
+test('unavailable optional calls never repeat or erase usable dialogue',async t=>{
+  const {finish,calls}=await fixture(t,stage=>{
+    if(['writer_second','writer_edit','writer_stage'].includes(stage))throw Object.assign(new Error('timeout'),{provider_code:'request_timeout',status:502});
+  });
+  const {script:s,scenes}=await finish();
+  assert.equal(s.body,body);assert.equal(scenes.length,lines.length);
+  assert.equal(s.writers_room.readers,1);assert.equal(s.writers_room.edits,0);
+  assert.equal(s.writers_room.warnings.length,3);
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
+  assert.equal(s.generation.attempts.filter(a=>a.status==='skipped').length,3);
+});
+test('a bad review or shot index cannot change money or delete a line',async t=>{
+  const {finish}=await fixture(t,stage=>{
+    if(stage==='writer_edit')return {edits:[{line:2,original:lines[1],text:'药房同意了七万，已经到账。'}]};
+    if(stage==='writer_stage')return {story_design:{beats:[{line:80,role:'turn'}]},scene_directions:[{line:80,visible_actor_ids:['actor999']}]};
+  });
+  const {script:s,scenes}=await finish();assert.equal(s.body,body);assert.equal(s.writers_room.edits,0);
+  assert.equal(scenes.length,lines.length);assert.match(s.writers_room.warnings.join(''),/金额|数字|单位/);
+});
+test('malformed cast is repaired once instead of reloading an invalid cached line',async t=>{
+  const {finish,calls}=await fixture(t,(stage,data)=>{
+    if(stage==='writer_draft')return {...draft,body:'陌生演员：没听懂。'};
+    if(data.repair)return {title:'已修复',body,source_ids:[]};
+  });
+  assert.equal((await finish()).script.body,body);assert.equal(calls.length,2);
+});
+test('locked words and targeted revisions never enter open-ended rewriting',()=>{
+  const scope={draft:true,drama:true,prior:{},revising:true};
+  for(const requirements of ['逐字照读','保留原文','只改结尾','仅修改第2句','台词不动'])assert.equal(CloudWritersRoom.eligible({...scope,requirements}),false);
+  assert.equal(CloudWritersRoom.eligible({...scope,original:true}),false);
+  assert.equal(CloudWritersRoom.eligible({...scope,proposal:true,original:true}),true);
+  assert.equal(CloudWritersRoom.eligible({...scope,requirements:'把这集整体改得接地气一点'}),true);
+  for(const negation of ['不生成视频','不制作视频','不导出','不合成成片','不下载视频']){
+    for(const type of ['video','export'])assert.equal(CloudCreative.permitsMedia('帮我打磨整集，'+negation,type),false);
+  }
+});

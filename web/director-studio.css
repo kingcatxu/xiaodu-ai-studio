@@ -49,6 +49,32 @@ body .creative-workspace.is-welcome{
 .creative-document .creative-copy-paragraph>p{line-height:1.85;margin:0;padding:0;color:var(--text-primary)}
 .creative-document .creative-copy-paragraph .paragraph-edit{position:static;display:flex;align-items:center;width:fit-content;min-height:30px;margin-left:auto;font-size:12px}
 .creative-document .creative-copy-paragraph .paragraph-edit span{display:none}
+.writers-review{
+  min-width:0;margin:16px 0;border-block:1px solid var(--border-subtle);
+  font-size:14px;line-height:1.7;color:var(--text-primary);overflow-wrap:anywhere;
+}
+.writers-review summary{
+  display:flex;align-items:center;gap:10px;min-height:46px;cursor:pointer;list-style:none;
+}
+.writers-review summary::-webkit-details-marker{display:none}
+.writers-review summary strong{flex:none;font-size:15px}
+.writers-review summary span{color:var(--text-secondary)}
+.writers-review summary svg{width:17px;height:17px;flex:none;margin-inline-start:auto;color:var(--accent)}
+.writers-review[open] summary svg{transform:rotate(180deg)}
+.writers-review dl{margin:0 0 15px;display:grid;gap:9px 16px;grid-template-columns:max-content minmax(0,1fr)}
+.writers-review dt{color:var(--text-secondary);font-weight:600}
+.writers-review dd{margin:0;white-space:pre-wrap}
+.writers-review ul{margin:0;padding-inline-start:1.2em}
+.writers-review .writers-caution{color:#fac28e}
+body[data-theme="light"] .writers-review .writers-caution{color:#864407}
+.writers-fee{display:block;color:var(--text-secondary);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#writingHint:not(:empty){margin-top:8px}
+.chat-process.is-active .chat-process-toggle>span[data-chat-activity]{white-space:normal;overflow-wrap:anywhere;color:var(--text-secondary)}
+@media(max-width:600px){
+  .writers-review dl{grid-template-columns:1fr;gap:3px}
+  .writers-review dd+dt{margin-top:8px}
+  #writingHint .writers-fee{font-size:12px}
+}
 body[data-theme="light"] .creative-workspace.is-welcome textarea#simpleChatInput::placeholder{color:#776e86}
 body[data-theme="light"] .creative-skills .creative-skill[data-tone="violet"]{--tile:#f0e9ff;--tile-border:#d2bdf8}
 body[data-theme="light"] .creative-skills .creative-skill[data-tone="cyan"]{--tile:#e1f3fb;--tile-border:#abd5e8}

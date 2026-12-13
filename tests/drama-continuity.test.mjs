@@ -124,7 +124,9 @@ test('a complete creative reply survives legacy 30s options and is timed into co
   assert.equal(writing.speech_budget,undefined);
   assert.equal(writing.target_duration_seconds,undefined);
   assert.doesNotMatch(writing.requirements,/105 净字|目标 30 秒/);
-  assert.equal(writing.output_schema.properties.scene_directions.maxItems,60);
+  assert.equal(writing.output_schema.properties.scene_directions,undefined);
+  assert.equal(writing.output_schema.properties.gestures.maxItems,60);
+  assert.equal(writing.writing_stage,'writer_draft');
   assert.equal(requests.length,3);
   const project=await read(),plan=project.script.drama_plan;
   assert.deepEqual(project.scenes.map(row=>[row.actor_id,row.text]),restaurant);

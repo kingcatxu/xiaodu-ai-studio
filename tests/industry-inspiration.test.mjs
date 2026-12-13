@@ -82,6 +82,16 @@ test('a selected industry and series stay together, each covering six different 
   assert.equal(model.mock.callCount(),12);
 });
 
+test('a renamed commission cannot reuse the same professional intervention and ending in the transient feed',async t=>{
+  const model=t.mock.method(CloudJobs,'llmJSON',async(_env,{slots})=>({items:slots.map(({industry},i)=>({
+    title:'第'+i+'个标题',kind:'短剧',
+    note:'小都分清有回签的门店和暂时有争议的那家',
+    message:'请写一集'+industry+'短剧。老板委托子都向旧客户催收'+(i+3)+'万元招牌制作费，小都按回签范围把已经确认的门店单独请款，老板亲自去说明未结的那一笔。'
+  }))}));
+  await assert.rejects(post({series_id:'fork',industry_id:'creative'}),error=>error.status===502&&error.message.includes('相同的委托'));
+  assert.equal(model.mock.callCount(),1);
+});
+
 test('refreshing a fixed vertical varies the business details when the last titles reveal them',async t=>{
   const model=provider(t);
   await post({industry_id:'construction'});

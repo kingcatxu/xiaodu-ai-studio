@@ -69,9 +69,11 @@ test('the screenplay request, saved direction and transient preview agree on act
   assert.match(system,/角色目标/);
   assert.match(system,/无声反应/);
   assert.deepEqual(payload.actors.find(a=>a.id==='owner').acting,CloudPerformance.profile('owner'));
-  const schema=payload.output_schema.properties.scene_directions.items;
-  assert.deepEqual(schema.properties.emotion.enum,CloudPerformance.emotions);
-  for(const key of ['emotion','intensity','motivation'])assert.ok(schema.required.includes(key));
+  // The writer now delivers playable action cues. Camera, expression and
+  // intensity are requested by the director only after the dialogue is locked.
+  assert.equal(payload.writing_stage,'writer_draft');
+  assert.equal(payload.output_schema.properties.scene_directions,undefined);
+  assert.deepEqual(payload.output_schema.properties.gestures.items.required,['line','action']);
   assert.deepEqual(project.scenes.map(s=>[s.actor_id,s.text]),lines.map(line=>line.slice(0,2)));
   const before=structuredClone(project),preview=CloudJobs.withPerformance(project,actors);
   assert.deepEqual(project,before);

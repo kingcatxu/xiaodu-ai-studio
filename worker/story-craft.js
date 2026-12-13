@@ -167,6 +167,7 @@ export const CloudStoryCraft = (() => {
   // from the same approved board. Neither the collection of source material
   // nor the user's private brief belongs in a paid generation prompt.
   const names=new Map(CloudSeries.characters.map(c=>[c.id,c.name]));
+  const idsByName=new Map(CloudSeries.characters.map(c=>[c.name,c.id]));
   const plainNames=cue=>cue.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g,id=>names.get(id)||id);
   const resetAt=scene=>Boolean(scene?.scene_cut??scene?.direction?.scene_cut)||scene?.direction?.story_beat?.role==='bridge';
   function closeupJoin(scenes,index){
@@ -225,10 +226,10 @@ export const CloudStoryCraft = (() => {
       return {number:i+1,first,last,entry,exit,watch};
     });
     const manual=[
-      '遮住片名和说明，只听前两句，第一次看的观众能说出老板遇到什么事、找谁帮什么忙吗？',
-      shared?'静音看转折，能否看清凭据的去向和听者改主意的瞬间？':'静音看转折，关键动作能否解释人物为什么改主意？',
+      '遮住片名和说明，只听前两句能察觉在谈哪件事吗？配上画面再看，人物有没有替观众背背景？',
+      shared?'静音看转折，听者何时有了反应？他此刻已经知道触发这次反应的事情吗？':'静音看转折，关键动作能否解释人物为什么改主意？',
       '戴耳机核对人声、口型、金额与停顿，尤其留意拼接点。',
-      '看到结尾，能否说出子都查到了什么，老板接下来怎么做？'
+      '看到结尾，能否说出子都具体办了什么？拿掉这一步，老板还能作出同一个决定吗？'
     ];
     const summary={shots:total,shared,parts,manual,verified:false};
     const episode=project.settings?.series?.episode;
@@ -250,7 +251,7 @@ export const CloudStoryCraft = (() => {
       const duel=project.script?.client_duel===true;
       const customer=visible.find(id=>(duel?CloudClientDuel.clients:['owner','founderZhe','chefZhou','doctorTang','growerDu']).includes(id));
       const meeting=atStart&&(duel||project.settings?.director_mode)&&adviser&&customer&&visible.length===2?
-        adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。'+(duel?'接住上镜的气势变化。小都掌握办事节奏，老板保有签字权。':''):'';
+        adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。'+(duel?'听者只对已听见或看到的事情作反应，别提前演出后文的情绪。':''):'';
       const attention=first?'首镜按原稿交代人物所在的环境和事情的起因，让人看清动作后再看反应。':
         end&&!scene.direction.story_beat&&project.settings?.director_mode==='leads'?'停在老板看到处理结果后的反应，按原稿收尾。':'';
       return phase+position+meeting+cut+pickup+attention+seam;
@@ -316,11 +317,11 @@ export const CloudStoryCraft = (() => {
         episode:'围绕客户老板和子都受托顾问，沿用 series_context 记载的事实。续集让当事人顺口说出上次做了什么、今天出了什么事，让没看过上一集的人也能听懂。先兑现一条旧伏笔，再从本集后果里引出新委托。不把尚未发生的提案当事实。',
         ...(dualEnding(series)?{branches:'story_design.beats 至少标出共同起点、第一条路的 payoff、回到起点的 bridge、第二条路的 payoff，分属不同对白行。bridge 对应镜头 scene_cut=true，画面复现抉择前道具的位置和状态。两次 payoff 分别写出选择、代价与看得见的后果，分支标签不进台词。'}:{})
       }:{}),
-      ...(p.narrative?{opening:options.original_drama_text?'保留原稿指定的开场与对白。只在允许调整处用现有事实补足前因。':'第一轮对话先说清老板生意上出了什么事、需要顾问帮什么忙，再谈金额、期限或争执。只听前两三句就能听懂，片名、简介和镜头说明不能代替对白。'}:{}),
+      ...(p.narrative?{opening:options.original_drama_text?'保留原稿指定的开场与对白。只在允许调整处用现有事实补足前因。':'让初次观看的人从现场动作和一句自然的请求听懂在办哪笔生意，片名和简介不能代替对白。熟人不复述彼此都懂的背景。急着阻拦或报数须有缘由，难以启齿的动机可以以后才露出来。'}:{}),
       purpose:p.content_type==='brand_intro'?'用已给品牌事实回答一个具体认识问题；用明确展示、解释范围与自然收束建立认识。':p.content_type==='knowledge_explainer'?'围绕一个问题，先交代适用条件，再展示依据能支持的解释与可执行下一步。':p.narrative?'用人物的行动和后果兑现观众的期待；每句对白至少完成索取、拒绝、试探、选择或回应中的一件事。':'围绕一个具体经营处境讲清发生了什么、人物如何选择和结果如何改变；单人讲述也要有可见细节，不把经营故事自动改成政策课堂。',
       audience:'把“企业经营者”落到一个此刻的处境：他正在等什么、担心失去什么，为什么会认出画面里的小事。',
       causality:p.narrative?'先写可见的触发动作，再写人物的选择与后果；because 指向此前实际出现的动作或信息。转折使用已埋的线索，结尾用动作、关系或理解的变化兑现。':p.content_type==='business_story'?'通过同一经营事件的触发、行动和结果回应开头的问题。单人讲述允许用道具与小动作呈现变化，不为凑结构编政策结论或增加配角。':'先提出需要认识或解释的点，再交代条件、信息或品牌事实，最后给出与开头对应的回答；不要强加冲突、反转或配角。',
-      dialogue:p.narrative?'老板用本行的说法，顾问把术语翻成手头这笔生意。允许短回答、停顿和改口，一个人抢答，另一个人先干活再开口。让观众从动作猜到嘴上没说的担心，避免轮流报数、一起点头或让小都总结。':'像给眼前一位经营者解释，用完整短句讲清事实和条件。停顿写在镜头说明里。',
+      dialogue:p.narrative?'老板用本行的说法，顾问把术语翻成手头这笔生意。遮住姓名试读，靠称呼、用词和各自回避的问题分出是谁。只回应当时听见或看见的事，允许短回答、停顿、答非所问、嘴硬或话到一半改口。别替人物把潜台词解释一遍。':'像给眼前一位经营者解释，用完整短句讲清事实和条件。停顿写在镜头说明里。',
       silence:'停顿、看向道具、递物、收回手或欲言又止写在 action；不要把导演说明塞进朗读台词。留白应改变人物反应或观众理解，不用空镜填时长。',
       style:p.direction,
       beat_contract:'beats 只标有作用的正文行；line 从 1 起且不重复。role 为 hook/setup/pressure/turn/payoff/bridge，action 写可见行动或展示，change 写这一句之后新增的信息/结果，because 写承接的前因（首句或过渡可空）。钩子、铺垫和兑现必须在实际正文及 scene_directions 中发生，不能只写在故事设计里。',
@@ -339,7 +340,8 @@ export const CloudStoryCraft = (() => {
       const value=text(scene.text,10000);
       const spoken=value.replace(/^[^：:，。！？]{1,24}(?<!说|反例|举例|广告)[：:]/u,'').trim();
       const client=scene.actor_id==='owner'||/^(?:老板|店主|客户|owner)[：:]/u.test(value);
-      const speaker_id=client?'owner':/^(?:小都|xiaodu)[：:]/u.test(value)?'xiaodu':value.match(/^([a-zA-Z]+)[：:]/)?.[1];
+      const speaker=value.match(/^([^：:]{1,24})[：:]/u)?.[1];
+      const speaker_id=scene.actor_id||(client?'owner':idsByName.get(speaker)||speaker);
       return {spoken,client,speaker_id,location:{field:'body',line,...(scene.id?{scene_id:scene.id}:{})}};
     }).filter(row=>row.spoken);
     for(const [i,row] of rows.entries()){

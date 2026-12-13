@@ -1,4 +1,5 @@
 import { CloudClientDuel } from './client-duel.js';
+import { CloudWritersRoom } from './writers-room.js';
 import { CloudStoryCraft } from './story-craft.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudPerformance } from './performance.js';
@@ -57,7 +58,7 @@ export const CloudCreative = (() => {
     if(readOnly(message))return false;
     const positive=type==='export'?/(?:重新|再次|现在|直接|帮我|请)?(?:合成|导出|下载)(?:视频|成片|这版|这一版)?/:/(?:生成|制作|重拍|重做|做成|出)(?:[这那一二三四五六七八九十第个条段版所选当前\d ]{0,12})(?:视频|成片|镜头|片段)|(?:只|重新|再次|请|帮我)(?:重拍|重做)(?:第?[一二三四五六七八九十\d]+个?)?(?:镜头|片段)|(?:镜头|片段).{0,8}(?:重拍|重做)/;
     const clauses=String(message).split(/[，,。；;！!\n]/).map(s=>s.trim()).filter(Boolean);
-    return clauses.some(clause=>positive.test(clause)&&!/(?:不要|别|暂不|先不|不必|不用|不能|不想|不做).{0,12}(?:生成|制作|导出|重拍|重做|合成)/.test(clause)&&!/(?:能不能|可以|如何|怎么|为什么|多少钱|多久|会不会|是否).{0,14}(?:生成|制作|导出|重拍|重做|合成)/.test(clause));
+    return clauses.some(clause=>positive.test(clause)&&!/(?:不要|别|暂不|先不|不必|不用|不能|不想|不做|不).{0,12}(?:生成|制作|导出|重拍|重做|合成|下载|做成|出(?:视频|成片))/.test(clause)&&!/(?:能不能|可以|如何|怎么|为什么|多少钱|多久|会不会|是否).{0,14}(?:生成|制作|导出|重拍|重做|合成|下载|做成|出(?:视频|成片))/.test(clause));
   }
   function target(value,project,actors=[],versions=[]){
     if(value==null)return null;fields(value,['type','id','project_revision','scene_index'],'修改目标');choose(value.type,['scene','script','video','actor','version'],'修改目标');
@@ -324,7 +325,11 @@ export const CloudCreative = (() => {
           else if(settings.casting_mode==='manual')payload.task+=' 只用手动名单和已指定角色，不增加演员。';
         }
         payload.task+=' 参考每位演员的 acting 和本片 performance，在第一稿就区分语气、欲望和顾虑。用对方刚说的一句话或一个小动作引发变化，让没说话的人也在听和判断，别给所有人同一种反应。';
-        payload.task+=' 写短剧时在 body 给出可直接排演的完整原稿。每句用演员姓名加冒号单独起行，场景和动作另起一行。用户指定两人就只用两人，不额外安排总结者。未指定全片时长时随剧情分段，不要受默认30秒限制。next_action 选 script 时，revision_note 交接这场戏最需要核实的判断和可以改进的戏，不准复制作者的要求充数。讨论或咨询仍然只回答问题。';
+        if(settings.creator_mode==='simple'&&!original&&!rewriting&&!payload.read_only&&!payload.keep_script_unchanged){
+          payload.task+=' '+CloudWritersRoom.freshDirection+' 用户明确要创作一集时只用一句话承接，body 不交完整剧本或对白片段，正式稿由编剧流程生成。intent=script，operations=[]，next_action.type=script。revision_note 只转述委托和创作要求，不预设答案。不要在此阶段虚构业务细节。选题、讨论与只看建议仍按相应意图回复。';
+        }else{
+          payload.task+=' 写短剧时在 body 给出可直接排演的完整原稿。每句用演员姓名加冒号单独起行，场景和动作另起一行。用户指定两人就只用两人，不额外安排总结者。未指定全片时长时随剧情分段，不要受默认30秒限制。next_action 选 script 时，revision_note 交接这场戏最需要核实的判断和可以改进的戏，不准复制作者的要求充数。讨论或咨询仍然只回答问题。';
+        }
       }else if(project.format==='小故事'&&CloudStoryCraft.narrative(project,options)){
         payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus+(CloudClientDuel.applies({project,message:question,original})?CloudClientDuel.topic:'');
       }
@@ -340,7 +345,11 @@ export const CloudCreative = (() => {
       schema.intent.enum=['script','discuss'];
       schema.operations={type:'array',maxItems:0,items:{type:'object'}};
       schema.next_action={anyOf:[{type:'null'},actionShape('script',{revision_note:short})]};
-      payload.task+=' 本轮只打磨整集剧本。若用户要求改开场，把缺的前因接进日常对白，让初次见到老板的观众听懂委托，接顺原有后文，不改无关情节。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';
+      if(settings.creator_mode==='simple'&&!CloudDramaWriting.isDraft(question)){
+        payload.task+=' 本轮只打磨整集剧本。把用户要求交给编剧，保留原来人物和业务事实，人物有充分理由才改口，允许增减轮次。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note。body 只说明这一轮打算怎么改，完整新稿在正式写稿阶段交付。';
+      }else{
+        payload.task+=' 本轮只打磨整集剧本。若用户要求改开场，把缺的前因接进日常对白，让初次见到老板的观众听懂委托，接顺原有后文，不改无关情节。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';
+      }
     }
     return payload;
   }
@@ -576,6 +585,7 @@ export const CloudCreative = (() => {
         if(direction?.story_beat)direction.story_beat=copy(beat);
       }
     }
+    if(next.script?.writers_room&&!restoredVersion&&(scriptOrderChanged||next.script.body!==project.script?.body))delete next.script.writers_room;
     if(storyChanged&&[next.script?.hook,next.script?.body,next.script?.cta].some(Boolean))next.settings.script_needs_rewrite=true;
     if(!scopedIds.size)next.settings.brand_ai_label=false;
     let action=raw.next_action;

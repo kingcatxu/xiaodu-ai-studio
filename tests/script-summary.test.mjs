@@ -42,16 +42,21 @@ async function fixture(t){
   return {call,requests,write};
 }
 
-test('one writing request supplies optional Douyin copy to both compact drama and presenter jobs without speaking it',async t=>{
+test('a compatible single response preserves optional Douyin copy to both compact drama and presenter jobs without speaking it',async t=>{
   const {write,requests}=await fixture(t);
   for(const format of ['短剧','口播']){
     const {saved,job}=await write(format,{summary});
     const request=requests.at(-1);
     assert.equal(Boolean(request.drama_production?.multipart),format==='短剧');
-    assert.equal(request.output_order.at(-1),'summary');
-    assert.equal(request.output_schema.properties.summary.maxLength,100);
-    assert.match(request.output_schema.properties.summary.description,/抖音观众/);
-    assert.equal(request.output_schema.required.includes('summary'),false);
+    if(format==='短剧'){
+      assert.equal(request.writing_stage,'writer_draft');
+      assert.equal(request.output_schema.properties.summary,undefined);
+    }else{
+      assert.equal(request.output_order.at(-1),'summary');
+      assert.equal(request.output_schema.properties.summary.maxLength,100);
+      assert.match(request.output_schema.properties.summary.description,/抖音观众/);
+      assert.equal(request.output_schema.required.includes('summary'),false);
+    }
     assert.equal(job._script_responses.initial.summary,summary);
     assert.equal(saved.script.summary,summary);
     assert.equal(douyinDraft(saved).description,summary);

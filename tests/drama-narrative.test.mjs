@@ -47,8 +47,8 @@ test('the first draft and full draft share an audible conflict, visible proof an
   const saved=await write();
   assert.equal(requests.length,1);
   for(const prompt of [first.task,requests[0].system]){
-    assert.match(prompt,/固定两位当事人.*同一地点.*第一句.*反问.*可见凭据.*当场纠正.*回扣/);
-    assert.match(prompt,/节奏示例.*底联.*来回/);
+    assert.match(prompt,/固定两位当事人.*同一地点.*接话.*判断依据/);
+    assert.doesNotMatch(prompt,/节奏示例|验收单底联|每次.*必须主动打断/);
     assert.match(prompt,/不提前说破/);
   }
   assert.doesNotMatch(JSON.stringify(requests[0]),oldRules);

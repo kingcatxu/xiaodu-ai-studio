@@ -16,7 +16,8 @@ import { CloudPerformance } from './performance.js';
 import { CloudDrama } from './drama.js';
 import { CloudDramaWriting } from './drama-writing.js';
 import { CloudProductionReview } from './production-review.js';
-import { buildTopicRequest, validateTopicBatch, TOPIC_SYSTEM_PROMPT } from './topic-planning.js';
+import { CloudIndustryPlanning, buildTopicRequest, validateTopicBatch, TOPIC_SYSTEM_PROMPT } from './topic-planning.js';
+import { CloudWritersRoom } from './writers-room.js';
 import { buildBrandContext, buildBrandPublicationDraft } from './brand-profile.js';
 import { closedDialogue, stageOriginal } from './script-rescue.js';
 import { extractScriptPreview } from './script-preview.js';
@@ -232,6 +233,10 @@ export const CloudJobs = (() => {
     const ctx={actors,assets,topics,knowledge};
     if(story){
       const previous=await CloudSeries.memory(story,id=>CloudDB.get(env,'projects',id));
+      if(CloudStoryCraft.modern(story)){
+        const rows=await env.DB.prepare("SELECT json_extract(payload,'$.topic_id') topic_id,coalesce(json_extract(payload,'$.settings.content_type'),json_extract(payload,'$.script.content_type')) content_type,json_extract(payload,'$.script.title') title,json_extract(payload,'$.format') format,json_extract(payload,'$.script.story_design') design FROM records WHERE collection='projects' AND id<>? AND json_type(payload,'$.script.story_design')='object' AND json_extract(payload,'$.script.body')<>'' ORDER BY updated_at DESC LIMIT 12").bind(story.id||'').all();
+        ctx.recent_stories=(rows.results||[]).map(r=>({topic_id:r.topic_id,content_type:r.content_type,title:r.title,format:r.format,story_design:JSON.parse(r.design)}));
+      }
       ctx.series_context=CloudSeries.context(story,previous);
     }
     return ctx;
@@ -437,7 +442,7 @@ export const CloudJobs = (() => {
     const cache=job._script_responses,attempts=job.model_usage?.attempts;
     if(job.status!=='failed'||job.recovery_job_id||job._external_inflight||job.diagnostics?.uncertain_external_request||
       !['script','pipeline'].includes(job.kind)||job.steps?.[job.step_index]?.kind!=='script'||
-      !isBProject(job._draft)||!Array.isArray(attempts)||!isObject(cache?.initial))return null;
+      !isBProject(job._draft)||!Array.isArray(attempts)||!isObject(cache?.initial||cache?.writer_draft))return null;
     let index=attempts.length-1,response=cache.budget_repair;
     // If an explicit compression failed in transport or validation, the last
     // usable draft is still available for extension without a new text call.
@@ -846,7 +851,8 @@ export const CloudJobs = (() => {
       requestPayload.task+=' 本集沿用霸总 × 小都的交锋。见 writing_guide.client_duel。用户明确指定的人物、原文和分支优先。';
       if(!original||proposal)requestPayload.casting_requirements+=' 选角默认让 xiaodu 与本行业的老板实际对话。老板的强势用表演表现，不改演员姓名或形象。';
     }
-    if(modern&&craft.narrative)requestPayload.task+=CloudCreative.marketDirection(project,options,{format,original:original&&!proposal,solo:soloDrama,topic:requestPayload.topic});
+    const marketDirection=modern&&craft.narrative?CloudCreative.marketDirection(project,options,{format,original:original&&!proposal,solo:soloDrama,topic:requestPayload.topic}):'';
+    requestPayload.task+=marketDirection;
     requestPayload.task+=' 最后另写 summary 作为抖音作品简介，按 schema 要求写给观众，不混入对白。';
     const choice=savedResponses.choice;
     const attempts=choice?clone(choice.attempts):[];
@@ -855,12 +861,14 @@ export const CloudJobs = (() => {
       for(const attempt of attempts)if(isObject(attempt.usage))for(const[key,value]of Object.entries(attempt.usage))if(typeof value==='number'&&Number.isFinite(value)){usage[key]=(usage[key]||0)+value;hasUsage=true;}
       return {...CloudReasoning.metadata(latest),model:latest.model||null,usage:hasUsage?usage:null,request_id:latest.request_id||null,repair_count:attempts.filter(item=>item.kind==='budget_repair').length,attempts:clone(attempts)};
     };
+    const scriptDialogueText=value=>Array.isArray(value)?value.map(x=>isObject(x)?(x.actor_id?x.actor_id+'：':'')+(x.text||''):x).join('\n'):value;
     const normalize=raw=>{
-      const content=Array.isArray(raw.body)?raw.body.map(x=>isObject(x)?(x.actor_id?`${x.actor_id}：`:'')+(x.text||''):x).join('\n'):raw.body;
-      if(!clean(content))fail('模型没有返回有效脚本正文。',502);
+      const content=scriptDialogueText(raw.body);
+      if(!clean(content))throw Object.assign(new Error('模型没有返回有效脚本正文。'),{status:502,drama_requires_rewrite:drama});
       if(budget&&(String(content).length>10000||String(raw.hook||'').length>1000||String(raw.cta||'').length>1000))fail('模型台词超出文本长度限制；未截断或写入项目，请精简后重新生成。',502);
       const script={title:clean(raw.title,160),hook:clean(raw.hook,1000),body:clean(content,10000),cta:clean(raw.cta,1000),notes:clean(raw.notes,2000),source_ids:normalizedSources(raw.source_ids||[],ctx),mode:'ai',format,content_type:brandContext.content_type,content_region:brandContext.content_region};
       if(simple&&typeof raw.assistant_note==='string')script.assistant_note=clean(raw.assistant_note,160);
+      if(raw.writers_room)script.writers_room=raw.writers_room;
       const prepared=isBProject(project)?CloudBranding.script(script,project):script;
       let bodyLineMap;
       if(modern){
@@ -973,12 +981,60 @@ export const CloudJobs = (() => {
       const response=scriptResponseSnapshot(raw);if(raw._restored)response._restored=raw._restored;
       if(onResponse)await onResponse(kind,response);return response;
     };
+    const requirements=String(project._drama_request||options.user_message||options.revision_note||'');
+    const room=CloudWritersRoom.eligible({revising:!!project.script?.body,drama,solo:soloDrama,original:!!originalDrama,proposal,choice,prior:savedResponses,requirements});
+    // One paid call at most per advance. Replay only local data up to the
+    // first missing stage. A cancelled response can never start another call.
+    let submitted=false;
+    const ask=async(kind,{prompt,payload,profile})=>{
+      let response=savedResponses[kind];
+      if(!response){
+        if(submitted&&onRepair){
+          await onRepair({message:CloudWritersRoom.activity[kind],generation:generation()});
+          return null;
+        }
+        submitted=true;
+        if(onRequest)await onRequest(kind);
+        let raw;
+        try{
+          raw=await llmJSON(env,{...payload,writing_stage:kind},prompt,{
+            profile:kind==='writer_draft'?CloudReasoning.script('initial',project,options):profile,
+            onContent:kind==='writer_draft'&&onPreview?(_delta,full)=>onPreview(kind,full):undefined
+          });
+        }catch(error){
+          if(kind==='writer_draft'||!error.provider_code||error.provider_code==='content_filter'||
+              !['invalid_model_content','request_timeout','stream_network_error','invalid_stream_event','incomplete_stream','output_length_limit'].includes(error.provider_code))throw error;
+          // Optional stage. Keep the completed play. Never submit this request again.
+          response={_skipped:true,_generation:{model:'',request_id:error.request_id||null,usage:null}};
+        }
+        if(raw)response=CloudWritersRoom.snapshot(kind,raw,scriptResponseSnapshot);
+        if(onResponse)await onResponse(kind,response);
+      }
+      record(response,kind);
+      if(response._skipped)attempts.at(-1).status='skipped';
+      return response;
+    };
     try{
-      let raw=choice?clone(choice.input):await requestText('initial',requestPayload),prepared;
+      let raw=choice?clone(choice.input):room?await CloudWritersRoom.run({
+        base:{...requestPayload,market_direction:marketDirection},ctx,client:duel,requirements,ask,
+        parse:body=>dialogueLines({body:scriptDialogueText(body)},policy.candidates,{allowedIds:policy.actor_ids,format,status:502})
+      }):await requestText('initial',requestPayload),prepared;
+      if(!raw)return null;
+      if(knownCast&&!proposal&&/逐字|原文不动|原封不动|一字不[改动]|对白不[变改动]|台词不[变改动]|保留原话|照原文/.test(requirements)){
+        // Match by role AND verbatim text. A single wrong speaker cannot be
+        // fixed by a similarity threshold or by ignoring punctuation.
+        const locked=stageOriginal(originalDrama,knownCast);
+        let matches=false;
+        try{
+          const rows=dialogueLines({body:scriptDialogueText(raw.body)},policy.candidates,{format,status:502});
+          matches=rows.length===knownCast.length&&rows.every(({actor,text},i)=>actor.id===knownCast[i].speaker&&text===knownCast[i].text);
+        }catch(error){if(error.status!==502)throw error;}
+        raw=matches?{...raw,hook:'',cta:''}:{...locked,title:raw.title||locked.title,source_ids:project.script?.source_ids||[],assistant_note:'已按原文保留说话人和对白，沿用原稿动作。'};
+      }
       try{prepared=normalize(raw);}
       catch(error){
         if(choice||!error.drama_requires_rewrite)throw error;
-        if(onRepair&&await onRepair({message:originalDrama?'正在对照原稿补回遗漏的情节和对白。':'正在把单人讲解调整为人物对话。',generation:generation()}))return null;
+        if(onRepair&&(await onRepair({message:originalDrama?'正在对照原稿补回遗漏的情节和对白。':'正在把单人讲解调整为人物对话。',generation:generation()})||room&&submitted))return null;
         const original=scriptResponseSnapshot(raw);
         delete original._generation;
         raw=await requestText('dialogue_repair',{...requestPayload,original_script:originalDrama?requestPayload.original_script:original,
@@ -1013,7 +1069,7 @@ export const CloudJobs = (() => {
       catch(error){
         if(!error.script_budget_violation||choice?.action==='extend')throw error;
         current.validation={ok:false,...error.budget_feedback};
-        if(onRepair&&await onRepair({message:choice?'正在精简当前文案，保留原来的时长。':'脚本长度未达标，正在自动精简一次（1/1）；暂不准备配音。',generation:generation(),feedback:error.budget_feedback}))return null;
+        if(onRepair&&(await onRepair({message:choice?'正在精简当前文案，保留原来的时长。':'脚本长度未达标，正在自动精简一次（1/1）；暂不准备配音。',generation:generation(),feedback:error.budget_feedback})||room&&submitted))return null;
         if(choice){
           const target=budget.recommended_body_characters||Math.floor(budget.body_character_budget*.85);
           requestPayload.revision_note=`只精简当前稿，保持 ${budget.target_duration_seconds} 秒。现有 ${error.budget_feedback.body_characters} 净字，请改到约 ${target} 净字，最多 ${budget.body_character_budget} 净字。优先删掉重复观点、套话与不必要的修饰，保留关键事实、条件和结论。`;
@@ -1312,7 +1368,7 @@ export const CloudJobs = (() => {
     if(job.kind==='creative'&&job.status==='completed')result.has_original_drama=!job.result?.stale&&CloudDramaWriting.isDraft(job.result?.reply);
     if(isObject(job.live_preview))result.live_preview={phase:['streaming','validating','saved','failed','stale'].includes(job.live_preview.phase)?job.live_preview.phase:'validating',...Object.fromEntries([['assistant_note',160],['title',160],['body',10000],['activity',80]].filter(([key])=>typeof job.live_preview[key]==='string').map(([key,max])=>[key,clean(job.live_preview[key],max)]))};
     else delete result.live_preview;
-    if(isObject(job._script_responses?.initial)||isObject(job._discussion_response)||isObject(job._creative_response)||isObject(job._topics_response))result.text_response_saved=true;
+    if(isObject((job._script_responses?.initial||job._script_responses?.writer_draft))||isObject(job._discussion_response)||isObject(job._creative_response)||isObject(job._topics_response))result.text_response_saved=true;
     if(canRestoreDrama(job))result.restore_original_available=true;
     if(recoverableCreativeDraft(job))result.saved_rewrite_available=true;
     const choice=scriptRecovery(job);
@@ -1849,7 +1905,7 @@ export const CloudJobs = (() => {
           const names=new Map(visible.map((id,i)=>[id,castNames[i]]));
           const guide=(handoff+blocking+beatPrompt(direction)).replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g,id=>names.get(id)||id);
           staging=`本镜出镜阵容：${castNames.join('、')}。${composition}${guide}`+
-            (narrative?CloudPerformance.frameCue(direction,scene.text):'');
+            (narrative?CloudPerformance.frameCue(direction,scene.text,draft):'');
         }
         const acting=performances[scene.id];
         const visual=clean(modern?CloudEffects.visualNote(scene):scene.prompt,1200);
@@ -2049,6 +2105,22 @@ export const CloudJobs = (() => {
   async function advanceJob(env,id){
     let job=await CloudDB.get(env,'jobs',id);if(!job)fail('任务不存在。',404);if(!unfinished(job))return publicJob(job);
     if(job._lease&&Number(job._lease_until)>Date.now())return publicJob(job);
+    const abandoned=job._external_inflight;
+    if(abandoned?.kind==='script'&&job._script_responses?.writer_draft&&
+        ['writer_first','writer_second','writer_edit','writer_stage'].includes(abandoned.attempt)){
+      // Lost contact with an optional stage. Retire this slot durably before
+      // a user can resume. Never bill it twice, even after a process restart.
+      const before=JSON.stringify(job);
+      job._script_responses[abandoned.attempt]??={_skipped:true,_generation:{model:'',usage:null,request_id:null}};
+      job.status='failed';
+      job.message=job.error='上次试读或排镜的结果未确认，初稿已保留。继续将跳过这次请求，不会重复提交。';
+      job.diagnostics={skipped_writer_stage:abandoned.attempt};
+      delete job._external_inflight;delete job._lease;delete job._lease_until;
+      const stopped=CloudDB.stamp(job);
+      await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=?")
+        .bind(JSON.stringify(stopped),stopped.updated_at,id,before).run();
+      return publicJob(await CloudDB.get(env,'jobs',id));
+    }
     if(job._external_inflight){job.status='failed';job.error='上次服务调用的结果尚未确认。为避免重复计费，已暂停自动重发；请检查服务商记录后再手动重试。';job.diagnostics={uncertain_external_request:true,...job._external_inflight};delete job._lease;delete job._lease_until;return publicJob(await CloudDB.put(env,'jobs',job));}
     const previous=JSON.stringify(job),lease=uid('lease');job._lease=lease;job._lease_until=Date.now()+180000;job.status='running';job.updated_at=now();
     const claimed=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='jobs' AND id=? AND payload=?").bind(JSON.stringify(job),job.updated_at,id,previous).run();
@@ -2166,13 +2238,28 @@ export const CloudJobs = (() => {
         if(options.topic_id&&!topic)fail('所选选题不存在，请重新选择后生成脚本。');
         if(topic&&adoptTopicBrief(draft,topic,options))job._settings_changed=true;
         let scriptPreview=null,script;
+        const playPreview=()=>{
+          const saved=job._script_responses?.writer_draft;
+          return Object.fromEntries(['title','assistant_note','body'].filter(k=>typeof saved?.[k]==='string').map(k=>[k,saved[k]]));
+        };
         try{script=await createScript(env,draft,ctx,{...options,topic_id:options.topic_id||draft.topic_id},{savedResponses:job._script_responses||{},
-          onRequest:async attempt=>{await scriptPreview?.flush();job._external_inflight={kind:'script',attempt,at:now()};if(simpleCreator(draft,options))job.live_preview={phase:'streaming',activity:attempt==='budget_repair'?'正在精简文案':attempt==='dialogue_repair'?'正在补齐角色对白':'正在整理创作思路'};if(!await checkpoint(env,job))fail('任务已停止，未再次生成文案。',409);scriptPreview=simpleCreator(draft,options)?previewWriter(env,job,{kind:'script',bodyLimit:10000}):null;},
+          onRequest:async attempt=>{
+            await scriptPreview?.flush();
+            job._external_inflight={kind:'script',attempt,at:now()};
+            const activity=CloudWritersRoom.activity[attempt];
+            if(activity)job.message=step.message=activity;
+            if(simpleCreator(draft,options))job.live_preview={...(activity?playPreview():{}),phase:'streaming',activity:activity||(attempt==='budget_repair'?'正在精简文案':attempt==='dialogue_repair'?'正在补齐角色对白':'正在整理创作思路')};
+            if(!await checkpoint(env,job))fail('任务已停止，未再次生成文案。',409);
+            scriptPreview=simpleCreator(draft,options)&&(!activity||attempt==='writer_draft')?previewWriter(env,job,{kind:'script',bodyLimit:10000}):null;
+          },
           onPreview:(_attempt,full)=>scriptPreview?.update(full),
           onResponse:async(attempt,response)=>{
             job._script_responses||={};job._script_responses[attempt]=response;delete job._external_inflight;
+            if(attempt==='writer_draft'&&!response.roles?.length&&!response.commission&&!response.gestures?.length){
+              job._script_responses.initial=scriptResponseSnapshot(response);
+            }
             await scriptPreview?.flush().catch(()=>{});scriptPreview=null;
-            if(simpleCreator(draft,options))job.live_preview={phase:'validating',activity:'正在检查并保存',...Object.fromEntries(['assistant_note','title','body'].filter(key=>typeof response[key]==='string').map(key=>[key,clean(response[key],key==='body'?10000:160)]))};
+            if(simpleCreator(draft,options))job.live_preview=CloudWritersRoom.activity[attempt]?{...playPreview(),phase:'validating',activity:CloudWritersRoom.activity[attempt]}:{phase:'validating',activity:'正在检查并保存',...Object.fromEntries(['assistant_note','title','body'].filter(key=>typeof response[key]==='string').map(key=>[key,clean(response[key],key==='body'?10000:160)]))};
             if(await checkpoint(env,job))return;
             // A cancelled in-flight text response is still a paid result. Retain
             // it without reviving the job or changing the user's project.
@@ -2185,6 +2272,11 @@ export const CloudJobs = (() => {
           },
           onRepair:async update=>{
             job.message=update.message;step.message=update.message;job.model_usage=update.generation;
+            if(Object.values(CloudWritersRoom.activity).includes(update.message)){
+              job.live_preview={...playPreview(),phase:'validating',activity:update.message};
+              const index=Object.values(CloudWritersRoom.activity).indexOf(update.message);
+              if(step.kind==='script')job.progress=Math.max(job.progress||0,Math.round((job.step_index+index/5)/job.steps.length*95));
+            }
             if(!await checkpoint(env,job))fail('任务已停止，未继续自动修订。',409);
             // Leave 30s of headroom below nginx's 600s deadline. The next
             // advance reuses the paid responses saved before this callback.
@@ -2271,7 +2363,7 @@ export const CloudJobs = (() => {
     }
     upgradeScriptSteps(job,job._draft||project);
     for(const receipt of Object.values(job._media?.video||{}))if(isBJob(job)&&['failed','cancelled','canceled','expired'].includes(receipt.status)){receipt.previous_id=receipt.id;delete receipt.id;delete receipt.status;}
-    const savedText=job.kind==='creative'&&job._creative_result||job.kind==='discussion'&&job._discussion_response||job.kind==='topics'&&job._topics_response||job.kind==='script'&&job._script_responses?.initial;
+    const savedText=job.kind==='creative'&&job._creative_result||job.kind==='discussion'&&job._discussion_response||job.kind==='topics'&&job._topics_response||job.kind==='script'&&(job._script_responses?.initial||job._script_responses?.writer_draft);
     // A failed terminal storage transaction can leave all steps complete.
     // Re-enter the last text/local stage using its retained paid response.
     const terminal=job.steps.at(-1);
@@ -2310,7 +2402,7 @@ export const CloudJobs = (() => {
     for(const key of ['topic_id','width','height','fps','script','scenes','clips','settings'])if(draft[key]!==undefined)project[key]=clone(draft[key]);
     project.topic_id ||= null;project.recovered_from_project_id=source.project_id;project.recovered_from_job_id=source.id;
     const steps=upgraded.steps;steps[stepIndex].status='pending';steps[stepIndex].message='等待继续未完成步骤';
-    const recoveredDraft=clone(project);for(const key of ['_casting_candidates','_casting_pending'])if(draft[key]!==undefined)recoveredDraft[key]=clone(draft[key]);
+    const recoveredDraft=clone(project);for(const key of ['_casting_candidates','_casting_pending','_drama_proposal','_drama_request'])if(draft[key]!==undefined)recoveredDraft[key]=clone(draft[key]);
     const job=CloudDB.stamp({id:uid('job'),project_id:project.id,project_revision:project.revision,kind:source.kind,options:clone(source.options||{}),status:'queued',progress:source.progress||0,message:'已保留已生成产物，从未完成步骤继续制作',error:null,result:null,parent_job_id:source.id,recovery:{source_project_id:source.project_id,source_project_revision:source.project_revision,resumed_step:stepIndex},steps,step_index:stepIndex,phase:'queued',provider_tasks:clone(source.provider_tasks||[]),_draft:recoveredDraft,_media:clone(source._media||{voice:{},video:{}}),_script_responses:clone(source._script_responses||{}),_assets:clone(source._assets||[]),_topics:clone(source._topics||[]),model_usage:clone(source.model_usage||null)});
     if(Object.hasOwn(source,'_performances'))job._performances=clone(source._performances);
     applyScriptChoice(source,job,input);

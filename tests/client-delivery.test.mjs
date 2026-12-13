@@ -31,7 +31,8 @@ test('clip timing cannot become a user change or a whole-project rewrite',()=>{
 
 test('topic and draft ask for a real client decision, including when the user skips topic generation',()=>{
   for(const request of [CloudCreative.request(project,{user_message:message}),buildTopicRequest({}, {...project.settings,format:'短剧',count:3})]){
-    assert.match(request.task,/今天真要签.*客户授权.*换题/);
+    assert.match(request.task,/一笔要做决定的生意.*人情压力和经办路径.*客户授权.*实际能拿到的信息.*换题/);
+    assert.doesNotMatch(request.task,/必须主动打断|开头抢着替人说完/);
   }
   const draft='店主：工资付过了。\n小都：钱退了。\n店主：明白了。';
   const lines=['工资付过了！','钱退了。','明白了。'].map(text=>({text}));
