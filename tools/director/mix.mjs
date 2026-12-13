@@ -195,28 +195,22 @@ function balance(l,r,begin,end,profile){
 }
 
 const font='"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
-function paint(ctx,time,width,height,cues){
+export function paintCaption(ctx,time,width,height,cues){
+  const c=cues.find(c=>time>=c.start&&time<c.end);
+  if(!c)return;
   const unit=min(width,height);
   ctx.save();
   ctx.lineJoin='round';ctx.textBaseline='middle';
-  ctx.textAlign='right';ctx.font='500 '+Math.round(unit*.029)+'px '+font;
-  ctx.fillStyle='rgba(255,255,255,.83)';ctx.shadowColor='rgba(12,15,20,.8)';ctx.shadowOffsetY=unit*.002;ctx.shadowBlur=unit*.009;
-  ctx.strokeStyle='rgba(0,0,0,.32)';ctx.lineWidth=unit*.0025;
-  const tag='AI生成·剧情演绎',tx=width*.945,ty=max(height*.042,unit*.045)+unit*.04;
-  ctx.strokeText(tag,tx,ty);ctx.fillText(tag,tx,ty);
-  const c=cues.find(c=>time>=c.start&&time<c.end);
-  if(c){
-    const x=width*.48,y=height*(height>width?.738:.828),maxWidth=width*.805;
-    ctx.textAlign='center';
-    let size=Math.round(unit*.060);
-    ctx.font='700 '+size+'px '+font;
-    const measured=ctx.measureText(c.text).width;
-    if(measured>maxWidth){size=Math.floor(size*maxWidth/measured);ctx.font='700 '+size+'px '+font;}
-    ctx.shadowColor='rgba(5,8,12,.70)';ctx.shadowOffsetY=size*.06;ctx.shadowBlur=size*.145;
-    ctx.strokeStyle='rgba(11,13,19,.91)';ctx.lineWidth=size*.13;
-    ctx.strokeText(c.text,x,y);ctx.shadowColor='transparent';
-    ctx.fillStyle='#fffdf7';ctx.fillText(c.text,x,y);
-  }
+  const x=width*.48,y=height*(height>width?.738:.828),maxWidth=width*.805;
+  ctx.textAlign='center';
+  let size=Math.round(unit*.060);
+  ctx.font='700 '+size+'px '+font;
+  const measured=ctx.measureText(c.text).width;
+  if(measured>maxWidth){size=Math.floor(size*maxWidth/measured);ctx.font='700 '+size+'px '+font;}
+  ctx.shadowColor='rgba(5,8,12,.70)';ctx.shadowOffsetY=size*.06;ctx.shadowBlur=size*.145;
+  ctx.strokeStyle='rgba(11,13,19,.91)';ctx.lineWidth=size*.13;
+  ctx.strokeText(c.text,x,y);ctx.shadowColor='transparent';
+  ctx.fillStyle='#fffdf7';ctx.fillText(c.text,x,y);
   ctx.restore();
 }
 
@@ -232,7 +226,7 @@ export function prepareDirector(input,post){
     const stage=await original(...args);
     return {...stage,draw(ctx,t,w,h,opts){
       stage.draw(ctx,t,w,h,{...opts,caption:null,showTitle:false});
-      paint(ctx,t,w,h,cues);
+      paintCaption(ctx,t,w,h,cues);
     }};
   };
   return {async mix(buffer){

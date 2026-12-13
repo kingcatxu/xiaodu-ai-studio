@@ -1,6 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {phrases,patchDialogue} from '../tools/director/mix.mjs';
+import {phrases,patchDialogue,paintCaption} from '../tools/director/mix.mjs';
+
+test('director overlay draws only active dialogue and leaves pauses clear',()=>{
+  const calls=[],ctx={
+    save(){},restore(){},measureText(){return {width:240};},
+    strokeText(text){calls.push(['outline',text]);},
+    fillText(text){calls.push(['fill',text]);}
+  };
+  const cues=[{start:1,end:2,text:'你说一箱都没卖？'}];
+  for(const time of [0,1.5,2])paintCaption(ctx,time,720,1280,cues);
+  assert.deepEqual(calls,[['outline',cues[0].text],['fill',cues[0].text]]);
+});
 
 test('dialogue repair keeps both sides and crossfades only the specified range',()=>{
   const dest=new Float32Array(96000).fill(.25),ref=new Float32Array(48000).fill(.5);
