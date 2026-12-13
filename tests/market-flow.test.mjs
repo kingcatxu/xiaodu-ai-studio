@@ -97,7 +97,8 @@ test('the same choice reaches the formal script through an approved creative act
     assert.equal(work.settings.production_brief,message);
     await submit(work,'script',{format:'短剧',source_creative_job_id:first.id,revision_note:'按方案写稿'});
     const {system,payload}=requests.at(-1);
-    once(payload.task,fixed?/现场追问/:/原稿优先/);
+    once(payload.task,/现场追问/);
+    if(!fixed)assert.match(payload.task,/本轮提的初稿.*不要原样转录/);
     assert.doesNotMatch(system,/市场样本/);
     if(!fixed)assert.equal(payload.original_drama_text,body);
     assert.equal(!!payload.drama_production?.multipart,!fixed);

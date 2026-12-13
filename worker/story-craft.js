@@ -413,6 +413,23 @@ export const CloudStoryCraft = (() => {
       suggestion:'先让老板用自己的话说一件刚发生的事，让顾问接着问清要帮什么忙。等观众听懂缘由，再引出金额或分歧。'
     });
   }
+  // A deadline from a counterparty and an administrative filing can
+  // coexist. A claimed dependency needs a source in the story.
+  function reviewBusinessOutcome(rows,add){
+    const text=rows.map(row=>row.spoken).join('\n');
+    const postponement=rows.find(row=>!row.client&&/(?:客户|订单|交货|验厂|验货|发货).{0,7}(?:改期|延期|先停|暂停|往后推|推迟|取消)|(?:改期|延期|推迟|暂停).{0,7}(?:交货|验厂|验货|发货)/u.test(row.spoken));
+    const dependency=/(?:合同|协议|条款|客户|对方|验收单|通知|采购方|验厂要求|约定).{0,18}(?:明确|写着|约好|要求|回复|指定|规定|确认|约定|原话|必须|得先|前提|才验|不验|不同意)/u;
+    if(postponement&&/(?:登记|执照|变更|交件|注册|报送|申报)/u.test(text)&&!dependency.test(text)){
+      add('CRAFT_BUSINESS_DEPENDENCY','warning','这笔生意必须等手续办完吗？',{
+        ...postponement.location,suggestion:'让小都问清对方的验收条件。分开交代客户能否照常办事、哪些手续还在核实，别替老板直接取消或改期。'});
+    }
+    const closing=rows.slice(-5);
+    const promises=closing.find(r=>!r.client&&/(?:我去|我会|再提交|再交件|再核实|我来办|我再查|回头查|到时再)/u.test(r.spoken));
+    if(rows.length>=6&&promises&&/(?:委托|子都|小都|帮我|代账|顾问)/u.test(text)&&
+       !closing.some(r=>/(?:已[经把]|查清|查到|核过|核完|复核了|对上了|确认了|办好|发你了|签好了|改好了|到账了|收到了|回执|回信|重发|新单|更正单|回复了|改回|调好|交上去了|我选|我决定|我不同意|那就按|照常|先不签|先不转|先别付)/u.test(r.spoken)))
+      add('CRAFT_HANDOFF','warning','收尾还在说准备做什么。',{...promises.location,
+        suggestion:'让老板看到子都已经交付的东西，作出一个具体决定。仍在等待的部分交代谁跟进，别虚构已办结。'});
+  }
   function reviewMarket(rows,add){
     const flags=[
       ['OPENING',rows.slice(0,2).find(r=>/^(?:各位老板|老板们|各位朋友|家人们|大家好|朋友们|今天)[，,！!。 ]*(?:大家好[，,！!。 ]*)?(?:今天|欢迎|咱们|我来|给大家|我们|一起|来聊|一起来|给你|教你|讲一讲)/u.test(r.spoken)),
@@ -437,6 +454,7 @@ export const CloudStoryCraft = (() => {
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
       if(!project.script?.original_dialogue_restored)reviewOpening(rows,add);
+      if(!project.script?.original_dialogue_restored&&!dualEnding(project.settings?.series)&&project.settings?.series?.id!=='choice')reviewBusinessOutcome(rows,add);
       reviewMarket(rows,add);
       for(const [i,scene] of (plan?.scenes||[]).entries()){
         if(!i||resetAt(scene)||/换位|走到|换边|绕到|越轴|反打|环绕|移到|转到/.test([scene.direction.action,scene.direction.camera,plan.scenes[i-1].direction.action].join(' ')))continue;

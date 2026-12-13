@@ -15,7 +15,9 @@ export const TOPIC_HOOKS = Object.freeze({dialogue:'对白开场',action:'动作
 // writes the title, situation, choice and outcome. Keep no rotation history.
 export const CloudIndustryPlanning = (() => {
   const relationship='只写企业老板或店主委托外部财税代理公司子都办理业务，双方是客户与服务商。';
+  const stakes='先想老板原本想替谁办成什么好事、守住什么承诺，或想躲开哪一次失信。原来的办法为何反而可能让人吃亏？用今天这笔生意里一个人会做的具体动作表现代价。受影响的人可以不出场。不要把办手续本身当成戏，不用金额大小替代得失。';
   const brief=relationship+'剧情只让老板与子都的一位受托顾问互动，系列指定顾问优先，默认小都。禁止老板与内部财务、员工、合伙人、监管人员对戏。税务疑点、市监登记差异只作委托起因。遇到不实要求要拒绝违规委托并给出合规替代方向。'
+    +'仅剧情选题适用。'+stakes+' human_question 是可选的追问，check 是顾问可核对的业务细节。它们只供启发，不是现成情节、真实客户资料或政策结论。与用户要求、系列前情或所选生意不符就舍弃。'
     +'trust_actions 按题序每题只取一个动作，结合生意改写，服从用户和系列。老板原本打算怎么做？顾问凭什么改变他的决定？用老板随后做的事表现信任，别让他夸子都靠谱。未办妥就交代谁跟进什么，不编业绩、客户证言或保证结果。口播由小都单人示范方法，不演客户反应。';
   // Rotate the service actions separately from industry and plot. Each group
   // contributes one cue per six ideas, including in a single vertical.
@@ -28,13 +30,39 @@ export const CloudIndustryPlanning = (() => {
     ['换一笔同类业务让老板自己试着判断','把最容易漏的一步放进日常交接流程']
   ];
   const angles=[
-    ['operations','老板委托子都复核结算，顾问查出被忽略的扣款或重复成本，帮老板及时止损'],
-    ['finance','老板委托子都核查税务申报疑点，顾问从原始交易找出差异，准备说明或核实更正方案'],
-    ['company','老板委托子都办理工商变更，顾问发现市监登记信息与实际经营安排的冲突，先修正方案再办'],
+    ['operations','老板委托子都复核结算，顾问分清谁实际承担这笔成本，帮老板及时止损或继续履约'],
+    ['finance','老板委托子都核查税务申报疑点，顾问还原真实交易与账上记录的差别，让老板知道哪一笔需要说明或进一步核实'],
+    ['company','老板委托子都核实工商变更安排，顾问厘清市监登记信息和实际履约主体，分清哪件事真受变更影响，哪件能照约定推进'],
     ['partnership','老板委托子都厘清合作款归属，顾问还原资金来往，避免将垫款、投资或分账混为一谈'],
     ['contract','老板委托子都把关开票或收款，顾问查明约定与实际交易主体的差别，防止错开错付'],
     ['employment','老板委托子都处理账务却提出不实要求，顾问拒绝违规委托，拿出按真实业务处理的替代方案']
   ];
+  // Human questions rotate independently of the trade. A question is a
+  // development prompt, never an instruction to add a character or a scene.
+  const questions=[
+    '老板想替对方省事，哪一步却把麻烦留给了对方？','当初一句“我来担”两边各自怎么理解？',
+    '老客户已经按他的承诺安排了什么？','要保住第一次合作，他差点答应哪件做不到的事？',
+    '他怕被说翻脸，明知哪件事说不清还想照旧办？','他以为已经两清，谁还在履行上次的承诺？',
+    '今天帮人救急，明天哪笔正常生意可能接不上？','他不想让谁白忙一场，却误会了对方真正需要的东西？',
+    '双方都怕对方吃亏，为什么反倒把同一件事各做了一遍？','他准备把生意交出去，谁还在兑现之前的约定？',
+    '哪件自以为公平的安排，没有算进别人先做的那一步？','他想留住一个老客户，哪句迟迟不敢回的话今天有了答案？'
+  ];
+  // Same six axes and two alternatives as sector.details. Each cue names a
+  // field or event the adviser can actually verify, without asserting an outcome.
+  const checks={
+    ecommerce:'逆向运单的承担方/投放账户的赠金抵扣 结算批次起止日/尾款订单的取消时间 入驻协议签约方/转让前订单的售后约定 分店订单归属码/联营货物退回条款 推广结算的退款剔除项/代播验收的场次编号 真实发货与退款轨迹/退货入库的原订单号',
+    manufacturing:'委托方签收的余料数量/返工工单的责任约定 分批验收的批次号/过磅单对应的收款人 迁址前合同的履约地点/租约附图对应的独立单元 模具交付后的归属条款/设备移交与出资约定 样品转大货的抵款明细/加工单的来料方 废料交接的重量与去向/实际加工工序和结算单位',
+    logistics:'回程配载的运单号/签收记录的到离场时间 代收清单的货主编号/补差款对应的原线路 网点承运协议的签约方/仓储合同的收发货主体 车辆付款人与出资约定/线路分配的空驶费用 转运交接的起止区间/运单分段的实际承运人 加油记录与出车日期/派车单的装卸地点',
+    construction:'质保释放的验收节点/复修签证的费用承担人 进度确认的计量期间/增项签证的实际完工量 更名前后的登记主体标识/展厅租约约定的使用人 项目垫款的退回条件/分配约定中尚未结清的成本 代买授权的采购方/总包结算已扣除项目 送货单与实际购买人/收款对应的增项编号',
+    software:'云账单的用量和抵扣期/免费维护包含的服务边界 自动续费的撤销记录/各期验收的交付项 新股东拟承担的出资约定/原服务合同的续约主体 技术交付清单和约定权利/结算约定是否扣渠道费 开发验收的委托方/实施服务实际接收方 工时记录与对应项目/实际交付版本与合同范围',
+    clinic:'领用与退库批次/设备启用与移交记录 收款渠道的商户编号/未用服务的退款记录 迁址前后的经营主体/拟设分店的承租主体 设备采购的共同付款约定/装修款的返还条件 租用设备的序列号/耗材送达的分店编号 日结记录的收款渠道/采购批号与入库记录',
+    retail:'联营协议的计费基数/临期促销的补差约定 商场收银的柜台代码/储值余额的跨店核销记录 新店供货协议的签约方/老店储值承诺由谁承接 铺货退回的归属/柜台分成的扣费范围 供货返利的达标期/赠品承担方的书面约定 销售日报的实收记录/报损单与实际去向',
+    trade:'海外仓账单的包裹追踪号/退货重新上架记录 收汇批次和结算币种/冻结与解冻的关联单号 店铺入驻主体与收款主体/更名前未完订单的签约方 备货批次的货权约定/站点间调拨的原始编号 货代委托的实际服务段/收款授权和原订单 出运批次与实际货物/平台账单列示的佣金项目',
+    agriculture:'入库和出库的净重口径/验级记录的分档标准 收购批次与磅单号/批发结算的退货数量 新业务的实际经营内容/成员名册与变动记录 农机交付与使用约定/采摘分成的结算口径 周转筐归还记录/收购约定的品级条件 收购人与实际交接记录/出库批次和结算主体',
+    hospitality:'洗涤交接的件数和计价单位/包房实际占用日 退订订单的原路退款状态/预付期间与已住天数 民宿接单的签约主体/易主前未履行的预订约定 代管协议的渠道扣费项/装修投入的期满处理 团队名单对应的实际房晚/协议价适用的订房渠道 实际结算的住宿项目/直订房费对应的房晚',
+    restaurant:'平台和商户各自承担的补贴/备料单的净料率 核销券码与撤销记录/宴席退订后的原路退款 旧店未核销的储值责任/新店承租与经营主体 设备交接单与投入约定/老店分配前的未结采购 订金抵扣的桌数约定/代购清单的实际委托人 收款与点菜单号/采购入库的实物批次',
+    creative:'加项确认的委托方/撤展后返还的押金 赞助交付的实际场次/展位取消的退款状态 股东变动前的履约约定/迁址前后的收件与登记信息 场地预付的退回约定/联合办展的成本分担清单 物料签收的实际购买人/分包验收的搭建范围 赞助权益的实际交付项/付款对应的实际展位号'
+  };
   // Give each axis a choice of industry details in the order above. Shuffle
   // axes with clues intact so a registration story gets relevant context.
   const sectors=[
@@ -79,15 +107,19 @@ export const CloudIndustryPlanning = (() => {
       const n=count-plan.length;
       plan.push(...shuffle(n===3&&!solo?axes.slice(0,3):axes).slice(0,n));
     }
+    const prompts=solo?[]:shuffle(questions);
     return plan.map((axis,i)=>{
       const sector=chosen||pool[i];
       const [category,decision]=angles[axis];
       const choices=shuffle(sector.details[axis]);
       const detail=choices.find(value=>!titles.includes(value))||choices[0];
-      return {industry:sector.name,detail,...(solo?{}:{category,decision})};
+      if(solo)return {industry:sector.name,detail};
+      const check=checks[sector.id].split(' ')[axis].split('/')[sector.details[axis].indexOf(detail)];
+      return {industry:sector.name,detail,category,decision,check,human_question:prompts[i]};
     });
   }
-  return {industries,schedule,brief,relationship,trustActions};
+  const selection='写经营短剧前，内部比较候选生意。先挑出老板今天真要签、付、接、退或交代的一件事。'+stakes+'说清他相信哪条看似合理的经验，为什么自己一时查不清。子都经办人要能凭客户授权和手上的原始记录改变一个决定。只剩资料不齐、催手续、改标签、泛说罚款风险，或换个跑腿的人也能解决，就换题。没给行业时主动换行业和业务环节。用户明确选题时保留主题，修好因果。不强加误会、固定幕数或金额公式。不要输出内部比较、评分或套路。';
+  return {industries,schedule,brief,relationship,trustActions,selection};
 })();
 
 export const TOPIC_SYSTEM_PROMPT = `你是“小都说财税”的短视频选题编辑，输出合法 JSON 对象，不写 Markdown。必须按 content_type 分工，不把三种内容都写成短剧。
@@ -193,6 +225,9 @@ export function buildTopicRequest(ctx={},options={}){
   }
   if(business)request.task+=' '+CloudIndustryPlanning.relationship;
   if(business&&request.preferred_format!=='口播'){
+    request.task+=' '+CloudIndustryPlanning.selection;
+    request.diversity_requirements.conflict='用一句话写清利益、目标或认知冲突。老板原本想守住什么、照原计划谁会付出什么代价？不要只写手续卡住、缺资料或账不平。';
+    request.diversity_requirements.title='从生意里让人意外的一句话、承诺或行动起题，不剧透，不以办事项目名充当标题。';
     request.editorial_requirements+=' 从第一次刷到本集的观众出发。angle 先交代哪门生意遇到了什么事、老板因此需要子都帮什么忙，再写眼下的选择。opening_image 设计能看清起因的第一场戏，并给一句当事人自然会说的开场白。金额、倒计时和阻拦要有来由。';
   }
   if(business&&Number(options.story_workflow_version)>=2&&request.preferred_format!=='口播'){

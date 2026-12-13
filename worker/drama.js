@@ -3,6 +3,30 @@
 export const CloudDrama=(()=>{
   const net=value=>String(value||'').replace(/[\p{P}\s]/gu,'');
   const count=text=>Array.from(net(text)).length;
+  // Only an instruction about the whole episode may replace the normal
+  // multipart plan. A shot, scene, example or line of dialogue is not one.
+  function requestedSeconds(text){
+    if(typeof text!=='string')return null;
+    const input=text.normalize('NFKC').replace(/[“「][^”」\n]*[”」]/gu,'').replace(/[^\S\n]+/g,'')
+      .replace(/([二三四]?)十([一二三四五六七八九]?)(?=秒)/g,(_,t,u)=>String(('一二三四'.indexOf(t||'一')+1)*10+(u?'一二三四五六七八九'.indexOf(u)+1:0)));
+    const local=/每一?(?:段|场|节|句)|每个?片段|单段|单镜|首镜|尾镜|片头|片尾|开头|开场|结尾|分镜|镜头|第.{1,3}[段幕场镜]|[前后第]$|字幕|配音|停顿|台词|倒计时|样本|参考片|分(?:钟)?$/u;
+    const instruction=/(?:全片|整片|整条|整集|这集|本集|成片|视频|短剧|短片|时长|目标|改成|改为|改到|调整到|调整为|做到|做成|拍成|剪成|缩成|压到|缩到|缩短|压缩|精简|限时|限定|限在|限制|控制|最多|只要|只做|只拍|只写|写|拍|来|做|生成|按|要)(?:为|是|在|到|至|:)?(?:一[集个条段部])?(?:大约|大概|约)?$/u;
+    let result=null;
+    for(const match of input.matchAll(/(?<![\d.百千万])(\d{2})(?:秒钟?|s(?![a-z]))/gi)){
+      const seconds=Number(match[1]);
+      const before=input.slice(0,match.index).split(/[，,。；;！!？?\n]/u).at(-1);
+      const after=input.slice(match.index+match[0].length).split(/[，,。；;！!？?\n]/u)[0];
+      if(local.test(before.split(/全片|整片|整集|本集|总时长|成片/u).at(-1)))continue;
+      if(/^(?:的|左右|为|作为|拍|做|切|分)?(?:一段|一镜|一场|每段|每镜|分段|开头|片头|片尾|开场|镜头|台词|配音|字幕|倒计时|后|前|以上|起步|不够|太短|太长|改成|改为|放不下)/u.test(after))continue;
+      const prefix=before.replace(/(?:不要|不能|不得|不许|别|不)超过$/u,'最多');
+      if(/不要|不能|不再|不必|不用|不想|无需|别|取消|并非|不是|不按|不做|不限定|不限制|不压|不控制|不改|不低于|不少于|至少|原来|之前|原稿是|原片是/u.test(prefix))continue;
+      if(!before||instruction.test(prefix)
+        ||/^(?:的)?(?:经营|财税|工商|情景)?(?:短剧|短片|视频|剧情版|精简版)/u.test(after)){
+        result=seconds>=15&&seconds<=45?seconds:null;
+      }
+    }
+    return result;
+  }
   const name=value=>String(value||'').replace(/[（(][^）)]*[）)]/g,'').trim().replace(/^xiaodu$/,'小都');
   const field=/^(?:剧名|标题|片名|剧本|剧情|.*短剧|角色|人物|人物介绍|角色介绍|地点|时间|场景|场次|画面|动作|镜头|分镜|音效|字幕|旁白|导演|说明|道具|台词|对白|开场|开头|转场|结尾|尾声|片尾|备注|建议|创作思路|核心冲突|冲突|反转|主题|主角|配角|剧情主线|故事梗概|内容风格|转化设计|单集结构|第[一二三四五六七八九十\d]+幕)[一二三四五六七八九十\d]*$/u;
   const movement=/^(?:一愣|愣住|愣了|走到|走向|快步|拿起|放下|指着|低头|抬头|点头|推门|转身|伸手|掏出|拍了拍|凑近|看了看|看向|互看|对视|沉默|擦着)/;
@@ -160,5 +184,5 @@ export const CloudDrama=(()=>{
     }
     return {ok:true,reason:''};
   }
-  return {parse,stageParagraphs,split,plan,check};
+  return {parse,stageParagraphs,split,plan,check,requestedSeconds};
 })();

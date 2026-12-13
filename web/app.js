@@ -1954,7 +1954,8 @@ function dramaSummaryMarkup(plan=dramaPlan()){
   if(!plan)return '';
   const count=plan.parts.at(-1).last_line,ready=currentTimelineReady();
   const description=ready?'各段已排入同一条时间轴，可合成一条视频。':'视频按镜头生成并计费，完成后自动合成一条视频。';
-  const restored=state.project.script?.original_dialogue_restored?'<span class="drama-restored">打磨稿遗漏了情节，已保留原版对白。分镜由系统自动编排，请先确认画面。</span>':'';
+  const unchanged=state.project.script?.dialogue_unchanged?'<span class="drama-restored">对白沿用了初稿，这一轮只安排了表演和分镜。</span>':'';
+  const restored=state.project.script?.original_dialogue_restored?'<span class="drama-restored">打磨稿遗漏了情节，已保留原版对白。分镜由系统自动编排，请先确认画面。</span>':unchanged;
   return '<div class="drama-summary"><strong>全片约 '+dramaDuration()+' 秒 · '+plan.parts.length+' 段 · '+Number(count)+' 个镜头</strong><span>'+description+'</span>'+restored+'</div>';
 }
 function originalDramaReply(job){
@@ -2046,7 +2047,8 @@ function scriptRecoveryMarkup(job){
   const conflict=Boolean(jobRevisionConflict(job));
   const busy=state.jobActionBusy.has(job.id)||hasRunningProjectJob(job);
   const action=(choice,label)=>`<button type="button" class="btn small${choice==='shorten'?' primary':''}" data-action="script-recovery" data-script-action="${choice}" data-id="${esc(job.id)}" data-retry-count="${Number(job.retry_count||0)}" data-fork="${conflict}"${busy?' disabled':''}>${label}</button>`;
-  const message=`这稿共 ${esc(count)} 个净字，${esc(target)} 秒最多 ${esc(limit)} 个。${longer?'':'即使设为 45 秒也需要精简。'}${conflict?'原作品已更新，选择后将另存为新作品。':''}`;
+  const detail=info.estimated_seconds>target?`这稿逐句排进分镜约 ${esc(info.estimated_seconds)} 秒，超过你指定的 ${esc(target)} 秒。`:`这稿共 ${esc(count)} 个净字，${esc(target)} 秒最多 ${esc(limit)} 个。`;
+  const message=`${detail}${longer?'':'即使设为 45 秒也需要精简。'}${conflict?'原作品已更新，选择后将另存为新作品。':''}`;
   return `<div class="chat-recovery script-recovery"><p>${message}</p><div class="script-recovery-actions">${action('shorten','继续精简文案')}${longer?action('extend',`保留原文，延长至 ${esc(longer)} 秒`):''}${dramaRewriteButton(job)}</div></div>`;
 }
 function simpleTaskMarkup(job){
@@ -2231,6 +2233,14 @@ async function handleSimpleAction(action,button){
   }
   if(action==='actor-group'){state.serviceActors=id==='service';state.actorSearch='';renderActorsPage();return true;}
   if(action==='series-home'||action==='series-edit'||action==='series-next'){await openSeriesDialog(action.slice(7),id);return true;}
+  if(action==='business-rewrite'){
+    const id=state.project?.id;
+    if(!id||state.view!=='create'||!businessRevisionMarkup(dramaPlan())||pendingScriptSync()||activeProduction())throw new Error('作品正在更新，请保存完成后再试。');
+    if(state.chatDrafts[id]?.trim()||$('#simpleChatInput')?.value?.trim()||state.chatQuotes[id]?.length||state.chatReferences[id]?.length||state.chatTargets[id]&&state.chatTargets[id].type!=='script')
+      throw new Error('输入框中的草稿、引用或修改对象已保留，请先处理原内容。');
+    setChatTarget({type:'script'},'请重新打磨整集剧本，保留原人物和委托，修正没有依据的推断。交代老板为什么非得今天做决定，让他有一次合情合理的反问。小都当面用原始记录核实，用老板能复核的交付和他的具体选择收尾。没办完的事如实交代。给出完整新对白和后续分镜，先不生成视频。');
+    return true;
+  }
   if(action==='opening-rewrite'){
     const id=state.project?.id;
     if(!id||state.view!=='create'||!openingRevisionMarkup(dramaPlan())||pendingScriptSync()||activeProduction())throw new Error('请等作品保存完成后再修改。');
@@ -2535,11 +2545,18 @@ function sceneForScriptLine(line,index,lines){
   return null;
 }
 function creativeSceneMarkup(){const p=state.project,scenes=p.scenes||[],target=state.chatTargets[p.id],busy=activeProduction();if(!scenes.length)return `<div class="chat-result-empty">${icon('video')}<h3>画面会和文案一起准备</h3><p>有了内容之后，我会安排人物、动作和镜头。</p></div>`;return `<div class="creative-scene-heading"><p>想改哪一个镜头，选中后直接说。</p><span>${scenes.length} 个镜头</span></div><div class="creative-scene-grid">${scenes.map((s,i)=>{const media=sceneMedia(s),cast=(s.visible_actor_ids||s.direction?.visible_actor_ids||[s.actor_id]).map(id=>actor(id)).filter(Boolean),video=media?.kind==='video'||media?.mime?.startsWith('video/'),url=safeUrl(media?.url),title=String(actorDisplayName(state.actors.find(a=>a.id===s.actor_id))||s.title||`镜头 ${i+1}`).slice(0,42);return `<article class="creative-scene-card${target?.type==='scene'&&target.id===s.id?' selected':''}" data-creative-scene="${esc(s.id)}"><div class="creative-scene-preview">${url&&video?`<video controls playsinline preload="metadata" data-player-key="scene_${esc(s.id)}" src="${esc(url)}" aria-label="第 ${i+1} 个镜头预览"></video>`:url?`<img src="${esc(url)}" alt="第 ${i+1} 个镜头参考">`:`<div class="scene-cast-preview">${cast.slice(0,3).map(a=>`<img src="${esc(creativeActorPortrait(a))}" alt="${esc(a.name)}参考">`).join('')}</div>`}<span class="scene-card-number">${String(i+1).padStart(2,'0')}</span><span class="scene-card-time">${Number(s.duration||0).toFixed(1)}s</span>${!video?'<span class="scene-card-reference">人物参考 · 尚未生成画面</span>':''}</div><div class="creative-scene-copy"><div class="row spread wrap"><h3>${esc(title)}</h3>${cast.length>1?`<span class="scene-cast-names">同框 · ${cast.filter(a=>a.id!==s.actor_id).map(a=>esc(actorDisplayName(a))).join(' · ')}</span>`:''}${s.media_stale?'<span class="pill">待更新</span>':''}</div><p>${esc(s.text||s.direction?.action||'无台词镜头')}</p>${scenePerformanceMarkup(s)}${actingSceneButton(s)}<button class="btn small" data-action="creative-target" data-type="scene" data-id="${esc(s.id)}"${busy?' disabled':''}>${icon('edit')} 修改这个镜头</button></div></article>`;}).join('')}</div>`;}
+function businessRevisionMarkup(plan){
+  if(!plan||state.dirty)return '';
+  const findings=state.project?.workflow?.quality?.findings||[];
+  const issue=findings.find(f=>f.code==='CRAFT_BUSINESS_DEPENDENCY')||findings.find(f=>f.code==='CRAFT_HANDOFF');
+  if(!issue&&!state.project?.script?.dialogue_unchanged)return '';
+  return '<div class="notice warn"><strong>'+esc(issue?.message||'对白与初稿相同')+'</strong><p>'+esc(issue?.suggestion||'还想继续打磨，可以让老板追问一次，让小都当面查证并交付结果。')+'</p><button class="btn small" type="button" data-action="business-rewrite">填入改稿建议</button></div>';
+}
 function openingRevisionMarkup(plan){
   if(!plan||state.dirty||!state.project?.workflow?.quality?.findings?.some(f=>f.code==='CRAFT_OPENING_CONTEXT'))return '';
   return '<div class="notice warn"><strong>开场可能缺一句前因</strong><p>只听开头，能听懂老板遇到了什么事、来找谁帮什么忙吗？</p><button class="btn small" type="button" data-action="opening-rewrite">填入修改建议</button></div>';
 }
-function creativeScriptMarkup(body,title,plan=null){const lines=simpleScriptLines({script:{body}}),multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;return `${title?`<h3>${esc(title)}</h3>`:''}${dramaSummaryMarkup(plan)}${openingRevisionMarkup(plan)}<div class="chat-answer-copy">${lines.map((line,index)=>{const row=sceneForScriptLine(line,index,lines);return `${dramaStageMarkup(plan,row,index)}<div class="creative-copy-paragraph"><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker==='店主'&&row?.actor_id==='owner'&&/厂里|厂子|工厂|印刷厂|咱厂/.test(body)?'老板':line.speaker)}：</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;}).join('')}</div>`;}
+function creativeScriptMarkup(body,title,plan=null){const lines=simpleScriptLines({script:{body}}),multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;return `${title?`<h3>${esc(title)}</h3>`:''}${dramaSummaryMarkup(plan)}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy">${lines.map((line,index)=>{const row=sceneForScriptLine(line,index,lines);return `${dramaStageMarkup(plan,row,index)}<div class="creative-copy-paragraph"><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker==='店主'&&row?.actor_id==='owner'&&/厂里|厂子|工厂|印刷厂|咱厂/.test(body)?'老板':line.speaker)}：</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;}).join('')}</div>`;}
 function creativeVersionsMarkup(){const versions=(state.versions||[]).filter(v=>v.project_id===state.project?.id).slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,6);return `<div class="creative-version-list">${versions.length?versions.map(v=>`<div><span><strong>${esc(v.label||'已保存版本')}</strong><small>${fmtDate(v.created_at)}</small></span><button class="btn small" data-action="creative-restore" data-id="${esc(v.id)}" data-label="${esc(v.label||'这个版本')}">恢复这一版</button></div>`).join(''):'<p class="hint">每次修改后，会保留之前的版本。</p>'}</div>`;}
 // A read-only view over this exact draft, timeline and provider status.
 // Never estimate model charges from story beats or label a generated clip as reviewed.
@@ -2573,6 +2590,12 @@ function deskCard(plan){
   const source=marketVideoId(id)?'<a class="text-btn" target="_blank" rel="noopener noreferrer" href="https://www.douyin.com/video/'+id+'">'+(plan.selected_id?'已选原作':'推荐原作')+' ↗</a>':'';
   return '<section class="director-basis"><div><strong>'+esc(plan.mode_label)+' · '+esc(plan.pattern)+'</strong>'+source+'</div><p>'+esc(plan.reason)+'</p></section>';
 }
+function clientStoryMarkup(p){
+  if(!p?.script?.body||p.settings?.content_type!=='business_story'||!['短剧','漫剧','情景剧'].includes(p.format))return '';
+  const story=p.script.story_design||{};
+  const items=[['老板的委托',story.audience_situation],['他担心失去什么',story.stake],['原来怎么想',story.setup],['哪件事改变了判断',story.turn],['谁做了决定，办到了哪一步',story.payoff]].filter(([,s])=>typeof s==='string'&&s.trim());
+  return items.length?'<section><h3>这集为什么值得拍</h3><ol class="desk-cuts">'+items.map(([label,value])=>'<li><b>'+label+'</b><p>'+esc(value)+'</p></li>').join('')+'</ol></section>':'';
+}
 function directorDesk(p){
   const {shots,ready,direction,plan,findings,draft,stale}=deskSnapshot(p),active=activeProduction(),out=currentOutput();
   const issues=productionReviewCurrent()?.issues||[];
@@ -2596,6 +2619,7 @@ function directorDesk(p){
   const readyForVideo=draft&&!needProviders.length&&!needsScriptRewrite()&&!active&&!pendingScriptSync()&&shots.length&&!currentFinalMatches(p,out)&&!currentTimelineReady();
   return `<div class="director-desk">
     ${deskCard(plan)}
+    ${clientStoryMarkup(p)}
     <div class="desk-status">${summary.map(([k,v,button])=>'<div><b>'+k+'</b><span>'+esc(v)+'</span>'+button+'</div>').join('')}</div>
     ${active?.id?simpleTaskMarkup(active):''}
     ${!out&&!active&&draft&&needProviders.length&&!currentTimelineReady()?'<div class="desk-next"><span>先连接'+needProviders.map(k=>k==='tts'?'配音':'视频生成').join('和')+'服务。</span><button class="btn small" data-view="settings">模型设置</button></div>':''}

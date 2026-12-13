@@ -6,7 +6,7 @@ export const CloudMarket = (() => {
   const treatments={
     question:['现场追问','先让人听懂出了什么事，再追问哪一步出了岔子。让客户拿出当时的理由，小都核一处证据，老板据此作决定。只取压力感，把问责改成客户向子都求证。'],
     dignity:['误会揭开','把同一个行话的两种理解演出来。小都先复述客户真正要的结果，让观众笑误会，别拿老板的文化程度开玩笑。'],
-    prop:['道具回扣','以一件有价格或归属争议的实物开场。给老板一个合情合理的错误判断，让他亲手验证关键差别，结尾用同一件物品改变做法。'],
+    prop:['道具回扣','选一件老板平时真在用的东西，开场用它办事，碰到具体麻烦。小都对照原始记录，老板亲手复核。结尾他再用这件东西做出新的选择，解决眼前的事。只改标签、再晃一下道具都不算解决。别为道具硬编金额或权属争议。'],
     reconcile:['同笔生意两种数','先交代这笔生意是怎么做的、哪件事让老板来查账。每个数字出现时都让人明白它是哪笔钱，再比较为什么对不上。锁定同一笔业务，查清期间、单位或扣减差异，让客户自己复算一次，写出下一步。'],
     filing:['签字前的选择','从客户停笔的那一格起戏，用一份真实用途的订单或合同讲清两种选择的影响，没核实的登记结果不能演成已办好。'],
     partnership:['合伙人签字前','从一项老板准备答应的条件切入，拆开两人理解不同的词，小都核对委托范围内的材料，留下签字前能问清的一件事。'],
@@ -82,7 +82,7 @@ export const CloudMarket = (() => {
     single:'用原稿已有的动作或道具连接首尾，保留人物最后的反应。',
     series:'让已经确认的前情在表演上延续，不重演已发生的事，不另造伏笔。',
     leads:'拍清原稿中委托方怎样验收，没核实的进度或收益保持待定。不要添加推销台词。',
-    reference:'只打磨原场景的停顿与信息揭示，不把参考作品的情节移入原稿。'
+    reference:'从原场景里找能验证人物判断的细节，接顺追问与回应，不把参考作品的情节移入原稿。'
   };
   function summary(){
     const likes=house.map(r=>r.likes).sort((a,b)=>b-a),n=likes.length;
@@ -199,8 +199,9 @@ export const CloudMarket = (() => {
     const refs=references(options);
     if(!refs.length)return '';
     const mode=modeFor(options),route=routeFor(options.series_id);
-    if(options.original)return '市场样本只借结构。原稿优先，仅在允许修改处深化，不加人物、改题、改事实或压缩对白。保留原稿节奏、立场与结果。'+
-      modes[mode][0]+'。'+staging[mode]+'参考编号与研究信息不进对白。';
+    const privacy='参考样本的编号、来源和研究数据不进剧本、标题、简介或发布文案。';
+    if(options.original)return '市场样本只借结构。原稿优先，仅在允许修改处深化，不加人物、改题、改事实或擅自压缩对白。保留原稿节奏、立场与结果。'+
+      modes[mode][0]+'。'+staging[mode]+(selected(options.message)?.type==='prop'?'原稿中已有的道具应当真能派上用场，不能凭它断定业务结果。':'')+privacy;
     const intent=modes[mode][0]+'。'+modes[mode][1];
     const direct=selected(options.message);
     const preferred=topics.find(([pattern])=>pattern.test(options.message||''))?.[1];
@@ -214,7 +215,7 @@ export const CloudMarket = (() => {
     const focus=route?'保持本系列委托与既定前情。'+route[0]:'';
     return '市场样本只借结构。'+intent+focus+goal+supplement+(variants.length>1?'不同选题分别选一个合适角度，避免同一情节换行业。':'')+
       directions.join(' ')+
-      '第一轮对话让新观众听懂麻烦的来由和老板来找谁帮忙。金额和期限跟着事情出现。用同框建立关系，人物看到线索后再起反应，结尾回到起因。老板能带走什么、还有什么待核实，要演得出来。只在符合本次委托时采用，不照搬情节，不输出参考样本编号或数据，不复述同行结论或承诺效果。';
+      '第一轮对话让新观众听懂麻烦的来由和老板来找谁帮忙。金额和期限跟着事情出现。用同框建立关系，人物看到线索后再起反应，结尾回到起因。老板能带走什么、还有什么待核实，要演得出来。只在符合本次委托时采用。经历、冲突、对白和结局均须原创，不复述同行结论或承诺效果。'+privacy;
   }
   function catalog(){
     const series_picks=Object.fromEntries(Object.entries(routes).map(([id,route])=>[id,route.slice(1)]));

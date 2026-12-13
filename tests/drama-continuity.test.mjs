@@ -128,6 +128,7 @@ test('a complete creative reply survives legacy 30s options and is timed into co
   assert.equal(requests.length,3);
   const project=await read(),plan=project.script.drama_plan;
   assert.deepEqual(project.scenes.map(row=>[row.actor_id,row.text]),restaurant);
+  assert.equal(project.script.dialogue_unchanged,true);
   assert.ok(plan.duration_seconds>45&&plan.parts.length>=2);
   assert.deepEqual(project.scenes.map(s=>s.duration),plan.line_seconds);
   assert.equal(plan.parts.at(-1).last_line,restaurant.length);
