@@ -70,6 +70,16 @@ body .creative-workspace.is-welcome{
 .screenplay-exchange details[open] summary{border-top:1px solid var(--border-subtle);margin-top:10px}
 .screenplay-exchange .exchange-action,.screenplay-exchange aside p{color:var(--text-secondary);font-size:14px;margin:4px 0}
 .screenplay-exchange aside{margin:12px 0 4px;padding:10px 14px;background:var(--accent-soft);border-radius:7px;line-height:1.7}
+.screenplay-decision{padding:10px 0 16px;border-top:1px solid var(--border-subtle)}
+.screenplay-decision header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.screenplay-room .screenplay-decision h3{margin:0;line-height:1.6}
+.screenplay-decision button{min-height:40px;border:none;background:none;color:var(--accent);font-size:14px;padding:5px 9px;border-radius:8px}
+.screenplay-decision button:hover{background:var(--accent-soft)}
+.screenplay-decision p{font-size:16px;line-height:1.8;margin:4px 0 0}
+.screenplay-decision strong,.decision-open strong{color:var(--accent);margin-right:12px}
+.screenplay-decision .decision-action,.screenplay-decision .decision-gap{color:var(--text-secondary);font-size:14px}
+.decision-open{padding:12px 16px;border-radius:10px;background:var(--accent-soft);line-height:1.75}
+.screenplay-line:focus{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
 .screenplay-pages button{min-height:39px;border-radius:8px;padding:5px 10px;color:var(--text-secondary);background:transparent;border:0;font-size:14px}
 .screenplay-pages button:hover{background:var(--bg-hover)}
 .screenplay-pages button[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft);font-weight:600}

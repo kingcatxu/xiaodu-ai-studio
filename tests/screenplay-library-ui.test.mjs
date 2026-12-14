@@ -110,6 +110,68 @@ test('rehearsal skips the edge between scenes, solo reading and the opening or e
   assert.deepEqual(pairs,[]);
   assert.deepEqual(h.plain("screenplayExchanges([{speaker:'老板'},{speaker:'老板'}],0,2,[])"),[]);
 });
+test('the decision review cites saved authored lines, reconnects split reactions and jumps past active filters',async()=>{
+  const script={...plain(sample),hook:'开门前。',cta:'这周五再说。'};
+  script.body=script.body.replace('第十家还没验收，','第十家还没验收，\nxiaodu：');
+  script.scene_directions.splice(4,0,{actor_id:'xiaodu',interaction:'owner 挂了电话。'});
+  script.scene_directions.forEach((d,i)=>{d.line=i+1;});
+  script.writers_room.shot_lines=[1,2,3,4,4,5];
+  script.writers_room.decision={goal:1,obstacle:2,intervention:4,choice:5,open:'<回签>在谁手里？',secret:'HIDDEN_DRAFT'};
+  const h=open(script);
+  await h.start();
+  await h.filter('act',1);
+  await h.page('decision');
+  assert.equal(h.body.querySelectorAll('.screenplay-decision').length,4);
+  assert.match(h.body.textContent,/小都追问了什么/);
+  assert.match(h.body.textContent,/读第 2 句.*今天替我.*方总 将手机推过桌面/);
+  assert.match(h.body.textContent,/读第 5 句.*小都第十家还没验收，您让我拿什么催？.*方总 挂了电话/);
+  assert.match(h.body.textContent,/读第 6 句.*电话我自己打/);
+  assert.match(h.body.innerHTML,/待核实.*&lt;回签&gt;在谁手里/);
+  assert.doesNotMatch(h.body.textContent,/开门前|周五再说|你就说你刚接手/);
+  assert.doesNotMatch(h.footer.innerHTML,/screenplay-polish/);
+  await h.press(h.body.querySelector('[data-read-line="5"]'));
+  assert.equal(h.body.querySelector('.screenplay-room').dataset.page,'read');
+  assert.equal(h.body.querySelectorAll('.screenplay-line').length,7);
+  assert.equal(h.box.document.activeElement.dataset.line,'5');
+  assert.match(h.box.document.activeElement.textContent,/第十家还没验收，您让我拿什么催/);
+  await h.page('blind');
+  assert.doesNotMatch(h.body.textContent,/在谁手里|方总|挂了电话|待核实/);
+  for(const fmt of ['fountain','txt'])assert.doesNotMatch(h.run("screenplayFile(screenplayReading(state.project),'"+fmt+"').text"),/在谁手里|待核实|HIDDEN_/);
+  assert.equal(h.requests.length,0);
+  assert.deepEqual(h.plain('state.project.script'),script);
+});
+test('future work stays distinct from work already done',async()=>{
+  const script=plain(sample);
+  script.body=script.body.replace(lines[3][1],'明天我去找客户核实，今天先把疑问记下来。');
+  script.writers_room.decision={goal:1,obstacle:2,intervention:4,choice:5,open:''};
+  const h=open(script);
+  await h.start();
+  await h.page('decision');
+  assert.match(h.body.textContent,/小都打算下一步做什么/);
+});
+test('missing, malformed and non-speaking references never quote a guessed turn or the closing narration',async()=>{
+  const script={...plain(sample),cta:'owner：另外两家呢？'};
+  script.body=script.body.replace('owner：今天替我把这十家店的款都催了。','门口停了一辆车。');
+  script.writers_room.decision={goal:1,obstacle:null,intervention:'4',choice:6,open:''};
+  const h=open(script);
+  await h.start();
+  await h.page('decision');
+  assert.equal(h.body.querySelectorAll('.decision-gap').length,4);
+  assert.equal(h.body.querySelectorAll('[data-read-line]').length,0);
+  assert.doesNotMatch(h.body.textContent,/停了一辆车|验收|另外两家|待核实/);
+  assert.equal(h.requests.length,0);
+});
+test('old or manually edited scripts and stale shot maps have no decision tab',async()=>{
+  for(const variant of ['old','manual','stale']){
+    const script=plain(sample);
+    if(variant!=='old')script.writers_room.decision={goal:1,obstacle:2,intervention:4,choice:5,open:'HIDDEN_OPEN'};
+    if(variant==='manual')script.mode='manual';
+    if(variant==='stale')script.writers_room.shot_lines=[1,1,2,4,5];
+    const h=open(script);
+    await h.start();
+    assert.doesNotMatch(h.body.textContent,/委托复盘/);
+  }
+});
 test('the optional rewrite button prepares an editable whole-play request, never submits or replaces another draft',async()=>{
   const h=open();
   await h.start();

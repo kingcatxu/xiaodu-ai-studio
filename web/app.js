@@ -2166,7 +2166,39 @@ function screenplayReading(p){
   const rounds=[1,2].includes(review?.rounds)?review.rounds:0;
   const usage=review?screenplayUsage(list(script.generation?.attempts)):'';
   const exchanges=screenplayExchanges(rows,offset,count,list(review?.table_read));
-  return {title,rows,speakers,acts,changes,continuity,techniques,cast,rounds,usage,exchanges};
+  const decision=screenplayDecision(review,lines,rows,offset,count,merged);
+  return {title,rows,speakers,acts,changes,continuity,techniques,cast,rounds,usage,exchanges,decision};
+}
+// A reference points into the authored body. Never substitute the draft
+// synopsis, a guessed narrator, or a physical shot for a missing line.
+function screenplayDecision(review,lines,rows,offset,count,merged){
+  const d=review?.decision,map=review?.shot_lines;
+  if(!d||typeof d!=='object'||Array.isArray(d)||!count||offset<0)return null;
+  if(map!=null&&!merged&&(!Array.isArray(map)||map.length!==count||map.some((n,i)=>n!==i+1)))return null;
+  const checks=[
+    ['goal','老板想办什么','老板今天急着办的事说清了吗？'],
+    ['obstacle','哪句话扭转了局面','哪条新发现让原来的办法行不通了？'],
+    ['intervention','小都怎么处理','小都亲手替老板解决了哪一步？'],
+    ['choice','老板最后怎么选','老板为这个决定做了什么？']
+  ];
+  if(!checks.some(([key])=>Object.hasOwn(d,key)))return null;
+  const entries=checks.map(([key,label,question])=>{
+    const n=d[key],i=Number.isSafeInteger(n)&&n>=1&&n<=count?offset+n-1:-1;
+    const row=lines[i]?.speaker&&lines[i].text&&rows[i];
+    if(key==='intervention'&&row){
+      if(/(?:明天|明早|过几天|回头|稍后|下周|等.{1,8}再).{0,10}(?:我|去|问|办|找|算|查|帮|对)/u.test(row.text))label='小都打算下一步做什么';
+      else if(/[?？]$/.test(row.text))label='小都追问了什么';
+    }
+    return {label,question,row:row||null};
+  });
+  return {entries,open:publicDirection(d.open)};
+}
+function screenplayDecisionMarkup({entries,open}){
+  const items=entries.map(({label,row,question})=>'<section class="screenplay-decision"><header><h3>'+label+'</h3>'+
+    (row?'<button type="button" data-action="screenplay-view" data-id="read" data-read-line="'+row.number+'">读第 '+row.number+' 句</button>':'')+'</header>'+
+    (row?'<p><strong>'+esc(row.speaker)+'</strong>'+esc(row.text)+'</p>'+(row.action?'<p class="decision-action">'+esc(row.action)+'</p>':''):
+      '<p class="decision-gap">没找到对应台词。'+question+'</p>')+'</section>').join('');
+  return items+(open?'<aside class="decision-open"><strong>待核实</strong>'+esc(open)+'</aside>':'');
 }
 // Hold back the response and the stage directions until the reader reveals
 // them. Use only visible current lines. Hooks, CTAs and scene resets stay out.
@@ -2236,6 +2268,7 @@ function screenplayNotes({cast,rounds,continuity,techniques,usage}){
 function screenplayPages(book){
   return [['read','读剧本'],['blind','遮名试读'],
     ...(book.exchanges?.length?[['exchange','对手戏']]:[]),
+    ...(book.decision?[['decision','委托复盘']]:[]),
     ...(book.changes.length?[['changes','改稿对照']]:[]),
     ...(book.rounds||book.continuity.length||book.techniques.length||book.usage?[['notes','本集手记']]:[])];
 }
@@ -2249,6 +2282,7 @@ function screenplayMarkup(book,page,act,role){
   let content='';
   if(page==='notes')content=screenplayNotes(book);
   if(page==='exchange')content=screenplayExchangeMarkup(book.exchanges);
+  if(page==='decision')content=screenplayDecisionMarkup(book.decision);
   if(page==='changes')content=book.changes.map(c=>'<section class="screenplay-change"><h3>第 '+c.number+' 句　'+esc(c.speaker)+'</h3>'+
     '<div><p><b>初稿</b>'+esc(c.before)+'</p><p><b>定稿</b>'+esc(c.after)+'</p></div></section>').join('');
   if(reading){
@@ -2258,7 +2292,7 @@ function screenplayMarkup(book,page,act,role){
       if(book.acts.length>1&&row.act!==previousAct)content+='<h3 class="screenplay-act">第 '+row.act+' 幕 · '+esc(book.acts[row.act-1])+'</h3>';
       previousAct=row.act;
       const cue=blind?'':(row.speaker?'<b>'+esc(row.speaker)+'</b>':'')+(row.action?'<em>（'+esc(row.action)+'）</em>':'');
-      content+='<div class="screenplay-line"><span>'+String(row.number).padStart(2,'0')+'</span><div>'+cue+'<p>'+esc(row.text)+'</p></div></div>';
+      content+='<div class="screenplay-line" data-line="'+row.number+'"><span>'+String(row.number).padStart(2,'0')+'</span><div>'+cue+'<p>'+esc(row.text)+'</p></div></div>';
     }
     if(!content)content='<p class="screenplay-empty">这一幕没有该角色的台词，可以切换到全剧阅读。</p>';
   }
@@ -2304,7 +2338,8 @@ function readScreenplay(action,button){
     const value=Number(button?.dataset.readFilter===key?button.value:room?.dataset[key]);
     return !open&&Number.isInteger(value)&&value>0&&value<=max?value:0;
   };
-  const html=screenplayMarkup(book,page,filter('act',book.acts.length),page==='read'?filter('role',book.speakers.length):0);
+  const jump=page==='read'&&room?.dataset.page==='decision'&&Number(button?.dataset.readLine);
+  const html=screenplayMarkup(book,page,jump?0:filter('act',book.acts.length),page==='read'&&!jump?filter('role',book.speakers.length):0);
   const rewrite=page==='exchange'&&state.view==='create'&&p.script.mode!=='manual'&&
     !pendingScriptSync()&&!activeProduction()&&!state.browserExport;
   const footer='<div class="screenplay-files">'+(rewrite?'<button type="button" class="btn small primary" data-action="screenplay-polish">拟整集精修要求</button>':'')+
@@ -2321,6 +2356,14 @@ function readScreenplay(action,button){
   }
   const panel=body.querySelector('.screenplay-room');
   panel.dataset.project=p.id;panel.dataset.revision=String(p.revision);
+  if(jump){
+    const line=panel.querySelector('.screenplay-line[data-line="'+jump+'"]');
+    if(line){
+      line.tabIndex=-1;
+      line.focus({preventScroll:true});
+      body.scrollTop=Math.max(0,line.getBoundingClientRect().top-panel.querySelector('.screenplay-bar').getBoundingClientRect().bottom-12);
+    }
+  }
 }
 function reviewedMaterial(p){
   const s=p?.script;

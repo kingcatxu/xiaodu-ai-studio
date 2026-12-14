@@ -92,6 +92,22 @@ async function fixture(t,override=()=>{},options={}){
   };
   return {p,env,post,job,calls,advance,finish};
 }
+test('the existing director call indexes edited dialogue without publishing the stage notes',async t=>{
+  const {finish,calls}=await fixture(t,(kind,payload)=>{
+    if(kind==='writer_draft')return {...draft,pivot:'NOT_FOR_ACTORS'};
+    assert.doesNotMatch(JSON.stringify(payload),/NOT_FOR_ACTORS/);
+    if(kind==='writer_stage'){
+      assert.ok(payload.output_schema.required.includes('decision'));
+      return {...response(kind),decision:{goal:'药房的六万',obstacle:'原话怎么说的',intervention:'签过的九家',choice:'电话我打',open:'none',extra:'NOT_FOR_VIEWERS'}};
+    }
+  });
+  const saved=await finish();
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
+  assert.deepEqual(saved.script.writers_room.decision,{goal:1,obstacle:4,intervention:6,choice:7,open:''});
+  assert.doesNotMatch(JSON.stringify(saved),/NOT_FOR_VIEWERS|NOT_FOR_ACTORS/);
+  assert.equal(saved.script.body,body.replace(lines[3],alternative));
+  assert.equal(saved.script.summary,response('writer_stage').summary);
+});
 test('real job boundaries isolate both readers, bind the approved words and preserve performed shots',async t=>{
   const {p,env,calls,advance,finish}=await fixture(t);
   const other=CloudDB.createProject('旧集','短剧');
