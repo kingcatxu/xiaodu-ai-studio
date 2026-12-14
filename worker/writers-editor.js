@@ -136,5 +136,5 @@ export const CloudWritersEditor=(()=>{
     const warnings=typeof raw.note==='string'&&Object.hasOwn(concerns,raw.note)?[concerns[raw.note]]:[];
     return {lines,count,note:count?'围读后调整了 '+count+' 句对白。':'围读后保留原有对白。',warnings};
   }
-  return {request,apply};
+  return {request,apply,quantities};
 })();

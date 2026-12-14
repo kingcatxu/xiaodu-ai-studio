@@ -3,6 +3,20 @@ import assert from 'node:assert/strict';
 import {CloudWritersDirector as director} from '../worker/writers-director.js';
 import {CloudWritersRoom as room} from '../worker/writers-room.js';
 
+test('numeric rehearsal only reveals the current speaker’s cue and heard lines',()=>{
+  const input={lines:[{speaker:'owner',text:'小都，商场的账你帮我核过吗？'},
+    {speaker:'xiaodu',text:'有六个灯箱没结，我要问下现场。'},
+    {speaker:'owner',text:'八千元我认了，换下家店的活。'}],
+    cast:[{id:'owner'},{id:'xiaodu'}]};
+  const roles=input.cast.map(({id})=>({actor_id:id,present:[{from:1,through:3}]}));
+  const cue=(id,line)=>director.rehearsal(input,roles,id,{line,index:0}).request.payload;
+  assert.equal(cue('owner',1).own_cue,undefined);
+  const second=cue('xiaodu',2);
+  assert.equal(second.own_cue,input.lines[1].text);
+  assert.doesNotMatch(JSON.stringify(second),/八千元|下家店/);
+  assert.equal(cue('owner',3).own_cue,input.lines[2].text);
+});
+
 const actors=[{id:'owner',name:'老丁',role:'机加工厂老板'},{id:'xiaodu',name:'小都',role:'外部经办人'}];
 const raw={
   title:'谁在替谁催款',commission:'核对两家经销商的往来',service:'找到签收底联',turn:'老板亲自回电话',
