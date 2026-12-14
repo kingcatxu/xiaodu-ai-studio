@@ -1050,7 +1050,8 @@ export const CloudJobs = (() => {
     };
     try{
       let raw=choice?clone(choice.input):room?await CloudWritersRoom.run({
-        base:{...requestPayload,market_direction:marketDirection},ctx,client:duel,requirements,ask,
+        base:{...requestPayload,market_direction:marketDirection,
+          initial_handoff:!!(project._drama_request&&options.source_creative_job_id&&!project.script?.body&&!originalDrama)},ctx,client:duel,requirements,ask,
         allowRetake:!!savedResponses.writer_retake_first||(!savedResponses.writer_edit&&!savedResponses.writer_stage&&
           (!savedResponses.writer_draft||Array.isArray(savedResponses.writer_draft._method_ids))),
         parse:body=>dialogueLines({body:scriptDialogueText(body)},policy.candidates,{allowedIds:policy.actor_ids,format,status:502})

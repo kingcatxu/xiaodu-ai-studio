@@ -230,7 +230,8 @@ export const CloudWritersRoom=(()=>{
   async function run({base,ctx,client,requirements,ask,parse,allowRetake=true}){
     const scope=scopeOf(requirements),opening=draft(base,ctx,client);
     opening.payload.scene_direction=CloudSceneReview.brief(requirements);
-    CloudBusinessDecision.plan(opening,client);
+    const mode=CloudBusinessDecision.plan(opening,client,base.initial_handoff===true);
+    if(mode)opening.payload.task+=' '+CloudSceneReview.clockDirection;
     if(scope.limit){
       const {lo,hi}=scope.limit;
       opening.payload.output_schema.properties.body={type:'array',minItems:lo,maxItems:hi,items:field(280,'演员ID：一句完整发言。只含这一人的对白，不写动作、行号或换行。')};
@@ -265,6 +266,7 @@ export const CloudWritersRoom=(()=>{
       !base.series_context?.series&&!base.conversation_context?.length&&!edit.payload.lines.some(row=>row.locked)&&
       !/保留|保住.{0,6}(?:台词|原文|原稿)|沿用|别动|别改|不改|不动|按原稿|照原文|锁定|照着写|逐字|原封|原话|第.{1,4}[句行]|(?:不|别|不要|禁止)(?:重写|删)/.test(requirements));
     if(rebuild)edit=CloudSceneReview.revision(input,scope,edit);
+    CloudBusinessDecision.review(edit,mode);
     const locked=edit.payload.lines.filter(row=>row.locked).map(row=>row.line);
     const read=CloudDialogueCraft.notes(lines,locked);
     if(locked.length<lines.length){
@@ -313,6 +315,7 @@ export const CloudWritersRoom=(()=>{
       warnings.push((diagnostic.reason||'重排稿未通过原委托、角色、数字或时长核对。')+'已保留完整初稿。');
     }
     warnings.unshift(...scope.check(edited.lines),...CloudSceneReview.extraDetails(requirements,edited.lines,original));
+    if(mode)warnings.unshift(...CloudSceneReview.deadlines(requirements,raw.title,edited.lines));
     const stage=await ask('writer_stage',staging(base,input,edited.lines,raw.roles||[]));
     if(!stage)return null;
     const report=CloudWritersDirector.report(input,edited,session,CloudStoryCraft.dualEnding(base.series_context?.series));

@@ -17,8 +17,23 @@ export const CloudSceneReview=(()=>{
   // Only flag concrete business quantities. "第二个问题", "两家人" and
   // similar storytelling expressions do not count as transaction evidence.
   function measures(t){
+
     const units=/([\d〇零一二两三四五六七八九十百千万亿]+(?:[.点]\d+)?)(万元|元|块钱|万块|吨|公斤|千克|斤|米|平方|套|片|根|盒|箱|台|瓶|辆|柜|件商品|扎|包货|份订单|单货|%|天后|分钟|小时)(?!钱款)/gu;
     return [...String(t).normalize('NFKC').replace(/\s/g,'').matchAll(units)].map(m=>m[0]);
+  }
+  const clockDirection='时间只能按委托的精度说。给了哪天就用哪天，没给具体钟点就不要杜撰几点、倒计时或截止通知。紧张来自老板眼前正在做的决定。';
+  function deadlines(request,title,lines){
+    if(!closed(request)&&!/(?:只用|仅用|只能用|只按|仅根据).{0,7}(?:条件|信息|题面)/u.test(request))return [];
+    const clocks=t=>[...String(t||'').normalize('NFKC').replace(/\s+/g,'').matchAll(/(?<![\d一二两三四五六七八九十])(?:(?:[01]?\d|2[0-3]):[0-5]\d|(?:[01]?\d|2[0-3]|[一二两三四五六七八九十]{1,3})(?:点钟?|时)(?!候|间|长|代|小|机)(?:半|[0-5]?\d分|[一二三四五六七八九十]{1,3}分)?)(?![\d一二三四五六七八九零]|元|块|折|%|多钱)/gu)].map(m=>m[0]);
+    const known=new Set(clocks(request));
+    const warnings=new Map();
+    for(const [i,row] of [{text:title},...lines].entries()){
+      const claim=row.text||'';
+      if(!/今晚|今早|凌晨|早上|上午|下午|傍晚|晚上|截止|之前|以后|前得|准时|到期|关门|就得|就要|开场|封账|关单|最后|倒计时/u.test(claim))continue;
+      for(const c of clocks(claim))if(!known.has(c)&&!warnings.has(c))
+        warnings.set(c,(i?'第'+i+'句':'标题')+'提到“'+c+'”，委托里没有相同写法，请核对具体时间。');
+    }
+    return [...warnings.values()].slice(0,3);
   }
   function extraDetails(request,lines,original=''){
     if(!closed(request))return [];
@@ -135,7 +150,16 @@ export const CloudSceneReview=(()=>{
     const money=t=>t.replace(/块钱|(?<=万)块/gu,'元').replace(/万元/gu,'万')
       .replace(/(实收|应收|实付|应付|余额|扣款|运费|手续费)零(?=$|[，。！？；、,”」])/gu,
         (word,key)=>zeroLabels.has(key)?word+'元':word);
-    const values=t=>quantities(money(t)).split('|').filter(x=>x&&!/^(?:一|两)(?:份|张|件|笔|单|家)$/.test(x));
+    const sourceText=source(input.requirements);
+    // Reading a document aloud can include a count of its characters. Only
+    // strip a correct count of an attested quote, leaving the quote intact.
+    const countWords=t=>t.replace(/([“「"](\p{Script=Han}{2,12})[”」"])([二两三四五六七八九十\d]{1,2})个字/gu,
+      (whole,quoted,words,count)=>{
+        const size=[...words].length;
+        const number=['二','三','四','五','六','七','八','九','十','十一','十二'][size-2];
+        return sourceText.includes(words)&&(count.replace('两','二')===number||count===String(size))?quoted:whole;
+      });
+    const values=t=>quantities(money(countWords(t))).split('|').filter(x=>x&&!/^(?:一|两)(?:份|张|件|笔|单|家)$/.test(x));
     const allowed=new Set(values(known));
     const body=lines.map(r=>r.text).join('\n');
     // Do not silently drop explicit transaction amounts in the commission.
@@ -161,8 +185,14 @@ export const CloudSceneReview=(()=>{
     const outcomes=/(?:已(?:经)?(?:审批通过|办结|到账|结清|付款|确认|同意|签|盖章)|(?:客户|对方|他|她|老板).{0,6}(?:签字|签收|批准|同意|盖章)了|付清了|到账了|办妥了)/u;
     const assertions=t=>(t.match(/[^，。！？；,;!?\n]+[？?]?/gu)||[]).filter(c=>
       outcomes.test(c)&&!/(?:不|没|未|等到|等对方|要是|如果|哪能|能否|是否|可能|还要|吗|[？?])/.test(c));
+    // Reading exact wording already printed on a cited form is distinct from
+    // claiming payment. Leave all surrounding clauses and new quotes intact.
+    const printed=new Set([...sourceText.matchAll(/(?:印着|印的是|写着|载明|原文是|写的是)[：:]?[“「"]([^”」"\n]{2,52})[”」"]/gu)].map(m=>m[1]));
+    const spoken=revised.replace(/(?:印着|印的是|写着|写的是|原文是|念的是)[：:]?[“「"]([^”」"\n]{2,52})[”」"]/gu,
+      (whole,quote)=>printed.has(quote)?'原文':whole);
+    if(deadlines(input.requirements,title,lines).length)return reject('重排稿出现原委托无法确认的具体时刻。');
     const established=assertions(known);
-    for(const clause of assertions(revised)){
+    for(const clause of assertions(spoken)){
       if(!established.includes(clause))return reject('重排稿有未能从已知材料核实的办理结果。');
     }
     // Overlap cannot prove accuracy. It can reject disconnected substitutions
@@ -175,5 +205,5 @@ export const CloudSceneReview=(()=>{
     if(kept.size<Math.min(5,Math.ceil(existing.size*.15))||body.length<old.length*.5)return reject('重排稿偏离原有故事或删减了过多戏份。');
     return true;
   }
-  return {brief,locate,revision,snapshot,verify,extraDetails,closed};
+  return {brief,locate,revision,snapshot,verify,extraDetails,closed,clockDirection,deadlines};
 })();

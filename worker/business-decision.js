@@ -24,17 +24,45 @@ export const CloudBusinessDecision=(()=>{
       /(?:比一比|对比|比较|测算|算一算|算算|算清|算出|核算|帮.{0,6}算).{0,18}(?:划算|合算|赚不赚|盈亏|成本|毛利|利润|差额|保本|能不能赚|值不值得接|能不能省|亏不亏|会不会亏)/u.test(text)||
       /(?:哪[种个项边家]|怎么做|怎么选|到底|是否|这[单笔]|这么做).{0,12}(?:更划算|更合算|划不划算|合不合算|能不能保本|有没有利润|赚还是亏|亏还是赚|赚不赚钱)/u.test(text);
   }
-  function plan(opening,client){
+  function plan(opening,client,initialHandoff=false){
     const p=opening.payload;
-    if(!client||p.original_script||p.original_drama_text||p.revision_note||p.series_context?.series||
-       p.series_context?.previous?.length||p.rehearsal||!economic(p))return;
+    if(!client||p.original_script||p.original_drama_text||p.revision_note&&!initialHandoff||p.series_context?.series||
+       p.series_context?.previous?.length||p.rehearsal)return;
+    const compare=economic(p);
+    const subject=[p.user_message,p.topic?.title,p.production_brief].filter(v=>typeof v==='string').join('\n');
+    const relationship=/老朋友|情分|人情|交情|答应过|面子|伤感情|老客户|老熟人|说不出口|怕.{0,9}得罪|(?:当年|当初|最难).{0,12}(?:给过|帮过|救过)|多年.{0,5}(?:朋友|合作|搭档)/u.test(subject)&&
+      !/(?:不谈|别讲|不要|不写|不涉及|不演).{0,4}(?:交情|人情|老客|面子)/u.test(subject);
+    if(!compare&&!relationship)return;
     const schema=p.output_schema,props=schema.properties;
     const {assistant_note,commission,facts,...rest}=props;
     const pivot={type:'string',maxLength:130,description:'给导演的一句情境说明。老板原本要保住什么？哪个事实让他那招恰好坏了自己的事？凭现有材料还不能下结论，就指出会使决定反过来的那个条件。'};
-    schema.properties={assistant_note,commission,facts,pivot,...rest};
+    const exchange_test={type:'string',maxLength:128,description:compare?
+      '试两句能演的对白。老板拿来炫耀的事，为什么让他先笑不出来了？不复读算式。':
+      '给演员的两句试戏。小都替老板拟好一句能发给当事人的话，老板把其中一个词改成他自己的说法。不替收件人答话。'};
+    // Plan only. No invented headings or empty required fields reach the model.
+    const ordered={assistant_note,commission,facts,...(compare?{pivot}:{})};
+    for(const [key,value] of Object.entries(rest)){
+      if(key==='body')ordered.exchange_test=exchange_test;
+      ordered[key]=value;
+    }
+    schema.properties=ordered;
     schema.required=Object.keys(schema.properties);
     p.output_order=[...schema.required];
-    p.task+='\n这场戏先按老板的办法往下演半步，试到他最得意的理由碰上例外。算生意只比换了做法真正会变的那部分，分清总数和差额、账面和手头。顾人情就听清他向谁许过什么，哪句话今天最难说。只演这笔生意用得上的一处。让小都帮他做成最棘手的那一步，老板自己收回开头的话或换个做法。答案未知也能先做一件具体的事。别把这段要求说出口。';
+    p.task+='\n'+(compare?
+      '让老板拿他的算法跟小都较真，让观众有一刻也觉得他对。只比换了做法真正会变的部分。只用一种最顺耳的算法，给观众一个能当场验算的细节，最扎心的结果留给老板自己发现。让他决定肯不肯付这个代价。':
+      '老板宁肯自己吃什么亏也要守住这段关系？把那段经历变成两人此刻一个习惯动作或一句实话。让小都把不伤人的办法当面办到手，给老板一句敢直接对老熟人说出口的话。对方一句也不回甚至拒绝，老板的选择还得站得住。谁扛着没办完的事，要看得见。')+
+      ' 首场交代谁为什么来找谁。人物可以抢话、逞强、听到半句突然反应过来。对方听懂就停，别替观众总结。别把试戏标签、用户要求或创作术语念出来。';
+    return compare?'comparison':'relationship';
+  }
+  // Keep the same dramatic brief through the editor's pass. The editor never
+  // gets the discarded scratch dialogue and must use the actual commission.
+  function review(edit,mode){
+    if(!mode)return;
+    const priority=mode==='comparison'?
+      '把核算演成对手戏。老板先拿最风光的数字问小都要一个好消息，等他亲手算出相反结果，小都就别再教他算一遍。结尾的决定必须容得下未知条件。':
+      '试着删掉小都。如果老板还得自己想办法、自己措辞、自己查证，这稿要修。请把她当场拟给对方的话或亲手核好的内容直接演出来，老板接过来改成自己的口气再作决定。只用原材料，不增造文件或安排第三人回应。把老交情演进这一步，别只在首尾提一遍。';
+    edit.payload.task+=' '+priority+' 先看人物为什么在这一刻来找子都。提防把错误主张写成事实。保留委托里的时间精度，标题也不能杜撰截止时刻。';
+    if(edit.payload.rebuild)edit.payload.output_schema.properties.service.description=priority;
   }
   function eligible(input){
     return input.cast?.length===2&&input.cast.some(a=>a.id==='xiaodu')&&input.cast.some(a=>CloudClientDuel.clients.includes(a.id));
@@ -117,5 +145,5 @@ export const CloudBusinessDecision=(()=>{
       return {line:i+1,question:'对方回话就能办，还是得明确答应？如果他不接，眼下的事由谁担？'};
     }
   }
-  return {plan,direct,snapshot,index,pendingEntry,pendingReply};
+  return {plan,review,direct,snapshot,index,pendingEntry,pendingReply};
 })();
