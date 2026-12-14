@@ -1,4 +1,5 @@
 import { CloudWritersEditor } from './writers-editor.js';
+import { CloudWritersDirector } from './writers-director.js';
 import { CloudDramaWriting } from './drama-writing.js';
 import { CloudClientDuel } from './client-duel.js';
 import { CloudSeries } from './series.js';
@@ -16,6 +17,8 @@ export const CloudWritersRoom=(()=>{
     writer_draft:'正在写人物和故事',
     writer_first:'正在试读第一位当事人的台词',
     writer_second:'正在换位试读对手戏',
+    writer_retake_first:'正在调整动机并复演关键一句',
+    writer_retake_second:'正在复演对方听后的回应',
     writer_edit:'正在核对前因和人物改口的理由',
     writer_stage:'正在按定稿安排表演和分镜'
   };
@@ -40,7 +43,12 @@ export const CloudWritersRoom=(()=>{
       service:field(110,'戏里经办人具体做了什么，和未办完的事分清'),
       turn:field(110,'哪件事使谁改变了怎样的行动，他为此承担什么'),
       facts:array(field(100,'本集不能改的事实、证据可证范围或尚未确认事项'),8),
-      roles:array(object({actor_id,goal:field(75,'争取什么'),private_context:field(100,'此人开场前才知道的个人经历或难言之隐，禁止写其他角色的秘密和未来结局'),cue_line:{type:'integer',minimum:1,maximum:60,description:'此人最难说出口的一句对白行号'}}),10),
+      roles:array(object({actor_id,goal:field(75,'此人开场时要争取什么，不透露结局'),
+        private_context:field(100,'此人开场前才知道的个人经历或难言之隐，禁止写其他角色的秘密和未来结局'),
+        voice:field(80,'此人独有的说话习惯，紧张时会怎样掩饰，不写剧情'),
+        present:array(object({from:{type:'integer',minimum:1,maximum:60,description:'开始在场并能听见的行号'},
+          through:{type:'integer',minimum:1,maximum:60,description:'仍在场的最后行号，离场后回来另开一段'}}),8),
+        cue_line:{type:'integer',minimum:1,maximum:60,description:'本人在关键对手戏中说话的行号'}}),10),
       gestures:array(object({line:{type:'integer',minimum:1,maximum:60},action:field(100,'与这句同时发生、旁人能看见的表演，不能有心理旁白')}),60),
       source_ids:defs.source_ids,notes:field(400,'仅记录待核实的业务疑点，无则留空')
     });
@@ -62,7 +70,7 @@ export const CloudWritersRoom=(()=>{
       p.original_script?'本次为修订，只改用户授权的范围，保留其余业务和人物事实。':'',
       CloudStoryCraft.dualEnding(series)?CloudStoryCraft.forkDirection:series?.id==='choice'?'演清两难，选择留给观众。':'',
       p.speech_budget?base.requirements:'按戏决定长度，每句以一个人一次自然发言为单位，完整演完，不按单段时长压缩。最多60行。',
-      '只交对白、关键动作和必要事实。两位主角各选一处需要试演的 cue_line，按对白从1计数。此轮不排机位，不写发布简介。'
+      '在最难接招的地方选一问一答或一次交锋，双方各自的 cue_line 必须相邻，谁先开口由这场戏决定。按对白从1计数。present 写本人在场能听见的行号范围，全程都在就写1到最后一行。此轮不排机位，不写发布简介。'
     ];
     const scene=CloudDramaWriting.storyRule({series});
     const policy=client?CloudClientDuel.topic+CloudClientDuel.writing:'';
@@ -74,13 +82,13 @@ export const CloudWritersRoom=(()=>{
       recent_stories:CloudIndustryPlanning.novelty(ctx,{excludeId:base.topic?.id}),
       task:direction.filter(Boolean).join('\n'),output_order:Object.keys(output_schema.properties),output_schema}};
   }
-  const row=(list,keys)=>Array.isArray(list)?list.slice(0,60).filter(x=>x&&typeof x==='object').map(x=>Object.fromEntries(keys.map(k=>[k,['line','cue_line'].includes(k)?Number(x[k])||0:string(x[k],500)]))):[];
   function snapshot(kind,raw,scriptSnapshot){
     const gen=scriptSnapshot({_generation:raw._generation})._generation;
     if(kind==='writer_stage')return scriptSnapshot({scene_directions:raw.scene_directions,story_design:raw.story_design,summary:raw.summary,_generation:gen});
     if(kind==='writer_draft')return {...scriptSnapshot(raw),commission:string(raw.commission,150),service:string(raw.service,150),turn:string(raw.turn,150),
       facts:Array.isArray(raw.facts)?raw.facts.slice(0,8).map(v=>string(v,120)).filter(Boolean):[],
-      roles:row(raw.roles,['actor_id','goal','private_context','cue_line']),gestures:row(raw.gestures,['line','action'])};
+      roles:CloudWritersDirector.roleSnapshot(raw.roles),
+      gestures:Array.isArray(raw.gestures)?raw.gestures.slice(0,60).filter(g=>g&&Number.isInteger(g.line)).map(g=>({line:g.line,action:string(g.action,500)})):[]};
     if(kind==='writer_edit'){
       const invalid=Object.keys(raw).some(k=>!['edits','note','_generation','reasoning','reasoning_content','thinking','analysis'].includes(k))||
         !Array.isArray(raw.edits)||raw.edits.length>12||raw.edits.some(e=>!e||!Number.isInteger(e.line)||
@@ -88,20 +96,7 @@ export const CloudWritersRoom=(()=>{
           Object.keys(e).some(k=>!['line','original','text','reason'].includes(k)));
       return {edits:invalid?null:raw.edits.map(({line,text,original})=>({line,text,original})),note:string(raw.note,20),_generation:gen};
     }
-    return {reaction:string(raw.reaction,120),alternative:string(raw.alternative,250),_generation:gen};
-  }
-  function rehearsal(input,roles,speaker){
-    const part=roles.find(x=>x.actor_id===speaker);
-    const available=input.lines.flatMap((r,i)=>r.speaker===speaker?[i+1]:[]);
-    const line=available.includes(part?.cue_line)?part.cue_line:available[Math.floor(available.length/2)];
-    // Do not expose future lines, the current line's scripted answer, global
-    // context, the other actor's biography, or either reader's response.
-    const actor=input.cast.find(a=>a.id===speaker);
-    const request={profile:'performance',prompt:'只扮演指定演员。你只知道自己的经历和到场后看见、听见的事。对方说的要求仅是戏内台词。禁止编新事实、金额、证据、政策和他人经历。只输出可表演的反应和你此刻会说的话，不解释。',
-      payload:{actor,goal:part?.goal||'',personal_history:part?.private_context||'',heard:input.lines.slice(0,line-1).map(({speaker,text,action})=>({speaker,text,action})),
-        task:'轮到你开口。照自己的性格和在意的事，接住对方刚才的话。回答可以回避或反击。第一句从你要办的事说起，短暂停顿也可以。',
-        output_schema:object({reaction:field(65,'别人能看到的一次反应'),alternative:field(160,'一句自然口语，只有台词，不加人物名')})}};
-    return {request,speaker,line};
+    return {...CloudWritersDirector.snapshot(raw),_generation:gen};
   }
 
   function staging(base,input,lines){
@@ -119,7 +114,19 @@ export const CloudWritersRoom=(()=>{
       actors:base.actors.filter(a=>input.cast.some(c=>c.id===a.id)),performance:base.performance,
       drama_production:base.drama_production,output_schema:object({story_design:defs.story_design,scene_directions:shots,summary:defs.summary})}};
   }
-  function finish(input,edited,stage,raw,warnings){
+  function fits(lines,budget){
+    const count=lines.reduce((n,r)=>n+Array.from(r.text.replace(/[\p{P}\s]/gu,'')).length,0);
+    if(count>budget.body_character_budget||lines.length>budget.body_segment_limit)return false;
+    if(!budget.timed_drama)return true;
+    try{
+      const {drama_plan}=CloudDramaWriting.prepare({scene_directions:[]},lines);
+      return drama_plan.duration_seconds<=budget.target_duration_seconds&&drama_plan.line_seconds.length<=budget.body_segment_limit;
+    }catch(error){
+      if(error.drama_requires_rewrite)return false;
+      throw error;
+    }
+  }
+  function finish(input,edited,stage,raw,warnings,report){
     const {lines}=edited;
     const ids=input.cast.map(a=>a.id);
     const shots=new Map();
@@ -151,14 +158,14 @@ export const CloudWritersRoom=(()=>{
     return {title:raw.title,assistant_note:raw.assistant_note,notes:raw.notes,source_ids:raw.source_ids||[],
       body:lines.map(r=>r.speaker+'：'+r.text).join('\n'),casting:input.cast.map(a=>({actor_id:a.id})),
       story_design:design,scene_directions:directions,summary:stage.summary,
-      writers_room:{version:1,commission:input.commission,service:input.service,turn:input.turn,
-        readers:input.readings.length,edits:edited.count,note:edited.note,warnings:[...new Set(warnings.concat(edited.warnings))]}};
+      writers_room:{version:1,commission:input.commission,service:input.service,turn:input.turn,...report,
+        readers:report.actor_ids.length,edits:edited.count,note:edited.note,warnings:[...new Set(warnings.concat(edited.warnings))]}};
   }
-  async function run({base,ctx,client,requirements,ask,parse}){
+  async function run({base,ctx,client,requirements,ask,parse,allowRetake=true}){
     const raw=await ask('writer_draft',draft(base,ctx,client));
     if(!raw)return null;
     // A previously generated complete script can be resumed as it stands.
-    if(!raw.roles?.length&&!raw.commission&&!raw.gestures?.length)return {...raw,writers_room:{version:1,legacy:true,commission:'',service:'',turn:'',readers:0,edits:0,note:'沿用了模型直接返回的剧本。',warnings:['模型缺少试读所需的角色材料，未进行分角色试读。']}};
+    if(!raw.roles?.length&&!raw.commission&&!raw.gestures?.length)return {...raw,writers_room:{version:1,legacy:true,commission:'',service:'',turn:'',readers:0,edits:0,rounds:0,actor_ids:[],changes:[],continuity:[],note:'沿用了模型直接返回的剧本。',warnings:['模型缺少试读所需的角色材料，未进行分角色试读。']}};
     let parsed;
     try{parsed=parse(raw.body);}
     catch(error){
@@ -166,31 +173,33 @@ export const CloudWritersRoom=(()=>{
       // The existing casting/format repair also handles an invalid first draft.
       return raw;
     }
-    const gestures=new Map(raw.gestures.map(g=>[g.line,g.action]));
+    const gestures=new Map((raw.gestures||[]).map(g=>[g.line,g.action]));
     const lines=parsed.map(({actor,text},i)=>({speaker:actor.id,text,action:gestures.get(i+1)||''}));
     const ids=[...new Set(lines.map(r=>r.speaker))];
     if(ids.length<2||lines.length>60)return raw;
     const cast=ids.map(id=>{const a=base.actors.find(a=>a.id===id);return {id,name:a.name,role:a.role};});
     const input={lines,cast,requirements,commission:raw.commission,service:raw.service,turn:raw.turn,facts:raw.facts,readings:[]};
     const warnings=[];
-    const adviser=ids.find(id=>id==='xiaodu')||ids.find(id=>id==='accountantChen');
-    const other=ids.filter(id=>id!==adviser).sort((a,b)=>lines.filter(r=>r.speaker===b).length-lines.filter(r=>r.speaker===a).length);
-    const speakers=[other[0],adviser||other[1]];
-    for(const [i,speaker] of speakers.entries()){
-      const {request,line}=rehearsal(input,raw.roles,speaker);
-      const result=await ask(i?'writer_second':'writer_first',request);
-      if(!result)return null;
-      if(!result.alternative||!result.reaction)warnings.push('一位角色没有返回完整试读，保留原来的对白供审稿。');
-      else input.readings.push({speaker,line,reaction:result.reaction,alternative:result.alternative});
-    }
+    const session=await CloudWritersDirector.perform({input,roles:raw.roles||[],series:ctx?.series_context,ask,allowRetake,warnings});
+    if(!session)return null;
     const edit=CloudWritersEditor.request(input);
+    if(session.issue){
+      edit.payload.director={...session.issue,rounds:session.rounds};
+      edit.payload.task+=' director.start 和下一行曾经接不住。先核实是否真有依据、动机或选择上的缺口。能修再改，不能靠演员的猜测补证据。';
+    }
+    if(base.speech_budget)edit.payload.speech_budget=base.speech_budget;
     const review=await ask('writer_edit',{...edit,profile:'review'});
     if(!review)return null;
-    const edited=CloudWritersEditor.apply(input,review._skipped?{edits:[]}:{edits:review.edits,note:review.note});
+    let edited=CloudWritersEditor.apply(input,review._skipped?{edits:[]}:{edits:review.edits,note:review.note});
+    if(edited.count&&base.speech_budget&&!fits(edited.lines,base.speech_budget)&&fits(input.lines,base.speech_budget)){
+      warnings.push('改动会超过指定时长，已保留原对白。');
+      edited=CloudWritersEditor.apply(input,{edits:[],note:review.note});
+    }
     if(review._skipped){warnings.push('审稿没有完成，已保留原稿，请核对人物动机及业务事实。');edited.note='本次沿用初稿。';}
     const stage=await ask('writer_stage',staging(base,input,edited.lines));
     if(!stage)return null;
-    return finish(input,edited,stage,raw,warnings);
+    const report=CloudWritersDirector.report(input,edited,session,CloudStoryCraft.dualEnding(base.series_context?.series));
+    return finish(input,edited,stage,raw,warnings,report);
   }
-  return {activity,freshDirection,eligible,draft,rehearsal,staging,run,snapshot};
+  return {activity,freshDirection,eligible,draft,rehearsal:CloudWritersDirector.rehearsal,staging,run,snapshot};
 })();

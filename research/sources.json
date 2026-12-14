@@ -1,0 +1,37 @@
+{
+  "OpenDFM/ibsen": {
+    "commit": "ad63221171c2e76b32034b0d253ee77e17f6f038",
+    "files": 50,
+    "manifest_sha256": "f33d47c1f2693279e81feea2edaf330a01cd562e358e4da4e7c840c11a977e8b",
+    "indexed": 13,
+    "sections": 191
+  },
+  "eastmoonzi/Scriptforge": {
+    "commit": "089d4b6ebbc1d3f3cbd4ec9a5612c5116df7116d",
+    "files": 90,
+    "manifest_sha256": "a04bf2252c1985468a5d19d7b7346624ec8fd8929dbfd98acb4a2b4c42d57613",
+    "indexed": 63,
+    "sections": 1114
+  },
+  "zenstory-ai/drama-skills": {
+    "commit": "fae8c424cfce276224f8368ae8c311e2225d3546",
+    "files": 430,
+    "manifest_sha256": "554927a3ec8b094638bea45fdcea9ed96e0d10b5f628ccd1362294d92f992c8a",
+    "indexed": 218,
+    "sections": 4017
+  },
+  "adoria111/emma-screenwriting-skills": {
+    "commit": "7b2dc8c5c7f0976c5a7241eb57403d806144e2a0",
+    "files": 104,
+    "manifest_sha256": "a2be4aa437595d9dc61b88bd6b49d8a86ad8251fbb1c740a9a5ba0cc5d653570",
+    "indexed": 96,
+    "sections": 1001
+  },
+  "jtydhr88/screenwriting-skills": {
+    "commit": "81110874ee98d4415f86efb8310e06b0e778e2d9",
+    "files": 93,
+    "manifest_sha256": "6cd42e8e978c3b7a55355eddd0836cb5d6fd25201b63883d6727ab2c5fda2090",
+    "indexed": 88,
+    "sections": 2107
+  }
+}

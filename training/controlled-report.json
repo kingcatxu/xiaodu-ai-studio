@@ -1,0 +1,92 @@
+{
+  "source_sha256": "27fcfb0f9f2ec5a71f166641c8436de882385019d92e98032eb6583c2388bf16",
+  "adapter_sha256": "7fcee7739e0eeecb6055081e52e798a5ac63ba9397a6be59b3dc80b14d0ad355",
+  "baseline": [
+    {
+      "id": "ceramic",
+      "free": "小都说，老板，这十二只杯子是你的吗？",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "那您告诉我，这十二只杯子，签收的人叫什么？"
+    },
+    {
+      "id": "live",
+      "free": "老板：小都，你把佣金推过去，我再给主播提成。",
+      "free_contains_anchors": false,
+      "choices": 24,
+      "selected_from_fragments": "行，退掉的六十件，提成按约定扣掉。说好的奖金，我另给。"
+    },
+    {
+      "id": "gym",
+      "free": "小都说，这下子我可得好好算账了。",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "您再看一眼，单价里含的安装费，是装哪儿的？"
+    },
+    {
+      "id": "cart",
+      "free": "老板：哎呀，这是什么？",
+      "free_contains_anchors": false,
+      "choices": 24,
+      "selected_from_fragments": "哎哟，第二个展位换的餐券，我昨晚还请人吃了一顿。这钱我可没脸再要。"
+    },
+    {
+      "id": "wood",
+      "free": "小都今天按报价付清木头款。",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "老板，这上头的水，烘干以后还剩多少？"
+    },
+    {
+      "id": "camera",
+      "free": "小都说：“老板，这镜头的划痕位置与原图一致，我们完全可以全扣。”",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "您先看一眼，出库照上，这道划痕是谁划的？"
+    }
+  ],
+  "adapted": [
+    {
+      "id": "ceramic",
+      "free": "这封信，我先别看了。你先别问，这封信里，还藏着什么。",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "那您告诉我，这十二只杯子，签收的人叫什么？"
+    },
+    {
+      "id": "live",
+      "free": "您先别急，我先问您，这六十件是您拍的吗？",
+      "free_contains_anchors": false,
+      "choices": 24,
+      "selected_from_fragments": "行，退掉的六十件，提成按约定扣掉。说好的奖金，我另给。"
+    },
+    {
+      "id": "gym",
+      "free": "您这回要扣多少？小都说：“我先替您算，您别再问了。”",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "您瞧，单价里含的安装费，是装哪儿的？"
+    },
+    {
+      "id": "cart",
+      "free": "您这回要换两张。小都，您这回替我换餐券，别让我替别人换。",
+      "free_contains_anchors": false,
+      "choices": 24,
+      "selected_from_fragments": "哎哟，第二个展位换的餐券，我昨晚还请人吃了一顿。这钱我可没脸再要。"
+    },
+    {
+      "id": "wood",
+      "free": "烘干后重量，不是烘干前重量。",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "老板，这上头的水，烘干以后还剩多少？"
+    },
+    {
+      "id": "camera",
+      "free": "划痕在镜头的正中。",
+      "free_contains_anchors": false,
+      "choices": 18,
+      "selected_from_fragments": "您认一下，出库照上，这道划痕是谁划的？"
+    }
+  ]
+}

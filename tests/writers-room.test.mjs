@@ -106,6 +106,9 @@ test('real job boundaries isolate both readers, bind the approved words and pres
   const saved=await finish(),s=saved.script;
   assert.deepEqual(calls.map(c=>c.profile),['script','performance','performance','review','storyboard']);
   const [start,first,second,editor,stage]=calls.map(c=>c.payload);
+  assert.ok(calls.every(c=>c.payload.craft_notes?.length));
+  assert.equal(new Set(s.writers_room.techniques.map(c=>c.source)).size,5);
+  assert.doesNotMatch(JSON.stringify(s.writers_room.techniques),/师父|药房|借钱/);
   assert.equal(start.output_schema.properties.scene_directions,undefined);
   assert.ok(start.recent_stories.some(r=>r.title==='另一笔生意'));
   assert.doesNotMatch(JSON.stringify(start),/不发送旧稿全文/);
@@ -129,6 +132,18 @@ test('real job boundaries isolate both readers, bind the approved words and pres
   assert.equal(saved.scenes[3].text,alternative);
   assert.equal(s.summary,response('writer_stage').summary);
   assert.equal(saved.scenes.length,lines.length);
+});
+test('resuming a seven-call scene uses both retakes exactly once even after editorial review',async t=>{
+  const {finish,calls}=await fixture(t,(stage,payload)=>{
+    if(stage==='writer_second')return {...response(stage),obstacle:'motive',source_line:3,quote:payload.heard.at(-1).text.slice(0,4)};
+    if(stage==='writer_retake_first')return response('writer_first');
+    if(stage==='writer_retake_second')return response('writer_second');
+  });
+  const {script}=await finish();
+  assert.deepEqual(calls.map(x=>x.payload.writing_stage),[...phases.slice(0,3),'writer_retake_first','writer_retake_second',...phases.slice(3)]);
+  assert.equal(script.writers_room.rounds,2);
+  assert.equal(script.generation.attempts.length,7);
+  assert.equal(script.writers_room.techniques.filter(x=>x.stage==='复演').length,2);
 });
 test('unavailable optional calls never repeat or erase usable dialogue',async t=>{
   const {finish,calls}=await fixture(t,stage=>{

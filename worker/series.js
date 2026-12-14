@@ -105,7 +105,10 @@ export const CloudSeries = (() => {
     const recap=focus&&!excerpt.includes(focus)?[excerpt,focus].filter(Boolean).join(' ／ '):excerpt;
     const cast=[...new Set(scenes.flatMap(scene=>[scene.actor_id,...(Array.isArray(scene.visible_actor_ids)?scene.visible_actor_ids:[])])
       .concat(Array.isArray(script.casting?.actor_ids)?script.casting.actor_ids:[]))].filter(id=>profiles.has(id));
-    return {episode:s?.episode||1,title:clean(script.title||project.name,120),facts:clean(s?.facts),threads:clean(s?.threads),recap,cast};
+    const notes=script.writers_room?.continuity;
+    const continuity=!branch&&depth<3&&Array.isArray(notes)?notes.filter(row=>cast.includes(row?.actor_id)&&typeof row.detail==='string')
+      .slice(0,3).map(({actor_id,detail})=>({actor_id,detail:clean(detail,110)})):[];
+    return {episode:s?.episode||1,title:clean(script.title||project.name,120),facts:clean(s?.facts),threads:clean(s?.threads),recap,cast,...(continuity.length?{continuity}:{})};
   }
   // Only walk the explicit parent chain. A sibling, a deleted source, an
   // unrelated project with the same title, or an upload can never add lore.

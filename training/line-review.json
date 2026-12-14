@@ -1,0 +1,40 @@
+{
+  "sha256": "8af866b35b4bb76038089073a7a286a0ed661240ceb03b0da931079e77ea5c4a",
+  "train": 24,
+  "held_out": 8,
+  "preferred": 8,
+  "verdicts": [
+    {
+      "id": "cloth",
+      "margin": 3.9686
+    },
+    {
+      "id": "games",
+      "margin": 3.7575
+    },
+    {
+      "id": "yacht",
+      "margin": 1.9909
+    },
+    {
+      "id": "stone",
+      "margin": 2.4458
+    },
+    {
+      "id": "fruit",
+      "margin": 0.836
+    },
+    {
+      "id": "socks",
+      "margin": 3.3641
+    },
+    {
+      "id": "map",
+      "margin": 1.7765
+    },
+    {
+      "id": "milk",
+      "margin": 4.3215
+    }
+  ]
+}

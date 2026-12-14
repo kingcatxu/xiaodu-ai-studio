@@ -18,6 +18,8 @@ import { CloudDramaWriting } from './drama-writing.js';
 import { CloudProductionReview } from './production-review.js';
 import { CloudIndustryPlanning, buildTopicRequest, validateTopicBatch, TOPIC_SYSTEM_PROMPT } from './topic-planning.js';
 import { CloudWritersRoom } from './writers-room.js';
+import { CloudWriterKnowledge } from './writer-knowledge.js';
+import { CloudLineReview } from './line-review.js';
 import { buildBrandContext, buildBrandPublicationDraft } from './brand-profile.js';
 import { closedDialogue, stageOriginal } from './script-rescue.js';
 import { extractScriptPreview } from './script-preview.js';
@@ -986,6 +988,7 @@ export const CloudJobs = (() => {
     // One paid call at most per advance. Replay only local data up to the
     // first missing stage. A cancelled response can never start another call.
     let submitted=false;
+    const applied=[];
     const ask=async(kind,{prompt,payload,profile})=>{
       let response=savedResponses[kind];
       if(!response){
@@ -997,7 +1000,13 @@ export const CloudJobs = (() => {
         if(onRequest)await onRequest(kind);
         let raw;
         try{
-          raw=await llmJSON(env,{...payload,writing_stage:kind},prompt,{
+          if(kind==='writer_edit'){
+            const check=CloudLineReview.rank(payload.lines);
+            if(check.length)payload={...payload,check_lines:check,task:payload.task+' check_lines 是本地模型建议复核的行号，可能误判，只在符合剧情且确需修改时才动。'};
+          }
+          const guides=CloudWriterKnowledge.select(kind,payload);
+          const craft_notes=guides.map(c=>c.guide);
+          raw=await llmJSON(env,{...payload,writing_stage:kind,craft_notes},prompt+' craft_notes 仅供写作参考，服从本场事实、原文锁定和输出格式，禁止复述方法。',{
             profile:kind==='writer_draft'?CloudReasoning.script('initial',project,options):profile,
             onContent:kind==='writer_draft'&&onPreview?(_delta,full)=>onPreview(kind,full):undefined
           });
@@ -1007,18 +1016,26 @@ export const CloudJobs = (() => {
           // Optional stage. Keep the completed play. Never submit this request again.
           response={_skipped:true,_generation:{model:'',request_id:error.request_id||null,usage:null}};
         }
-        if(raw)response=CloudWritersRoom.snapshot(kind,raw,scriptResponseSnapshot);
+        if(raw){
+          response=CloudWritersRoom.snapshot(kind,raw,scriptResponseSnapshot);
+          response._method_ids=CloudWriterKnowledge.select(kind,payload).map(c=>c.id);
+          if(kind==='writer_edit')response._check_lines=payload.check_lines||[];
+        }
         if(onResponse)await onResponse(kind,response);
       }
       record(response,kind);
       if(response._skipped)attempts.at(-1).status='skipped';
+      else if(Array.isArray(response._method_ids))applied.push(...response._method_ids);
       return response;
     };
     try{
       let raw=choice?clone(choice.input):room?await CloudWritersRoom.run({
         base:{...requestPayload,market_direction:marketDirection},ctx,client:duel,requirements,ask,
+        allowRetake:!!savedResponses.writer_retake_first||(!savedResponses.writer_edit&&!savedResponses.writer_stage&&
+          (!savedResponses.writer_draft||Array.isArray(savedResponses.writer_draft._method_ids))),
         parse:body=>dialogueLines({body:scriptDialogueText(body)},policy.candidates,{allowedIds:policy.actor_ids,format,status:502})
       }):await requestText('initial',requestPayload),prepared;
+      if(room&&raw?.writers_room)raw.writers_room.techniques=CloudWriterKnowledge.summary(applied);
       if(!raw)return null;
       if(knownCast&&!proposal&&/逐字|原文不动|原封不动|一字不[改动]|对白不[变改动]|台词不[变改动]|保留原话|照原文/.test(requirements)){
         // Match by role AND verbatim text. A single wrong speaker cannot be
@@ -1111,6 +1128,7 @@ export const CloudJobs = (() => {
       ...options,story_workflow_version:modern?2:1,user_message:project._drama_request||options.user_message,
       director_mode:project.settings?.director_mode,production_brief:project.settings?.production_brief
     });
+    if((project.format||options.format)==='短剧')request.craft_notes=CloudWriterKnowledge.select('topics').map(c=>c.guide);
     if(clean(options.user_message)){request.user_message=clean(options.user_message,2000);request.task+=' user_message 是本次完整原话，选题角度遵从其中的具体要求。';}
     if(simpleCreator(project,options)){
       request.output_order=['assistant_note','body','topics'];
@@ -2107,7 +2125,7 @@ export const CloudJobs = (() => {
     if(job._lease&&Number(job._lease_until)>Date.now())return publicJob(job);
     const abandoned=job._external_inflight;
     if(abandoned?.kind==='script'&&job._script_responses?.writer_draft&&
-        ['writer_first','writer_second','writer_edit','writer_stage'].includes(abandoned.attempt)){
+        ['writer_first','writer_second','writer_retake_first','writer_retake_second','writer_edit','writer_stage'].includes(abandoned.attempt)){
       // Lost contact with an optional stage. Retire this slot durably before
       // a user can resume. Never bill it twice, even after a process restart.
       const before=JSON.stringify(job);
@@ -2275,7 +2293,7 @@ export const CloudJobs = (() => {
             if(Object.values(CloudWritersRoom.activity).includes(update.message)){
               job.live_preview={...playPreview(),phase:'validating',activity:update.message};
               const index=Object.values(CloudWritersRoom.activity).indexOf(update.message);
-              if(step.kind==='script')job.progress=Math.max(job.progress||0,Math.round((job.step_index+index/5)/job.steps.length*95));
+              if(step.kind==='script')job.progress=Math.max(job.progress||0,Math.round((job.step_index+index/Object.keys(CloudWritersRoom.activity).length)/job.steps.length*95));
             }
             if(!await checkpoint(env,job))fail('任务已停止，未继续自动修订。',409);
             // Leave 30s of headroom below nginx's 600s deadline. The next

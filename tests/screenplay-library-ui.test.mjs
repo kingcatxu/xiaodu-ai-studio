@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {harness,plain,job} from './creative-ui-harness.mjs';
+
+const lines=[
+  ['owner','今天替我把这十家店的款都催了。'],
+  ['xiaodu','您昨晚才说再宽一周。'],
+  ['owner','你就说你刚接手。'],
+  ['xiaodu','第十家还没验收，您让我拿什么催？'],
+  ['owner','那九家的回签给我，电话我自己打。']
+];
+const sample={
+  title:'电话我自己打',mode:'ai',body:lines.map(([id,text])=>id+'：'+text).join('\n'),
+  scene_directions:lines.map(([actor_id],i)=>({
+    line:i+1,actor_id,action:i?'':'owner 将手机推过桌面。',interaction:i?'':'小都没接。',
+    motivation:'HIDDEN_MOTIVE',private_context:'HIDDEN_READER'
+  })),
+  story_design:{beats:[{line:1,role:'hook'},{line:3,role:'pressure'},{line:4,role:'turn'},{line:5,role:'payoff'}]},
+  drama_plan:{duration_seconds:30,parts:[{first_line:1,last_line:5,duration_seconds:30}]},
+  writers_room:{
+    version:1,readers:2,rounds:2,actor_ids:['owner','xiaodu'],edits:1,commission:'替老板催收。',
+    changes:[{line:5,before:'先催九家。',after:lines[4][1],motive:'HIDDEN_CHANGE'},
+      {line:3,before:'HIDDEN_STALE',after:'未采用的台词'}],
+    continuity:[{actor_id:'owner',detail:'owner 把手机拿了回去。',secret:'HIDDEN_GHOST'},
+      {actor_id:'xyz',detail:'HIDDEN_OTHER'}],
+    techniques:[
+      {id:'HIDDEN_ID',stage:'主笔',title:'客户上门先交代处境',source:'Zenstory'},
+      {stage:'主笔',title:'客户上门先交代处境',source:'Zenstory'},
+      {stage:'复演',title:'前一句 <接得上> 吗',source:'IBSEN'},
+      {stage:'审稿',title:'HIDDEN_TAMPER',source:'https://bad.example'},
+    ],
+    reasoning_content:'HIDDEN_ANALYSIS',readings:[{reaction:'HIDDEN_REACTION'}]
+  }
+};
+
+function open(script=plain(sample)){
+  const h=harness({reducedMotion:true});
+  h.box.script=script;
+  h.run("state.actors=[{id:'owner',name:'方总'},{id:'xiaodu',name:'小都'}];state.project.format='短剧';state.project.settings.content_type='business_story';state.project.script=script;renderCreatePage()");
+  h.canvas=h.node('#simpleResultContent');
+  h.body=h.node('#dialogBody');
+  h.footer=h.node('#dialogFooter');
+  h.dialog=h.node('#workspaceDialog');
+  h.press=async(node,action)=>{
+    assert.ok(node,'Expected a control');
+    h.box.button=node;
+    if(action==='filter')h.run("readScreenplay('filter',button)");
+    else await h.run("handleAction(button.dataset.action,button)");
+    assert.doesNotMatch(h.body.innerHTML+h.footer.innerHTML,/HIDDEN_|bad\.example|\[object Object\]/);
+  };
+  h.start=()=>h.press(h.canvas.querySelector('[data-action="screenplay-room"]'));
+  h.page=id=>h.press(h.body.querySelector('[data-action="screenplay-view"][data-id="'+id+'"]'));
+  h.filter=(name,n)=>{const el=h.body.querySelector('[data-read-filter="'+name+'"]');el.value=String(n);return h.press(el,'filter');};
+  return h;
+}
+
+test('the opt-in room groups authored story turns, not render chunks, and filters roles without editing or billing',async()=>{
+  const h=open();
+  assert.equal(h.dialog.open,false);
+  assert.match(h.run('renderDirectorScript()'),/编剧室/);
+  assert.equal(h.canvas.querySelectorAll('[data-action="screenplay-room"]').length,1);
+  await h.start();
+  assert.equal(h.dialog.open,true);
+  assert.equal(h.body.querySelectorAll('.screenplay-act').length,4);
+  assert.equal(h.body.querySelectorAll('.screenplay-line').length,5);
+  assert.match(h.body.querySelector('.screenplay-line').textContent,/方总.*方总 将手机推过桌面.*小都没接.*十家店/);
+  await h.filter('role',2);
+  assert.equal(h.body.querySelectorAll('.screenplay-line').length,2);
+  await h.filter('act',3);
+  assert.equal(h.body.querySelectorAll('.screenplay-line').length,1);
+  assert.match(h.body.querySelector('.screenplay-line').textContent,/第十家还没验收/);
+  await h.filter('act',4);
+  assert.match(h.body.textContent,/这一幕没有该角色/);
+  assert.equal(h.run('state.dialogDirty'),false);
+  assert.deepEqual(h.plain('state.project.script'),sample);
+  assert.equal(h.requests.length,0);
+});
+
+test('blind reading contains only speech and act markers, never role metadata, the title or actions',async()=>{
+  const h=open();
+  await h.start();
+  await h.filter('role',1);
+  await h.page('blind');
+  assert.equal(h.body.querySelectorAll('.screenplay-line').length,lines.length);
+  assert.doesNotMatch(h.body.innerHTML,/方总|小都|owner|xiaodu|推过桌面|没接|<h2>|data-read-filter="role"/);
+  assert.doesNotMatch(h.footer.innerHTML,/Fountain/);
+  await h.page('read');
+  assert.match(h.body.textContent,/小都没接/);
+  assert.equal(h.requests.length,0);
+});
+
+test('changes compare only applied edits, notes show public continuity and deduplicated methods from this draft',async()=>{
+  const h=open();
+  await h.start();
+  await h.page('changes');
+  assert.equal(h.body.querySelectorAll('.screenplay-change').length,1);
+  assert.match(h.body.textContent,/第 5 句.*方总.*初稿先催九家。定稿那九家的回签/);
+  await h.page('notes');
+  assert.match(h.body.textContent,/方总、小都 试戏 2 轮.*复演.*方总 把手机拿了回去/);
+  assert.match(h.body.innerHTML,/主笔.*客户上门先交代处境.*Zenstory.*复演.*&lt;接得上&gt;.*IBSEN/);
+  assert.equal(h.body.innerHTML.match(/Zenstory/g).length,1);
+  assert.doesNotMatch(h.body.innerHTML,/艾玛编剧|Scriptforge/);
+  assert.equal(h.requests.length,0);
+});
+
+test('Fountain and text exports use UTF-8, include the entire draft across filters and omit private and rejected content',async()=>{
+  const h=open({...plain(sample),hook:'上周五，店铺验收。',cta:'次日，九家回了电话。'});
+  const downloads=[];
+  h.box.URL=class extends URL {
+    static createObjectURL(file){downloads.push({file});return 'blob:sample';}
+    static revokeObjectURL(url){downloads.at(-1).revoked=url;}
+  };
+  const create=h.box.document.createElement;
+  h.box.document.createElement=tag=>{const el=create(tag);if(tag==='a')el.click=()=>{downloads.at(-1).filename=el.download;};return el;};
+  const save=async format=>{
+    await h.press(h.footer.querySelector('[data-id="'+format+'"]'));
+    await h.tick(2100);
+    const {file,filename,revoked}=downloads.at(-1);
+    assert.equal(revoked,'blob:sample');
+    const text=await file.text();
+    assert.doesNotMatch(text,/先催九家|Zenstory|HIDDEN_|owner|xiaodu/);
+    for(const [,dialogue] of lines)assert.ok(text.includes(dialogue));
+    assert.match(text,/上周五，店铺验收。/);
+    assert.match(text,/次日，九家回了电话。/);
+    return {text,filename};
+  };
+  await h.start();
+  await h.page('changes');
+  assert.match(h.body.textContent,/第 6 句/);
+  await h.page('read');
+  await h.filter('act',2);
+  const fountain=await save('fountain');
+  assert.match(fountain.filename,/\.fountain$/);
+  assert.match(fountain.text,/^Title: 电话我自己打\n\n# 第 1 幕/);
+  assert.match(fountain.text,/!方总 将手机推过桌面。 · 小都没接。\n\n@方总\n今天/);
+  assert.match((await save('txt')).text,/小都：第十家/);
+  await h.page('blind');
+  const blind=await save('txt');
+  assert.equal(blind.filename,'遮名试读.txt');
+  assert.doesNotMatch(blind.text,/方总|小都|没接/);
+  assert.equal(h.requests.length,0);
+});
+
+test('legacy scripts can still be read but stale review, unsynced draft and unrelated project never masquerade as current',async()=>{
+  const legacy=plain(sample);delete legacy.writers_room;
+  const h=open(legacy);
+  await h.start();
+  assert.doesNotMatch(h.body.textContent,/手记|改稿对照|小都没接/);
+  h.run('state.project.revision++');
+  await h.page('blind');
+  assert.equal(h.dialog.open,false);
+  assert.equal(h.run('creativeScriptMarkup(script.body,script.title,null,false).includes("编剧室")'),false);
+  h.run('state.project.settings.script_needs_rewrite=true');
+  assert.doesNotMatch(h.run('chatResultMarkup()'),/编剧室/);
+  assert.equal(h.requests.length,0);
+});
+
+test('the notes fold reports only documented usage and request settings, without pricing guesses or request metadata',async()=>{
+  const h=open({...plain(sample),generation:{attempts:[
+    {kind:'writer_draft',status:'completed',usage:{total_tokens:1040,reasoning_tokens:400},reasoning_effort:'high',request_id:'HIDDEN_ID'},
+    {kind:'writer_retake_first',status:'completed',usage:{total_tokens:60},reasoning_effort:'HIDDEN_LEVEL'},
+    {kind:'writer_edit',status:'skipped',usage:null},
+    {kind:'writer_stage',status:'completed',usage:null},
+    {kind:'HIDDEN_UNKNOWN',usage:{total_tokens:12000}}
+  ]}});
+  await h.start();
+  assert.doesNotMatch(h.body.textContent,/tokens|文字模型用量/);
+  await h.page('notes');
+  const usage=h.body.querySelector('details.screenplay-usage');
+  assert.ok(usage&&!usage.open);
+  assert.match(usage.textContent,/已记录 1,100 tokens.*初稿1,040 tokens.*请求思考档位 高.*角色复演60 tokens.*审稿已跳过.*分镜用量未返回.*账单/);
+  assert.doesNotMatch(h.run("screenplayFile(screenplayReading(state.project),'fountain').text"),/tokens|HIDDEN|账单/);
+});
+
+test('rehearsal progress and usage disclosure reflect the extra pair of calls',()=>{
+  const h=open();
+  assert.match(h.run('writersFee'),/分轮.*5 次.*复演.*2 次.*文字模型实际用量/);
+  for(const activity of ['正在调整动机并复演关键一句','正在复演对方听后的回应']){
+    h.box.work=job('job_retake',{kind:'script',live_preview:{activity}});
+    assert.equal(h.run('writerActivity(work)'),activity);
+  }
+});
