@@ -989,8 +989,26 @@ export const CloudJobs = (() => {
     // first missing stage. A cancelled response can never start another call.
     let submitted=false;
     const applied=[];
-    const ask=async(kind,{prompt,payload,profile})=>{
+    const ask=async(kind,{prompt,payload,profile,readingLine})=>{
+      const reading=/^writer_(?:retake_)?(?:first|second)$/.test(kind);
+      const actor=payload.actor?.id;
+      const seat=reading&&typeof actor==='string'&&actor&&Number.isInteger(readingLine)&&readingLine>0&&readingLine<=60
+        ?{actor_id:actor,line:readingLine}:null;
       let response=savedResponses[kind];
+      // An upgrade can move the rehearsal or reverse its speakers. A stage
+      // name alone does not identify whose line was performed. Retire old or
+      // mismatched takes in memory, without resubmitting or modifying the cache.
+      if(reading&&response&&!response._skipped&&(!seat||response._reading?.actor_id!==seat.actor_id||response._reading?.line!==seat.line))
+        response={_skipped:true,_generation:response._generation||{}};
+      if(kind==='writer_edit'){
+        // A discarded first read can make the entire old retake unreachable.
+        // Keep its previous receipts visible in the job's usage accounting.
+        for(const key of ['writer_retake_first','writer_retake_second']){
+          if(!savedResponses[key]?._generation||attempts.some(a=>a.kind===key))continue;
+          record(savedResponses[key],key);
+          attempts.at(-1).status='skipped';
+        }
+      }
       if(!response){
         if(submitted&&onRepair){
           await onRepair({message:CloudWritersRoom.activity[kind],generation:generation()});
@@ -1019,6 +1037,7 @@ export const CloudJobs = (() => {
         }
         if(raw){
           response=CloudWritersRoom.snapshot(kind,raw,scriptResponseSnapshot);
+          if(seat)response._reading=seat;
           response._method_ids=CloudWriterKnowledge.select(kind,payload).map(c=>c.id);
           if(kind==='writer_edit')response._check_lines=payload.check_lines||[];
         }

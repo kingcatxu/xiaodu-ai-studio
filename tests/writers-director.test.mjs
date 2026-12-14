@@ -199,3 +199,50 @@ test('a new role with missing presence does not inherit a legacy right to hear t
   assert.doesNotMatch(JSON.stringify(p.writer_second),/等着开工|货是我亲手给|我当场给的/);
   assert.equal(kinds.length,5);
 });
+
+const playFixture=()=>{
+  const lines=['客户催着结款，小都你先帮我核过账。','您先坐。','你看过了？','看过了。',
+    '白纸黑字写着签收，我拿什么跟他解释？','我们需要全面核实具体情况。','行。']
+    .map((text,i)=>({speaker:i%2?'xiaodu':'owner',text,action:i===4?'按住签收联':''}));
+  const roles=actors.map(({id},i)=>({actor_id:id,cue_line:3+i,present:[{from:1,through:lines.length}]}));
+  return {input:{lines,cast:actors},roles};
+};
+
+test('a defensible objection gets the read over a marked pleasantry, unless the exchange is locked',()=>{
+  const {input,roles}=playFixture();
+  const pick=()=>actors.map(({id})=>director.rehearsal(input,roles,id).line);
+  assert.deepEqual(pick(),[5,6]);
+  input.requirements='锁定第5至6句';
+  for(const line of pick())assert.ok(line!==5&&line!==6);
+  input.requirements='';
+  roles[1].present=[{from:1,through:4}];
+  assert.notDeepEqual(pick(),[5,6]);
+});
+
+test('actors play the last audible gesture and the partner’s actual new words, not unseen material',()=>{
+  const {input,roles}=playFixture();
+  const reply=()=>director.rehearsal(input,roles,'xiaodu',{line:6,partner:{line:5,speaker:'owner',alternative:'我怕得罪老客户。'}}).request.payload;
+  const withProp=reply();
+  assert.match(withProp.task,/作证的东西/);
+  assert.equal(withProp.heard.at(-1).text,'我怕得罪老客户。');
+  assert.doesNotMatch(JSON.stringify(withProp),/白纸黑字|全面核实具体情况/);
+  input.lines[4].action='';
+  assert.match(reply().task,/留面子/);
+  roles[1].present=[{from:6,through:7}];
+  const offstage=reply();
+  assert.deepEqual(offstage.heard.map(r=>r.line),[2,4]);
+  assert.doesNotMatch(offstage.task,/作证的东西|留面子/);
+  input.lines[4].text='他不知道有份退回的合同。';
+  input.lines[4].action='按住合同';
+  assert.deepEqual(reply(),offstage);
+});
+
+test('the second actor cannot pass an echo of the partner’s live improvisation to review',async()=>{
+  const {payloads,result,kinds}=await run({overrides:{
+    writer_second:trial('货是我亲手给他的，这还用签？是吧？')
+  }});
+  assert.equal(result.writers_room.readers,1);
+  assert.equal(payloads.writer_edit.readings.length,1);
+  assert.equal(payloads.writer_edit.readings[0].speaker,'owner');
+  assert.equal(kinds.length,5);
+});

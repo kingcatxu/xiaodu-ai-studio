@@ -133,6 +133,52 @@ test('real job boundaries isolate both readers, bind the approved words and pres
   assert.equal(s.summary,response('writer_stage').summary);
   assert.equal(saved.scenes.length,lines.length);
 });
+for(const [reason,seat] of [
+  ['legacy response',null],
+  ['different actor',{actor_id:'xiaodu',line:3}],
+  ['different line',{actor_id:'owner',line:5}]
+])test('a resumed rehearsal retires a cached take from a '+reason+' without another submission',async t=>{
+  const {env,job,advance,finish,calls}=await fixture(t);
+  await advance();
+  await advance();
+  const saved=await CloudDB.get(env,'jobs',job.id);
+  const take=saved._script_responses.writer_first;
+  assert.deepEqual(take._reading,{actor_id:'owner',line:3});
+  if(seat)take._reading=seat;
+  else delete take._reading;
+  await CloudDB.put(env,'jobs',saved);
+  const {script}=await finish();
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
+  assert.equal(calls[2].payload.heard.at(-1).text,lines[2]);
+  assert.deepEqual(calls[3].payload.readings.map(r=>r.speaker),['xiaodu']);
+  assert.equal(script.writers_room.readers,1);
+  assert.equal(script.generation.usage.total_tokens,200);
+  assert.deepEqual(script.generation.attempts.filter(a=>a.status==='skipped').map(a=>a.kind),['writer_first']);
+  assert.doesNotMatch(JSON.stringify([script,calls]),/那天喝多了|"_reading"|"readingLine"/);
+});
+test('recovering unbound legacy retakes cannot replay their dialogue or lose their usage',async t=>{
+  const {env,job,advance,finish,calls}=await fixture(t,(stage,payload)=>{
+    if(stage==='writer_second')return {...response(stage),obstacle:'motive',source_line:3,quote:payload.heard.at(-1).text.slice(0,4)};
+    if(stage==='writer_retake_first')return response('writer_first');
+    if(stage==='writer_retake_second')return response('writer_second');
+  });
+  for(let i=0;i<5;i++)await advance();
+  const saved=await CloudDB.get(env,'jobs',job.id);
+  const cache=saved._script_responses;
+  const stages=['writer_first','writer_second','writer_retake_first','writer_retake_second'];
+  for(const [index,key] of stages.entries()){
+    assert.deepEqual(cache[key]._reading,{actor_id:speaker(index%2),line:3+index%2});
+    delete cache[key]._reading;
+  }
+  await CloudDB.put(env,'jobs',saved);
+  const {script}=await finish();
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),['writer_draft',...stages,'writer_edit','writer_stage']);
+  assert.deepEqual(calls[5].payload.readings,[]);
+  assert.equal(script.writers_room.readers,0);
+  assert.equal(script.generation.usage.total_tokens,280);
+  assert.deepEqual(script.generation.attempts.filter(a=>a.status==='skipped').map(a=>a.kind),stages);
+  assert.doesNotMatch(JSON.stringify(script),/那天喝多了|"_reading"|"readingLine"/);
+});
 test('resuming a seven-call scene uses both retakes exactly once even after editorial review',async t=>{
   const {finish,calls}=await fixture(t,(stage,payload)=>{
     if(stage==='writer_second')return {...response(stage),obstacle:'motive',source_line:3,quote:payload.heard.at(-1).text.slice(0,4)};

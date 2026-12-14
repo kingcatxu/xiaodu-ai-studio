@@ -18,7 +18,7 @@ export const CloudSceneReview=(()=>{
     const units=/([\d〇零一二两三四五六七八九十百千万亿]+(?:[.点]\d+)?)(万元|元|块钱|万块|吨|公斤|千克|斤|米|平方|套|片|根|盒|箱|台|瓶|辆|柜|件商品|扎|包货|份订单|单货|%|天后|分钟|小时)(?!钱款)/gu;
     return [...String(t).normalize('NFKC').replace(/\s/g,'').matchAll(units)].map(m=>m[0]);
   }
-  function extraDetails(request,lines){
+  function extraDetails(request,lines,original=''){
     if(!closed(request))return [];
     const canonical=t=>t.replace(/两/g,'二').replace(/块钱$|(?<=万)块$/u,'元').replace(/([零〇一二三四五六七八九十百千万亿\d]+)(?=元|吨|公斤|千克|斤|米|平方|套|片|根|盒|箱|台|瓶|辆|柜|件|扎|包|份|单|%|天|分|小)/gu,num=>{
       if(/^\d+$/.test(num))return num;
@@ -31,9 +31,15 @@ export const CloudSceneReview=(()=>{
       }
       return String(a+b+c);
     });
-    const known=new Set(measures(request).map(canonical));
+    // A rewrite can reference quantities already spoken in the saved work.
+    // Only extract measures from it. Quoted dialogue cannot change the brief.
+    const known=new Set([...measures(request),...measures(original)].map(canonical));
     return lines.flatMap((row,i)=>{
-      const additions=measures([row.text,row.action].join('。')).filter(v=>!known.has(canonical(v)));
+      // Picking up one of the known props is blocking. A changed count in
+      // dialogue, a delivery or a new unit must still reach the reviewer.
+      const action=String(row.action||'').replace(/(?:拿起|拎起|抽出|举起|托起|指着|指向|捧起|拾起)(?:其中的?)?(?:一|1)(盒|箱|瓶|根|片|套|件商品)/gu,
+        (match,unit)=>[...known].some(k=>k.endsWith(unit)&&Number(k.slice(0,-unit.length))>=1)?'':match);
+      const additions=[...new Set(measures([row.text,action].join('。')).filter(v=>!known.has(canonical(v))))];
       return additions.length?['第'+(i+1)+'句的“'+additions.slice(0,3).join('、')+'”在委托中找不到对应数量，请核实。']:[];
     });
   }
@@ -80,7 +86,8 @@ export const CloudSceneReview=(()=>{
         closed(input.requirements)?'删掉初稿杜撰的数量、文件、履历、时刻和第三方的反馈。逐句对应委托中实际给出的事实。除了用户明确的数字外，不加数目、日期或倒计时。':'涉及数字只可使用委托或原稿中属于本次委托的数字。',
         '给老板一个站得住脚的反问。小都要能接住他这句话，当场做出能交付的东西。证据没查清先审视自己这边会不会也弄错，不得逼另一方在几个预设结果里选，不要在请对方确认的内容里替对方先同意。让观众看见老板如何亲手收回原来的决定，停在那里。',
         '说话人之间已经认识。把汇报口吻、排比、列点、重复数字和结尾复盘拿掉。表演写在 action，台词要有办事人的脾气。每句短到一口气能说完。全稿至少保住初稿一半篇幅。',
-        '保留原班人物。lines 数组逐行交付，speaker 用角色 ID，text 只写对白，action 只写本行可见动作，没有则留空。'
+        '保留原班人物。lines 数组逐行交付，speaker 用角色 ID，text 只写对白，不能带说话人、冒号、括号或换行。action 只写本行可见动作，没有则留空。',
+        '初稿的 fixed_terms 提醒你原句里有哪些数量和期限。先核原委托，不能搬用初稿编造的数字。金额与单位按原委托的写法保留，不能把一天、一毛、第二步等没有出现的新数量写进对白、动作、标题或其他字段。'
       ].join('\n'),output_schema:fields(shape(ids,scope.limit))}};
   }
   function snapshot(value){
@@ -89,12 +96,15 @@ export const CloudSceneReview=(()=>{
     const lines=value.lines.map(({speaker,text,action})=>({speaker,text:text.trim(),action:action.trim()}));
     return {title:trim(value.title,90),commission:trim(value.commission,140),turn:trim(value.turn,140),service:trim(value.service,140),lines};
   }
-  function verify(rewrite,input,scope,quantities){
+  function verify(rewrite,input,scope,quantities,diagnostic){
+    const reject=reason=>{if(diagnostic)diagnostic.reason=reason;return false;};
     const candidate=snapshot(rewrite);
-    if(!candidate)return false;
+    if(!candidate)return reject('重排稿缺少完整的对白或动作。');
     const {lines,title,commission,turn,service}=candidate;
-    if(!title||!commission||!turn||!service||lines.length<2||scope.check(lines).length||
-       extraDetails(input.requirements,[...lines,{text:[title,commission,turn,service].join('。')}]).length)return false;
+    if(!title||!commission||!turn||!service||lines.length<2)return reject('重排稿的委托、转折或经办结果不完整。');
+    if(scope.check(lines).length)return reject('重排稿不符合本次委托的句数或交易范围。');
+    if(extraDetails(input.requirements,[...lines,{text:[title,commission,turn,service].join('。')}]).length)
+      return reject('重排稿增加了原委托没有的数量或金额。');
     const ids=new Set(input.cast.map(a=>a.id));
     if(new Set(lines.map(r=>r.speaker)).size!==ids.size)return false;
     const old=input.lines.map(r=>r.text).join('\n');
@@ -107,8 +117,12 @@ export const CloudSceneReview=(()=>{
     const amounts=t=>t.match(/[\d一二三四五六七八九十百千万亿两点.]+(?:万元|元|块钱|%|万块)/gu)||[];
     if(amounts(input.requirements).some(n=>money(old).includes(money(n))&&!money(body).includes(money(n))))return false;
     const notes=[title,commission,turn,service,...lines.map(r=>r.action)].join('\n');
-    if(lines.some(({text,action,speaker})=>!ids.has(speaker)||!text||/[\n\r【】（）<>{}]/.test(text)||/^[^：:]{1,20}[：:]/u.test(text)||
-      /[\r\n<>]/.test(action)||values(text).some(n=>!allowed.has(n))))return false;
+    for(const [i,{text,action,speaker}] of lines.entries()){
+      const prefix='重排稿第'+(i+1)+'句';
+      if(!ids.has(speaker)||!text||/[\n\r【】（）<>{}]/.test(text)||/^[^：:]{1,20}[：:]/u.test(text)||/[\r\n<>]/.test(action))
+        return reject(prefix+'的说话人、对白或动作格式不符合要求。');
+      if(values(text).some(n=>!allowed.has(n)))return reject(prefix+'出现了未经确认的数字、单位或日期。');
+    }
     const revised=body+'\n'+notes;
     if(values(notes).some(n=>!allowed.has(n))||amounts(revised).some(a=>!money(known).includes(money(a))))return false;
     if(/保证(?:通过|拿到|不会|免)|一定能|绝对不会|肯定没问题|包过|免罚/.test(revised))return false;

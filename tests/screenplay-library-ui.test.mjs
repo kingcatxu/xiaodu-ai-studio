@@ -89,6 +89,44 @@ test('blind reading contains only speech and act markers, never role metadata, t
   assert.equal(h.requests.length,0);
 });
 
+test('the exchange rehearsal hides the reply and keeps dialogue advice out of the exported script',async()=>{
+  const script=plain(sample);
+  script.writers_room.table_read=[{line:4,label:'接话',kind:'echo',suggestion:'换一个词 <试试>。'},
+    {line:3,kind:'untrusted',label:'HIDDEN_MARK',suggestion:'不要展示'}];
+  const h=open(script);
+  await h.start();
+  await h.page('exchange');
+  assert.match(h.body.innerHTML,/怎么接/);
+  assert.match(h.body.innerHTML,/你就说你刚接手。<\/p><details><summary>看小都怎么接<\/summary>/);
+  assert.match(h.body.innerHTML,/换一个词 &lt;试试&gt;。/);
+  assert.doesNotMatch(h.run("screenplayFile(screenplayReading(state.project),'txt').text"),/换一个词|怎么接/);
+  await h.page('blind');
+  assert.doesNotMatch(h.body.textContent,/换一个词|怎么接/);
+  assert.equal(h.requests.length,0);
+});
+test('rehearsal skips the edge between scenes, solo reading and the opening or ending narration',()=>{
+  const h=open();
+  const pairs=h.plain("screenplayExchanges([{speaker:'旁白'},{speaker:'老板'},{speaker:'小都',sceneStart:true},{speaker:'旁白'}],1,2,[])");
+  assert.deepEqual(pairs,[]);
+  assert.deepEqual(h.plain("screenplayExchanges([{speaker:'老板'},{speaker:'老板'}],0,2,[])"),[]);
+});
+test('the optional rewrite button prepares an editable whole-play request, never submits or replaces another draft',async()=>{
+  const h=open();
+  await h.start();
+  await h.page('exchange');
+  const button=h.footer.querySelector('[data-action="screenplay-polish"]');
+  assert.ok(button);
+  h.run("state.chatDrafts[state.project.id]='已有想法'");
+  await assert.rejects(h.press(button),/已保留/);
+  assert.equal(h.run('state.chatDrafts[state.project.id]'),'已有想法');
+  h.run('delete state.chatDrafts[state.project.id]');
+  await h.press(button);
+  assert.equal(h.dialog.open,false);
+  assert.equal(h.run('state.chatTargets[state.project.id].type'),'script');
+  assert.match(h.run('state.chatDrafts[state.project.id]'),/打磨整集剧本.*对手戏.*不生成视频/);
+  assert.equal(h.requests.length,0);
+  assert.deepEqual(h.plain('state.project.script'),sample);
+});
 test('changes compare only applied edits, notes show public continuity and deduplicated methods from this draft',async()=>{
   const h=open();
   await h.start();

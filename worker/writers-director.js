@@ -46,6 +46,21 @@ export const CloudWritersDirector=(()=>{
     // in a larger cast is never permission to repeat offstage conversation.
     return input.cast.length===2;
   }
+  // Look for a playable objection and its answer, not merely the middle of
+  // the scene. These signals rank existing lines; none is evidence for actors.
+  const stakes=/怕|不敢|得罪|还指着|靠什么|拿什么|谁来|谁替|算谁|怪谁|怎么跟|怎么回|丢了|留不住|砸手里|收不回|下回|下次|以后还|老客户|说出去|我答应|我都答应|我跟他|我亲自/u;
+  const push=/凭什么|白纸黑字|明明|难道|要不然|要我|我就|我偏|我已经|我的钱|我说|不就是|还用|还得我|你倒是|总不能|我也不能|这还|那我|可我/u;
+  const prop=/合同|协议|回执|回单|签收|收据|凭证|流水|章程|票据|发票|账单|清单|订单|底联|截图|签名|签字|盖章|转账|发货|收货|装车|出库|交接|抬头|附言|报价|验收/u;
+  const move=/推回|按住|指着|翻开|划掉|扣住|递给|抬手|摊开|收回|拦住|盯着|攥|捏住|抽回|摁住/u;
+  function exchange(a,b,adviser){
+    const answer=adviser&&b.speaker===adviser;
+    const pressure=stakes.test(a.text)||push.test(a.text);
+    const tangible=prop.test(a.text)||move.test(a.action||'');
+    const stiff=/抓手|闭环|落实到位|基于上述|综上|第一步|第二步|客户痛点|根据相关|有以下|我们需要/u.test(b.text);
+    const filler=/^(好[的吧]?|明白了|你说得对|有道理|我知道了|您说得对|行|对|然后呢|谢谢)$/u.test(normalize(b.text));
+    return (pressure?3:0)+(tangible?2:0)+(answer&&pressure?2:0)+(stiff?2:0)-
+      (filler?4:0)-(normalize(a.text).length<5?2:0);
+  }
   function choose(input,roles){
     const {lines,cast}=input;
     const counts=id=>lines.filter(r=>r.speaker===id).length;
@@ -59,16 +74,32 @@ export const CloudWritersDirector=(()=>{
     };
     const fallback=[cue(first),cue(second)];
     if(!roles.some(r=>Array.isArray(r.present)))return fallback;
+    const positions=CloudWritersEditor.request(input).payload.lines;
     const candidates=[];
     for(let n=1;n<lines.length;n++){
       const a=lines[n-1].speaker,b=lines[n].speaker;
       if(a===b||!hears(input,role(roles,b),n)||!hears(input,role(roles,a),n+1))continue;
-      const score=(adviser&&(a===adviser||b===adviser)?8:0)+(cue(a)===n?3:0)+(cue(b)===n+1?3:0)+
-        ([a,b].includes(first)?1:0)-Math.abs(n/lines.length-.6);
+      const score=(adviser&&(a===adviser||b===adviser)?12:0)+(cue(a)===n?2:0)+(cue(b)===n+1?2:0)+
+        ([a,b].includes(first)?1:0)+exchange(lines[n-1],lines[n],adviser)-Math.abs(n/lines.length-.6)-
+        (positions[n-1].locked?24:0)-(positions[n].locked?24:0);
       candidates.push({start:n,score});
     }
     const chosen=candidates.sort((a,b)=>b.score-a.score)[0];
     return chosen?[chosen.start,chosen.start+1]:fallback;
+  }
+  // Only coach from audible material. In particular, don't hint at the
+  // director's chosen pressure point before the other actor has spoken.
+  function coach(speaker,heard){
+    const other=heard.at(-1);
+    if(!other||other.speaker===speaker)return '顺着手头没办完的事说，别假装有人刚刚问了你。';
+    const cue='接住对方刚出口的一个词，或他刚才的动作。试着让这句话只有接在他这句后面才说得通。';
+    if(speaker!=='xiaodu'&&speaker!=='accountantChen')
+      return cue+'替自己最舍不得的东西争一下。就算心里松动了，也可以把刚才说满的话收回半句。';
+    const tactic=prop.test(other.text)||move.test(other.action||'')?
+      '就用他刚才拿来作证的东西，请他当场指给你看，或顺着他的说法试到他自己会叫停的地方。假设要听得出是假设。':
+      stakes.test(other.text)?'听出他最怕失去什么。替他接下一件你眼下真能办的事，给他留面子，不替他拍板。':
+      '找他刚才话里最要紧的空当，问得让他能当场答，或动手替他核实。';
+    return cue+tactic+'别训人，别把话说成工作汇报。';
   }
   // Previous episodes are already limited to the explicit parent chain by
   // CloudSeries. Retrieve this actor's own public words, never a recap or a
@@ -117,8 +148,8 @@ export const CloudWritersDirector=(()=>{
       payload:{actor,goal:part?.goal||'',personal_history:part?.private_context||'',voice:part?.voice||'',memory,heard,
         ...(prior?.speaker===speaker&&prior.line===line?{own_previous_take:prior.alternative}:{}),
         ...(ownCue?{own_cue:ownCue,fixed_terms:CloudWritersEditor.quantities(ownCue).split('|')}:{}),
-        task:task+(ownCue?' own_cue 是本人这一句。只在这句里改节奏和口气。金额、数量、日期、单位和前提逐字原序保留，别照搬对手的话或夹带上文的数字。改不好就照原话说。':' 接住对手最后一句，换个说法去争取、推迟或追问。不复述上文的数目、日期。')+
-          ' alternative 只写这一人的对白。reaction 是一个无声动作。只用 fixed_terms 中的日期和数量原词，按原顺序全部说出，别添加其他数量或日期。没有列表就不用数字、日期。别把想争取的东西说成已经拿到了。',
+        task:task+' '+coach(speaker,heard)+(ownCue?' own_cue 是本人这一句。只在这句里改节奏和口气。fixed_terms 原词逐字原序保留，前提不变。别夹带上文数字。改不好就照原话说。':' 不重复上文数字或日期。')+
+          ' 不添数量、时限或日期，量词前也不要加数词。alternative 只写本人对白，不复述对手整句，不报步骤。reaction 只写本人听到话时能拍到的无声动作。道具限在场已见的，没有就演手或眼神。别把打算办的事说成已经办成。',
         output_schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}};
     return {request,speaker,line};
   }
@@ -131,6 +162,13 @@ export const CloudWritersDirector=(()=>{
     const tested=CloudWritersEditor.apply(input,{edits:[{line,original,text:result.alternative}]});
     if(tested.lines[line-1].text!==result.alternative)return false;
     const {heard,memory}=take.request.payload;
+    // A live partner's new wording is absent from the draft, so the editor's
+    // usual script-copy check alone cannot detect parroting the whole reply.
+    const other=heard.at(-1);
+    if(other&&other.speaker!==speaker){
+      const phrase=normalize(other.text);
+      if(phrase.length>=8&&normalize(result.alternative).includes(phrase)&&!normalize(original).includes(phrase))return false;
+    }
     const hidden=[...(input.facts||[]),...roles.flatMap(r=>[r.private_context,r.voice]),...memory.map(r=>r.detail),
       ...input.lines.flatMap(({text,action},i)=>i+1!==line&&!heard.some(h=>h.line===i+1)?[text,action]:[])];
     const known=normalize([original,...heard.flatMap(r=>[r.text,r.action])].join(' '));
@@ -155,7 +193,7 @@ export const CloudWritersDirector=(()=>{
         const partner=index&&indices[0]+1===line?readings[0]:null;
         const take=rehearsal(input,roles,speaker,{line,partner,issue,index,series,prior:previous.find(r=>r.line===line)});
         const kind=issue?(index?'writer_retake_second':'writer_retake_first'):(index?'writer_second':'writer_first');
-        const result=await ask(kind,take.request);
+        const result=await ask(kind,{...take.request,readingLine:line});
         if(!result)return null;
         if(!valid(input,roles,take,result)){
           const changed=result?.alternative&&CloudWritersEditor.quantities(input.lines[line-1].text)!==CloudWritersEditor.quantities(result.alternative);

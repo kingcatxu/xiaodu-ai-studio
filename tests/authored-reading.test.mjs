@@ -46,6 +46,16 @@ test('multi-shot preview restores the line but never targets a single shot for i
   assert.equal(h.run("creativeScriptMarkup(script.body,'',null,false).includes('这笔货款，我昨天就核过了。')"),false);
   assert.equal(h.requests.length,0);
 });
+test('a note on a joined line refers to authored numbers even with a hook and a CTA',()=>{
+  const script=sample();
+  script.hook='开门前。';script.cta='灯灭了。';
+  script.writers_room.table_read=[{line:3,kind:'office',label:'口气',suggestion:'换个说法。'}];
+  const h=open(script);
+  const [pair]=h.plain('screenplayReading(state.project).exchanges');
+  assert.equal(pair.note.line,4);
+  assert.equal(pair.reply.text,'看这张签收单。');
+  assert.equal(pair.lead.text,'你再查查。');
+});
 test('a stale, malformed or cross-speaker mapping never causes partial merges',()=>{
   const h=open();
   for(const map of [undefined,'test',[1,1,2],[0,1,2,3],[1,1,3,4],[1,2,1,2],[1,1,2,2],[1,1,2,'3']]){

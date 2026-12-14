@@ -60,6 +60,16 @@ body .creative-workspace.is-welcome{
   display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border-subtle)
 }
 .screenplay-pages,.screenplay-filters,.screenplay-files{display:flex;gap:6px;max-width:100%;min-width:0}
+.screenplay-pages{flex-wrap:wrap}
+.screenplay-pages button{white-space:nowrap}
+.screenplay-exchange{margin:0 0 12px;padding:16px 18px 12px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:12px}
+.screenplay-exchange h3{margin:0 0 8px;color:var(--text-secondary);font-size:14px}
+.screenplay-exchange p{margin:6px 0;line-height:1.8;font-size:16px}
+.screenplay-exchange strong{color:var(--accent);margin-right:12px}
+.screenplay-exchange summary{cursor:pointer;color:var(--accent);font-weight:600;padding:10px 0;min-height:42px}
+.screenplay-exchange details[open] summary{border-top:1px solid var(--border-subtle);margin-top:10px}
+.screenplay-exchange .exchange-action,.screenplay-exchange aside p{color:var(--text-secondary);font-size:14px;margin:4px 0}
+.screenplay-exchange aside{margin:12px 0 4px;padding:10px 14px;background:var(--accent-soft);border-radius:7px;line-height:1.7}
 .screenplay-pages button{min-height:39px;border-radius:8px;padding:5px 10px;color:var(--text-secondary);background:transparent;border:0;font-size:14px}
 .screenplay-pages button:hover{background:var(--bg-hover)}
 .screenplay-pages button[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft);font-weight:600}

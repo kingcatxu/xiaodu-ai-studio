@@ -2140,7 +2140,8 @@ function screenplayReading(p){
       }
     }
     previous=aligned?d:null;
-    return {number:i+1,speaker,text:line.text,act:acts.length,action:[...new Set(action)].join(' · ')};
+    return {number:i+1,speaker,text:line.text,act:acts.length,action:[...new Set(action)].join(' · '),
+      beat:Object.hasOwn(turns,turn)?turn:'',sceneStart:!!(aligned&&d.scene_cut)};
   });
   for(const change of list(review?.changes)){
     if(!Number.isInteger(change?.line)||change.line<1||change.line>count)continue;
@@ -2164,7 +2165,48 @@ function screenplayReading(p){
   const cast=list(review?.actor_ids).map(id=>names.get(id)).filter(name=>speakers.includes(name));
   const rounds=[1,2].includes(review?.rounds)?review.rounds:0;
   const usage=review?screenplayUsage(list(script.generation?.attempts)):'';
-  return {title,rows,speakers,acts,changes,continuity,techniques,cast,rounds,usage};
+  const exchanges=screenplayExchanges(rows,offset,count,list(review?.table_read));
+  return {title,rows,speakers,acts,changes,continuity,techniques,cast,rounds,usage,exchanges};
+}
+// Hold back the response and the stage directions until the reader reveals
+// them. Use only visible current lines. Hooks, CTAs and scene resets stay out.
+function screenplayExchanges(rows,offset,count,notes){
+  const body=rows.slice(offset,offset+count);
+  if(new Set(body.map(r=>r.speaker).filter(Boolean)).size!==2)return [];
+  const pairs=[];
+  const match=index=>index>0&&index<body.length&&body[index].speaker&&body[index-1].speaker&&
+    body[index].speaker!==body[index-1].speaker&&!body[index].sceneStart&&body[index].beat!=='bridge'&&body[index-1].beat!=='bridge';
+  const noteAt=i=>notes.find(n=>Number.isInteger(n?.line)&&n.line===i+1&&
+    ['office','assignment','certainty','echo','lecture','yield','close','handback'].includes(n.kind)&&
+    typeof n.label==='string'&&n.label.length<=30&&typeof n.suggestion==='string'&&n.suggestion.length<=180);
+  const add=(i,label,note)=>{
+    if(!match(i)||pairs.some(p=>p.reply===body[i]))return;
+    pairs.push({lead:body[i-1],reply:body[i],label,note:note?{label:note.label,suggestion:note.suggestion,line:offset+note.line}:null});
+  };
+  for(let i=0;i<body.length&&pairs.length<3;i++){
+    const note=noteAt(i);
+    if(note)add(match(i)?i:i+1,'试读',note);
+  }
+  for(const [beat,title] of [['turn','转折'],['pressure','交锋'],['payoff','选择']]){
+    if(pairs.length>=4)break;
+    const i=body.findIndex((r,n)=>r.beat===beat&&match(n));
+    if(i>0)add(i,title);
+  }
+  if(!pairs.length){
+    const i=body.findIndex((r,n)=>match(n)&&/[？?！!]$/.test(body[n-1].text));
+    add(i>0?i:body.findIndex((r,n)=>match(n)),'接话');
+  }
+  return pairs.sort((a,b)=>a.reply.number-b.reply.number);
+}
+function screenplayExchangeMarkup(pairs){
+  return pairs.map(({lead,reply,label,note})=>{
+    const play=[lead,reply].filter(r=>r.action).map(r=>'<p class="exchange-action"><b>'+esc(r.speaker)+'</b> '+esc(r.action)+'</p>').join('');
+    return '<section class="screenplay-exchange"><h3>'+esc(label)+'　·　第 '+lead.number+'–'+reply.number+' 句</h3>'+
+      '<p><strong>'+esc(lead.speaker)+'</strong>'+esc(lead.text)+'</p>'+
+      '<details><summary>看'+esc(reply.speaker)+'怎么接</summary><p><strong>'+esc(reply.speaker)+'</strong>'+esc(reply.text)+'</p>'+
+      play+(note?'<aside>第 '+note.line+' 句　'+esc(note.label)+'<p>'+esc(note.suggestion)+'</p></aside>':'')+
+      '</details></section>';
+  }).join('');
 }
 function screenplayUsage(attempts){
   const labels={writer_draft:'初稿',writer_first:'角色试戏',writer_second:'对手试戏',writer_retake_first:'角色复演',writer_retake_second:'对手复演',writer_edit:'审稿',writer_stage:'分镜',dialogue_repair:'对白修订',budget_repair:'字数修订'};
@@ -2193,6 +2235,7 @@ function screenplayNotes({cast,rounds,continuity,techniques,usage}){
 }
 function screenplayPages(book){
   return [['read','读剧本'],['blind','遮名试读'],
+    ...(book.exchanges?.length?[['exchange','对手戏']]:[]),
     ...(book.changes.length?[['changes','改稿对照']]:[]),
     ...(book.rounds||book.continuity.length||book.techniques.length||book.usage?[['notes','本集手记']]:[])];
 }
@@ -2205,6 +2248,7 @@ function screenplayMarkup(book,page,act,role){
     (blind?'':filter('role','按角色阅读','所有角色',book.speakers,role)):'';
   let content='';
   if(page==='notes')content=screenplayNotes(book);
+  if(page==='exchange')content=screenplayExchangeMarkup(book.exchanges);
   if(page==='changes')content=book.changes.map(c=>'<section class="screenplay-change"><h3>第 '+c.number+' 句　'+esc(c.speaker)+'</h3>'+
     '<div><p><b>初稿</b>'+esc(c.before)+'</p><p><b>定稿</b>'+esc(c.after)+'</p></div></section>').join('');
   if(reading){
@@ -2261,7 +2305,10 @@ function readScreenplay(action,button){
     return !open&&Number.isInteger(value)&&value>0&&value<=max?value:0;
   };
   const html=screenplayMarkup(book,page,filter('act',book.acts.length),page==='read'?filter('role',book.speakers.length):0);
-  const footer='<div class="screenplay-files"><button type="button" class="btn small" data-action="screenplay-download" data-id="txt">'+
+  const rewrite=page==='exchange'&&state.view==='create'&&p.script.mode!=='manual'&&
+    !pendingScriptSync()&&!activeProduction()&&!state.browserExport;
+  const footer='<div class="screenplay-files">'+(rewrite?'<button type="button" class="btn small primary" data-action="screenplay-polish">拟整集精修要求</button>':'')+
+    '<button type="button" class="btn small" data-action="screenplay-download" data-id="txt">'+
     icon('download')+(page==='blind'?'遮名全文 · TXT':'全剧 · TXT')+'</button>'+
     (page==='blind'?'':'<button type="button" class="btn small" data-action="screenplay-download" data-id="fountain">'+icon('download')+'全剧 · Fountain</button>')+'</div>';
   if(open)showDialog('编剧室',html,footer,{view:'screenplay',iconName:'book',width:796});
@@ -2574,6 +2621,19 @@ async function handleSimpleAction(action,button){
   }
   if(action==='actor-group'){state.serviceActors=id==='service';state.actorSearch='';renderActorsPage();return true;}
   if(action==='series-home'||action==='series-edit'||action==='series-next'){await openSeriesDialog(action.slice(7),id);return true;}
+  if(action==='screenplay-polish'){
+    const p=state.project,id=p?.id,panel=$('#dialogBody')?.querySelector('.screenplay-room');
+    if(!id||state.dialogView!=='screenplay'||panel?.dataset.page!=='exchange'||panel.dataset.project!==id||
+        panel.dataset.revision!==String(p.revision)||state.view!=='create'||!screenplayEntry(p)||p.script.mode==='manual'||
+        pendingScriptSync()||activeProduction()||state.browserExport)
+      throw new Error('作品已变化或正在制作，请重新打开编剧室。');
+    if(state.chatDrafts[id]?.trim()||$('#simpleChatInput')?.value?.trim()||state.chatQuotes[id]?.length||
+        state.chatReferences[id]?.length||state.chatTargets[id])
+      throw new Error('输入框已有内容或修改对象，已保留。请先处理原内容。');
+    await closeDialog(true);
+    setChatTarget({type:'script'},'请重新打磨整集剧本，重点排好对手戏。保留两人的身份、业务事实、数字、原有承诺和结局。让一次真正的接话改变老板手上的动作，换掉开会腔，保住老板的脾气和小都的分寸。不要编新证据，不替没在场的人答话。先给我完整剧本，不生成视频。');
+    return true;
+  }
   if(action==='business-rewrite'){
     const id=state.project?.id;
     if(!id||state.view!=='create'||!businessRevisionMarkup(dramaPlan())||pendingScriptSync()||activeProduction())throw new Error('作品正在更新，请保存完成后再试。');
