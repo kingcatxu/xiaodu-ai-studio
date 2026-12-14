@@ -218,6 +218,12 @@ export const CloudDramaWriting = (() => {
     const pieces=CloudDrama.split(lines.map((entry,i)=>({...entry,original_line:i+1})));
     const plan=CloudDrama.plan(pieces);
     if(pieces.length!==lines.length){
+      if(script.writers_room?.version===1){
+        const prior=script.writers_room.shot_lines;
+        const fromPrevious=Array.isArray(prior)&&prior.length===lines.length&&
+          prior.every((n,i)=>Number.isInteger(n)&&(i?n===prior[i-1]||n===prior[i-1]+1:n===1));
+        script.writers_room.shot_lines=pieces.map(p=>fromPrevious?prior[p.original_line-1]:p.original_line);
+      }
       const map=new Map(),directions=script.scene_directions;
       // A split is a production limit, not another physical event. Keep the
       // listener's reaction on the cue word if the director specified one.

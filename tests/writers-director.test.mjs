@@ -13,6 +13,8 @@ test('numeric rehearsal only reveals the current speaker’s cue and heard lines
   assert.equal(cue('owner',1).own_cue,undefined);
   const second=cue('xiaodu',2);
   assert.equal(second.own_cue,input.lines[1].text);
+  assert.deepEqual(second.fixed_terms,['六']);
+  assert.doesNotMatch(second.task,/开场/);
   assert.doesNotMatch(JSON.stringify(second),/八千元|下家店/);
   assert.equal(cue('owner',3).own_cue,input.lines[2].text);
 });

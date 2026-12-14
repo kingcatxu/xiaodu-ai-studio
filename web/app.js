@@ -2076,22 +2076,49 @@ function screenplayEntry(p){
   if(!p?.script?.body||p.settings?.script_needs_rewrite||!['短剧','漫剧','情景剧','小故事'].includes(p.format))return '';
   return '<button type="button" data-action="screenplay-room" class="btn small" aria-haspopup="dialog">'+icon('book')+'编剧室</button>';
 }
+// A continuous turn of speech may occupy several paid shots. Project only
+// the saved author's map onto reading views. All editing stays in shot space.
+function authoredReading(p,spoken=simpleScriptLines(p)){
+  const script=p?.script||{},map=writersRoom(p)?.shot_lines;
+  const body=simpleScriptLines({script:{body:script.body}});
+  const offset=simpleScriptLines({script:{hook:script.hook,body:script.body},scenes:p?.scenes}).length-body.length;
+  const original={lines:spoken,offset,count:body.length};
+  if(!Array.isArray(map)||map.length!==body.length||!map.length||map.at(-1)===map.length||offset<0)return original;
+  const raw=String(script.body).split(/[\r\n]+/).filter(row=>row.trim());
+  const labels=raw.map(text=>/^\s*([^：:]{1,80})[：:]/u.exec(text)?.[1]?.trim());
+  const directions=new Map((Array.isArray(script.scene_directions)?script.scene_directions:[]).map(d=>[d?.line,d?.actor_id]));
+  const names=scriptSpeakerNames();
+  const lines=spoken.slice(0,offset);
+  for(let i=0;i<body.length;i++){
+    const row=body[i],display=spoken[offset+i],id=directions.get(i+1);
+    if(!Number.isSafeInteger(map[i])||(i===0?map[i]!==1:map[i]!==map[i-1]&&map[i]!==map[i-1]+1)||
+      !row.speaker||!row.text||display?.speaker!==row.speaker||display.text!==row.text||
+      (id&&id!==labels[i]&&names.get(id)!==row.speaker))return original;
+    if(i&&map[i]===map[i-1]){
+      if(labels[i]!==labels[i-1]||row.speaker!==body[i-1].speaker||
+        (id&&directions.get(i)&&directions.get(i)!==id))return original;
+      const previous=lines.at(-1);
+      previous.text+=(raw[i-1].match(/[ \t]+$/)?.[0]||'')+row.text;
+      previous.lastShot=i;
+    }else lines.push({...row,firstShot:i,lastShot:i});
+  }
+  return {lines:lines.concat(spoken.slice(offset+body.length)),offset,count:map.at(-1),merged:true};
+}
 function screenplayReading(p){
   const script=p.script,review=writersRoom(p),names=scriptSpeakerNames();
   const list=value=>Array.isArray(value)?value:[];
-  const lines=simpleScriptLines(p),body=simpleScriptLines({script:{body:script.body}});
-  // Authored line numbers exclude any separate opening and closing voiceovers.
-  const offset=simpleScriptLines({script:{hook:script.hook,body:script.body},scenes:p.scenes}).length-body.length;
+  const {lines,offset,count,merged}=authoredReading(p);
   const directions=new Map(list(script.scene_directions).map(d=>[d?.line,d]));
   const beats=new Map(list(script.story_design?.beats).map(b=>[b?.line,b?.role]));
   const turns={pressure:'冲突',turn:'转折',payoff:'兑现',bridge:'转场'};
   const acts=[],speakers=[],changes=[],techniques=[],continuity=[];
   let previous,previousTurn='';
   const rows=lines.map((line,i)=>{
-    const number=i+1-offset;
-    const d=number>0&&number<=body.length?directions.get(number):null;
+    const number=merged?(line.firstShot??-1)+1:i+1-offset;
+    const d=number>0&&(merged||number<=count)?directions.get(number):null;
     const aligned=d&&!['default','brief'].includes(d.source)&&(!line.speaker||line.speaker===names.get(d.actor_id));
-    const turn=beats.get(number);
+    let turn=beats.get(number);
+    for(let shot=number;!turn&&shot<=line.lastShot;shot++)turn=beats.get(shot+1);
     if(!acts.length)acts.push('开场');
     // A cut or a shift of dramatic purpose starts a reading section. Render
     // chunks and billing boundaries must never be mistaken for act breaks.
@@ -2104,11 +2131,19 @@ function screenplayReading(p){
     const action=aligned?[d.scene_cut||!previous||d.setting!==previous.setting?d.setting:'',
       d.action!==previous?.action?d.action:'',review&&d.interaction!==previous?.interaction?d.interaction:'']
       .map(publicDirection).filter(value=>value&&!/^(?:当前说话人执行本句动作|用可见的微动作承接剧情|以克制的即时反应承接上一句)/.test(value)):[];
+    if(merged&&aligned)for(let shot=number;shot<=line.lastShot;shot++){
+      const next=directions.get(shot+1);
+      if(!next||['default','brief'].includes(next.source))continue;
+      for(const value of [next.action,next.interaction]){
+        const text=publicDirection(value);
+        if(text&&!/^(?:保持上镜结束时|听者安静看着说话者|听者保留上一拍|视线沿上镜|当前说话人执行本句动作|用可见的微动作承接剧情|以克制的即时反应承接上一句)/.test(text))action.push(text);
+      }
+    }
     previous=aligned?d:null;
     return {number:i+1,speaker,text:line.text,act:acts.length,action:[...new Set(action)].join(' · ')};
   });
   for(const change of list(review?.changes)){
-    if(!Number.isInteger(change?.line)||change.line<1||change.line>body.length)continue;
+    if(!Number.isInteger(change?.line)||change.line<1||change.line>count)continue;
     const original=change.before,row=rows[change.line+offset-1];
     if(typeof original==='string'&&original.trim()&&row?.text===change.after&&original!==row.text){
       changes.push({number:row.number,speaker:row.speaker,before:original,after:row.text});
@@ -2347,7 +2382,7 @@ function simpleBriefMarkup(){
   return `<div class="simple-intro"><span class="section-kicker">先做一条，让客户认识你</span><h2>这条视频想讲什么？</h2><p>写一句想法就行，选题角度、文案和画面交给 AI。</p></div><div id="simpleTask">${simpleTaskMarkup(simpleVisibleTask(['topics','script']))}</div>${!editable&&!locked?'<div class="simple-history-note">这是以前保存的作品。继续修改时会自动另存一份。</div>':''}<form id="simpleBriefForm"><label class="sr-only" for="simpleBrief">这条视频想讲什么？</label><textarea id="simpleBrief" rows="4" maxlength="1000" placeholder="例如：我做财税代理，想让刚开公司的小老板了解，找代理记账前要问清哪些事。"${locked?' disabled':''}>${esc(p.settings?.production_brief||'')}</textarea><div class="simple-examples"><span>没想好？试试</span>${['新老板常问的问题','客户沟通小故事','介绍我的服务'].map((label,index)=>`<button type="button" data-action="simple-example" data-id="${index}"${locked?' disabled':''}>${label}</button>`).join('')}</div><div class="simple-choices" role="group" aria-label="视频内容形式">${simpleKinds.map(kind=>`<button type="button" class="simple-choice" data-action="simple-kind" data-id="${kind.id}" aria-pressed="${simpleKind()===kind.id}"${locked?' disabled':''}>${icon(kind.icon)}${kind.label}${simpleKind()===kind.id?icon('check'):''}</button>`).join('')}</div><div class="simple-start-actions"><label class="simple-duration">视频时长<select id="simpleDuration" aria-label="视频时长" data-project-setting="planned_duration"${locked?' disabled':''}>${durationChoices(p).map(seconds=>`<option value="${seconds}"${Number(p.settings?.planned_duration||30)===seconds?' selected':''}>约 ${seconds} 秒</option>`).join('')}</select></label><button class="btn" type="button" data-action="simple-topics"${locked||!providerReady('llm')?' disabled':''}>${icon('spark')} 帮我想选题</button><button class="btn primary" type="button" data-action="simple-write"${locked||!providerReady('llm')?' disabled':''}>生成文案</button></div></form>${!providerReady('llm')?'<p class="simple-connection-note">先在<button class="text-btn" data-view="settings">设置</button>连接文案模型，即可开始。</p>':''}${simpleTopicsMarkup()}`;
 }
 function simpleScriptMarkup(){
-  const p=state.project,lines=simpleScriptLines(),speakers=new Set(lines.map(row=>row.speaker).filter(Boolean)),multi=speakers.size>1,locked=activeProduction()||state.browserExport,hasText=lines.length>0;
+  const p=state.project,lines=authoredReading(p).lines,speakers=new Set(lines.map(row=>row.speaker).filter(Boolean)),multi=speakers.size>1,locked=activeProduction()||state.browserExport,hasText=lines.length>0;
   return `<div class="simple-intro"><span class="section-kicker">文案先看满意，再做视频</span><h2>${hasText?'这条就这样讲':'先让 AI 写一稿'}</h2><p>${hasText?'读起来顺不顺，像不像你会说的话？想怎么改，直接告诉 AI。':'回到“说需求”写一句想法，AI 会把文案和画面一起准备好。'}</p></div><div id="simpleTask">${simpleTaskMarkup(simpleVisibleTask(['script','storyboard']))}</div>${needsScriptRewrite()?'<div class="simple-history-note">想法已经更新。重新写文案后，就能按新想法制作。</div>':''}${hasText?`<article class="simple-script-paper"><div class="simple-paper-meta"><span>${esc(simpleKind()==='story'?'小故事':'口播文案')}</span><span>${storyTiming(p)}</span></div><h3>${esc(p.script?.title||p.name)}</h3><div class="simple-script-copy">${lines.map(row=>`<p>${multi&&row.speaker?`<span class="simple-speaker">${esc(row.speaker)}：</span>`:''}${esc(row.text)}</p>`).join('')}</div></article><section class="simple-revise"><div class="row spread wrap"><h3>想再改改？</h3><span class="hint">改稿会保留上一版</span></div><div class="simple-revise-chips">${originalDramaButton(originalDramaForScript())}${dramaRewriteButton()}${[['口语一些，像与小老板面对面聊天，保留主题和关键事实。','更口语'],['精简重复铺垫，减少总字数，保留开头吸引力与实用信息。','短一点'],['只换一个更具体、更能让目标客户停下来看的开头，不用夸张或恐吓。','换个开头']].map(([note,label])=>`<button class="btn small" data-action="simple-revise" data-note="${esc(note)}"${locked?' disabled':''}>${label}</button>`).join('')}</div><form id="simpleRevisionForm"><label for="simpleFeedback" class="sr-only">告诉 AI 怎么改</label><div class="simple-feedback"><textarea id="simpleFeedback" rows="2" maxlength="1000" placeholder="例如：别一上来介绍公司，先讲客户最容易忽略的事。"${locked?' disabled':''}>${esc(state.simpleFeedback[p.id]||'')}</textarea><button class="btn" type="button" data-action="simple-revise"${locked||!providerReady('llm')?' disabled':''}>按我的意思改</button></div></form></section><div class="simple-next"><div><strong>文案可以了？</strong><p>画面、配音和剪辑由 AI 安排。生成会使用模型额度。${backgroundNotice()}</p></div><button class="btn primary" data-action="simple-video"${locked||needsScriptRewrite()?' disabled':''}>${icon('video')} 按这份文案生成视频</button></div>`:`<div class="simple-empty">${icon('script')}<button class="btn primary" data-step="topic">去说需求</button></div>`}${simpleModelMarkup()}`;
 }
 function simpleVideoMarkup(){
@@ -2882,9 +2917,17 @@ function openingRevisionMarkup(plan){
 }
 function creativeScriptMarkup(body,title,plan=null,current=Boolean(plan)){
   const reviewed=current&&!!writersRoom();
-  const lines=simpleScriptLines({script:{body}}),multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;
+  const spoken=simpleScriptLines({script:{body}});
+  const {lines,offset,merged}=reviewed?authoredReading(state.project,spoken):{lines:spoken,offset:0};
+  const multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;
   const entry=current?screenplayEntry(state.project):'',heading=title?`<h3>${esc(title)}</h3>`:'';
-  return `${entry?`<div class="screenplay-heading">${heading}${entry}</div>`:heading}${dramaSummaryMarkup(plan)}${reviewed?writersReviewMarkup():''}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy">${lines.map((line,index)=>{const row=sceneForScriptLine(line,index,lines);return `${dramaStageMarkup(plan,row,index,reviewed)}<div class="creative-copy-paragraph"><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker==='店主'&&row?.actor_id==='owner'&&/厂里|厂子|工厂|印刷厂|咱厂/.test(body)?'老板':line.speaker)}：</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;}).join('')}</div>`;}
+  return `${entry?`<div class="screenplay-heading">${heading}${entry}</div>`:heading}${dramaSummaryMarkup(plan)}${reviewed?writersReviewMarkup():''}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy">${lines.map((line,index)=>{
+    const shot=line.firstShot===undefined?index:line.firstShot+offset;
+    const row=line.firstShot===line.lastShot?sceneForScriptLine(line,shot,spoken):null;
+    const note=merged&&line.firstShot===undefined?'':dramaStageMarkup(plan,row,line.firstShot??index,reviewed);
+    return `${note}<div class="creative-copy-paragraph"><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker==='店主'&&row?.actor_id==='owner'&&/厂里|厂子|工厂|印刷厂|咱厂/.test(body)?'老板':line.speaker)}：</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;
+  }).join('')}</div>`;
+}
 function creativeVersionsMarkup(){const versions=(state.versions||[]).filter(v=>v.project_id===state.project?.id).slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,6);return `<div class="creative-version-list">${versions.length?versions.map(v=>`<div><span><strong>${esc(v.label||'已保存版本')}</strong><small>${fmtDate(v.created_at)}</small></span><button class="btn small" data-action="creative-restore" data-id="${esc(v.id)}" data-label="${esc(v.label||'这个版本')}">恢复这一版</button></div>`).join(''):'<p class="hint">每次修改后，会保留之前的版本。</p>'}</div>`;}
 // A read-only view over this exact draft, timeline and provider status.
 // Never estimate model charges from story beats or label a generated clip as reviewed.

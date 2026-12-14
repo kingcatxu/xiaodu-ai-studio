@@ -1,5 +1,6 @@
 import { CloudWritersEditor } from './writers-editor.js';
 import { CloudWritersDirector } from './writers-director.js';
+import { CloudSceneReview } from './scene-review.js';
 import { CloudDramaWriting } from './drama-writing.js';
 import { CloudClientDuel } from './client-duel.js';
 import { CloudSeries } from './series.js';
@@ -37,12 +38,12 @@ export const CloudWritersRoom=(()=>{
     const actor_id={type:'string',enum:actors.map(a=>a.id)};
     const output_schema=object({
       assistant_note:field(80,'开拍前一句话方向，不剧透'),
-      title:field(90,'让观众看见做生意的人眼下有多为难'),
+      commission:field(110,'哪门生意，客户托子都办什么，为什么偏要按自己的办法现在就办'),
+      facts:array(field(100,'注明谁能看到什么、证据能证明的范围、哪件事仍未知。猜测不列作事实。'),8),
+      turn:field(110,'老板最有道理的反击，小都凭哪个细节让他改变行动，他得承担什么代价'),
+      service:field(110,'小都作为经办人当面做了什么，未办完的事还在等谁答复'),
+      title:field(90,'让观众看见做生意的人眼下有多为难，避免把整条剧情写成新闻摘要'),
       body:field(10000,'正式完整对白，演员ID加中文冒号，一人一句换行。不要混进括号、动作、解说、幕名和创作说明。'),
-      commission:field(110,'哪门生意，客户此刻要办什么'),
-      service:field(110,'戏里经办人具体做了什么，和未办完的事分清'),
-      turn:field(110,'哪件事使谁改变了怎样的行动，他为此承担什么'),
-      facts:array(field(100,'本集不能改的事实、证据可证范围或尚未确认事项'),8),
       roles:array(object({actor_id,goal:field(75,'此人开场时要争取什么，不透露结局'),
         private_context:field(100,'此人开场前才知道的个人经历或难言之隐，禁止写其他角色的秘密和未来结局'),
         voice:field(80,'此人独有的说话习惯，紧张时会怎样掩饰，不写剧情'),
@@ -62,7 +63,7 @@ export const CloudWritersRoom=(()=>{
     const direction=[base.market_direction,series?CloudSeries.instructions:'',
       '以用户原话、选定题目、指定演员和已确认的前情为准。原创虚构，不冒充真实客户。只写这一集。不要把样本编号、创作要求、职业标签或平台话术念进戏里。资料不足不编法规、处罚、到账、减免与办理承诺。要引用资料只用给出的 ID。',
       '先让第一次刷到的人看见和听懂这门生意眼下的难处。熟人不会互报履历。称呼、半句话、改口和行业里顺手做的一件事能交代关系。别在观众还不知道缘由时扔出金额或一句命令。',
-      '人物有共同利益也各有不肯让人看见的软处。让老板凭过去奏效的经验拍板，能反驳小都，也能纠正她。让顾问通过当面经办扳回局面，删掉她以后这事就办不成。她不知道的事要等对方漏口风或有依据后才能接住。别把她写成全知的老师。若对方要办违规事，拒绝后做出合规替代动作。',
+      '先按 output_order 交付可给导演看的委托、证据、转折和实际经办结果，然后写对白。场记里的发现必须演出来。老板的办法得有诱惑力，他能反驳小都，也能纠正她。让顾问通过当面经办扳回局面，删掉她以后这事就办不成。别把她写成全知的老师。她不知道的事要等对方漏口风或有依据后才能接住。若对方要办违规事，拒绝后做出合规替代动作。',
       '同一个问题可以被回避、听岔、拿玩笑挡回去。让上一句真的影响下一句。能通过一个动作让人看明白的就别解释。保留有滋味的长短句、失言和停顿。不要写成咨询问答、教学、步骤复述或轮流喊口号。结尾让选择在眼前发生，不总结道理，不硬卖服务。',
       '先在不同动机和解决办法间挑最可信又最出乎意料的一种。recent_stories 仅供排除，不照抄人物、道具、事实和解决办法。用户明确要求续写或沿用时按原约定。',
       client?'按指定的客户与顾问关系写，强势和喜感可以夸张，金额、程序和后果不夸张。':'用户的风格与人物关系优先，勿强塞霸总或喜剧。',
@@ -85,11 +86,14 @@ export const CloudWritersRoom=(()=>{
   function snapshot(kind,raw,scriptSnapshot){
     const gen=scriptSnapshot({_generation:raw._generation})._generation;
     if(kind==='writer_stage')return scriptSnapshot({scene_directions:raw.scene_directions,story_design:raw.story_design,summary:raw.summary,_generation:gen});
+    if(kind==='writer_draft'&&Array.isArray(raw.body)&&raw.body.every(v=>typeof v==='string'))
+      raw={...raw,body:raw.body.join('\n')};
     if(kind==='writer_draft')return {...scriptSnapshot(raw),commission:string(raw.commission,150),service:string(raw.service,150),turn:string(raw.turn,150),
       facts:Array.isArray(raw.facts)?raw.facts.slice(0,8).map(v=>string(v,120)).filter(Boolean):[],
       roles:CloudWritersDirector.roleSnapshot(raw.roles),
       gestures:Array.isArray(raw.gestures)?raw.gestures.slice(0,60).filter(g=>g&&Number.isInteger(g.line)).map(g=>({line:g.line,action:string(g.action,500)})):[]};
     if(kind==='writer_edit'){
+      if(Array.isArray(raw.lines)&&!raw.edits)return {rewrite:CloudSceneReview.snapshot(raw),_generation:gen};
       const invalid=Object.keys(raw).some(k=>!['edits','note','_generation','reasoning','reasoning_content','thinking','analysis'].includes(k))||
         !Array.isArray(raw.edits)||raw.edits.length>12||raw.edits.some(e=>!e||!Number.isInteger(e.line)||
           typeof e.text!=='string'||e.text.length>180||typeof e.original!=='string'||e.original.length>500||
@@ -181,10 +185,16 @@ export const CloudWritersRoom=(()=>{
       }
       return warnings;
     }
-    return {rules,check};
+    return {rules,check,limit:count?{lo,hi}:null};
   }
   async function run({base,ctx,client,requirements,ask,parse,allowRetake=true}){
     const scope=scopeOf(requirements),opening=draft(base,ctx,client);
+    opening.payload.scene_direction=CloudSceneReview.brief(requirements);
+    if(scope.limit){
+      const {lo,hi}=scope.limit;
+      opening.payload.output_schema.properties.body={type:'array',minItems:lo,maxItems:hi,items:field(280,'演员ID：一句完整发言。只含这一人的对白，不写动作、行号或换行。')};
+      opening.payload.task+=' body 用字符串数组，每次发言占一项。下文的行号从数组第一项计为 1。';
+    }
     if(scope.rules.length)opening.payload.task=scope.rules.join('\n')+'\n'+opening.payload.task;
     const raw=await ask('writer_draft',opening);
     if(!raw)return null;
@@ -206,10 +216,19 @@ export const CloudWritersRoom=(()=>{
     const warnings=[];
     const session=await CloudWritersDirector.perform({input,roles:raw.roles||[],series:ctx?.series_context,ask,allowRetake,warnings});
     if(!session)return null;
-    const edit=CloudWritersEditor.request(input);
-    if(scope.rules.length){
-      edit.payload.scope={rules:scope.rules,checks:scope.check(lines)};
-      edit.payload.task+=' 请按 scope 核实每句判断是否有对应的依据，禁止为凑行数删事实、改数字或改变行号。';
+    let edit=CloudWritersEditor.request(input);
+    const checks=scope.check(lines).concat(CloudSceneReview.extraDetails(requirements,lines));
+    const offCount=scope.limit&&(lines.length<scope.limit.lo||lines.length>scope.limit.hi);
+    const rebuild=!!((offCount||CloudSceneReview.closed(requirements))&&!base.original_script&&!base.original_drama_text&&!base.revision_note&&!base.series_context?.previous?.length&&
+      !base.series_context?.series&&!base.conversation_context?.length&&!edit.payload.lines.some(row=>row.locked)&&
+      !/保留|保住.{0,6}(?:台词|原文|原稿)|沿用|别动|别改|不改|不动|按原稿|照原文|锁定|照着写|逐字|原封|原话|第.{1,4}[句行]|(?:不|别|不要|禁止)(?:重写|删)/.test(requirements));
+    if(rebuild)edit=CloudSceneReview.revision(input,scope,edit);
+    edit.payload.scene_direction=opening.payload.scene_direction;
+    edit.payload.scene_checks=CloudSceneReview.locate(input);
+    edit.payload.task+=' requirements 是原委托，facts 是初稿作者的提要，若冲突以委托为准。按 scene_checks 核对人物当时能知道的事。保留有下文纠正的误解，别把疑点本身当错误。';
+    if(scope.rules.length||checks.length){
+      edit.payload.scope={rules:scope.rules,checks};
+      if(!rebuild)edit.payload.task+=' 请按 scope 核实每句判断是否有对应的依据，禁止为凑行数删事实、改数字或改变行号。';
     }
     if(session.issue){
       edit.payload.director={...session.issue,rounds:session.rounds};
@@ -218,13 +237,27 @@ export const CloudWritersRoom=(()=>{
     if(base.speech_budget)edit.payload.speech_budget=base.speech_budget;
     const review=await ask('writer_edit',{...edit,profile:'review'});
     if(!review)return null;
+    if(rebuild&&review.rewrite&&!review._skipped&&CloudSceneReview.verify(review.rewrite,input,scope,CloudWritersEditor.quantities)&&
+        (!base.speech_budget||fits(review.rewrite.lines,base.speech_budget))){
+      const next=review.rewrite;
+      const recast={...input,lines:next.lines,commission:next.commission,service:next.service,turn:next.turn};
+      const staged=await ask('writer_stage',staging(base,recast,next.lines));
+      if(!staged)return null;
+      const edited={lines:next.lines,count:0,note:'已按原委托重新核对事实并重排全场。',warnings:[]};
+      const report=CloudWritersDirector.report(recast,edited,session,false);
+      return finish(recast,edited,staged,{...raw,...next,assistant_note:'已按原委托重新安排对白。'},warnings.map(w=>'初稿试读中，'+w),{...report,rebuilt:true});
+    }
     let edited=CloudWritersEditor.apply(input,review._skipped?{edits:[]}:{edits:review.edits,note:review.note});
     if(edited.count&&base.speech_budget&&!fits(edited.lines,base.speech_budget)&&fits(input.lines,base.speech_budget)){
       warnings.push('改动会超过指定时长，已保留原对白。');
       edited=CloudWritersEditor.apply(input,{edits:[],note:review.note});
     }
     if(review._skipped){warnings.push('审稿没有完成，已保留原稿，请核对人物动机及业务事实。');edited.note='本次沿用初稿。';}
-    warnings.unshift(...scope.check(edited.lines));
+    else if(rebuild&&'rewrite' in review){
+      edited=CloudWritersEditor.apply(input,{edits:[]});
+      warnings.push('重排稿未通过原委托、角色、数字或时长核对，已保留完整初稿。');
+    }
+    warnings.unshift(...scope.check(edited.lines),...CloudSceneReview.extraDetails(requirements,edited.lines));
     const stage=await ask('writer_stage',staging(base,input,edited.lines));
     if(!stage)return null;
     const report=CloudWritersDirector.report(input,edited,session,CloudStoryCraft.dualEnding(base.series_context?.series));

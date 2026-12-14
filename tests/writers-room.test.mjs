@@ -172,6 +172,46 @@ test('a 17-turn multi-order scene is flagged on both scope and length, never sil
   assert.deepEqual(CloudWritersRoom.scopeOf('比较两个项目，调整第12到16句。').check(lines),[]);
   assert.equal(lines.length,17);
 });
+test('a fresh count-constrained play can be repaired in the review slot, before shot design',async t=>{
+  const short=[0,1,2,3,4,5].map(i=>({speaker:speaker(i),text:lines[i],action:''}));
+  short[3].text='那天，您原话怎么说的？';
+  short[5].text='那我把签过的九家先递过去。';
+  const {finish,calls}=await fixture(t,(stage,payload)=>{
+    if(stage==='writer_draft'){
+      const order=payload.output_order;
+      for(const field of ['commission','facts','service','turn'])assert.ok(order.indexOf(field)<order.indexOf('body'));
+      assert.deepEqual([payload.output_schema.properties.body.minItems,payload.output_schema.properties.body.maxItems],[5,6]);
+      return {...draft,body:body.split('\n')};
+    }
+    if(stage==='writer_edit'){
+      assert.equal(payload.rebuild,true);
+      return {title:'九家店先结',commission:'委托核对招牌款',service:'先核药房签过的九家',turn:'老板承认自己答应送招牌',lines:short};
+    }
+    if(stage==='writer_stage'){
+      assert.deepEqual(payload.numbered_lines.map(r=>r.text),short.map(r=>r.text));
+      const value=response(stage);value.scene_directions.length=6;return value;
+    }
+  },{user_message:'写一集药房招牌账的经营短剧，5到6句。'});
+  const {script,scenes}=await finish();
+  assert.equal(calls.length,5);
+  assert.equal(script.writers_room.rebuilt,true);
+  assert.equal(script.writers_room.service,'先核药房签过的九家');
+  assert.equal(script.writers_room.turn,'老板承认自己答应送招牌');
+  assert.equal(scenes.length,6);
+  assert.equal(script.body.split('\n').length,6);
+});
+test('failed restructure and explicit source restrictions never erase the draft',async t=>{
+  const {finish,calls}=await fixture(t,(stage,payload)=>{
+    if(stage==='writer_edit'){
+      assert.ok(!payload.rebuild);
+      return {edits:[],note:''};
+    }
+  },{user_message:'写一集招牌厂的故事，5到6句，保留结尾动作。'});
+  const {script}=await finish();
+  assert.equal(script.body,body);
+  assert.match(script.writers_room.warnings.join(''),/实际 7 句/);
+  assert.equal(calls.length,5);
+});
 test('a bad review or shot index cannot change money or delete a line',async t=>{
   const {finish}=await fixture(t,stage=>{
     if(stage==='writer_edit')return {edits:[{line:2,original:lines[1],text:'药房同意了七万，已经到账。'}]};

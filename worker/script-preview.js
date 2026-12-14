@@ -1,4 +1,4 @@
-// Decode only top-level, user-visible string fields from a partial JSON object.
+// Decode only top-level, user-visible fields from a partial JSON object.
 // Partial internal plans, arbitrary fields and provider reasoning stay private.
 const limits=Object.freeze({assistant_note:160,title:160,body:10000});
 function stringAt(source,start){
@@ -30,6 +30,22 @@ export function extractScriptPreview(input){
     if(input[index]==='"'){
       const value=stringAt(input,index);if(Object.hasOwn(limits,key.value))result[key.value]=value.value.replace(/\0/g,'').slice(0,limits[key.value]);
       if(!value.complete)break;index=value.end;
+    }else if(key.value==='body'&&input[index]==='['){
+      // A count-constrained screenplay streams one utterance per string.
+      // Stop at a non-string element. Never project nested actor data.
+      index++;space();
+      const lines=[];
+      while(input[index]==='"'&&lines.length<60){
+        const value=stringAt(input,index);
+        lines.push(value.value);
+        result.body=lines.join('\n').replace(/\0/g,'').slice(0,limits.body);
+        if(!value.complete)return result;
+        index=value.end;space();
+        if(input[index]!==',')break;
+        index++;space();
+      }
+      if(input[index]!==']')break;
+      index++;
     }else{
       // Skip a complete value with nesting and quoted braces accounted for.
       // An incomplete unknown object cannot expose a nested body/title field.

@@ -13,37 +13,71 @@ export const CloudWriterKnowledge=(()=>{
   const stages={topics:'选题',writer_draft:'主笔',writer_first:'试戏',writer_second:'试戏',writer_retake_first:'复演',writer_retake_second:'复演',writer_edit:'审稿',writer_stage:'分镜'};
   // The second reader is never given the first actor's goal, the order or the ending.
   const cards=[
-    ['Z01','选题',ref('develop','story-and-character-craft'),9,'先找老板会付钱的委托','每个题写清谁经营什么、今天为什么来、子都能替他办完什么。拿掉代理服务仍成立的家庭纠纷淘汰。'],
-    ['S01','选题',s('character-conflict'),68,'让双方都输得起也输不起','老板的办法有眼前好处，小都有证据拦下他。行业一换，误判和凭据也要变。'],
-    ['E01','选题',e('em-expectation'),21,'观众想等到什么','先问老板最盼保住什么，再找一个能在现场看见的结果。标题直接交代处境，别拿孤零零的物件名或编号猜谜。'],
-    ['Z02','主笔',ref('develop','episode-architecture'),24,'让老板带着旧办法上门','开场两句让没看过上集的人听懂生意、委托和眼前损失。老板的错招曾经让他赢过，让他有底气催小都照办。'],
-    ['S02','主笔',s('scene-craft'),27,'把主动权交到小都手里','老板先压着小都办。小都拿客户能听懂、能复核的细节让他自己发现照办会毁掉什么。他还要挣扎一次，再亲手换掉眼前那步。'],
-    ['E02','主笔',e('em-expectation'),26,'用行动兑现委托','结尾先让小都完成一件此刻能办的实事，再让老板作出有代价的决定。未回来的款、未批的申请，不能写成已经成功。'],
-    ['Z03','主笔',z('write'),22,'保住原稿的声音','保住来稿的关键对话、动作和揭示顺序。只补观众听不明白的地方，尊重锁定行。',/原稿|原版|打磨|改编|精修/],
-    ['F01','主笔','director_system.py',502,'续上已经发生的承诺','续集从本分支上次决定带来的新后果开场。重提旧事时让新观众也听得懂。',/续集|上集|系列|下一集/],
-    ['S03','主笔',s('dialogue'),19,'让沉默也能还价','老板嘴上要快，手上却迟疑。让小都从眼前动作察觉他另有顾忌，别让老板直接朗读自己的心理分析。',/人情|师傅|面子|客户|关系|老友|怕/],
-    ['E03','主笔',e('em-logic-chain'),19,'让差额有出处','只追同一笔生意。先说清是谁记的、何时算、算了哪些单，再让对方自己找到漏掉的那一项。差额不能直接当成税额或损失。',/款|对账|结算|收支|到账|差额|核销|借款|退款|利润/],
-    ['I01','试戏','server/actor.py',229,'只接眼前这句','先用自己听见的那句话决定现在要争、要瞒或要问什么。没听见的事只能试探，别替对手下结论。'],
-    ['S04','试戏',s('dialogue'),43,'用自己的习惯说话','把这一句说给眼前人听。可以岔开、讨价、借对方原话反问。表达意图时不要念角色履历。'],
+    ['Z01','选题',ref('develop','story-and-character-craft'),9,'找老板愿意花钱处理的事','想象老板带着哪件还来得及改变的事找子都。换到别的行业也能原样照搬的麻烦，继续往具体处挖。'],
+    ['S01','选题',s('character-conflict'),68,'给老板一个说得通的理由','观众起初也会赞同老板哪一步？顾问能从眼下的生意里查出什么，让人忽然担心照做反而保不住他在乎的东西？'],
+    ['E01','选题',e('em-expectation'),21,'给观众一个等下去的理由','标题说出能听懂的经营难处。把解法留在戏里。每个题换一种两难，别只换行业名、金额或道具。'],
+    ['Z02','主笔',ref('develop','episode-architecture'),24,'从手上那件事开场','开头两句要让路人听懂在做什么生意、今天托人办哪件事。让熟人接着手头的活说话，别一口气念背景、数字和来意。'],
+    ['S02','主笔',s('scene-craft'),27,'顺着老板的理由查下去','让老板拿出他最有把握的理由。顾问顺着这个理由查出一个观众已见却没留意的细节，让老板发现自己在拿什么冒险。别临时冒出救场的新证物。'],
+    ['E02','主笔',e('em-expectation'),26,'让开头的难处落到行动上','把开头还办不成的事推进一步。让人看见顾问具体替客户做了什么、客户愿意舍什么。收在一个动作或一句改口上，别再补总结。'],
+    ['Z03','主笔',z('write'),22,'保住原稿的声音','仅打磨获准改动的部分。留下原话里的弦外之音、关键动作和揭示顺序，不加新事实替旧稿圆场。',/原稿|原版|打磨|改编|精修|润色|改稿/],
+    ['F01','主笔','director_system.py',502,'接住上一集的后果','只承接本分支已发生的事。让上次的决定给今天添一层难处，别复述前情或把未兑现的约定写成结果。',/续集|上集|下一集|续写/],
+    ['S03','主笔',s('dialogue'),19,'把顾忌藏在话里','谁在护着谁的面子？让人物改个称呼、把说满的话收回半句，或故意答偏。对方可以听出蹊跷，不能直接猜中隐情。',/人情|师傅|面子|客户|关系|老友|合伙|怕|得罪|熟人/],
+    ['E03','主笔',e('em-logic-chain'),19,'只认能核实到的那一步','先核同一对象、时间和口径。差额还得查去向，记录缺一格也可能只是漏记。能证实到哪一步就说到哪一步。',/款|对账|结算|收支|到账|差额|核销|利润|股东|合伙|签字|合同|交付|过户|登记|办证|工商|税|发票|申报|开票|验收|退款|平台|收货/],
+    ['I01','试戏','server/actor.py',229,'接住对手刚才的话','刚才哪个词让你改了口？抓住它争取自己要的结果。没有听过的事别替人说，开场只管眼前的事。'],
+    ['S04','试戏',s('dialogue'),43,'让人听得出是谁','把话说给眼前这个人听。可以用行内顺嘴的叫法、半句试探或一次回避，别把对方的话复述成问句。'],
     ['F02','试戏','memory_rag.py',218,'记住自己亲历的事','如果有亲历记忆，只挑与此刻要求有关的一件改变口气。没经历的往事不要现编。',/记忆/],
     ['I02','复演','server/director.py',173,'换办法再争一次','保留自己要争的东西。上一次说法碰了壁，换个实际做法，只回应刚才被卡住的一处。'],
     ['I03','复演','server/director.py',143,'让对手有话可接','接住对方刚刚改过的原话。对方没说明白，可以逼他具体说明，别忽然同意。'],
-    ['E04','审稿',e('em-logic-chain'),119,'查清哪句话改变了决定','从结尾倒推，老板此刻多知道了什么，实际哪一行让他知道。只有先后顺序没有理由时，查能否用已有材料补上。'],
-    ['E05','审稿',e('em-dialogue'),27,'查验原话和改口','在对白改动前后逐一核实人名、条件和不确定性。不能把可能写成肯定，把老板自述升级成官方结论。'],
-    ['S05','审稿',s('dialogue'),74,'让接话改变下一步','逐句试着抽掉一句。若对手的行动完全不变，优先把空泛附和、宣传口号或办事流程换成具体接招，不删掉沉默的作用。'],
+    ['E04','审稿',e('em-logic-chain'),119,'倒查改变决定的那一刻','结尾真解决了开头托办的难处吗？倒查哪一句让人物改变做法。若最后又照原来的险招办，核对中途究竟改变了哪个条件。'],
+    ['E05','审稿',e('em-dialogue'),27,'核对谁知道什么','区分角色猜测、亲眼所见和对方确认。单个例外推不出全部，缺记录也不能证明没发生。保留未决条件，别补造答复或结果。'],
+    ['S05','审稿',s('dialogue'),74,'听出像讲课的那句','遮住人名试读。两个人都像在给观众解释时，优先改连续问答里的复述，让角色用这句去争取、推辞或让步。保留说到一半的停顿。'],
     ['E06','审稿',e('drama-humanizer'),138,'拆掉说教腔','先核对被标出的那句话是否只是给观众解释。确有问题才用当事人的口气改，让他用这句话去办事。',/待复核/],
     ['Z04','分镜',z('storyboard'),31,'接住上一个动作','同一场先交代两人方位。每次接镜沿用上一刻的站位、手里拿的东西和视线。说话人变了可以继续双人镜头。'],
-    ['S06','分镜',s('dialogue'),75,'把变脸留给听的人','第一次露怯时让观众看见听者的手或眼睛慢半拍，给下一句留出动作时间。不要每句都切脸。'],
+    ['S06','分镜',s('dialogue'),75,'把转折留给听的人','哪句话让听者手里的活变了样？双人同框时，可以先让观众看见这个变化，再听他开口。别给每句都配同一种点头皱眉。'],
     ['F03','分镜','frontend/src/components/Editor/FountainEditor.tsx',29,'把对白和舞台动作分开','对白已经定稿，镜头动作跟随行号。动作由在场者完成，不得靠镜头外新人物补因果。'],
     ['Z05','分镜',ref('storyboard','stage-contract'),20,'让观众看懂关键凭据','证据第一次影响决定时，说明谁拿给谁看、手指停在哪里。关键事实必须听得懂，不依赖模型生成清晰小字。',/单|票|合同|账|表|屏|转账/]
   ].map(([id,stage,path,line,title,guide,trigger])=>({id,stage,path,line,title,guide,trigger,source:sources[id[0]][0],repo:sources[id[0]][1]}));
+  // Choose a bounded, authored note. Briefs and lines are routing signals
+  // only. Never copy text from one character's context into another's note.
+  const evidence=[
+    [/开票|发票|报税|税额|纳税|申报/,'核准交易双方和实际做过的事。开票、收款和申报分开核。别凭一张票或一笔流水推税额、处罚或定性。'],
+    [/认缴|实缴|股权|出资|分红/,'先问当事人说的是哪一种权利或义务。口头承诺、实际投入和双方约定分别核，不能拿一个比例算出谁还欠多少。'],
+    [/登记|办证|过户|工商|执照/,'核对实际经营者、约定和登记分别指向谁。看见不一致就追问原因，不能凭称呼或一件道具断定登记有误。'],
+    [/核销|团购|退款|退货|平台|冲回/,'按委托范围逐笔查。付款、履约和结算各凭什么确认？空白可能漏记，个别备注不能代表全部。平台怎么处理留待核实。'],
+    [/签字|签收|验收|增项|加做|报价|交付|结清/,'核清签字的人认了什么。做过、认价、结清各需依据。若原件仍有争议，别靠单方加个附件就当双方已经谈妥。']
+  ];
+  const evidenceFor=text=>evidence.find(([pattern])=>pattern.test(text))?.[1];
+  function draftNotes(payload){
+    const series=payload.series_context?.series;
+    const brief=[payload.user_message,payload.revision_note].filter(x=>typeof x==='string').join(' ');
+    const topic=[payload.topic?.title,payload.production_brief].filter(x=>typeof x==='string').join(' ');
+    const match=[brief,topic,payload.series_context?.previous?.length?'续集':'',payload.original_script?.body||payload.original_drama_text?'原稿':''].join(' ');
+    const overrides={};
+    const positive=brief.replace(/(?:不要|不用|不想|不许|别|禁止|去掉|避免|取消)[^，。；！？,!?\n]*/gu,'');
+    if(series?.dual||series?.id==='fork'||/双结局|两种结局/u.test(positive))
+      overrides.E02='留住同一个抉择。两条路各让人物担起一份不同的代价，不把第一条路的后果带到第二条。';
+    else if(series?.id==='choice'||/开放(式)?结局|留给观众|不做选择|留白/u.test(positive)||/别替.{0,4}决定/u.test(brief))
+      overrides.E02='把顾问当下查实的事做给观众看，停在两种代价都看清的那刻。最后的决定留给观众。';
+    if(/(?:不要|不用|不想|不必|别|拒绝|取消|去掉|避免)[^，。；！？,!?\n]{0,6}(?:反转|霸总|强势|冲突|对抗|翻盘|夸张(?!金额|数字|税额|处罚))/u.test(brief))
+      overrides.S02='顺着人物自己在意的事，找一个让他愿意把话说下去的细节。改变可以很轻，不额外加争执。';
+    const note=evidenceFor(positive)||evidenceFor(topic);
+    if(note)overrides.E03=note;
+    // A series rewrite can qualify for all seven notes. Keep the scope and
+    // evidence check ahead of the optional relationship flourish.
+    const selected=cards.filter(c=>c.stage==='主笔'&&(!c.trigger||overrides[c.id]||c.trigger.test(match)));
+    return selected.filter(c=>selected.length<=6||c.id!=='S03').map(c=>({...c,guide:overrides[c.id]||c.guide}));
+  }
   function select(kind,payload={}){
     const stage=stages[kind];
-    // Actor retrieval may only depend on the actor's own compartment.
-    const match=stage==='主笔'?[payload.user_message,payload.topic?.title,payload.production_brief,payload.series_context?.previous?.length?'续集':''].join(' '):
-      stage==='试戏'?(payload.memory?.length?'记忆':''):stage==='审稿'?(payload.check_lines?.length?'待复核':''):
+    if(stage==='主笔')return draftNotes(payload);
+    const match=stage==='试戏'?(payload.memory?.length?'记忆':''):stage==='审稿'?(payload.check_lines?.length?'待复核':''):
       stage==='分镜'?(payload.numbered_lines||[]).map(x=>x.text).join(' '):'';
-    return cards.filter(c=>c.stage===stage&&(!c.trigger||c.trigger.test(match))).slice(0,6);
+    const selected=cards.filter(c=>c.stage===stage&&(!c.trigger||c.trigger.test(match))).slice(0,6);
+    if(stage==='审稿'){
+      const check=evidenceFor((payload.lines||[]).map(row=>row.text).join(' '))||evidenceFor(payload.requirements||'');
+      if(check)return selected.map(c=>c.id==='E05'?{...c,guide:check+'原稿无从证实的，保留疑问。'}:c);
+    }
+    return selected;
   }
   function summary(ids){
     return [...new Set(ids)].map(id=>cards.find(c=>c.id===id)).filter(Boolean)
