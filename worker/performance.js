@@ -1,3 +1,4 @@
+import { CloudNoirCast } from './noir-cast.js';
 import { CloudGuestCast } from './guest-cast.js';
 
 // A shot is planned from its speaker, its visible listeners and earlier beats
@@ -303,7 +304,30 @@ export const CloudPerformance = (() => {
     if(!Object.hasOwn(duelBeats,role))return null;
     const [focus,boss,advisor]=duelBeats[role];
     const speaker=people[0].id;
-    return {focus,delivery:settings.actor_voice_overrides?.[speaker]?'':speaker==='xiaodu'?advisor:boss};
+    return {focus:project.cast_edition===8?focus.replace('轻喜剧靠快慢反差','让反差落在停顿上'):focus,delivery:settings.actor_voice_overrides?.[speaker]?'':speaker==='xiaodu'?advisor:boss};
+  }
+  function ensembleTake(project,settings,speaker,direction,terms,emotion,level,base){
+    const id=speaker.id,cast=CloudNoirCast.find(id);
+    const version=settings.actor_visual_snapshots?.[id]?.visual_version_id||speaker.active_visual_version_id;
+    if(project?.cast_edition!==8||!cast||version!==cast.visual.id||direction.source==='manual'||
+       manual(speaker,settings)||settings.actor_voice_overrides?.[id]||!CloudNoirCast.matches(speaker.voice,cast.voice)||
+       terms.some(t=>vocal.test(t)))return base;
+    const beat=direction.story_beat?.role;
+    const cracks=['害怕','心虚','犹豫','悲伤','担忧','委屈','尴尬'].includes(emotion);
+    const reveal=beat==='turn'||beat==='payoff';
+    const stress=level>=4||cracks||reveal;
+    let {speed,pause_ms}=base.tts;
+    if(id==='owner'&&cracks){
+      speed=Math.min(speed,.95);pause_ms=Math.max(pause_ms,300);
+    }else if(id==='owner'&&['hook','pressure'].includes(beat)){
+      speed=Math.max(speed,1.04);pause_ms=Math.min(pause_ms,130);
+    }else if(id==='xiaodu'&&(reveal||emotion==='坚定'||beat==='pressure')){
+      speed=Math.min(speed,.95);pause_ms=Math.max(pause_ms,260);
+    }else if(stress){
+      speed=Math.max(.92,Math.round((speed-.02)*100)/100);pause_ms=Math.min(350,pause_ms+40);
+    }
+    const color=id==='owner'&&!cracks?cast.trait:stress?cast.pressure:cast.trait;
+    return {tone:cast.label+'，'+color+'，'+delivery[emotion][0],tts:{speed,pause_ms}};
   }
   function plan(scenes,actors=[],settings={},project=null){
     const actorMap=new Map((Array.isArray(actors)?actors:[]).filter(Boolean).map(a=>[a.id,a]));
@@ -331,7 +355,7 @@ export const CloudPerformance = (() => {
       const transition=previous?.silent&&previous.index===index-1?'接住听话时的'+previous.emotion+'再开口':
         residual?'余韵渐弱':previous&&previous.index>=index-2&&previous.emotion!=='平静'&&!repeat?'从'+previous.emotion+'转入本句':'';
       const reaction=listeners.length?[...listeners.slice(0,2).map((a,i)=>listen(a,cues.get(a.id)||[],settings,!i,i?'另一人':'听者',emotion,seen,scripted)), ...(listeners.length>2?['其余人安静观察']:[])].join('，')+'，全程闭口无声':'';
-      const {tone:baseTone,tts}=speak(speaker.id,emotion,level,override,terms);
+      const {tone:baseTone,tts}=ensembleTake(project,settings,speaker,direction,terms,emotion,level,speak(speaker.id,emotion,level,override,terms));
       const duel=scripted?null:duelCue(project,settings,people,direction,terms);
       const tone=duel?.delivery?baseTone+'，'+duel.delivery:baseTone;
       const title=clean(actorName(speaker)||'说话人',6)+emotion+' '+level+'/5，'+levels[level];

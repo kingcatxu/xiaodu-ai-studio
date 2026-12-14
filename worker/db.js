@@ -178,7 +178,7 @@ export const CloudDB = (() => {
   }
   function createProject(name = '未命名项目', format = '口播') {
     return {
-      id: uid('project'), name, format, topic_id: null, width: 1080, height: 1920, fps: 25, revision: 1,
+      id: uid('project'), cast_edition:8, name, format, topic_id: null, width: 1080, height: 1920, fps: 25, revision: 1,
       script: { title: name, hook: '', body: '', cta: '', source_ids: [], mode: 'manual' },
       scenes: [], clips: [], settings: { theme: 'dark', safe_area: true, auto_caption: true, brand_mark: true },
       review_status: 'pending', created_at: now(), updated_at: now()
@@ -204,6 +204,7 @@ export const CloudDB = (() => {
     if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) {
       await ensureGuestCast(env);
       await CloudAppearance.ensure(env, CloudDB);
+      await CloudAppearance.ensureEnsemble(env, CloudDB);
       return;
     }
     const statements = [];
@@ -220,6 +221,7 @@ export const CloudDB = (() => {
       db.prepare('INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)').bind(guestMarker,now())
     ]);
     await CloudAppearance.ensure(env, CloudDB);
+    await CloudAppearance.ensureEnsemble(env, CloudDB);
   }
   async function invalidateAffected(env, { actor_id, knowledge_id } = {}, extraStatements = []) {
     const stampTime = now();

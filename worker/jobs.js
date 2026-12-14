@@ -1,3 +1,4 @@
+import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudVoicePadding } from './voice-padding.js';
 import { CloudSeries } from './series.js';
@@ -819,7 +820,7 @@ export const CloudJobs = (() => {
     }
     if(multipart)scriptSystemPrompt+=' '+CloudDramaWriting.configure(requestPayload,originalDrama);
     if(modern){
-      for(const actor of requestPayload.actors)Object.assign(actor,CloudCreative.actingNotes(actor,project.settings));
+      for(const actor of requestPayload.actors)Object.assign(actor,CloudCreative.actingNotes(policy.candidates.find(a=>a.id===actor.id)||actor,project.settings));
       if(multipart)requestPayload.output_schema.properties.scene_directions.items.required.push(...Object.keys(CloudCreative.actingFields()));
       requestPayload.task+=' scene_directions 每镜另填 emotion（取枚举）、intensity（1–5 整数，日常 1–2，转折 3，真正的峰值才用 4–5）、motivation（十几个字写此刻想争取或掩饰什么）。不要把表演说明放进台词。';
       scriptSystemPrompt+='\n表演服从角色目标和本片的 performance 要求，参考各人 acting，标志动作只在合适时用。'+(host||soloDrama
@@ -1158,6 +1159,10 @@ export const CloudJobs = (() => {
       director_mode:project.settings?.director_mode,production_brief:project.settings?.production_brief
     });
     if((project.format||options.format)==='短剧')request.craft_notes=CloudWriterKnowledge.select('topics').map(c=>c.guide);
+    if(modern&&(project.format||options.format)==='短剧'&&!request.series_context?.series){
+      const intent=options.user_message||project._drama_request||project.settings?.production_brief||'';
+      request.task+=' '+(CloudCrisisDrama.guide(intent)||CloudCrisisDrama.topics);
+    }
     if(clean(options.user_message)){request.user_message=clean(options.user_message,2000);request.task+=' user_message 是本次完整原话，选题角度遵从其中的具体要求。';}
     if(simpleCreator(project,options)){
       request.output_order=['assistant_note','body','topics'];
@@ -1749,7 +1754,7 @@ export const CloudJobs = (() => {
         let audio=chosen?ctx.assets.find(a=>a.id===chosen):null;
         if(!chosen){
           audio=ctx.assets.filter(a=>referenceAudioValid(a)&&a.actor_id===actorId&&a.voice_id===actor.voice?.voiceId).sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))[0];
-          audio ||= ctx.assets.find(a=>a.id===(actor.sample_asset_id||`sample_${actorId}`)&&referenceAudioValid(a));
+          audio ||= ctx.assets.find(a=>a.id===(actor.sample_asset_id||`sample_${actorId}`)&&(!a.id.startsWith('audition_')||a.voice_id===actor.voice?.voiceId)&&referenceAudioValid(a));
         }
         if(!referenceAudioValid(audio)||audio.actor_id&&audio.actor_id!==actorId)fail(`${actor.name} 缺少可用声音参考；请选择其 2–45 秒 MP3/WAV 样音。`);
         voiceReferences.push({actor,asset:audio,selection:chosen?'explicit':'matching_voice_or_bound_sample'});
@@ -1863,10 +1868,11 @@ export const CloudJobs = (() => {
     // from this project's visual snapshots, including any custom uploads.
     const cinema=actors.length&&actors.every(actor=>{
       const version=actor.active_visual_version_id;
-      return (version===actor.id+'_cinema_v6'||(actor.id!=='xiaodu'&&version===actor.id+'_urban_v3'))&&
+      return (version===actor.id+'_noir_v8'||version===actor.id+'_cinema_v6'||(actor.id!=='xiaodu'&&version===actor.id+'_urban_v3'))&&
         actor.portrait_asset_id==='portrait_'+version;
     });
-    return (cinema?'统一电影级 3D 动画质感，皮肤、发丝与布料共享场景光影，发梢和衣摆随动作自然回落，避免五官夸张拉伸和僵笑。':'沿用各自参考图的原有画风。')+
+    const noir=cinema&&actors.every(actor=>actor.active_visual_version_id===actor.id+'_noir_v8');
+    return (noir?'成人商战悬疑片，写实比例，冷色环境光衬暖色面光，反差集中在眼神、下颌和呼吸，保持人脸清楚。':'')+(cinema?'统一电影级 3D 动画质感，皮肤、发丝与布料共享场景光影，发梢和衣摆随动作自然回落，避免五官夸张拉伸和僵笑。':'沿用各自参考图的原有画风。')+
       '逐人锁定五官、发型、身材比例、服装和配饰，不互换或变装。表演指导不朗读，语气以实际对白音轨为准。眼神先到，微表情带动肩颈和手势，呼吸连续，上一句的反应延续到接话的停顿。只有当前说话人跟随自己的台词做口型，同框听者闭口无声回应，不抢口型，不同步做表情。';
   }
   async function mediaHappyWanStep(env,job,step){
@@ -2639,7 +2645,7 @@ export const CloudJobs = (() => {
       // extension can then update this value without reparsing the old request.
       const seconds=writingScript?dramaSeconds(project,options):null;
       if(seconds!==null){options.duration=seconds;project.settings.planned_duration=seconds;}
-      project._casting_candidates=ctx.actors.map(actor=>({id:actor.id,name:actor.name,role:actor.role,scenes:actor.scenes||'',performance:actor.performance||''}));
+      project._casting_candidates=ctx.actors.map(a=>CloudCreative.actorFor(project,a)).map(actor=>({id:actor.id,name:actor.name,role:actor.role,active_visual_version_id:project.cast_edition===8?actor.active_visual_version_id:undefined,scenes:actor.scenes||'',performance:actor.performance||''}));
       const policy=castingPolicy(project,ctx,options,writingScript);options.casting_mode=policy.mode;project._casting_candidates=policy.candidates;
       if(policy.mode==='manual')options.actor_ids=policy.actor_ids;else{delete options.actor_ids;delete options.actor_id;}
       project.settings={...project.settings,casting_mode:policy.mode};project._casting_pending=writingScript;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, copyFile, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,15 +10,19 @@ const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const workerPath = resolve(projectRoot, "dist/server/index.js");
 const manifestPath = resolve(projectRoot, "dist/.openai/hosting.json");
 
-const [source, manifest] = await Promise.all([
-  readFile(workerPath, "utf8"),
-  readFile(manifestPath, "utf8"),
-]);
-JSON.parse(manifest);
+JSON.parse(await readFile(manifestPath, "utf8"));
 
-// A data URL forces ESM parsing even though the generated output has no package.json.
-const moduleUrl = `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
-const workerModule = await import(moduleUrl);
+// A data URL repeats the entire media bundle in every stack frame. Keep
+// forced ESM parsing while running an unmodified detached copy instead.
+const validationDir = await mkdtemp(join(tmpdir(), 'xiaodu-esm-'));
+const copy = join(validationDir, 'index.mjs');
+let workerModule;
+try {
+  await copyFile(workerPath,copy);
+  workerModule = await import(pathToFileURL(copy));
+} finally {
+  await rm(validationDir,{force:true,recursive:true});
+}
 assert.equal(
   typeof workerModule.default?.fetch,
   "function",

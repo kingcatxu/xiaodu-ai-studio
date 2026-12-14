@@ -1,3 +1,4 @@
+import { CloudNoirCast } from './noir-cast.js';
 import { CloudCharacterStyles } from './character-styles.js';
 import { CloudXiaoduHuman } from './character-human.js';
 import { CloudXiaoduComic } from './character-comic.js';
@@ -114,7 +115,7 @@ export const CloudAppearance = (() => {
       fail(409,'小都形象设置同时发生更新，请重新载入后继续。');
   }
 
-  async function ensureVersion(env, db, style, marker, previous) {
+  async function ensureVersion(env, db, style, marker, previous, member) {
     if(await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(marker).first())return;
     const actor=await db.get(env,'actors',style.actor_id||'xiaodu');
     if(!actor)fail(409,'角色记录缺失，尚未添加新形象。');
@@ -130,14 +131,16 @@ export const CloudAppearance = (() => {
       actor.preview_asset_id===previous.asset_id&&actor.preview_url===previous.url
     );
     const updated=db.stamp({...(activateNow?withVersion(actor,current):actor),visual_versions:versions,
+      ...(member?CloudNoirCast.register(actor,member):{}),
       ...(style.identity_id?{brand_identity_id:style.identity_id}:{})});
     const asset=db.stamp({id:style.asset_id,name:style.name,kind:'image',mime:style.mime||'image/webp',url:style.url,duration:0,width:style.width,height:style.height,size:style.size,sha256:style.sha256,origin:'character-version',actor_id:actor.id,visual_version_id:style.id,approval_status:style.approval_status,created_at:stamp});
     const results=await env.DB.batch([
       db.putStatement(env,'assets',asset,true),
+      ...(member?[db.putStatement(env,'assets',db.stamp({...member.sample,created_at:stamp}),true)]:[]),
       env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='actors' AND id=? AND payload=? AND NOT EXISTS(SELECT 1 FROM metadata WHERE key=?)").bind(JSON.stringify(updated),updated.updated_at,actor.id,JSON.stringify(actor),marker),
       env.DB.prepare("INSERT OR IGNORE INTO metadata(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM records WHERE collection='actors' AND id=? AND payload=?)").bind(marker,stamp,actor.id,JSON.stringify(updated))
     ]);
-    if(results[1].meta?.changes!==1&&!await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(marker).first())fail(409,'角色形象同时发生更新，请重新载入后继续。');
+    if(results[member?2:1].meta?.changes!==1&&!await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(marker).first())fail(409,'角色形象同时发生更新，请重新载入后继续。');
   }
   async function ensure(env, db) {
     await ensureUrban(env, db);
@@ -170,5 +173,18 @@ export const CloudAppearance = (() => {
     if(result.meta?.changes!==1)fail(409,'角色设置同时发生更新，请重新载入后重试。');
     return updated;
   }
-  return {ensure,activate};
+  async function ensureEnsemble(env,db){
+    const key='cast_noir_v8';
+    if(await env.DB.prepare('SELECT value FROM metadata WHERE key=?').bind(key).first())return;
+    for(const member of CloudNoirCast.entries){
+      const {id,visual,original}=member;
+      const legacy=CloudCharacterStyles.find(c=>c.id===id);
+      const prior=id==='xiaodu'?CloudXiaoduCinema:CloudSupportingCinema.find(c=>c.actor_id===id)||
+        (legacy?{...legacy,id:id+'_urban_v3',asset_id:'portrait_'+id+'_urban_v3'}:
+        {id:original.active_visual_version_id,asset_id:original.portrait_asset_id,url:original.portrait_url,look:original.look});
+      await ensureVersion(env,db,visual,key+'_'+id,prior,member);
+    }
+    await env.DB.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)").bind(key,db.now()).run();
+  }
+  return {ensure,ensureEnsemble,activate};
 })();

@@ -1,3 +1,4 @@
+import { CloudNoirCast } from './noir-cast.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudSeries } from './series.js';
 import { CloudDB } from './db.js';
@@ -70,7 +71,7 @@ export const CloudAPI = (() => {
     if (collection === 'projects' && value.deleted_at && !includeDeleted) fail(410, '作品已移入已删除，请先恢复后再操作。');
     return value;
   }
-  const actorPresentation=actor=>({...actor,aliases:CloudGuestCast.aliases(actor.id),relationship:CloudSeries.relationship(actor.id),acting_profile:CloudPerformance.profile(actor.id)});
+  const actorPresentation=actor=>({...actor,aliases:CloudGuestCast.aliases(actor.id),relationship:CloudSeries.relationship(actor.id),acting_profile:CloudNoirCast.active(actor)?CloudNoirCast.profile(actor.id):CloudPerformance.profile(actor.id)});
   async function projectPresentation(env, project) {
     const [enriched,conversation,actors]=await Promise.all([CloudWorkflow.enrich(project),CloudDB.get(env,'conversation_metadata',project.id),CloudDB.list(env,'actors')]);
     return {...CloudJobs.withPerformance(enriched,actors),series_memory:await historyFor(env,project),...CloudDB.conversationFields(conversation)};
@@ -275,6 +276,7 @@ export const CloudAPI = (() => {
     if (!historicalImport && (fields.settings?.video_engine && fields.settings.video_engine !== 'happywan' || fields.settings?.happywan_mode && fields.settings.happywan_mode !== 'audio_track')) fail(410, '工作台已统一为 HappyWan B 完整对白制作；历史作品可查看或另存为 B 版。');
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
     const project = { ...base, ...fields, ...(idempotentId?{id:idempotentId}:{}), settings:{ ...base.settings, ...(fields.settings || {}) } };
+    if(historicalImport)delete project.cast_edition;
     if(idempotentId&&!historicalImport&&project.settings.creator_mode==='simple'&&project.format==='口播'){
       const requested=CloudStoryCraft.requestedFormat({user_message:project.settings.production_brief});
       if(requested)project.format=requested;
@@ -538,7 +540,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'7.1.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'8.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -851,7 +853,12 @@ export const CloudAPI = (() => {
         if('locked'in voice&&typeof voice.locked!=='boolean')fail(400,'音色锁定状态须为布尔值。');
         voiceChanged=['provider','model','voiceId','speed','volume','pitch'].some(key=>key in voice&&!same(voice[key],actor.voice[key]));
         actor.voice={...actor.voice,...voice,revision:(actor.voice.revision||1)+1};
-        if(voiceChanged)actor.voice.audition_status='pending';
+        if(voiceChanged){
+          actor.voice.audition_status='pending';
+          if(actor.sample_asset_id===CloudNoirCast.find(actor.id)?.sample.id&&actor.sample_asset_id){
+            actor.sample_asset_id=null;actor.sample_url='';actor.sample=null;
+          }
+        }
       }
       for(const field of ['portrait','preview','sample']) {
         const aid=payload[field+'_asset_id'];if(!aid)continue;

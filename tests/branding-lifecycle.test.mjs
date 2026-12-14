@@ -22,7 +22,7 @@ async function drive(env,job){for(let i=0;i<20&&['queued','running'].includes(jo
 test('historical manual draft retains exact idempotent XiaoDu bookends and uses the active visual snapshot',async t=>{
   const env=await fixture(t),old=JSON.stringify(await CloudDB.get(env,'projects','project_demo')),p=await draft(env,[story]),ctx=await context(env);
   assert.equal(p.settings.brand_bookends,true);assert.equal(p.scenes.length,3);assert.equal(p.scenes[0].text,CloudBranding.intro);assert.equal(p.scenes.at(-1).text,CloudBranding.outro);assert.ok(p.scenes.filter(s=>s.brand_role).every(s=>s.actor_id==='xiaodu'));
-  assert.equal(p.settings.actor_visual_snapshots.xiaodu.visual_version_id,'xiaodu_cinema_v6');
+  assert.equal(p.settings.actor_visual_snapshots.xiaodu.visual_version_id,'xiaodu_noir_v8');
   const before=JSON.stringify(p);CloudBranding.ensure(p,ctx);assert.equal(JSON.stringify(p),before);
   assert.equal(JSON.stringify(await CloudDB.get(env,'projects','project_demo')),old);
   const normalized=CloudBranding.script({hook:'小都：大家好，我是小都。',body:'小都：大家好，我是小都。\n店主：这一笔退款，咱们再认真核对一次。',cta:'小都：关注小都，企业经营不迷路。'});
@@ -35,7 +35,7 @@ test('45 second planning includes both bookends and has no millisecond overflow 
     const script={hook:'小都：'+CloudBranding.intro,body:lines.map(text=>'小都：'+text).join('\n'),cta:'小都：'+CloudBranding.outro};
     const planned=CloudJobs.storyboard({...p,script},ctx,{duration:45,actor_ids:['xiaodu']});
     assert.equal(Math.round(planned.scenes.reduce((sum,s)=>sum+s.duration,0)*1000),45000);
-    assert.equal(planned.scenes[0].duration,3);assert.equal(planned.scenes.at(-1).duration,4);assert.ok(planned.scenes.every(s=>s.asset_id==='portrait_xiaodu_cinema_v6'));
+    assert.equal(planned.scenes[0].duration,3);assert.equal(planned.scenes.at(-1).duration,4);assert.ok(planned.scenes.every(s=>s.asset_id==='portrait_xiaodu_noir_v8'));
     assert.equal(planned.scenes.length,lines.length+2);
   }
   const tooMany=Array.from({length:9},(_,i)=>({...story,id:'core_'+i}));
@@ -47,8 +47,8 @@ test('fixed intro requests a trailing pause without changing accepted voice or w
   await api(env,'/api/settings',{tts:{api_key:'test-branding-key'}},'PATCH');
   const original=CloudProviders.speech;CloudProviders.speech=async(config,input)=>{calls.push(input);return {bytes:wav(3),mime:'audio/wav',voice_id:input.actor.voice.voiceId,model:config.model};};t.after(()=>{CloudProviders.speech=original;});
   const job=await drive(env,await api(env,'/api/jobs',{project_id:p.id,kind:'voice',options:{}}));assert.equal(job.status,'completed',job.error);assert.equal(calls.length,3);
-  assert.equal(calls[0].text,CloudBranding.intro);assert.equal(calls[0].silence_duration,1000);assert.ok(calls.slice(1).every(call=>call.silence_duration===undefined));assert.ok(calls.every(call=>call.actor.voice.speed===1.12));
-  const intro=job.result.assets.find(asset=>asset.text===CloudBranding.intro);assert.equal(intro.voice_profile.silence_duration,1000);assert.deepEqual(intro.voice_profile.voice_settings,{speed:1.12,volume:1,pitch:0});
+  assert.equal(calls[0].text,CloudBranding.intro);assert.equal(calls[0].silence_duration,1000);assert.ok(calls.slice(1).every(call=>call.silence_duration===undefined));assert.ok(calls.every(call=>call.actor.voice.speed===.97));
+  const intro=job.result.assets.find(asset=>asset.text===CloudBranding.intro);assert.equal(intro.voice_profile.silence_duration,1000);assert.deepEqual(intro.voice_profile.voice_settings,{speed:.97,volume:1.04,pitch:-1});
   const second=await drive(env,await api(env,'/api/jobs',{project_id:p.id,kind:'voice',options:{}}));assert.equal(second.status,'completed',second.error);assert.equal(calls.length,3);
   const current=await CloudDB.get(env,'projects',p.id);assert.equal(current.scenes.length,3);assert.ok(current.settings.effects_plan.scenes.flatMap(scene=>scene.effects).some(effect=>effect.kind==='brand_intro'));assert.deepEqual((await CloudDB.get(env,'actors','xiaodu')).voice,voiceBefore);
 });

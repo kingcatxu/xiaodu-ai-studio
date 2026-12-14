@@ -11,6 +11,7 @@ import {CloudCreative} from '../worker/creative.js';
 import {CloudProviders} from '../worker/providers.js';
 import {CloudWorkflow} from '../worker/workflow.js';
 import {CloudPerformance} from '../worker/performance.js';
+import {CloudNoirCast} from '../worker/noir-cast.js';
 
 const cast=['owner','xiaodu'];
 const lines=[
@@ -68,7 +69,7 @@ test('the screenplay request, saved direction and transient preview agree on act
   const {project,actors,system,payload}=await fixture(t);
   assert.match(system,/角色目标/);
   assert.match(system,/无声反应/);
-  assert.deepEqual(payload.actors.find(a=>a.id==='owner').acting,CloudPerformance.profile('owner'));
+  assert.deepEqual(payload.actors.find(a=>a.id==='owner').acting,CloudNoirCast.profile('owner'));
   // The writer now delivers playable action cues. Camera, expression and
   // intensity are requested by the director only after the dialogue is locked.
   assert.equal(payload.writing_stage,'writer_draft');
@@ -115,18 +116,22 @@ test('directing one shot in chat preserves dialogue and validates the new fields
   assert.equal(scene.direction.emotion,'疑惑');
 });
 
-for(const version of ['xiaodu_cinema_v6','xiaodu_comic_v5','uploaded_portrait']){
+for(const version of ['xiaodu_noir_v8','xiaodu_cinema_v6','xiaodu_comic_v5','uploaded_portrait']){
   test('single-shot HappyWan uses the complete scene history and frozen cast — '+version,async t=>{
     const {env,project,actors,call,drive}=await fixture(t);
     const portraits=project.settings.actor_visual_snapshots;
     for(const actorId of cast){
-      const snapshot=portraits[actorId],asset=await CloudDB.get(env,'assets',snapshot.portrait_asset_id);
+      const snapshot=portraits[actorId];
+      if(version!=='uploaded_portrait'){
+        snapshot.visual_version_id=actorId==='xiaodu'?version:version==='xiaodu_noir_v8'?'owner_noir_v8':'owner_urban_v3';
+        snapshot.portrait_asset_id='portrait_'+snapshot.visual_version_id;
+      }
+      const asset=await CloudDB.get(env,'assets',snapshot.portrait_asset_id);
       // Replacing the image alone can leave the previous version ID on an actor.
       if(version==='uploaded_portrait'&&actorId==='xiaodu')snapshot.portrait_asset_id='uploaded_portrait';
       const key='uploads/acting/'+actorId+'.png';
       await env.BUCKET.put(key,new Uint8Array([137,80,78,71]));
       await CloudDB.put(env,'assets',{...asset,id:snapshot.portrait_asset_id,url:'/media/'+key,mime:'image/png'});
-      if(version!=='uploaded_portrait')snapshot.visual_version_id=actorId==='xiaodu'?version:'owner_urban_v3';
       snapshot.look=actorId==='xiaodu'?'本片小都的固定造型':'本片店主的固定造型';
     }
     // An old script can have no explicit directions for the selected shot.
@@ -149,7 +154,7 @@ for(const version of ['xiaodu_cinema_v6','xiaodu_comic_v5','uploaded_portrait'])
       options:{generation_scope:'scenes',scene_ids:[target.id]}}),()=>calls.length>0);
     assert.equal(calls.length,1,job.error);
     assert.deepEqual(speech,[target.text]);
-    const {prompt}=calls[0],plan=CloudPerformance.plan(project.scenes,actors,project.settings);
+    const {prompt}=calls[0],plan=CloudPerformance.plan(project.scenes,actors,project.settings,project);
     assert.ok(prompt.includes(plan[2].prompt));
     assert.ok(prompt.includes(plan[2].tone));
     assert.ok(prompt.includes('台词「'+target.text+'」'));
@@ -157,7 +162,7 @@ for(const version of ['xiaodu_cinema_v6','xiaodu_comic_v5','uploaded_portrait'])
     assert.match(prompt,/不抢口型/);
     assert.match(prompt,/本片小都的固定造型/);
     assert.ok(prompt.length<5000);
-    assert.equal(prompt.includes('统一电影级 3D 动画质感'),version==='xiaodu_cinema_v6');
+    assert.equal(prompt.includes('统一电影级 3D 动画质感'),version==='xiaodu_cinema_v6'||version==='xiaodu_noir_v8');
   });
 }
 

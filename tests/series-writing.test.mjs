@@ -215,7 +215,7 @@ test('HTTP mock from transient fork inspiration through approved script keeps bo
   assert.deepEqual(saved.scenes.filter(s=>s.direction.story_beat.role==='payoff').map(s=>s.direction.line),[4,7]);
   assert.equal(saved.scenes[4].direction.scene_cut,true);
   assert.equal(saved.scenes[4].direction.story_beat.role,'bridge');
-  assert.equal(saved.settings.actor_visual_snapshots.lawyerLin.visual_version_id,'lawyerLin_cinema_v6');
+  assert.equal(saved.settings.actor_visual_snapshots.lawyerLin.visual_version_id,'lawyerLin_noir_v8');
   assert.ok(!CloudStoryCraft.quality(saved).checks.some(c=>c.code.startsWith('CRAFT_FORK_')));
   assert.deepEqual((await CloudDB.list(env,'jobs')).map(j=>j.kind).sort(),['creative','script']);
 });

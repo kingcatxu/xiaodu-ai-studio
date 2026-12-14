@@ -1,3 +1,4 @@
+import { CloudCrisisDrama } from './crisis-drama.js';
 import {CloudWritersEditor} from './writers-editor.js';
 import {CloudBusinessDecision} from './business-decision.js';
 import {CloudSceneReview} from './scene-review.js';
@@ -94,7 +95,7 @@ export const CloudScriptPolish=(()=>{
   // Only diagnose the script we actually kept. Failures of a discarded
   // restructure describe a different scene and are not revision instructions.
   function issuesOf(input,scope,rows){
-    return [...scope.check(rows),...CloudSceneReview.extraDetails(input.requirements,rows),
+    return [...scope.check(rows),...CloudCrisisDrama.check(input.requirements,rows),...CloudSceneReview.extraDetails(input.requirements,rows),
       ...CloudSceneReview.deadlines(input.requirements,'',rows),
       ...[CloudBusinessDecision.pendingEntry(rows),CloudBusinessDecision.pendingReply(rows)].filter(Boolean).map(t=>'第'+t.line+'句，'+t.question)];
   }

@@ -76,8 +76,8 @@ test('B generation binds each actor and complete dialogue, keeps native audio an
   let job=await call(env,'/api/jobs',{project_id:project.id,kind:'pipeline',options:{video_engine:'happywan',happywan_mode:'audio_track',video:true,voice:true,render:false}});
   assert.deepEqual(job.steps.map(s=>s.kind),['voice','video','assemble']);job=await drive(env,job);assert.equal(job.status,'completed',job.error);assert.equal(seen.submits,1);assert.equal(seen.polls,1);assert.equal(seen.speech||0,0);
   assert.equal(seen.input.media.filter(m=>m.type==='reference_image').length,2);assert.equal(seen.input.media.filter(m=>m.type==='reference_audio').length,4);assert.match(seen.input.prompt,/直接使用@音频1的人声音轨/);
-  assert.match(seen.input.prompt,/固定形象设定：小都.*三维动画/);
-  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_cinema_v6','portrait_owner_urban_v3']);
+  assert.match(seen.input.prompt,/角色 小都 .*固定形象设定：.*三维动画.*墨青/);
+  assert.deepEqual(job.result.reference_sources.filter(r=>r.kind==='image').map(r=>r.asset_id),['portrait_xiaodu_noir_v8','portrait_owner_noir_v8']);
   const output=await CloudDB.get(env,'projects',project.id),video=output.clips.filter(c=>c.track==='video');
   assert.equal(video.length,1);assert.equal(video[0].native_audio,true);assert.equal(video[0].volume,1);assert.equal(output.clips.filter(c=>c.track==='audio').length,0);
   assert.ok(output.clips.filter(c=>c.track==='text').every(c=>!c.enabled&&c.timing_source==='script_estimate'));assert.equal(output.settings.auto_caption,false);assert.equal(output.settings.caption_timing,'estimated');
@@ -99,17 +99,17 @@ test('queued production keeps its selected appearance when the live actor change
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
   const before=await CloudDB.get(env,'actors','owner');
   const initial=await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{}});
-  await call(env,'/api/actors/owner/appearance',{version_id:'owner_classic_v1',expected_active_id:'owner_urban_v3'});
+  await call(env,'/api/actors/owner/appearance',{version_id:'owner_classic_v1',expected_active_id:'owner_noir_v8'});
   const job=await drive(env,initial);
   assert.equal(job.status,'completed',job.error);
   assert.ok(seen.input.prompt.includes(before.look));
-  assert.ok(job.result.reference_sources.some(r=>r.kind==='image'&&r.actor_id==='owner'&&r.asset_id==='portrait_owner_urban_v3'));
+  assert.ok(job.result.reference_sources.some(r=>r.kind==='image'&&r.actor_id==='owner'&&r.asset_id==='portrait_owner_noir_v8'));
   assert.equal((await CloudDB.get(env,'actors','owner')).active_visual_version_id,'owner_classic_v1');
 });
 
 test('human XiaoDu production submits its frozen v4 image and fixed dialogue after the live actor switches back to bear v3',async t=>{
   const {env,project}=await fixture(t),seen=normalProviders(t);downloader(t);
-  await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_human_v4',expected_active_id:'xiaodu_cinema_v6'});
+  await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_human_v4',expected_active_id:'xiaodu_noir_v8'});
   const human=await CloudDB.get(env,'actors','xiaodu');
   assert.equal(human.active_visual_version_id,'xiaodu_human_v4');
   const images=[
@@ -130,7 +130,7 @@ test('human XiaoDu production submits its frozen v4 image and fixed dialogue aft
   await call(env,'/api/actors/xiaodu/appearance',{version_id:'xiaodu_urban_v3',expected_active_id:'xiaodu_human_v4'});
   const job=await drive(env,initial);assert.equal(job.status,'completed',job.error);
   const references=job.result.reference_sources.filter(item=>item.kind==='image'),submittedImages=seen.input.media.filter(item=>item.type==='reference_image');
-  assert.deepEqual(references.map(item=>item.asset_id),['portrait_xiaodu_human_v4','portrait_owner_urban_v3']);
+  assert.deepEqual(references.map(item=>item.asset_id),['portrait_xiaodu_human_v4','portrait_owner_noir_v8']);
   assert.equal(submittedImages[0].url,`data:image/png;base64,${images[0][2].toString('base64')}`);
   assert.notEqual(submittedImages[0].url,`data:image/png;base64,${images[1][2].toString('base64')}`);
   assert.ok(seen.input.prompt.includes(human.look));
@@ -385,9 +385,9 @@ test('new TTS stores the actual HTTP voice profile and changing pitch creates a 
   stub(t,{submitHappyWan:async()=>{throw new Error('voice preparation must not generate a video');}});
   const options={scene_id:project.scenes[1].id},first=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'voice',options}));assert.equal(first.status,'completed',first.error);assert.equal(requests.length,1);
   const asset=await CloudDB.get(env,'assets',first.result.assets.find(asset=>asset.scene_id===options.scene_id).id),request=requests[0],profile=asset.voice_profile;
-  assert.equal(profile.voice_id,'multi_female_yingtaowanzi_v3_uranus_bigtts');assert.equal(request.url,profile.service_url+'/api/v3/text-to-speech/'+encodeURIComponent(profile.voice_id)+'/streaming');
+  assert.equal(profile.voice_id,'multi_female_zhixingnv_v3_uranus_bigtts');assert.equal(request.url,profile.service_url+'/api/v3/text-to-speech/'+encodeURIComponent(profile.voice_id)+'/streaming');
   assert.deepEqual(request.body,{text:project.scenes[1].text,model_id:profile.model,language_code:profile.language_code,output_format:profile.output_format,voice_settings:profile.voice_settings,enable_subtitle:profile.enable_subtitle});
-  assert.deepEqual(profile.voice_settings,{speed:1.12,volume:1,pitch:0});assert.equal(asset.voice_fingerprint,profileFingerprint(profile));assert.equal(JSON.stringify(profile).includes('test-voice-profile-key'),false);
+  assert.deepEqual(profile.voice_settings,{speed:.97,volume:1.04,pitch:-1});assert.equal(asset.voice_fingerprint,profileFingerprint(profile));assert.equal(JSON.stringify(profile).includes('test-voice-profile-key'),false);
   const original=JSON.stringify(asset),actor=await CloudDB.get(env,'actors','xiaodu');actor.voice.label='仅修改显示名称';actor.voice.revision++;await CloudDB.put(env,'actors',actor);
   const reused=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'voice',options}));assert.equal(reused.status,'completed',reused.error);assert.equal(requests.length,1);assert.equal((await CloudDB.get(env,'jobs',reused.id))._media.voice[options.scene_id].reused,true);
   actor.voice.pitch=1;await CloudDB.put(env,'actors',actor);

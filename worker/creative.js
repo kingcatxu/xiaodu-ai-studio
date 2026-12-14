@@ -1,3 +1,5 @@
+import { CloudNoirCast } from './noir-cast.js';
+import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudClientDuel } from './client-duel.js';
 import { CloudWritersRoom } from './writers-room.js';
 import { CloudStoryCraft } from './story-craft.js';
@@ -38,7 +40,11 @@ export const CloudCreative = (() => {
     motivation:{type:'string',maxLength:100}
   });
   function actingNotes(actor,settings={}){
-    return {acting:CloudPerformance.profile(actor.id),performance:bounded(settings.actor_performance_overrides?.[actor.id]||actor.performance,600)};
+    const version=settings.actor_visual_snapshots?.[actor.id]?.visual_version_id??actor.active_visual_version_id;
+    const current=CloudNoirCast.find(actor.id);
+    const profile=current&&current.visual.id===version?CloudNoirCast.profile(actor.id):CloudPerformance.profile(actor.id);
+    const performance=bounded(settings.actor_performance_overrides?.[actor.id]||actor.performance,600);
+    return {acting:profile,performance};
   }
   const STORY_SETTINGS=['presenter_actor_id','planned_duration','narrative_style','opening_strategy','ending_strategy','content_type','production_brief','business_goal'];
   const PROJECT_FIELDS=['name','format','topic_id','width','height','fps','script','scenes','clips','settings'];
@@ -250,7 +256,7 @@ export const CloudCreative = (() => {
       current_work:{id:project.id,title:project.script?.title||project.name,revision:project.revision,format:project.format,width:project.width,height:project.height,script:{title:bounded(project.script?.title,160),body:bounded([project.script?.hook,project.script?.body,project.script?.cta].filter(Boolean).join('\n'),14000),actual_model:bounded(project.script?.generation?.model,200)},settings:Object.fromEntries([...Object.keys(SETTINGS),...Object.keys(ENUMS),...FLAGS,...TEXT_SETTINGS,'subtitle_color','presenter_actor_id'].filter(key=>key in settings).map(key=>[key,settings[key]])),
         scenes:(project.scenes||[]).map((scene,index)=>({id:scene.id,index:index+1,actor_id:scene.actor_id,text:bounded(scene.text,2000),duration:scene.duration,visible_actor_ids:scene.visible_actor_ids||scene.direction?.visible_actor_ids||[scene.actor_id],direction:Object.fromEntries(DIRECTION.filter(k=>scene.direction?.[k]||scene[k]).map(k=>[k,bounded(scene.direction?.[k]||scene[k],500)])),scene_cut:scene.direction?.scene_cut??scene.scene_cut??false,has_video:!!scene.generated_video,media_stale:!!scene.media_stale})),
         clips:clips.map(clip=>Object.fromEntries(['id','track','title','scene_id','asset_id','start','duration','trim_start','volume','enabled','font_size','x','y','scale','color'].filter(k=>k in clip).map(k=>[k,clip[k]])))},
-      actors:(context.actors||[]).map(actor=>({id:actor.id,name:actor.name,role:bounded(actor.role,160),look:bounded(settings.actor_visual_snapshots?.[actor.id]?.look??actor.look,600),...actingNotes(actor,settings),voice:{...Object.fromEntries(['label','voiceId','model','speed','volume','pitch'].filter(k=>k in(actor.voice||{})).map(k=>[k,actor.voice[k]])),...(settings.actor_voice_overrides?.[actor.id]||{})}})),
+      actors:(context.actors||[]).map(actor=>CloudNoirCast.forProject(actor,project)).map(actor=>({id:actor.id,name:actor.name,role:bounded(actor.role,160),look:bounded(settings.actor_visual_snapshots?.[actor.id]?.look??actor.look,600),...actingNotes(actor,settings),voice:{...Object.fromEntries(['label','voiceId','model','speed','volume','pitch'].filter(k=>k in(actor.voice||{})).map(k=>[k,actor.voice[k]])),...(settings.actor_voice_overrides?.[actor.id]||{})}})),
       references:ids.map(id=>{const asset=context.assets.find(item=>item.id===id);return {id:asset.id,name:bounded(asset.name,180),kind:asset.kind,duration:asset.duration||null,note:'仅元数据；没有进行视觉识别或语音转录，需按用户描述使用。'};}),
       available_audio:(context.assets||[]).filter(a=>a.kind==='audio').slice(-20).map(a=>({id:a.id,name:bounded(a.name,180),duration:a.duration})),
       versions:versions.map(item=>({id:item.id,revision:item.project_revision,label:bounded(item.label,120),title:bounded(item.snapshot?.name,160),script_excerpt:bounded(item.snapshot?.script?.body,1000)})),
@@ -304,6 +310,7 @@ export const CloudCreative = (() => {
         }
       }
       if(['短剧','情景剧','漫剧'].includes(format||project.format)){
+        if(!original&&!rewriting&&!payload.read_only&&CloudCrisisDrama.classify(question))payload.task+='\n'+CloudCrisisDrama.guide(question);
         if(context.series_context?.series){
           payload.task+=' '+CloudSeries.instructions;
           payload.task+=' 讨论整季大纲时，每集只列本集争议、可拍的线索、主要人物选择和结尾留下的具体后果。收到开拍一集的指令后，按 episode 和已确认的前情只写本集。';
@@ -398,6 +405,7 @@ export const CloudCreative = (() => {
     return result;
   }
   function actorFor(project,actor){
+    actor=CloudNoirCast.forProject(actor,project);
     if(!actor)return actor;const voice=project?.settings?.actor_voice_overrides?.[actor.id],performance=project?.settings?.actor_performance_overrides?.[actor.id];
     return voice||performance?{...actor,voice:{...(actor.voice||{}),...(voice||{})},...(performance?{performance}:{})}:actor;
   }

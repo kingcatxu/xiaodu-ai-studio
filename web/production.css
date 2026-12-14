@@ -204,3 +204,33 @@ body[data-theme] .creative-workspace .creative-gallery .btn{background:var(--bg-
   .mise .polish-option span{font-size:12px}
   .polish-report{padding:0 10px}
 }
+
+.mise{background:linear-gradient(110deg,#152f35,#0c2024 54%,#08191c 88%)}
+.mise .commission-art{width:100%;object-position:76% 40%;mask-image:linear-gradient(90deg,transparent 34%,#000 59%)}
+.crisis-choices{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+body[data-theme] .crisis-choices button{display:inline-flex;align-items:center;gap:8px;border:1px solid #edc99370;background:#1d302fba;color:#ffe1b9;border-radius:8px;padding:8px 11px;font-size:14px;font-weight:600}
+.crisis-choices svg{width:15px;height:15px}
+body[data-theme] .crisis-choices button:is(:hover,:focus-visible){background:#ffe1b9;color:#312319}
+body[data-theme] .creative-actor-grid{grid-template-columns:repeat(auto-fill,minmax(min(242px,100%),1fr));gap:20px}
+body[data-theme=dark] .creative-actor-grid .actor-card{background:#182229;border-color:#33464a}
+.creative-actor-grid .actor-cover{height:auto;aspect-ratio:4/5}
+.creative-actor-grid .actor-cover img{object-position:center 8%}
+.cast-audition{display:grid;gap:8px;margin-top:12px}
+.cast-audition span{font-size:14px;font-weight:600}
+.cast-audition audio{width:100%;height:36px;min-width:0;display:block}
+@media(max-width:1170px) and (min-width:761px){
+ .mise .commission-art{width:63%;object-position:83% 50%;mask-image:linear-gradient(90deg,transparent 15%,#000 40%)}
+}
+@media(max-width:760px){
+ .mise{padding-top:clamp(145px,40vw,260px)}
+ .mise .commission-art{object-position:95% 30%;mask-image:linear-gradient(180deg,#000 55%,transparent 94%)}
+ .crisis-choices{margin-top:10px}
+ .crisis-choices button{font-size:13px}
+ body[data-theme] .creative-actor-grid{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .creative-actor-grid .actor-info{padding:10px}
+ .creative-actor-grid .actor-info h3{font-size:16px}
+ .cast-audition audio{height:34px}
+}
+@media(max-width:374px){
+ body[data-theme] .creative-actor-grid{grid-template-columns:minmax(0,1fr)}
+}

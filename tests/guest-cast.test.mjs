@@ -77,7 +77,14 @@ test('upgrading a running studio inserts seven recurring actors once without reo
   for(const collection of ['actors','assets','projects','jobs'])for(const value of await CloudDB.list(env,collection))old.push([collection,value]);
   await Promise.all([CloudDB.ensureSeed(env),CloudDB.ensureSeed(env)]);
   assert.equal((await CloudDB.list(env,'actors')).length,25);
-  for(const [collection,value] of old)assert.deepEqual(await CloudDB.get(env,collection,value.id),value);
+  for(const [collection,value] of old){
+    const after=await CloudDB.get(env,collection,value.id);
+    if(collection!=='actors'){assert.deepEqual(after,value);continue;}
+    assert.deepEqual(after.visual_versions.slice(0,-1),value.visual_versions);
+    assert.deepEqual(after.previous_cast?.voice||after.voice,value.voice);
+    assert.equal(after.name,value.name);
+    if(value.id==='xiaodu')assert.equal(after.voice.label,'保留原声');
+  }
   const guest=await CloudDB.get(env,'actors','taxGu');
   const custom=await CloudDB.put(env,'actors',{...guest,portrait_url:'/media/uploads/custom.png',voice:{...guest.voice,speed:1.15}});
   await CloudDB.ensureSeed(env);
@@ -95,6 +102,9 @@ test('a failed rollout rolls back both records and marker and can retry without 
   await env.DB.exec('DROP TRIGGER reject_actor');
   await CloudDB.ensureSeed(env);
   assert.equal((await CloudDB.list(env,'actors')).length,25);
-  assert.deepEqual(await CloudDB.get(env,'actors',current.id),current);
+  const upgraded=await CloudDB.get(env,'actors',current.id);
+  assert.equal(upgraded.name,current.name);
+  assert.deepEqual(upgraded.visual_versions.slice(0,-1),current.visual_versions);
+  assert.deepEqual(upgraded.previous_cast.voice,current.voice);
   assert.ok(await CloudDB.get(env,'assets',current.portrait_asset_id));
 });

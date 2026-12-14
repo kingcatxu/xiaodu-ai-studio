@@ -110,7 +110,7 @@ test('professional candidates keep their own work context, dialogue, cast ID and
     assert.deepEqual(saved.script.casting.actor_ids,['xiaodu',id]);
     assert.equal(saved.scenes[1].actor_id,id);
     assert.equal(saved.scenes[1].text,question);
-    assert.equal(saved.settings.actor_visual_snapshots[id].portrait_asset_id,'portrait_'+id+'_cinema_v6');
+    assert.equal(saved.settings.actor_visual_snapshots[id].portrait_asset_id,'portrait_'+id+'_noir_v8');
   });
 });
 

@@ -23,7 +23,7 @@ test('private studio validates the shot editor, keeps profile previews transient
  }
  const state=await call('bootstrap');
  assert.deepEqual(state.acting_emotions,CloudPerformance.emotions);
- assert.equal(state.actors.filter(a=>a.active_visual_version_id.endsWith('_cinema_v6')).length,12);
+ assert.equal(state.actors.filter(a=>a.active_visual_version_id.endsWith('_noir_v8')).length,25);
  assert.equal(new Set(state.actors.map(a=>a.acting_profile.voice)).size,25);
  const scene={id:'scene_test',actor_id:'doctorTang',visible_actor_ids:['doctorTang','xiaodu'],text:'请再看一眼。',duration:4,
    direction:{emotion:'担忧',intensity:3,motivation:'想提醒小都核对名单'}};
@@ -31,10 +31,10 @@ test('private studio validates the shot editor, keeps profile previews transient
    await assert.rejects(()=>call('projects',{scenes:[{...scene,direction:invalid}]}),err=>err.status===400);
  }
  const p=await call('projects',{name:'门诊',format:'情景剧',scenes:[scene]});
- const change=await call('actors/doctorTang/appearance',{version_id:'doctorTang_urban_v3',expected_active_id:'doctorTang_cinema_v6'});
+ const change=await call('actors/doctorTang/appearance',{version_id:'doctorTang_urban_v3',expected_active_id:'doctorTang_noir_v8'});
  assert.ok(change.acting_profile.voice);
  const fresh=await call('bootstrap?project_id='+p.id);
- assert.equal(fresh.project.settings.actor_visual_snapshots.doctorTang.visual_version_id,'doctorTang_cinema_v6');
+ assert.equal(fresh.project.settings.actor_visual_snapshots.doctorTang.visual_version_id,'doctorTang_noir_v8');
  assert.equal(fresh.actors.find(a=>a.id==='doctorTang').active_visual_version_id,'doctorTang_urban_v3');
  assert.equal(fresh.project.workflow.performance_plan[0].emotion,'担忧');
  assert.match(fresh.project.workflow.performance_plan[0].reaction,/小都/);
