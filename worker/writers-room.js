@@ -1,3 +1,4 @@
+import { CloudScriptPolish } from './script-polish.js';
 import { CloudBusinessDecision } from './business-decision.js';
 import { CloudWritersEditor } from './writers-editor.js';
 import { CloudWritersDirector } from './writers-director.js';
@@ -18,6 +19,7 @@ export const CloudWritersRoom=(()=>{
   const array=(items,maxItems)=>({type:'array',items,maxItems});
   const object=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
   const activity={
+    ...CloudScriptPolish.activity,
     writer_draft:'正在写人物和故事',
     writer_first:'正在试读第一位当事人的台词',
     writer_second:'正在换位试读对手戏',
@@ -103,6 +105,7 @@ export const CloudWritersRoom=(()=>{
   }
   function snapshot(kind,raw,scriptSnapshot){
     const gen=scriptSnapshot({_generation:raw._generation})._generation;
+    if(CloudScriptPolish.isSlot(kind))return {...CloudScriptPolish.snapshot(kind,raw),_generation:gen};
     if(kind==='writer_stage'){
       const stage=scriptSnapshot({scene_directions:raw.scene_directions,story_design:raw.story_design,summary:raw.summary,_generation:gen});
       const evidence=CloudBusinessDecision.snapshot(raw.decision);
@@ -166,6 +169,10 @@ export const CloudWritersRoom=(()=>{
   }
   function finish(input,edited,stage,raw,warnings,report){
     const {lines}=edited;
+    if(edited.polish?.changes.length){
+      for(let i=0;i<warnings.length;i++)warnings[i]=warnings[i].replace('已保留完整初稿。','已退回初稿，再做局部精修。');
+      edited.warnings=edited.warnings.map(t=>'精修前，'+t);
+    }
     const ids=input.cast.map(a=>a.id);
     const shots=new Map();
     for(const shot of Array.isArray(stage.scene_directions)?stage.scene_directions:[]){
@@ -202,6 +209,7 @@ export const CloudWritersRoom=(()=>{
       body:lines.map(r=>r.speaker+'：'+r.text).join('\n'),casting:input.cast.map(a=>({actor_id:a.id})),
       story_design:design,scene_directions:directions,summary:stage.summary,
       writers_room:{version:1,commission:input.commission,service:input.service,turn:input.turn,...report,
+        ...(edited.polish?{polish:edited.polish}:{}),
         ...(decision?{decision}:{}),table_read:CloudDialogueCraft.examine(lines),
         readers:report.actor_ids.length,edits:edited.count,note:edited.note,warnings:[...new Set(warnings.concat(edited.warnings))]}};
   }
@@ -298,9 +306,11 @@ export const CloudWritersRoom=(()=>{
         (!base.speech_budget||fits(review.rewrite.lines,base.speech_budget))){
       const next=review.rewrite;
       const recast={...input,lines:next.lines,commission:next.commission,service:next.service,turn:next.turn};
-      const staged=await ask('writer_stage',staging(base,recast,next.lines,raw.roles||[],lines.length));
+      const reviewed={lines:next.lines,count:0,note:'已按原委托重新核对事实并重排全场。',warnings:[]};
+      const edited=await CloudScriptPolish.run({input:{...recast,readings:[]},edited:reviewed,base,scope,fits,ask});
+      if(!edited)return null;
+      const staged=await ask('writer_stage',staging(base,recast,edited.lines,raw.roles||[],lines.length));
       if(!staged)return null;
-      const edited={lines:next.lines,count:0,note:'已按原委托重新核对事实并重排全场。',warnings:[]};
       const report=CloudWritersDirector.report(recast,edited,session,false);
       return finish(recast,edited,staged,{...raw,...next,assistant_note:'已按原委托重新安排对白。'},warnings.map(w=>'初稿试读中，'+w),{...report,rebuilt:true});
     }
@@ -313,6 +323,10 @@ export const CloudWritersRoom=(()=>{
     else if(rebuild&&'rewrite' in review){
       edited=CloudWritersEditor.apply(input,{edits:[]});
       warnings.push((diagnostic.reason||'重排稿未通过原委托、角色、数字或时长核对。')+'已保留完整初稿。');
+    }
+    if(!review._skipped){
+      edited=await CloudScriptPolish.run({input,edited,base,scope,fits,ask});
+      if(!edited)return null;
     }
     warnings.unshift(...scope.check(edited.lines),...CloudSceneReview.extraDetails(requirements,edited.lines,original));
     if(mode)warnings.unshift(...CloudSceneReview.deadlines(requirements,raw.title,edited.lines));

@@ -30,14 +30,14 @@ function studio({lost=false}={}){
 }
 test('one explicit direct click submits exactly one script, no chat, video or duplicate on double click',async()=>{
   const h=studio();
-  assert.match(h.node('#chatSubmitControls').textContent,/先聊想法.*直接写短剧/);
+  assert.match(h.node('#chatSubmitControls').textContent,/先聊想法.*写稿并精修/);
   await Promise.all([1,2].map(()=>h.run("handleAction('start-drama',{dataset:{}})")));
   assert.equal(h.posts('/projects').length,1);
   assert.equal(h.posts('/jobs').length,1,h.run('state.homeError'));
   const {kind,options,request_id}=h.posts('/jobs')[0].data;
   assert.equal(kind,'script');
   assert.match(request_id,/^write_home_/);
-  assert.deepEqual(options,{format:'短剧',mode:'ai',user_message:ask});
+  assert.deepEqual(options,{format:'短剧',mode:'ai',user_message:ask,adaptive_polish:true});
   assert.equal(h.run('state.view'),'create');
   assert.equal(h.run('state.homeDraft'),'');
   assert.equal(h.run("state.chatDrafts.draft"),'');
@@ -61,7 +61,8 @@ test('the direct path cannot consume a request for other content or a reference'
     "state.homeIdeaKind='口播'","state.homeReferences=['asset1']","state.homeDraft='给我写口播'","state.capabilities.llm.configured=false"]){
     const h=studio();
     h.run(setup+';refreshWritingHint()');
-    assert.doesNotMatch(h.node('#chatSubmitControls').textContent,/直接写短剧/,setup);
+    assert.doesNotMatch(h.node('#chatSubmitControls').textContent,/直接写短剧|写稿并精修/,setup);
+    assert.equal(h.run("homePolishMarkup()"),'',setup);
     await h.run("handleAction('start-drama',{dataset:{}})");
     assert.equal(h.posts('/projects').length,0);
     assert.equal(h.posts('/jobs').length,0);
@@ -92,4 +93,31 @@ test('reader orders real turns, switches to acting, and prepares but never sends
   assert.match(h.node('#simpleChatInput').value,/当面替老板办成一步.*不生成视频/);
   assert.equal(h.posts('/jobs').length,0);
   assert.deepEqual(h.plain('state.project.script'),h.box.story);
+});
+
+test('the checkbox explains the extra text charges and really disables all extra slots',async()=>{
+  const h=studio();
+  h.run('initEvents()');
+  assert.match(h.run('homePolishMarkup()'),/4 次付费文字调用/);
+  await h.events.get('change')({target:{id:'homePolish',checked:false}});
+  assert.equal(h.run("localStorage.getItem('xiaodu-auto-polish')"),'off');
+  assert.match(h.node('#chatSubmitControls').textContent,/直接写短剧/);
+  await h.run("handleAction('start-drama',{dataset:{}})");
+  assert.deepEqual(h.posts('/jobs')[0].data.options,{format:'短剧',mode:'ai',user_message:ask});
+});
+test('direct changes are quoted safely at the authored line and stale dialogue suppresses the comparison',()=>{
+  const h=harness({reducedMotion:true});
+  h.box.story={mode:'ai',title:'谁来回电话',body:'owner：先替我催。\nxiaodu：认错账怎么办？\nowner：电话我来打。',
+    writers_room:{version:1,actor_ids:['owner','xiaodu'],shot_lines:[1,2,3],
+      polish:{version:1,stop:'reviewed',history:[{round:1,issue:'choice',result:'accepted'}],
+        changes:[{line:3,before:'<i>你打吧</i>',after:'电话我来打。'}]}}};
+  h.run("state.actors=[{id:'owner',name:'吴总'},{id:'xiaodu',name:'小都'}];state.project.format='短剧';state.project.script=story");
+  const shown=h.run("writersReviewMarkup()");
+  assert.match(shown,/采纳 1 句/);
+  assert.match(shown,/&lt;i&gt;你打吧/);
+  assert.match(shown,/读第 3 句/);
+  assert.match(shown,/电话我来打/);
+  h.run("state.project.script.body=story.body.replace('电话我来打','我不打')");
+  assert.doesNotMatch(h.run("writersReviewMarkup()"),/自动精修/);
+  assert.equal(h.posts('/jobs').length,0);
 });

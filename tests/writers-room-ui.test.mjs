@@ -62,7 +62,7 @@ test('warnings are visible on the folded review and HTML is escaped; old and cha
 
 test('the same real script job advances through every stage, preserving a private work copy until completion',async()=>{
   const task=(index,live=true)=>job('job_writer',{kind:'script',step_index:0,steps:[{kind:'script',message:activity[index]}],
-    updated_at:'2026-12-12T03:00:0'+index+'Z',live_preview:live?{activity:activity[index],phase:'validating',
+    updated_at:new Date(Date.UTC(2026,11,12,3,0,index)).toISOString(),live_preview:live?{activity:activity[index],phase:'validating',
       body:index?'owner：请你替我打电话。':'',private_context:'PRIVATE',reasoning_content:'HIDDEN'}:undefined});
   const h=open([task(0,false)]);
   assert.match(h.canvas.textContent,new RegExp(activity[0]));

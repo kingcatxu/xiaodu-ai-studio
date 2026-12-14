@@ -176,3 +176,31 @@ body[data-theme] .creative-workspace .creative-gallery .btn{background:var(--bg-
   .script-reader{gap:3px}
   .script-reader .btn,.read-switch button{padding-inline:5px;font-size:12px}
 }
+
+/* New scripts only. Billing is visible before the direct-write action. */
+#polishChoice:empty{display:none}
+.mise .polish-option{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:4px 0 12px;cursor:pointer;min-height:33px;padding:7px 3px 10px;border-bottom:1px solid var(--border-subtle)}
+.mise .polish-option input{flex:none;appearance:auto;accent-color:var(--action);height:17px;width:17px;min-height:0;margin:0;cursor:pointer}
+.mise .polish-option strong{color:var(--text-primary);font-size:14px;line-height:1.5}
+.mise .polish-option span{font-size:12px;line-height:1.6;color:var(--text-secondary)}
+.polish-report{padding:0 15px;color:var(--text-primary);border:1px solid var(--border-subtle);background:var(--bg-elevated);border-radius:12px;margin:10px 0}
+.polish-report summary{display:flex;align-items:center;gap:12px;min-height:46px;cursor:pointer;font-size:14px;list-style:none}
+.polish-report summary::-webkit-details-marker{display:none}
+.polish-report summary span{color:var(--accent)}
+.polish-report summary svg{margin-left:auto;width:17px;height:17px}
+.polish-report[open] summary svg{transform:rotate(180deg)}
+.polish-report ol{list-style:none;margin:0;padding:0 0 12px}
+.polish-report li{padding:6px 0;display:flex;gap:5px 12px;justify-content:space-between;flex-wrap:wrap;color:var(--text-secondary);font-size:14px;line-height:1.6}
+.polish-change{border-top:1px solid var(--border-subtle);padding:8px 0 12px}
+.polish-change button{color:var(--accent);font:inherit;font-size:13px;min-height:36px;padding:6px;border:0;background:none;cursor:pointer;border-radius:7px}
+.polish-change button:hover{background:var(--accent-soft)}
+.creative-document .polish-change p{display:grid;grid-template-columns:40px 1fr;gap:6px;line-height:1.8;font-size:15px;margin:6px 0;overflow-wrap:anywhere;color:var(--text-secondary)}
+.polish-change p b{font-size:13px;padding-top:2px}
+.creative-document .polish-change p:last-child{color:var(--text-primary)}
+.polish-change p:last-child b{color:var(--accent)}
+@media(max-width:440px){
+  .mise .polish-option{gap:6px;justify-content:flex-start;padding-inline:0}
+  .mise .polish-option strong{font-size:13px}
+  .mise .polish-option span{font-size:12px}
+  .polish-report{padding:0 10px}
+}

@@ -989,21 +989,26 @@ export const CloudJobs = (() => {
     // first missing stage. A cancelled response can never start another call.
     let submitted=false;
     const applied=[];
-    const ask=async(kind,{prompt,payload,profile,readingLine})=>{
+    const ask=async(kind,{prompt,payload,profile,readingLine,signature})=>{
       const reading=/^writer_(?:retake_)?(?:first|second)$/.test(kind);
       const actor=payload.actor?.id;
       const seat=reading&&typeof actor==='string'&&actor&&Number.isInteger(readingLine)&&readingLine>0&&readingLine<=60
         ?{actor_id:actor,line:readingLine}:null;
       let response=savedResponses[kind];
+      if(signature&&response&&response._polish_key!==signature){
+        response={_skipped:true,_generation:response._generation||{}};
+      }
       // An upgrade can move the rehearsal or reverse its speakers. A stage
       // name alone does not identify whose line was performed. Retire old or
       // mismatched takes in memory, without resubmitting or modifying the cache.
       if(reading&&response&&!response._skipped&&(!seat||response._reading?.actor_id!==seat.actor_id||response._reading?.line!==seat.line))
         response={_skipped:true,_generation:response._generation||{}};
-      if(kind==='writer_edit'){
-        // A discarded first read can make the entire old retake unreachable.
-        // Keep its previous receipts visible in the job's usage accounting.
-        for(const key of ['writer_retake_first','writer_retake_second']){
+      if(kind==='writer_edit'||kind==='writer_stage'){
+        // Retired readings or stale anonymous pairs can make downstream
+        // requests unreachable. Account for each old receipt exactly once.
+        const prior=kind==='writer_edit'?['writer_retake_first','writer_retake_second']:
+          ['writer_polish1','writer_vote1','writer_polish2','writer_vote2'];
+        for(const key of prior){
           if(!savedResponses[key]?._generation||attempts.some(a=>a.kind===key))continue;
           record(savedResponses[key],key);
           attempts.at(-1).status='skipped';
@@ -1041,6 +1046,7 @@ export const CloudJobs = (() => {
           response._method_ids=CloudWriterKnowledge.select(kind,payload).map(c=>c.id);
           if(kind==='writer_edit')response._check_lines=payload.check_lines||[];
         }
+        if(signature)response._polish_key=signature;
         if(onResponse)await onResponse(kind,response);
       }
       record(response,kind);
@@ -1051,6 +1057,8 @@ export const CloudJobs = (() => {
     try{
       let raw=choice?clone(choice.input):room?await CloudWritersRoom.run({
         base:{...requestPayload,market_direction:marketDirection,
+          adaptive_polish:options.adaptive_polish===true&&!project.script?.body&&!originalDrama&&
+            !options.source_creative_job_id&&!options.target&&!options.quotes?.length&&!options.reference_asset_ids?.length,
           initial_handoff:!!(project._drama_request&&options.source_creative_job_id&&!project.script?.body&&!originalDrama)},ctx,client:duel,requirements,ask,
         allowRetake:!!savedResponses.writer_retake_first||(!savedResponses.writer_edit&&!savedResponses.writer_stage&&
           (!savedResponses.writer_draft||Array.isArray(savedResponses.writer_draft._method_ids))),
@@ -2146,7 +2154,7 @@ export const CloudJobs = (() => {
     if(job._lease&&Number(job._lease_until)>Date.now())return publicJob(job);
     const abandoned=job._external_inflight;
     if(abandoned?.kind==='script'&&job._script_responses?.writer_draft&&
-        ['writer_first','writer_second','writer_retake_first','writer_retake_second','writer_edit','writer_stage'].includes(abandoned.attempt)){
+        Object.hasOwn(CloudWritersRoom.activity,abandoned.attempt)&&abandoned.attempt!=='writer_draft'){
       // Lost contact with an optional stage. Retire this slot durably before
       // a user can resume. Never bill it twice, even after a process restart.
       const before=JSON.stringify(job);
@@ -2490,6 +2498,7 @@ export const CloudJobs = (() => {
   }
   function bOptions(kind,input={}) {
     const options=validateOptions(clone(input));
+    if(options.adaptive_polish!==undefined&&(kind!=='script'||typeof options.adaptive_polish!=='boolean'))fail('自动精修只用于写剧本，请选择开启或关闭。');
     if(options.original_drama_job_id!==undefined||options.original_drama_text!==undefined){
       if(kind!=='script'||options.source_creative_job_id||options.original_drama_text!==undefined&&options.original_drama_job_id!==undefined)fail('只能选择一份短剧原稿来写剧本。');
       if(options.original_drama_job_id!==undefined&&!/^[\w-]{1,128}$/.test(typeof options.original_drama_job_id==='string'?options.original_drama_job_id:''))fail('短剧原稿编号无效。');

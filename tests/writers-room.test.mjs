@@ -320,3 +320,80 @@ test('locked words and targeted revisions never enter open-ended rewriting',()=>
     for(const type of ['video','export'])assert.equal(CloudCreative.permitsMedia('帮我打磨整集，'+negation,type),false);
   }
 });
+
+test('automatic polish replays only stored slots, recovers a rejected pass and directs the actual winner',async t=>{
+  const improved='电话给我。这话当初是我说的。';
+  const {finish,calls}=await fixture(t,(kind,payload)=>{
+    if(kind==='writer_polish1')return {issue:'choice',edits:[{line:7,original:lines[6],text:'我去要回六十万。'}]};
+    if(kind==='writer_polish2'){
+      assert.match(payload.feedback.reason,/金额/);
+      return {issue:'choice',edits:[{line:7,original:lines[6],text:improved}]};
+    }
+    if(kind==='writer_vote2'){
+      assert.equal(payload.A.length,payload.B.length);
+      assert.ok(!JSON.stringify(payload).includes('我们上次'));
+      assert.equal(payload.A[6].text===improved, payload.B[6].text!==improved);
+      return {choice:payload.A[6].text===improved?'A':'B',distinct:true,faithful:true,line:7,quote:'当初是我说的',next:'done'};
+    }
+  },{adaptive_polish:true});
+  const p=await finish();
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),[...phases.slice(0,-1),'writer_polish1','writer_polish2','writer_vote2','writer_stage']);
+  assert.equal(calls.at(-1).payload.numbered_lines[6].text,improved);
+  assert.deepEqual(p.script.writers_room.polish.history.map(s=>s.result),['terms','accepted']);
+  assert.deepEqual(p.script.writers_room.polish.changes,[{line:7,before:lines[6],after:improved}]);
+  assert.doesNotMatch(JSON.stringify(p.script),/六十万|隐藏回答|_polish_key/);
+});
+test('a lost optional polish slot is retired, never charged again or implicitly approved on retry',async t=>{
+  const {finish,post,job,advance,calls,env}=await fixture(t,()=>{}, {adaptive_polish:true});
+  for(let i=0;i<4;i++)await advance();
+  const state=await CloudDB.get(env,'jobs',job.id);
+  state._external_inflight={kind:'script',attempt:'writer_polish1'};
+  state._lease='lost';state._lease_until=1;
+  await CloudDB.put(env,'jobs',state);
+  const stopped=await advance();
+  assert.equal(stopped.status,'failed');
+  await post('jobs/'+job.id+'/retry',{});
+  await advance();
+  const p=await finish();
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
+  assert.equal(p.script.writers_room.polish.stop,'skipped');
+});
+
+test('a retired ballot cannot authorize a different script or erase already incurred usage',async t=>{
+  const improved='我亲自去跟他把话说清楚。';
+  const {env,job,advance,finish,calls}=await fixture(t,(kind,payload)=>{
+    if(kind==='writer_polish1')return {issue:'choice',edits:[{line:7,original:lines[6],text:improved}]};
+    if(kind==='writer_vote1')return {choice:payload.A[6].text===improved?'A':'B',distinct:true,faithful:true,line:7,quote:'亲自去',next:'done'};
+  },{adaptive_polish:true});
+  for(let i=0;i<6;i++)await advance();
+  const saved=await CloudDB.get(env,'jobs',job.id);
+  saved._script_responses.writer_polish1._polish_key='different play';
+  await CloudDB.put(env,'jobs',saved);
+  const {script}=await finish();
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),[...phases.slice(0,-1),'writer_polish1','writer_vote1','writer_stage']);
+  assert.equal(script.generation.usage.total_tokens,280);
+  assert.deepEqual(script.generation.attempts.filter(row=>row.status==='skipped').map(row=>row.kind),['writer_polish1','writer_vote1']);
+  assert.equal(script.writers_room.polish.stop,'skipped');
+  assert.ok(!script.body.includes(improved));
+});
+
+test('diagnose the committed lines again instead of fixing an invented amount in a discarded rewrite',async t=>{
+  const {finish,calls}=await fixture(t,(stage,payload)=>{
+    if(stage==='writer_edit'){
+      assert.ok(payload.rebuild);
+      const play=lines.slice(0,6).map((text,i)=>({speaker:speaker(i),text:i===2?'对方已经打了七十万元。':text,action:''}));
+      return {title:'九家店先结',commission:'委托核对招牌款',service:'先核药房签过的九家',turn:'老板承认自己答应送招牌',lines:play};
+    }
+    if(stage==='writer_polish1'){
+      assert.deepEqual(payload.play.map(line=>line.text),lines);
+      assert.doesNotMatch(JSON.stringify(payload),/七十万元|重排稿/);
+      assert.equal(payload.feedback,null);
+      return {issue:'ready',edits:[]};
+    }
+  },{adaptive_polish:true,user_message:'写一集药房招牌账的经营短剧，5到6句。'});
+  const {script}=await finish();
+  assert.equal(calls.length,6);
+  assert.match(script.writers_room.warnings.join(''),/重排/);
+  assert.equal(script.body,body);
+  assert.equal(script.writers_room.polish.stop,'ready');
+});

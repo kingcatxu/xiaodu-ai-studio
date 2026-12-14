@@ -145,3 +145,11 @@ test('replacing a long speech with a slogan cannot silently truncate most of the
   input.lines[3].text='您的意思我听明白了。可当时您说的是不要工钱还是招牌全送？工钱可以免，买料的钱还得跟板厂结。';
   rejected(input,{edits:[edit(input,4,'懂了。')]});
 });
+
+test('distinguish conditional 万一 from prices and rates while checking the rest of that clause',()=>{
+  assert.equal(editor.quantities('催款先别发，万一这笔钱就是东店打来的呢？'),'');
+  assert.equal(editor.quantities('万一客户只付一万一，剩下三千呢？'),'一万一|三千');
+  assert.equal(editor.quantities('费率万一，首笔收一万一元。'),'万一|一万一元');
+  assert.equal(editor.quantities('按万一的费率收。'),'万一');
+  assert.equal(editor.quantities('万一这笔是他的，今天就收到两万元？'),'今天|两万元');
+});

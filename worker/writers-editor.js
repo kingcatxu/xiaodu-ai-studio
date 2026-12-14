@@ -82,7 +82,10 @@ export const CloudWritersEditor=(()=>{
   // Compare each line's ordered quantities, units and dates. Even a number
   // present elsewhere in the script may describe a different transaction.
   function quantities(text){
-    const normalized=text.normalize('NFKC').replace(/\s/g,'');
+    // Clause-initial 万一 is conditional before a subject. Preserve actual
+    // quantities, including 一万一, 万一费率 and 万一 followed by a unit.
+    const normalized=text.normalize('NFKC').replace(/\s/g,'')
+      .replace(/(^|[,。;!?:、…“「])万一(?=这|那|对方|他|她|我|你|咱|人家|客户|老板|买家|卖家|没|还|不|真|要|是|有|后面)/gu,'$1');
     const pattern=/(?:星期|周|礼拜)[天日一二三四五六七]|昨天|今天|明天|后天|下周|本周|月底|年底|(?:第|人民币|美元|百分之|[¥$])?[+-]?[\d〇零一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟]+(?:,\d{3})*(?:[.点][\d零一二三四五六七八九]+)?(?:万|亿)?(?:万元|元|块|角|毛|美元|人民币|%|‰|折|成(?!本)|家|笔|单|张|件|箱|份|车(?!间)|盒|台|瓶|辆|柜|吨|千克|斤|公斤|年|月|日|号|点|小时|分钟|时|分|秒|周|个工作日|天|倍)?/gu;
     return (normalized.match(pattern)||[]).filter(q=>q!=='一'&&q!=='两').join('|');
   }
