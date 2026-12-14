@@ -18,7 +18,10 @@ def result(i,trial):
     data=trial['logs']
     done=[r for r in data if 'done' in r]
     stamp=' · '.join([str(len(done))+' 次返回',str(sum(r['ms'] for r in done)//1000)+' 秒',str(sum(r.get('usage',0) for r in done))+' tokens'])
-    return f'<p><b>{i}　{trial["version"]}</b>　{esc(stamp)}</p>'
+    review=f'　·　{len(trial["lines"])} 句　·　采纳 {trial["edits"]} 处修改'
+    if trial.get('rounds')==0:
+        review+='　·　两位演员的试读均未通过校验'
+    return f'<p><b>{i}　{trial["version"]}</b>　{esc(stamp+review)}</p>'
 def dialogue(line):
     speaker,sep,t=line.partition('：')
     return '<p class="speech">'+(f'<strong>{esc(speaker)}</strong>　{esc(t)}' if sep and len(speaker)<=12 else esc(line))+'</p>'
@@ -68,6 +71,10 @@ if all((args.base/(f+'.jsonl')).is_file() for f in ['new0','new1','orig0','orig1
         for review in reviews.get(str(n),[]):
             page+=note('独立 AI 评审',review)
         page+='</details>'
+    page+='<aside>这是 6.2.0 与 6.3.0 的原始整剧。前者两题都排在甲位，排序取决于正文指纹。两版各跑两次，每次五个文本阶段，全部请求高档思考。补丁不追溯改分。6.3.1 用另一场固定戏做四次数字试读，改前接收 0/2，改后接收 2/2。6.3.2 增加了单笔范围和对白数量核对，仅做了自动化回归。小样本评审不能代表真实观众。</aside>'
+    for draft in reviews.get('examples',[]):
+        page+='<details><summary>独立修订示例　'+esc(draft['title'])+'</summary><p>另行编写，未计入盲评。</p>'
+        page+=''.join(dialogue(line) for line in draft['lines'])+'</details>'
 page+='''</section><section hidden><h2>写作方法</h2><p>这些说明针对子都的经营短剧重新编写。点项目名可查原方法，线上按阶段和情境选用。</p><input placeholder="输入人物、台词、分镜或项目名" aria-label="方法筛选"><div class="grid cards">'''
 page+=''.join(proposals(c) for c in cards)+'</div></section><section hidden><h2>32 场经营戏</h2><p>均为原创练习，未经市场验证。展开查看整场、标绿的目标台词、反例和改动原因。留出集附模型实写结果，包括失败。</p><input placeholder="搜索行业、委托或一句对白" aria-label="案例筛选">'
 page+=''.join(scene(item) for item in samples)+'</section><section hidden><h2>来源覆盖</h2><table><tr><th>项目</th><th>文件</th><th>入库</th><th>片段</th></tr>'

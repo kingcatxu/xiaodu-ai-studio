@@ -161,8 +161,32 @@ export const CloudWritersRoom=(()=>{
       writers_room:{version:1,commission:input.commission,service:input.service,turn:input.turn,...report,
         readers:report.actor_ids.length,edits:edited.count,note:edited.note,warnings:[...new Set(warnings.concat(edited.warnings))]}};
   }
+  // A request for a single transaction must survive every phase. Keep the
+  // submitted script intact if the writer misses the brief. Never buy a retry.
+  function scopeOf(request){
+    const text=String(request||'').normalize('NFKC').replace(/\s/g,'');
+    const single=/(?:只|仅|就)(?:演|讲|查|拍|写|追|围绕|聚焦)(?:清楚|好)?(?:这|那|同)?(?:一|1)?(?:笔|单)(?:生意|交易|业务|订单|货款|买卖|账|钱|[，,。！!、]|$)/u.test(text);
+    const ranges=[...text.matchAll(/(?<![\d第])(\d{1,2})(?:到|至|[-—~–])(\d{1,2})(?:轮对白|句(?:台词|对白)?)(?!以[上下])/gu)];
+    const range=ranges.at(-1),lo=Number(range?.[1]),hi=Number(range?.[2]);
+    const count=lo>0&&lo<=hi&&hi<=60&&!/第(?:\d{1,2})(?:到|至|[-—~–])\d{1,2}句/u.test(text);
+    const rules=[];
+    if(count)rules.push('全剧对白限定在'+lo+'至'+hi+'句，一次发言一行。先分配每次交锋的行数，交稿前逐行复数。');
+    if(single)rules.push('只追本次受托的同一笔交易。把付款、履约和结算逐一落回同一对象。别引出其余订单、整月汇总或其他客人的支线。某条记录空白不能证明现实中没有发生，角色要当面找到第二个依据。');
+    function check(lines){
+      const warnings=[];
+      if(count&&(lines.length<lo||lines.length>hi))warnings.push('要求 '+lo+' 至 '+hi+' 句，实际 '+lines.length+' 句。已保留全文，请核对篇幅。');
+      if(single){
+        const i=lines.findIndex(({text})=>/(?:另外|其余|剩下|还有|其他|[2-9两二三四五六七八九十百千万]|[1-9]\d+)(?:个)?(?:笔|单(?!价|位|据|号|独|人|纯|方面))/u.test(text));
+        if(i>=0)warnings.push('第'+(i+1)+'句可能扩大了单笔委托的范围，请核对是否引入其他交易。');
+      }
+      return warnings;
+    }
+    return {rules,check};
+  }
   async function run({base,ctx,client,requirements,ask,parse,allowRetake=true}){
-    const raw=await ask('writer_draft',draft(base,ctx,client));
+    const scope=scopeOf(requirements),opening=draft(base,ctx,client);
+    if(scope.rules.length)opening.payload.task=scope.rules.join('\n')+'\n'+opening.payload.task;
+    const raw=await ask('writer_draft',opening);
     if(!raw)return null;
     // A previously generated complete script can be resumed as it stands.
     if(!raw.roles?.length&&!raw.commission&&!raw.gestures?.length)return {...raw,writers_room:{version:1,legacy:true,commission:'',service:'',turn:'',readers:0,edits:0,rounds:0,actor_ids:[],changes:[],continuity:[],note:'沿用了模型直接返回的剧本。',warnings:['模型缺少试读所需的角色材料，未进行分角色试读。']}};
@@ -183,6 +207,10 @@ export const CloudWritersRoom=(()=>{
     const session=await CloudWritersDirector.perform({input,roles:raw.roles||[],series:ctx?.series_context,ask,allowRetake,warnings});
     if(!session)return null;
     const edit=CloudWritersEditor.request(input);
+    if(scope.rules.length){
+      edit.payload.scope={rules:scope.rules,checks:scope.check(lines)};
+      edit.payload.task+=' 请按 scope 核实每句判断是否有对应的依据，禁止为凑行数删事实、改数字或改变行号。';
+    }
     if(session.issue){
       edit.payload.director={...session.issue,rounds:session.rounds};
       edit.payload.task+=' director.start 和下一行曾经接不住。先核实是否真有依据、动机或选择上的缺口。能修再改，不能靠演员的猜测补证据。';
@@ -196,10 +224,11 @@ export const CloudWritersRoom=(()=>{
       edited=CloudWritersEditor.apply(input,{edits:[],note:review.note});
     }
     if(review._skipped){warnings.push('审稿没有完成，已保留原稿，请核对人物动机及业务事实。');edited.note='本次沿用初稿。';}
+    warnings.unshift(...scope.check(edited.lines));
     const stage=await ask('writer_stage',staging(base,input,edited.lines));
     if(!stage)return null;
     const report=CloudWritersDirector.report(input,edited,session,CloudStoryCraft.dualEnding(base.series_context?.series));
     return finish(input,edited,stage,raw,warnings,report);
   }
-  return {activity,freshDirection,eligible,draft,rehearsal:CloudWritersDirector.rehearsal,staging,run,snapshot};
+  return {activity,freshDirection,eligible,draft,rehearsal:CloudWritersDirector.rehearsal,staging,run,snapshot,scopeOf};
 })();

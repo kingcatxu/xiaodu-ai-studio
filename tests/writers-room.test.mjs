@@ -156,6 +156,22 @@ test('unavailable optional calls never repeat or erase usable dialogue',async t=
   assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
   assert.equal(s.generation.attempts.filter(a=>a.status==='skipped').length,3);
 });
+test('a concrete single-order brief reaches writer and editor without rewriting the submitted work',async t=>{
+  const {finish,calls}=await fixture(t,()=>{},{user_message:'写一集经营短剧，只演这一单，12到16句。'});
+  const {script}=await finish();
+  assert.match(calls[0].payload.task,/12至16句/);
+  assert.match(calls.find(c=>c.payload.writing_stage==='writer_edit').payload.scope.rules.join(''),/同一笔交易/);
+  assert.match(script.writers_room.warnings.join(''),/实际 7 句/);
+  assert.equal(calls.length,5);
+});
+test('a 17-turn multi-order scene is flagged on both scope and length, never silently trimmed',()=>{
+  const lines=Array.from({length:17},(_,i)=>({text:i?'核这笔钱。':'上月20单团购，平台只给我结了12单。'}));
+  const scope=CloudWritersRoom.scopeOf('只演这一单，12到16句，不要旁白。');
+  assert.equal(scope.check(lines).length,2);
+  assert.deepEqual(scope.check(Array.from({length:12},()=>({text:'这个订单的单价2999元。'}))),[]);
+  assert.deepEqual(CloudWritersRoom.scopeOf('比较两个项目，调整第12到16句。').check(lines),[]);
+  assert.equal(lines.length,17);
+});
 test('a bad review or shot index cannot change money or delete a line',async t=>{
   const {finish}=await fixture(t,stage=>{
     if(stage==='writer_edit')return {edits:[{line:2,original:lines[1],text:'药房同意了七万，已经到账。'}]};
