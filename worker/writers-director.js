@@ -159,7 +159,7 @@ export const CloudWritersDirector=(()=>{
         if(!result)return null;
         if(!valid(input,roles,take,result)){
           const changed=result?.alternative&&CloudWritersEditor.quantities(input.lines[line-1].text)!==CloudWritersEditor.quantities(result.alternative);
-          warnings.push(issue?'复演没有交齐可用的对白，已保留第一轮试读。':changed?
+          warnings.push(result._overloaded?'模型服务繁忙，第'+line+'句未完成'+(issue?'复演，保留第一轮试读。':'试读，保留原句。'):issue?'复演没有交齐可用的对白，已保留第一轮试读。':changed?
             '第'+line+'句试读改变了数字、单位或期限，已保留原句供审稿。':'一位角色没有返回可用试读，保留原来的对白供审稿。');
           if(issue)break;
           continue;

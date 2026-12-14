@@ -147,7 +147,7 @@ export const CloudWritersRoom=(()=>{
       if(/^[1-5]$/.test(shot.intensity))direction.intensity=Number(shot.intensity);
       shots.set(i,direction);
     }
-    if(shots.size!==lines.length)warnings.push('有镜头没有完整返回，已按对白和原动作补位，请在制作前看一遍。');
+    if(shots.size!==lines.length)warnings.push(stage._overloaded?'模型服务繁忙，分镜未完成。已按对白和原动作补位，制作前请核对画面。':'有镜头没有完整返回，已按对白和原动作补位，请在制作前看一遍。');
     const directions=lines.map(({speaker,action},i)=>{
       const shot=shots.get(i+1)||{line:i+1,actor_id:speaker,visible_actor_ids:ids.length===2?ids:[speaker]};
       if(action&&!shot.action)shot.action=action;
@@ -252,7 +252,7 @@ export const CloudWritersRoom=(()=>{
       warnings.push('改动会超过指定时长，已保留原对白。');
       edited=CloudWritersEditor.apply(input,{edits:[],note:review.note});
     }
-    if(review._skipped){warnings.push('审稿没有完成，已保留原稿，请核对人物动机及业务事实。');edited.note='本次沿用初稿。';}
+    if(review._skipped){warnings.push((review._overloaded?'模型服务繁忙，':'')+'审稿没有完成，已保留原稿，请核对人物动机及业务事实。');edited.note='本次沿用初稿。';}
     else if(rebuild&&'rewrite' in review){
       edited=CloudWritersEditor.apply(input,{edits:[]});
       warnings.push('重排稿未通过原委托、角色、数字或时长核对，已保留完整初稿。');

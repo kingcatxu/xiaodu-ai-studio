@@ -1012,9 +1012,10 @@ export const CloudJobs = (() => {
           });
         }catch(error){
           if(kind==='writer_draft'||!error.provider_code||error.provider_code==='content_filter'||
-              !['invalid_model_content','request_timeout','stream_network_error','invalid_stream_event','incomplete_stream','output_length_limit'].includes(error.provider_code))throw error;
+              !['invalid_model_content','request_timeout','stream_network_error','invalid_stream_event','incomplete_stream','output_length_limit','ServerOverloaded'].includes(error.provider_code))throw error;
           // Optional stage. Keep the completed play. Never submit this request again.
           response={_skipped:true,_generation:{model:'',request_id:error.request_id||null,usage:null}};
+          if(error.provider_code==='ServerOverloaded')response._overloaded=true;
         }
         if(raw){
           response=CloudWritersRoom.snapshot(kind,raw,scriptResponseSnapshot);

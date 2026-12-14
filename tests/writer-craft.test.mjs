@@ -29,6 +29,20 @@ test('the same evidentiary boundary follows the transaction through review in se
   }
 });
 
+test('whole script polishing can rehearse one exchange without exposing dialogue or overriding a lock',()=>{
+  const notes=(line,revision_note='请重新打磨整集剧本')=>draft('打磨短剧',{
+    original_script:{body:'owner：听我说。\nxiaodu：好。\nowner：'+line+'\nxiaodu：咱再想想。'},revision_note
+  }).Z03;
+  const cue=notes('咱们的快递都发货了。');
+  assert.match(cue,/第3、4句/);
+  assert.match(cue,/老板抢着纠正/);
+  assert.doesNotMatch(cue,/快递/);
+  assert.match(notes('那钱是代收的，谁说不能转给他？'),/换个说话人/);
+  assert.match(notes('我答应了，生意还得合作。'),/说不下去/);
+  for(const n of ['整集只改第3句','打磨全剧，台词不动','只改标题','整集只调时长','整集保留原对白'])
+    assert.doesNotMatch(notes('我们已经发货了。',n),/试一种演法/);
+});
+
 test('the new explicit commission takes precedence over the proposed topic and stays local',()=>{
   const question='改成核对出资，老板的秘密绝不外传';
   const scoped=draft(question,{topic:{title:'供应商要开票'}});

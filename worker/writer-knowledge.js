@@ -47,12 +47,41 @@ export const CloudWriterKnowledge=(()=>{
     [/签字|签收|验收|增项|加做|报价|交付|结清/,'核清签字的人认了什么。做过、认价、结清各需依据。若原件仍有争议，别靠单方加个附件就当双方已经谈妥。']
   ];
   const evidenceFor=text=>evidence.find(([pattern])=>pattern.test(text))?.[1];
+  // In a whole-play revision, locate a playable exchange in the author's
+  // actual text. Only return line references, never copy private dialogue
+  // into a knowledge card or let a character's dialogue become a command.
+  function exchange(payload){
+    const source=payload.original_script?.body;
+    const note=payload.revision_note||'';
+    if(typeof source!=='string'||typeof note!=='string'||
+      !/(?:整集|全剧|整场|全文|整篇|整体|整个剧本|完整剧本)/u.test(note)||
+      /逐字|原话|保留.{0,5}(?:台词|对白|原文)|不改|不动|别动|别改|锁定|不要|仅|只改|只修|只动|只调|第.{1,5}(?:句|行|镜)/u.test(note))return '';
+    const lines=source.split(/\r?\n/).filter(t=>t.trim()).map(row=>/^([^：:]{1,35})[：:](.+)$/u.exec(row.trim()));
+    if(lines.length<4||lines.some(r=>!r)||new Set(lines.map(r=>r[1])).size!==2||!lines.some(r=>r[1]==='xiaodu'))return '';
+    const strategies=[
+      [/已经|装好|做好|装车|发出|交了|验收|入库|签收|收货|送到|点完|发货/,/装车|签收|发货|收到|货物|配送|发车|交货|验收|出库/,
+        '原稿现场若正好有件事做了一半，让顾问照搬老板刚才的依据，试着把这件事也算办完。让老板抢着纠正她，说到一半才听出自己刚才哪里站不住。假设别演成真的。'],
+      [/还给|退给|打给|付给|收款|转给|汇款|谁说|签字|盖章/,/代付|代收|代签|签字|汇款人|账户|户名|授权/,
+        '同一句话换个人说，分量还一样吗？让老板主动找错了人来证明，顾问借用他的原话换个说话人，观众自己听出少了谁的答复。别替缺席的人回答。'],
+      [/我答应|都说好|面子|我跟他|我开不了|以后还|不敢|不想|我说了/,/答应|关系|合作|开口|丢人|老客户|面子|得罪/,
+        '让老板试着当面把刚才的决定说给最怕得罪的那个人听，卡在一个他自己也说不下去的词上。顾问办的那件事得让他能接着把话说完。']
+    ];
+    for(const [cue,context,idea] of strategies){
+      if(!context.test(source))continue;
+      const i=lines.findIndex((r,n)=>r[1]!=='xiaodu'&&lines[n+1]?.[1]==='xiaodu'&&cue.test(r[2]));
+      if(i>=0)return '只在允许改写的地方试一种演法。看原稿第'+(i+1)+'、'+(i+2)+'句的接话。'+idea+
+        '要是原戏没有这个条件就放弃，不添人、不添事。保留其余有效对白和原有结局。';
+    }
+    return '';
+  }
   function draftNotes(payload){
     const series=payload.series_context?.series;
     const brief=[payload.user_message,payload.revision_note].filter(x=>typeof x==='string').join(' ');
     const topic=[payload.topic?.title,payload.production_brief].filter(x=>typeof x==='string').join(' ');
     const match=[brief,topic,payload.series_context?.previous?.length?'续集':'',payload.original_script?.body||payload.original_drama_text?'原稿':''].join(' ');
     const overrides={};
+    const rehearsal=exchange(payload);
+    if(rehearsal)overrides.Z03=rehearsal;
     const positive=brief.replace(/(?:不要|不用|不想|不许|别|禁止|去掉|避免|取消)[^，。；！？,!?\n]*/gu,'');
     if(series?.dual||series?.id==='fork'||/双结局|两种结局/u.test(positive))
       overrides.E02='留住同一个抉择。两条路各让人物担起一份不同的代价，不把第一条路的后果带到第二条。';

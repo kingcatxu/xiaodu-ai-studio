@@ -156,6 +156,27 @@ test('unavailable optional calls never repeat or erase usable dialogue',async t=
   assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
   assert.equal(s.generation.attempts.filter(a=>a.status==='skipped').length,3);
 });
+test('a busy review provider leaves the draft available to the director and never charges a replay',async t=>{
+  const {finish,calls}=await fixture(t,stage=>{
+    if(stage==='writer_edit')throw Object.assign(new Error('busy'),{provider_code:'ServerOverloaded',status:502});
+  },{user_message:'帮我核昨晚的货款，只写这一笔，不加新证据。'});
+  const {script,scenes}=await finish();
+  assert.equal(script.body,body);
+  assert.equal(script.summary,response('writer_stage').summary);
+  assert.equal(scenes.length,lines.length);
+  assert.match(script.writers_room.warnings.join(''),/模型服务繁忙，审稿没有完成/);
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),phases);
+  assert.deepEqual(script.generation.attempts.filter(a=>a.status==='skipped').map(a=>a.kind),['writer_edit']);
+});
+test('an overloaded primary author cannot be silently replaced with an empty story',async t=>{
+  const {advance,calls}=await fixture(t,()=>{
+    throw Object.assign(new Error('busy'),{provider_code:'ServerOverloaded',status:502});
+  });
+  const job=await advance();
+  assert.equal(job.status,'failed');
+  assert.equal(job.diagnostics.provider_code,'ServerOverloaded');
+  assert.deepEqual(calls.map(c=>c.payload.writing_stage),['writer_draft']);
+});
 test('a concrete single-order brief reaches writer and editor without rewriting the submitted work',async t=>{
   const {finish,calls}=await fixture(t,()=>{},{user_message:'写一集经营短剧，只演这一单，12到16句。'});
   const {script}=await finish();
