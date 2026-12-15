@@ -280,3 +280,35 @@ body[data-theme=dark] .creative-actor-grid .actor-card{background:#182229;border
 @media(max-width:374px){
  body[data-theme] .creative-actor-grid{grid-template-columns:minmax(0,1fr)}
 }
+/* Task selection lives alongside the existing short film brief. */
+.practical-switch{display:inline-flex;flex-wrap:wrap;gap:3px;padding:4px;background:#071c22ce;border-radius:12px;border:1px solid #ccebe437;margin:0 0 18px;max-width:100%}
+body[data-theme] .practical-switch button{background:transparent;color:#e2eeeb;font-size:14px;font-weight:600;padding:9px 13px;min-height:38px;line-height:1.35;white-space:nowrap;border:0;border-radius:8px}
+body[data-theme] .practical-switch button:is(:hover,:focus-visible){background:#31504f}
+body[data-theme] .practical-switch button[aria-pressed=true]{background:#c4f1df;color:#123b38}
+body[data-theme] .practical-examples button{color:#d6fff1;border-color:#94d3c688}
+.lesson-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0 22px}
+#dialogBody:has(.field-guide){padding:0}
+.field-guide{font-size:16px;color:var(--text-primary);line-height:1.85;overflow-wrap:anywhere}
+.field-guide header{padding:24px 6%;background:#0c373d;color:white}
+.field-guide header b{font-size:14px;letter-spacing:2px;color:#ace7d4}
+.field-guide h1{color:white;font-size:clamp(23px,4vw,30px);margin:12px 0;line-height:1.45}
+.field-guide p{margin:6px 0}
+.field-guide h2{font-size:19px;line-height:1.5;margin:0 0 8px}
+.field-guide h2 span{margin-right:14px;font-variant-numeric:tabular-nums;color:var(--accent)}
+.field-guide p+h2{margin-top:1em}
+.field-guide section,.field-guide footer,.lesson-sources{padding:19px 6%;border-bottom:1px solid var(--border-subtle)}
+.field-guide label{display:block;margin-top:13px;cursor:pointer;background:var(--accent-soft);border-radius:9px;padding:10px 16px;line-height:1.65}
+.field-guide input{accent-color:var(--accent);width:17px;height:17px;vertical-align:middle;margin-right:8px}
+.field-guide a{color:var(--accent);text-decoration:underline;text-underline-offset:4px}
+.field-guide footer{font-size:14px}
+.lesson-sources summary{cursor:pointer;font-weight:600;padding-block:8px}
+.lesson-sources input:not([type=checkbox]),.lesson-sources select,.lesson-sources textarea{width:100%;min-width:0}
+@media(max-width:640px){
+ .practical-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:1px;margin-bottom:12px}
+ body[data-theme] .practical-switch button{font-size:13px;padding:6px 0;min-height:38px}
+ body[data-theme] .practical-examples{gap:6px}
+ body[data-theme] .practical-examples button{font-size:13px;padding:7px 9px;gap:4px}
+ .lesson-tools{gap:8px}
+ .lesson-tools .btn{font-size:13px;padding:8px 10px}
+}
+@media(max-width:350px){.practical-switch{grid-template-columns:repeat(2,1fr)}}

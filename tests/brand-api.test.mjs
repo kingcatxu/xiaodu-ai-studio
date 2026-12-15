@@ -100,7 +100,7 @@ test('brand profile and bootstrap report user facts and current configured voice
     assert.equal(value.current_host.actor_id,'xiaodu');assert.equal(value.current_host.voice_id,saved.voice.voiceId);assert.equal(value.current_host.voice_model,saved.voice.model);assert.equal(value.current_host.voice_label,saved.voice.label);assert.equal(value.current_host.voice_locked,true);
     assert.equal(value.current_host.visual_version_id,saved.active_visual_version_id,'Use the actual active image version, not a hard-coded old or pending default');
     assert.equal(value.publishing.preferred_platform,'douyin');assert.equal(value.publishing.automatic_publish_enabled,false);assert.equal(value.publishing.mode,'materials_only');
-    assert.deepEqual(Object.keys(value.content_types).sort(),['brand_intro','business_story','knowledge_explainer']);assert.deepEqual(Object.keys(value.regions).sort(),['national','shenzhen']);
+    assert.deepEqual(Object.keys(value.content_types).sort(),['brand_intro','business_story','knowledge_explainer','practical_guide']);assert.deepEqual(Object.keys(value.regions).sort(),['national','shenzhen']);
   }
   assert.deepEqual((await CloudDB.get(env,'actors','xiaodu')).voice,saved.voice);
   assert.deepEqual(bootstrap.actors.find(actor=>actor.id==='xiaodu').voice,saved.voice);

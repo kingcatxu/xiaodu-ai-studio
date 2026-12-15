@@ -1,3 +1,4 @@
+import { CloudPractical } from './practical.js';
 import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudVoicePadding } from './voice-padding.js';
@@ -321,7 +322,7 @@ export const CloudJobs = (() => {
     const frozen=project._casting_candidates;
     const legacyIds=!frozen&&Object.keys(project.settings?.actor_visual_snapshots||{});
     const roster=frozen||ctx.actors.filter(actor=>!legacyIds?.length||legacyIds.includes(actor.id));
-    if((options.content_type||project.settings?.content_type)==='brand_intro'||(writingScript||project.settings?.presenter_actor_id)&&simpleHost(project,options)){
+    if((options.content_type||project.settings?.content_type)==='practical_guide'||(options.content_type||project.settings?.content_type)==='brand_intro'||(writingScript||project.settings?.presenter_actor_id)&&simpleHost(project,options)){
       const hostId=(options.content_type||project.settings?.content_type)==='brand_intro'?'xiaodu':project.settings?.presenter_actor_id||'xiaodu',host=roster.find(actor=>actor.id===hostId);if(!host)fail('本片主讲人物还没有可用形象，请选择已有角色。');
       return {mode:'auto',candidates:[host],actor_ids:[hostId]};
     }
@@ -681,8 +682,9 @@ export const CloudJobs = (() => {
     const scalar=value=>Array.isArray(value)?[]:isObject(value)?{}:value;
     const pick=(value,fields)=>isObject(value)?Object.fromEntries(fields.filter(key=>Object.hasOwn(value,key)).map(key=>[key,scalar(value[key])])):scalar(value);
     const array=(value,fields)=>Array.isArray(value)?value.map(item=>isObject(item)?pick(item,fields):scalar(item)):scalar(value);
-    const result=pick(raw,['assistant_note','title','hook','body','cta','notes','source_ids','casting','scene_directions','story_design','editorial_brief']);
+    const result=pick(raw,['audience','prepare','trouble','finish','assistant_note','title','hook','body','cta','notes','source_ids','casting','scene_directions','story_design','editorial_brief']);
     const summary=cleanDouyinSummary(raw.summary,raw);
+    if(Object.hasOwn(raw,'steps'))result.steps=array(raw.steps,['label','say','detail','check','visual']);
     if(summary)result.summary=summary;
     if(Array.isArray(raw.body))result.body=array(raw.body,['actor_id','text']);
     if(Object.hasOwn(raw,'source_ids'))result.source_ids=Array.isArray(raw.source_ids)?raw.source_ids.map(scalar):scalar(raw.source_ids);
@@ -712,9 +714,46 @@ export const CloudJobs = (() => {
   }
   function normalizedSources(ids,ctx) { if(!Array.isArray(ids)||ids.some(x=>typeof x!=='string'||!ctx.knowledge.some(k=>k.id===x))) fail('模型引用了不存在的知识条目，未写入项目。',502); return ids; }
   async function createScript(env,project,ctx,options,{onRepair,onRequest,onResponse,onPreview,savedResponses={}}={}) {
+    if((options.content_type||project.settings?.content_type)==='practical_guide'&&options.mode!=='ai')fail('实用图文请连接创作模型后生成。');
     if((options.mode||'local')==='local'){const script=localScript(project,ctx,options);return isBProject(project)?CloudBranding.script(script,project):script;}
     if(options.mode!=='ai')fail('写作模式须为 local 或 ai。');
     const policy=castingPolicy(project,ctx,options,true),format=options.format||project.format,budget=scriptBudget(project,options),brandContext=buildBrandContext({...project.settings,...options});
+    if(brandContext.content_type==='practical_guide'){
+      if(format!=='口播')fail('实用内容由一位主讲人带做，请选择口播。');
+      const task=CloudPractical.request(project,options,ctx,budget);
+      const attempts=[];
+      const generation=()=>{
+        const totals={};
+        for(const item of attempts)for(const [k,v] of Object.entries(item.usage||{}))totals[k]=(totals[k]||0)+v;
+        return {...attempts.at(-1),usage:totals,repair_count:Math.max(0,attempts.length-1),attempts:clone(attempts)};
+      };
+      for(const kind of ['initial','budget_repair']){
+        let raw=savedResponses[kind];
+        if(!raw){
+          if(kind!=='initial'&&await onRepair?.({message:'正在补齐操作步骤和核对结果',generation:generation()}))return null;
+          await onRequest?.(kind);
+          const reply=await llmJSON(env,task.payload,CloudPractical.prompt,{profile:CloudReasoning.script(kind,project,options)});
+          raw=scriptResponseSnapshot(reply);
+          await onResponse?.(kind,raw);
+        }
+        attempts.push({kind,...raw._generation,status:'completed'});
+        try{
+          const summary=raw.summary||[raw.finish,raw.trouble,raw.audience].map(v=>cleanDouyinSummary(v,raw)).find(s=>s&&s.length<=80);
+          const script=CloudBranding.script(CloudPractical.prepare({...raw,summary},task,policy.actor_ids[0]),project);
+          script.content_region=brandContext.content_region;
+          script.summary=cleanDouyinSummary(script.summary,script);
+          script.scene_directions=normalizeSceneDirections(script.scene_directions,script,policy,format,project,ctx,options);
+          if(!CloudPractical.matches(script))fail('讲解内容与图文未能逐步对应，已保留原稿。',502);
+          attempts.at(-1).validation={ok:true,...validateScriptBudget(script,policy,format,budget&&{...budget,minimum_body_segments:3,body_segment_limit:5})};
+          return {...script,generation:generation()};
+        }catch(error){
+          attempts.at(-1).validation={ok:false};
+          if(kind!=='initial'||!(error.lesson_invalid||error.script_budget_violation)){error.model_usage=generation();throw error;}
+          const {_generation,...previous}=raw;
+          task.payload={...task.payload,previous,repair:error.message+' 只修正不合格之处，返回完整内容，不要省略条件。'};
+        }
+      }
+    }
     const craft=CloudStoryCraft.policy(project,options),modern=CloudStoryCraft.modern(project),simple=simpleCreator(project,options),host=simpleHost(project,options),writing=scriptWritingMode(brandContext.content_type,{host});
     const actedDrama=modern&&craft.narrative&&['短剧','情景剧','漫剧'].includes(format);
     const soloDrama=actedDrama&&policy.mode==='manual'&&policy.actor_ids.length===1;
@@ -1227,11 +1266,14 @@ export const CloudJobs = (() => {
       if(k.status!=='verified')add('warning','UNVERIFIED_SOURCE',`“${k.title}”尚未人工核验。`);else verified.push(k);
       for(const [field,future] of [['expiry_date',false],['effective_date',true]])if(k[field]){const d=String(k[field]).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||Number.isNaN(Date.parse(d)))add('error','SOURCE_DATE_INVALID',`“${k.title}”的日期格式无效。`);else if(future?d>today:d<today)add('error','SOURCE_DATE',`“${k.title}”的${future?'生效':'到期'}日期不适用于当前日期。`);}
     }
-    const allText=text+'\n'+scenes.map(s=>s.text||'').join('\n'),contentType=project.settings?.content_type||script.content_type||'business_story',contentRegion=project.settings?.content_region||script.content_region||'national',assertions=policyAssertions(allText),primarySources=verified.filter(officialSource);
+    const practical=project.settings?.content_type==='practical_guide'||script.content_type==='practical_guide';
+    const details=practical&&CloudPractical.matches(script)?[script.title,script.summary,script.practical.prepare,script.practical.audience,script.practical.trouble,script.practical.finish,...script.practical.steps.flatMap(s=>[s.label,s.detail,s.check])].join('\n'):'';
+    const allText=text+'\n'+details+'\n'+scenes.map(s=>s.text||'').join('\n'),contentType=project.settings?.content_type||script.content_type||'business_story',contentRegion=project.settings?.content_region||script.content_region||'national',assertions=policyAssertions(allText),primarySources=verified.filter(officialSource);
     if(assertions.length&&!primarySources.length)add('error','CLAIM_WITHOUT_SOURCE','文案作出了具体税率、政策门槛、处罚赔偿或法定义务表述，缺少已人工核验、附政府官网 HTTPS 原文链接和正文的依据。');
-    else if(!sourceIds.length&&contentType!=='brand_intro')add('warning','NO_SOURCE','脚本未引用知识条目。一般经营剧情可继续；如含具体政策结论，应先补充并核验依据。');
+    if(practical&&(script.practical?.policy||CloudPractical.controlled.test(allText))&&!primarySources.length)add('error','PRACTICAL_POLICY_SOURCE','这份图文涉及政策。请核对原文，在引用资料中添加已人工核验的政府依据，再关联到当前稿件。');
+    else if(!assertions.length&&!sourceIds.length&&contentType!=='brand_intro'&&!practical)add('warning','NO_SOURCE','脚本未引用知识条目。一般经营剧情可继续；如含具体政策结论，应先补充并核验依据。');
     if(contentType==='knowledge_explainer'&&!primarySources.length)add('error','KNOWLEDGE_SOURCE_REQUIRED','知识讲解需至少一条已人工核验、附政府官网 HTTPS 原文链接和正文的依据；请先补齐资料或改为经营剧情。');
-    if(contentType==='knowledge_explainer'||assertions.length){
+    if(contentType==='knowledge_explainer'||practical||assertions.length){
       if(primarySources.length&&(contentRegion==='national'&&primarySources.every(item=>['shenzhen','other_local'].includes(sourceRegion(item)))||contentRegion==='shenzhen'&&primarySources.every(item=>sourceRegion(item)==='other_local')))add('error','SOURCE_REGION_MISMATCH','已引用依据的明确地区与本片适用范围不一致；地方规则不能当成全国规则，也不能直接套用到深圳。');
       if(primarySources.some(item=>sourceRegion(item)==='unknown'))add('warning','SOURCE_REGION_UNKNOWN','部分依据未标明适用地区，请核对主体与地域范围；规则检查未确认全国或深圳适用性。');
     }
@@ -2342,7 +2384,7 @@ export const CloudJobs = (() => {
         if(script.casting){draft.settings={...draft.settings,casting_mode:script.casting.mode,content_type:script.content_type||draft.settings?.content_type||'business_story',content_region:script.content_region||draft.settings?.content_region||'national'};CloudBranding.retainVisuals(draft,script.casting.actor_ids);job._settings_changed=true;}
         if(simpleCreator(draft,options)&&script.editorial_brief){draft.settings={...draft.settings,editorial_brief:script.editorial_brief};job._settings_changed=true;}
         if(simpleCreator(draft,options)&&script.title&&/^(?:我的新视频|未命名(?:视频|作品|项目)?|新(?:视频|作品|项目))$/.test(draft.name||'')){draft.name=script.title;job._name_changed=true;}
-        step.message=script.original_dialogue_restored?'已按完整原稿恢复对白并安排分镜':script.dialogue_unchanged?'对白沿用原稿，已安排分镜':(script.casting?.mode==='auto'?'已按剧情选角并生成脚本':'脚本已生成')+(script.generation?.repair_count?`，已进行 ${script.generation.repair_count} 次字数修订`:'');job.model_usage=script.generation||null;
+        step.message=script.practical?'口播和实用图文已同步生成':script.original_dialogue_restored?'已按完整原稿恢复对白并安排分镜':script.dialogue_unchanged?'对白沿用原稿，已安排分镜':(script.casting?.mode==='auto'?'已按剧情选角并生成脚本':'脚本已生成')+(script.generation?.repair_count?`，已进行 ${script.generation.repair_count} 次字数修订`:'');job.model_usage=script.generation||null;
       }else if(step.kind==='storyboard'){Object.assign(draft,storyboard(draft,ctx,options));if(job.steps.some(item=>item.kind==='script'&&item.status==='completed'))draft.settings={...draft.settings,script_needs_rewrite:false};job._settings_changed=true;step.message=`已拆分 ${draft.scenes.length} 个分镜，场景与动作已同步`;}
       else if(step.kind==='voice'){complete=await mediaVoiceStep(env,job,step);if(isBJob(job)){CloudEffects.apply(draft);job._settings_changed=true;}}
       else if(step.kind==='video')complete=usesHappyWan(job.kind,options)?await mediaHappyWanStep(env,job,step):await mediaVideoStep(env,job,step);
@@ -2486,7 +2528,7 @@ export const CloudJobs = (() => {
     if(options.target!==undefined){if(!isObject(options.target)||Object.keys(options.target).some(key=>!['type','id','project_revision','scene_index'].includes(key))||!['scene','script','video','actor','version'].includes(options.target.type)||options.target.id!==undefined&&(typeof options.target.id!=='string'||!options.target.id||options.target.id.length>128)||options.target.project_revision!==undefined&&(!Number.isInteger(options.target.project_revision)||options.target.project_revision<1)||options.target.scene_index!==undefined&&(!Number.isInteger(options.target.scene_index)||options.target.scene_index<1))fail('修改目标无效。');}
     if(options.quotes!==undefined)try{CloudCreative.quoteShape(options.quotes);}catch(error){fail(error.message,400);}
     if(options.reference_asset_ids!==undefined&&(!Array.isArray(options.reference_asset_ids)||options.reference_asset_ids.length>4||new Set(options.reference_asset_ids).size!==options.reference_asset_ids.length||options.reference_asset_ids.some(id=>typeof id!=='string'||!id||id.length>160)))fail('每次最多使用 4 份参考素材。');
-    if(options.content_type!==undefined&&!['business_story','knowledge_explainer','brand_intro'].includes(options.content_type))fail('内容类型无效。');
+    if(options.content_type!==undefined&&!['business_story','knowledge_explainer','practical_guide','brand_intro'].includes(options.content_type))fail('内容类型无效。');
     if(options.content_region!==undefined&&!['national','shenzhen'].includes(options.content_region))fail('内容地区无效。');
     if(options.topic_scope!==undefined&&!['broad','focused'].includes(options.topic_scope))fail('选题范围须为 broad 或 focused。');
     if(options.duration!==undefined&&(!Number.isFinite(Number(options.duration))||Number(options.duration)<3||Number(options.duration)>600))fail('时长须为 3–600 秒。');
@@ -2603,6 +2645,7 @@ export const CloudJobs = (() => {
         if(source.result.reply)turns.push({role:'assistant',content:clean(source.result.reply,2000)});
         options.conversation_context=turns.slice(-6);
       }
+      if((options.content_type||project.settings?.content_type)==='practical_guide')requested='口播';
       if(requested)options.format=requested;
       if(payload.kind==='script'&&options.format)project.format=options.format;
       if(['短剧','情景剧','漫剧'].includes(requested))options.content_type='business_story';

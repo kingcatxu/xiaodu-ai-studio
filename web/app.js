@@ -880,7 +880,7 @@ function activeProduction(){return currentJobs().find(j=>['queued','running'].in
 function hasNativeOutput(p=state.project){return Boolean(p?.clips?.some(c=>c.track==='video'&&c.enabled!==false&&(c.native_audio||c.pipeline_audio==='native_happywan')&&(!isDirectorProject(p)||clipVideoMedia(c))));}
 function canEditCurrent(){return isBProject()&&!state.project?.deleted_at&&!state.projectActionBusy&&(isDirectorProject()||!hasNativeOutput())&&!activeProduction()&&!state.browserExport;}
 function knownCast(ids=[]){return [...new Set(Array.isArray(ids)?ids:[])].filter(id=>state.actors.some(a=>a.id===id));}
-const contentTypeLabels={business_story:'经营情景故事',knowledge_explainer:'财税知识讲解',brand_intro:'品牌介绍'};
+const contentTypeLabels={business_story:'经营情景故事',knowledge_explainer:'财税知识讲解',practical_guide:'实用指南与教学',brand_intro:'品牌介绍'};
 const contentRegionLabels={national:'全国',shenzhen:'深圳'};
 function contentType(p=state.project){return Object.hasOwn(contentTypeLabels,p?.settings?.content_type)?p.settings.content_type:'business_story';}
 function contentRegion(p=state.project){return Object.hasOwn(contentRegionLabels,p?.settings?.content_region)?p.settings.content_region:'national';}
@@ -1097,7 +1097,7 @@ function renderHeader(){
   }
   const shell=$('.app');if(shell)shell.dataset.studio=state.view;
   if(account)account.hidden=!state.privateAccount;
-  const title=$('#workspaceTitle');if(title){title.textContent=state.view==='home'?'短剧创作中心':state.view==='actors'?'演员与试音':state.view==='settings'?'模型设置':state.view==='create'?'创作工作台':state.project?conversationTitle(state.project):'创作空间';title.title=title.textContent;}
+  const title=$('#workspaceTitle');if(title){title.textContent=state.view==='home'?'创作中心':state.view==='actors'?'演员与试音':state.view==='settings'?'模型设置':state.view==='create'?'创作工作台':state.project?conversationTitle(state.project):'创作空间';title.title=title.textContent;}
   const back=$('#settingsBack');
   if(back){
     const resume=(state.view==='actors'?state.actorsFromCreate:state.settingsFromCreate)&&state.project;
@@ -1633,6 +1633,7 @@ case 'workflowReviewForm':if(fd.get('checked')===null)throw new Error('请先完
 case 'splitClipForm':{splitClip(value('id'),Number(value('seconds')));state.dialogDirty=false;await closeDialog(true);renderEditor();return;}
 case 'settingsForm':return saveSettingsForm(form);
 case 'actorForm':{const id=value('id'),a=actor(id),payload={name:value('name'),role:value('role'),look:value('look'),scenes:value('scenes'),performance:value('performance')};if(!a.voice?.locked)payload.voice={label:value('voice_label'),voiceId:value('voice_id'),...((value('voice_model')||a.voice?.model!=null)?{model:value('voice_model')}:{}),speed:Number(value('voice_speed')),volume:Number(value('voice_volume')),pitch:Number(value('voice_pitch'))};if(value('portrait_asset_id')){payload.portrait_asset_id=value('portrait_asset_id');payload.preview_asset_id=value('portrait_asset_id');}const voiceChanged=id==='xiaodu'&&payload.voice&&['provider','model','voiceId','speed','volume','pitch'].some(key=>key in payload.voice&&JSON.stringify(payload.voice[key])!==JSON.stringify(a.voice?.[key]));await saveNow();await api(`/actors/${encodeURIComponent(id)}`,{method:'PATCH',data:payload});if(voiceChanged)delete state.providerVerification.tts;state.dialogDirty=false;await refreshState();toast('角色已保存。');return renderActorsDialog(id);}
+case 'lessonSourceForm':return addLessonSource(fd);
 case 'knowledgeForm':{const id=value('id'),data=Object.fromEntries(['title','content','url','region','effective_date','expiry_date','status'].map(k=>[k,value(k)]));await api(`/knowledge${id?'/'+encodeURIComponent(id):''}`,{method:id?'PATCH':'POST',data});state.editingKnowledge=null;state.dialogDirty=false;await refreshState();toast('引用资料已保存。');return renderKnowledgeDialog();}
 case 'reviewForm':await saveNow();await api(`/projects/${encodeURIComponent(state.project.id)}/review`,{method:'POST',data:{decision:value('decision'),note:value('note'),reviewer:value('reviewer'),expected_revision:state.project.revision}});localStorage.setItem('xiaodu-reviewer',value('reviewer'));state.dialogDirty=false;await refreshState();toast('审核结论已保存。');return renderReviewDialog();
 case 'exportForm':{const [width,height]=value('resolution').split(',').map(Number),options={width,height,fps:Number(value('fps'))||25,engine:'frame'};state.dialogDirty=false;const source=!state.dirty&&!state.saving&&!state.conflict?pendingPipelineRender():null;return source?continuePipelineRender(source.id,options):startBrowserExport(options);}
@@ -2736,6 +2737,16 @@ async function maybeSimpleAutoExport(){
 }
 async function handleSimpleAction(action,button){
   const id=button?.dataset?.id;
+  if(['practical-preview','practical-page','practical-pictures','practical-link','practical-sync'].includes(action)){await lessonAction(action,button);return true;}
+  if(action==='practical-switch'){
+    if(state.homeSending||state.view!=='home'||id&&!Object.hasOwn(practicalModes,id))return true;
+    if(practicalChoice()===id)return true;
+    const example=state.homeIdeaKind==='短剧'&&$('.crisis-choices button').some(b=>b.dataset?.message===state.homeDraft)||practicalModes[practicalChoice()]?.examples.some(([,message])=>message===state.homeDraft);
+    if(example){state.homeDraft='';const field=$('#simpleChatInput');if(field)field.value='';}
+    state.homeDirectorMode='single';state.homeSeriesId='';state.homeIdeaKind=practicalModes[id]?.label||'短剧';
+    state.homeError='';discardHomeInspiration();refreshHomeFragments();refreshHomeInspiration();
+    $('#simpleChatInput')?.focus({preventScroll:true});return true;
+  }
   if(action==='theme-studio'){
     document.body.dataset.theme=document.body.dataset.theme==='light'?'dark':'light';
     try{localStorage.setItem('xiaodu-creative-theme',document.body.dataset.theme);}catch{}
@@ -2889,7 +2900,7 @@ async function handleSimpleAction(action,button){
   }
   if(action==='inspiration-refresh'){await loadHomeInspiration({advance:true});return true;}
   if(action==='inspiration-filter'){
-    const kind=['all','口播','情景剧','短剧','小故事','服务介绍'].includes(id)?id:'all';state.creativeInspirationFilter=kind;
+    const kind=['all',...Object.values(practicalModes).map(m=>m.label),'口播','情景剧','短剧','小故事','服务介绍'].includes(id)?id:'all';state.creativeInspirationFilter=kind;
     $$('.inspiration-filter').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.id===kind)));
     $$('.inspiration-card').forEach(item=>{item.hidden=kind!=='all'&&item.dataset.kind!==kind;});
     return true;
@@ -3232,13 +3243,85 @@ function readingControls(p,entry,reviewed,lines){
     (decision?'<button type="button" class="btn small" data-action="decision-open" data-page="decision" aria-haspopup="dialog">看经营判断</button>':'')+entry+'</div>'+
     (marks?'<nav class="turn-rail" aria-label="关键台词">'+marks+'</nav>':'')+spokenPriceHints(lines);
 }
+function currentLesson(p=state.project){
+  const s=p?.script,g=s?.practical;
+  if(!s||p.settings?.script_needs_rewrite||p.settings?.content_type!=='practical_guide'||!Array.isArray(g?.steps)||!g.steps.length)return null;
+  if(g.steps.map(x=>s.casting?.actor_ids?.[0]+'：'+x?.say).join('\n')!==s.body)return null;
+  if(p.scenes?.length&&(p.scenes.length!==g.steps.length||p.scenes.some((row,i)=>row.text!==g.steps[i].say)))return null;
+  return g;
+}
+function lessonTools(){
+  const g=currentLesson();
+  if(!g)return state.project?.settings?.content_type==='practical_guide'?'<button type="button" class="btn" data-action="practical-sync">按当前口播重编图文</button>':'';
+  return '<div class="lesson-tools"><button type="button" class="btn primary" data-action="practical-preview">'+icon('book')+' 查看图文 · '+g.steps.length+' 步</button><button type="button" class="btn" data-action="practical-pictures">'+icon('download')+' 下载图文包</button></div>';
+}
+function lessonReferences(view){
+  const verified=state.knowledge.filter(k=>k.status==='verified');
+  const checks=verified.map(k=>'<label class="check-item"><input type="checkbox" name="lessonSource" value="'+esc(k.id)+'"'+(state.project.script.source_ids?.includes(k.id)?' checked':'')+'>'+esc(k.title)+'</label>').join('');
+  const options=view.refs.filter(s=>/\.gov\.cn\//.test(s.url)).map(s=>'<option value="'+esc(s.url)+'">'+esc(s.title)+'</option>').join('');
+  return '<details class="lesson-sources"'+(view.caution?' open':'')+'><summary>关联已核验的资料</summary>'+
+    (checks?checks+'<button type="button" class="btn small" data-action="practical-link">更新引用</button>':'')+
+    '<details><summary>添加政府原文</summary><form id="lessonSourceForm" class="stack">'+
+    '<label>来源<select name="url">'+options+'<option value="">另填政府原文</option></select></label>'+
+    '<input type="url" name="custom" placeholder="其他政府官网 HTTPS 原文地址" aria-label="其他政府原文地址">'+
+    '<input name="title" maxlength="300" placeholder="文件名称或条款" required aria-label="文件名称或条款">'+
+    '<input name="region" maxlength="60" placeholder="适用地区" required aria-label="适用地区">'+
+    '<textarea name="content" rows="3" maxlength="8000" required placeholder="填入支持这份讲解的原文和适用条件" aria-label="依据原文"></textarea>'+
+    '<label><input type="checkbox" required> 我已阅读原文，核对过适用地区、主体和有效期</label>'+
+    '<button class="btn" type="submit">加入资料并引用</button></form></details></details>';
+}
+async function saveLessonLinks(ids){
+  if(!currentLesson()||!canEditCurrent())throw Error('作品状态已变化，请重新打开图文。');
+  recordEdit(p=>{p.script.source_ids=[...new Set(ids)];});
+  await saveNow();if(state.conflict||state.dirty)throw Error('引用尚未保存，请检查作品版本。');
+  await closeDialog(true);refreshChatFragments();toast('本稿引用已更新。');
+}
+async function addLessonSource(fd){
+  const projectId=state.project?.id;
+  if(!currentLesson()||!canEditCurrent())throw Error('请回到可编辑的当前稿件。');
+  const url=new URL(String(fd.get('custom')||fd.get('url')));
+  if(url.protocol!=='https:'||url.username||url.password||url.port||!/(?:^|\.)gov\.cn$/.test(url.hostname))throw Error('请填写政府官网 HTTPS 原文地址。');
+  const data={url:url.href,status:'verified',title:fd.get('title'),content:fd.get('content'),region:fd.get('region')};
+  const item=await api('/knowledge',{method:'POST',data});
+  if(state.project?.id!==projectId)return;
+  state.knowledge.unshift(item);
+  await saveLessonLinks([...(state.project.script.source_ids||[]),item.id]);
+}
+async function lessonAction(action,button){
+  if(action==='practical-sync'){
+    if(!providerReady('llm'))throw Error('请先连接创作模型。');
+    setChatTarget({type:'script'},'按当前口播重编实用图文，保留已修改的事实，逐步对应讲解、做法和验收。');
+    return;
+  }
+  if(action==='practical-link')return saveLessonLinks($$('#lessonSources input[name="lessonSource"]:checked').map(x=>x.value));
+  if(!currentLesson())throw Error('口播有变化，请先同步改写图文。');
+  const project=state.project,snapshot=JSON.stringify(project.script);
+  const mod=await import('./practical-cards.js');
+  if(project.id!==state.project?.id||snapshot!==JSON.stringify(state.project.script))throw Error('稿件已变化，请重新打开图文。');
+  const view=mod.reader(project.script,state.knowledge);
+  if(action==='practical-preview'){
+    showDialog(view.label,view.html+'<div id="lessonSources">'+(canEditCurrent()?lessonReferences(view):'')+'</div>',
+      '<button class="btn" data-action="practical-page">下载网页版</button><button class="btn primary" data-action="practical-pictures">下载图文包</button>',{width:750,iconName:'book'});
+    return;
+  }
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+    const pack=action==='practical-pictures';
+    const file=pack?await mod.picturePackage(view):new Blob([mod.documentHTML(view)],{type:'text/html;charset=utf-8'});
+    if(state.project?.id!==project.id||snapshot!==JSON.stringify(state.project.script))throw Error('稿件已变化，请重新导出图文。');
+    const url=URL.createObjectURL(file),a=document.createElement('a');
+    a.href=url;a.download=view.title.replace(/[\\/:*?"<>|]/g,'_')+(pack?'.zip':'.html');a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }finally{button.disabled=false;}
+}
 function creativeScriptMarkup(body,title,plan=null,current=Boolean(plan)){
   const reviewed=current&&!!writersRoom();
   const spoken=simpleScriptLines({script:{body}});
   const {lines,offset,merged}=reviewed?authoredReading(state.project,spoken):{lines:spoken,offset:0};
   const multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;
   const entry=current?screenplayEntry(state.project):'',heading=title?`<h3>${esc(title)}</h3>`:'';
-  return `${entry?`<div class="screenplay-heading">${heading}</div>${readingControls(state.project,entry,reviewed,lines)}`:heading}${dramaSummaryMarkup(plan)}${reviewed?writersReviewMarkup():''}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy"${entry?` data-reading="${state.readMode}"`:''}>${lines.map((line,index)=>{
+  return `${entry?`<div class="screenplay-heading">${heading}</div>${readingControls(state.project,entry,reviewed,lines)}`:heading}${current?lessonTools():''}${dramaSummaryMarkup(plan)}${reviewed?writersReviewMarkup():''}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy"${entry?` data-reading="${state.readMode}"`:''}>${lines.map((line,index)=>{
     const shot=line.firstShot===undefined?index:line.firstShot+offset;
     const row=line.firstShot===line.lastShot?sceneForScriptLine(line,shot,spoken):null;
     const note=merged&&line.firstShot===undefined?'':dramaStageMarkup(plan,row,line.firstShot??index,reviewed);
@@ -3251,6 +3334,7 @@ function creativeVersionsMarkup(){const versions=(state.versions||[]).filter(v=>
 function directorMode(p){
   const type=p?.settings?.content_type;
   if(type==='brand_intro')return '服务介绍';
+  if(type==='practical_guide')return practicalModes[p.settings.practical_mode]?.label||'办事指南';
   if(type==='knowledge_explainer')return '知识讲解';
   if(p?.format==='口播')return '口播';
   return directorModes.find(m=>m.id===p?.settings?.director_mode)?.label||(p?.settings?.series?'连续短剧':p?.format||'单集');
@@ -3361,6 +3445,14 @@ function chatResultMarkup(){
   return `<div class="creative-canvas-toolbar"><div class="chat-result-tabs" role="group" aria-label="作品内容"><button data-action="chat-result" data-id="script" aria-pressed="${view==='script'}">${icon('script')} 剧本</button><button data-action="chat-result" data-id="scenes" aria-pressed="${view==='scenes'}">${icon('layout')} 分镜${p.scenes?.length?`<span>${p.scenes.length}</span>`:''}</button><button data-action="chat-result" data-id="desk" aria-pressed="${view==='desk'}">${icon('check')} 制作检查</button><button data-action="chat-result" data-id="video" aria-pressed="${view==='video'}">${icon('play')} 成片</button></div><div class="row"><button class="icon-btn creative-canvas-toggle" data-action="creative-canvas-toggle" aria-label="${state.chatCanvasExpanded?'收起画布':'展开画布'}" title="${state.chatCanvasExpanded?'收起画布':'展开画布'}" aria-pressed="${Boolean(state.chatCanvasExpanded)}">${icon(state.chatCanvasExpanded?'panel':'expand')}</button><button class="icon-btn" data-action="creative-versions" title="版本记录" aria-label="查看作品版本">${icon('history')}</button></div></div><div class="creative-canvas-content">${content}</div><div class="creative-canvas-status"><span>${esc(p.format||'口播')} · ${storyTiming(p)}</span><span>${syncing?'保存同步中':`版本 ${Number(p.revision||1)}`}</span></div>`;
 }
 function chatQuickActionsMarkup(active=activeProduction(),hasDraft=simpleScriptLines().length>0){active=active||pendingScriptSync();const rehearse=flexibleDrama()&&!state.chatTargets[state.project.id]&&!state.chatQuotes[state.project.id]?.length;
+  if(state.project?.settings?.content_type==='practical_guide'){
+    const actions=hasDraft?[
+      ['带入一个例子','请改写整篇口播和配套图文，用一个贯穿始终、能重复核对的小例子说明。保留原题和关键条件。'],
+      ['补上卡点','请改写整篇口播和配套图文，补充最容易卡住的那一步，给出排查顺序和仍未解决时可以照着问的话。'],
+      ['逐步核对','请打磨整篇口播和配套图文。把每一步改成实际可做的动作，写清手头的文件或页面出现什么结果再继续。']
+    ]:[['写口播和图文','请根据当前实用内容的要求写一版完整口播和配套图文。']];
+    return actions.map(([label,message])=>'<button type="button" data-action="chat-fill" data-message="'+esc(message)+'"'+(active?' disabled':'')+'>'+label+'</button>').join('');
+  }
   const suggest=rehearse?'请打磨整集剧本。保留人物、事实和结局。让两个人各自按知道的事情接话，留住没说透的顾虑，修好突然改口和替观众解释背景的地方。给出完整新稿，先不生成视频。':'文案再口语一点，像和小老板面对面聊天。';
   return hasDraft?`<button type="button" data-action="chat-fill" data-message="${esc(suggest)}"${active?' disabled':''}>${rehearse?'打磨对白':'更口语'}</button><button type="button" data-action="chat-fill" data-message="第二个镜头让两个人同框，动作自然一点。"${active?' disabled':''}>改画面</button><button type="button" data-action="chat-fill" data-message="字幕小一点，放下面，画面干净一些。"${active?' disabled':''}>调字幕</button>`:`<button type="button" data-action="chat-send" data-message="帮我想 3 个适合财税账号起号的选题"${active?' disabled':''}>帮我想选题</button><button type="button" data-action="chat-example">试试一个想法</button>`;}
 function chatSubmitMarkup(active=activeProduction()){if(state.browserExport)return `<button class="btn small creative-stop" type="button" data-action="cancel-browser-export">${icon('stop')} 停止合成</button>`;return active?`<button class="btn small creative-stop" type="button" data-action="cancel-job" data-id="${esc(active.id)}">${icon('stop')} 停止</button>`:`<button class="btn primary chat-send" type="submit"${state.chatSending||state.chatUploadBusy||pendingScriptSync()?' disabled':''}>${pendingScriptSync()?'同步中':state.chatSending?'发送中':'发送'}</button>`;}
@@ -3511,6 +3603,7 @@ function directorModeFor(id,seriesId){
 function seriesHomeControl(){
   const selected=seriesFor(state.homeSeriesId);
   const active=directorModeFor(state.homeDirectorMode,selected?.id);
+  if(practicalChoice())return '<button type="button" class="series-home-trigger" data-action="practical-switch" data-id=""'+(state.homeSending?' disabled':'')+'>'+icon('refresh')+' 回到短剧</button>';
   const title=selected?.title||(active.id==='auto'?'创作模式':active.label);
   return `<button type="button" class="series-home-trigger" data-action="series-home" aria-label="短剧创作中心，当前${esc(title)}" title="短剧创作中心" aria-haspopup="dialog"${state.homeSending?' disabled':''}>${icon(active.icon)}<span>${esc(title)}</span>${icon('chevron-down')}</button>`;
 }
@@ -3904,8 +3997,47 @@ async function fillMarketIdea(button){
   await handleSimpleAction('chat-fill',{dataset:{message}});refreshHomeFragments();
 }
 
+const practicalModes={
+  guide:{label:'办事指南',heading:'这件事，谁来办？',lead:'先判断自己属于哪种情况，再看材料、入口和办完的凭据。',placeholder:'例如，深圳公司开户前，怎么判断受益所有人备案的办理方式？',examples:[
+    ['深圳受益人备案','深圳公司准备开对公户，银行问到受益所有人备案。怎么判断是否适用承诺免报？用股东里有一家公司的反例讲透条件，给深圳入口，区分开户和登记。'],
+    ['换代账交接','小公司月中换代账，原代账交了几个压缩包。怎么按月份验收凭证、报表、回执，哪些缺件需要写进交接单？'],
+    ['新店开账','新开一家花店，装修款有老板垫的，也有公司付的。第一次交资料给代账，怎么分开整理、标注缺失项，避免重复报销？']
+  ]},
+  answer:{label:'常见解惑',heading:'老板最容易弄混什么？',lead:'先给答案，再拿同一笔业务比较两种做法。',placeholder:'例如，供应商要付款凭据，为什么不能直接把整月流水发过去？',examples:[
+    ['流水还是回单','代账要上月完整流水，供应商只想核对昨天那笔货款。对公账户流水和电子回单能相互替代吗？拿同一笔定金做例子，说明给谁看什么，发错了怎么补。'],
+    ['到账少了一笔','店铺后台显示一百笔订单，银行为什么只有一笔入账？用同一个结算批次解释合并打款与漏结的区别，给一个反例。'],
+    ['退款算两遍','电商订单退款，平台结算已经扣过，财务又在对账表里减了一次。怎么从同一个订单号看出重复扣减？']
+  ]},
+  tutorial:{label:'跟做教学',heading:'带老板亲手做一遍',lead:'每一步都说清怎么做、看到什么结果，卡住了去哪儿查。',placeholder:'写下软件、要办的事和卡在哪一步，例如邮储企业手机银行怎么找单笔回单…',examples:[
+    ['邮储下载回单','教出纳用邮储企业手机银行找到昨天付给供应商的那一笔电子回单并下载，同一天给同一家付了两笔，怎样不拿错？没看到入口怎么查？'],
+    ['网店对账','我接手一家网店，怎么用结算单和银行流水核清上月第一笔到账？给一个有退款和平台费的具体例子。'],
+    ['找重复报销','教文具批发老板把两份报销表合在一起，怎么用日期、金额、票号筛出疑似重复项？用一笔同日同额但不是重复的例子验收。']
+  ]}
+};
+function practicalChoice(kind=state.homeIdeaKind){
+  return Object.keys(practicalModes).find(k=>practicalModes[k].label===kind)||'';
+}
+function practicalIntent(message,kind=state.homeIdeaKind,series=state.homeSeriesId,director=state.homeDirectorMode){
+  if(series||!['','single','auto'].includes(director||''))return '';
+  const explicit=practicalChoice(kind);
+  if(explicit||kind)return explicit;
+  const text=String(message||'').replace(/\s+/g,'').replace(/(?:别|不要|不做|不用|不写|不拍|不想|不要用|拒绝)(?:写|做|拍|用|搞)?(?:成|一[个篇条])?(?:经营短剧|短剧|故事|指南|解惑|教学|教程|办事指南|操作指南|跟做教学|常见解惑)/g,'');
+  if(/短剧|对戏|情景剧|品牌介绍|经营故事/.test(text))return '';
+  return /(?:答疑|解惑|常见问答)/.test(text)?'answer':/(?:教学|操作教程|实操演示|一步步教|手把手教|跟做|教程)/.test(text)?'tutorial':/(?:指南|办事攻略|操作手册)/.test(text)?'guide':'';
+}
+function practicalSwitcher(active){
+  return '<div class="practical-switch" role="group" aria-label="创作形式">'+[['','经营短剧'],...Object.entries(practicalModes).map(([key,m])=>[key,m.label])].map(([key,label])=>
+    '<button type="button" data-action="practical-switch" data-id="'+key+'" aria-pressed="'+(key===active)+'"'+(state.homeSending?' disabled':'')+'>'+label+'</button>').join('')+'</div>';
+}
+function practicalOverview(active){
+  const m=practicalModes[active];
+  return '<h1>'+m.heading+'</h1><p>'+m.lead+'</p><div class="crisis-choices practical-examples">'+m.examples.map(([label,message])=>
+    '<button type="button" data-action="chat-fill" data-kind="'+m.label+'" data-director-mode="single" data-message="'+esc(message)+'"'+(state.homeSending?' disabled':'')+'>'+label+icon('chevron-right')+'</button>').join('')+'</div>';
+}
 function studioOverview(){
   const mode=directorModeFor(state.homeDirectorMode,state.homeSeriesId),s=seriesFor(state.homeSeriesId);
+  const active=practicalChoice(),switcher=!s&&['single','auto'].includes(mode.id)?practicalSwitcher(active):'';
+  if(active&&switcher)return switcher+practicalOverview(active);
   const copy={
     single:'独立讲完一次委托，保留老板做决定的过程。',
     series:s?.premise||'选一个系列，延续角色关系和未完的事。',
@@ -3921,7 +4053,7 @@ function studioOverview(){
   ];
   const choices=!s&&['single','auto'].includes(mode.id)?'<div class="crisis-choices">'+themes.map(([label,message])=>
     '<button type="button" data-action="chat-fill" data-kind="短剧" data-director-mode="single" data-message="'+esc(message)+'"'+(state.homeSending?' disabled':'')+'>'+esc(label)+icon('chevron-right')+'</button>').join('')+'</div>':'';
-  return '<h1>'+esc(s?.title||'今天，老板遇到了什么？')+'</h1><p>'+esc(s?.premise||copy[mode.id])+'</p>'+choices;
+  return switcher+'<h1>'+esc(s?.title||'今天，老板遇到了什么？')+'</h1><p>'+esc(s?.premise||copy[mode.id])+'</p>'+choices;
 }
 function studioModelLinks(){
   return '<div class="studio-model-nav" aria-label="选择服务">'+[['llm','剧本创作','script'],['tts','人物配音','audio'],['happywan','视频生成','video']].map(([id,label,symbol])=>
@@ -4003,24 +4135,25 @@ function discardHomeInspiration(){
 }
 function homeInspirationFeedMarkup(){
   const feed=state.homeInspiration,filter=state.creativeInspirationFilter||'all';
-  const chosen=seriesFor(state.inspirationSeriesId),selected=chosen?.id||'';
+  const lesson=practicalChoice(),chosen=!lesson&&seriesFor(state.inspirationSeriesId),selected=chosen?.id||'';
   const industry=state.inspirationIndustryId,changedIndustry=industry!==(feed.industry_id||'');
   const switching=changedIndustry||selected!==(feed.series_id||'');
   const ready=providerReady('llm');
-  const seriesSelector=state.series_catalog.length?`<select class="series-filter" id="inspirationSeries" aria-label="按系列筛选灵感"${feed.loading?' disabled':''}>${seriesOptions(selected,'全部系列')}</select>`:'';
+  const seriesSelector=!lesson&&state.series_catalog.length?`<select class="series-filter" id="inspirationSeries" aria-label="按系列筛选灵感"${feed.loading?' disabled':''}>${seriesOptions(selected,'全部系列')}</select>`:'';
   const industrySelector=state.industry_catalog.length?`<select class="series-filter" id="inspirationIndustry" aria-label="选择灵感行业"${feed.loading?' disabled':''}><option value="">跨行业</option>${state.industry_catalog.map(item=>`<option value="${esc(item.id)}"${item.id===industry?' selected':''}>${esc(item.name)}</option>`).join('')}</select>`:'';
   const label=feed.loading?'生成中…':changedIndustry?'生成灵感':switching&&chosen?'生成本系列':feed.error?'重新生成':feed.items.length?'换一组':'生成灵感';
   const action=ready
     ?`<button type="button" class="btn small inspiration-refresh" data-action="inspiration-refresh" aria-disabled="${feed.loading}">${icon('refresh')} ${label}</button>`
     :'<button type="button" class="btn small" data-view="settings">模型设置</button>';
-  const heading=`<div class="section-row series-idea-heading"><h2 id="creativeGalleryTitle">灵感参考</h2>${industrySelector}${seriesSelector}${action}</div>`;
+  const heading=`<div class="section-row series-idea-heading"><h2 id="creativeGalleryTitle">${lesson?practicalModes[lesson].label+' · ':''}灵感参考</h2>${industrySelector}${seriesSelector}${action}</div>`;
   if(!ready)return heading+'<div class="idea-notice">连接创作模型后，小都就能为你生成灵感。</div>';
   if(feed.error&&!switching)return heading+`<div class="idea-notice" role="alert">${esc(feed.error)}</div>`;
   if(feed.loading)return heading+'<div class="idea-notice" role="status">小都正在生成新灵感…</div>';
   if(changedIndustry)return heading+'<div class="idea-notice" role="status">点击「生成灵感」按当前选择创作。</div>';
   const items=feed.items.filter(item=>!chosen||item.series_id===selected);
+  if(!items.length&&lesson)return heading+'<div class="idea-notice">点击「生成灵感」，按当前行业写六个能实际解决的问题。</div>';
   if(!items.length)return heading+(chosen?`<div class="idea-notice">${esc(chosen.premise)}　点击「生成本系列」查看新灵感。</div>`:'');
-  const tones={'口播':'cyan','情景剧':'violet','短剧':'rose','小故事':'mint','服务介绍':'amber'};
+  const tones={'办事指南':'mint','常见解惑':'violet','跟做教学':'cyan','口播':'cyan','情景剧':'violet','短剧':'rose','小故事':'mint','服务介绍':'amber'};
   const kinds=Object.keys(tones).filter(k=>items.some(item=>item.kind===k));
   return heading+`
     <div class="creative-gallery-filters" role="group" aria-label="灵感类型"${kinds.length>1?'':' hidden'}>${['all',...kinds].map(value=>`<button type="button" class="inspiration-filter" data-action="inspiration-filter" data-id="${value}" aria-pressed="${filter===value}">${value==='all'?'全部':value}</button>`).join('')}</div>
@@ -4045,15 +4178,15 @@ async function loadHomeInspiration({advance=false}={}){
   if(feed.loading||(!advance&&(feed.items.length||feed.error)))return;
   const avoid=feed.items.map(item=>item.title);
   const previous_industries=[...new Set(feed.items.map(item=>item.industry).filter(Boolean))];
-  const series_id=seriesFor(state.inspirationSeriesId)?.id;
+  const lesson=practicalChoice(),series_id=lesson?undefined:seriesFor(state.inspirationSeriesId)?.id;
   const industry_id=state.inspirationIndustryId;
   feed.series_id=series_id;feed.industry_id=industry_id;state.creativeInspirationFilter='all';
   feed.controller=typeof AbortController==='function'?new AbortController():null;
   feed.loading=true;feed.error='';feed.items=[];refreshHomeInspiration();
   try{
-    const data=await api('/inspiration',{method:'POST',data:{avoid,...(state.homeDirectorMode?{director_mode:state.homeDirectorMode}:{}),...(series_id?{series_id}:{}),...(industry_id?{industry_id}:previous_industries.length?{previous_industries}:{})},signal:feed.controller?.signal});
+    const data=await api('/inspiration',{method:'POST',data:{avoid,...(lesson?{practical_mode:lesson}:{}),...(state.homeDirectorMode?{director_mode:state.homeDirectorMode}:{}),...(series_id?{series_id}:{}),...(industry_id?{industry_id}:previous_industries.length?{previous_industries}:{})},signal:feed.controller?.signal});
     if(feed!==state.homeInspiration||state.view!=='home')return;
-    if(!Array.isArray(data?.items)||!data.items.length||data.items.some(item=>!['口播','情景剧','短剧','小故事','服务介绍'].includes(item?.kind)||!item.title||!item.message||series_id&&item.series_id!==series_id))
+    if(!Array.isArray(data?.items)||!data.items.length||data.items.some(item=>!(lesson?[practicalModes[lesson].label]:['口播','情景剧','短剧','小故事','服务介绍']).includes(item?.kind)||!item.title||!item.message||series_id&&item.series_id!==series_id))
       throw new Error('本次灵感不完整，请重新生成。');
     feed.items=data.items;
   }catch(error){
@@ -4075,6 +4208,7 @@ function homePolishMarkup(){
 }
 function homeSubmitMarkup(){
   const disabled=state.homeSending||state.chatUploadBusy?' disabled':'';
+  if(practicalIntent(state.homeDraft)&&!state.homeReferences?.length&&providerReady('llm'))return '<button class="btn primary chat-send" type="submit"'+disabled+'>'+(state.homeSending?'正在打开':'写口播和图文')+icon('forward')+'</button>';
   if(directStoryAvailable())return '<button class="btn discuss-first" type="submit"'+disabled+'>先聊想法</button>'+
     '<button class="btn primary chat-send" data-action="start-drama" type="button"'+disabled+'>'+(state.homeSending?'正在打开':state.homePolish?'写稿并精修':'直接写短剧')+icon('forward')+'</button>';
   return '<button class="btn primary chat-send" type="submit"'+disabled+'>'+(state.homeSending?'发送中':state.homeDirectorMode==='trend'?'给我选题':'开始创作')+icon('forward')+'</button>';
@@ -4098,6 +4232,7 @@ function writingFeeHint(){
     if(target&&target.type!=='script'||state.chatQuotes[id]?.length||activeProduction())return '';
     if(!target&&state.project?.script?.body&&!/写|剧本|改稿|台词|对白|打磨|润色|一集/.test(draft))return '';
   }
+  if(home&&practicalIntent(draft))return '<span class="writers-fee">口播和图文一起写 · 内容不完整时最多再修订一次</span>';
   const format=home?homeProjectData(draft,'').format:state.project?.format;
   return ['短剧','情景剧','漫剧'].includes(format)?'<span class="writers-fee">'+writersFee+'</span>':'';
 }
@@ -4125,13 +4260,15 @@ function renderHomePage(){
 }
 function refreshHomeFragments(){
   if(state.view!=='home')return;
+  const skills=$('.creative-skills');if(skills)skills.hidden=!!practicalChoice();
+  const workspaceTitle=$('#workspaceTitle');if(workspaceTitle)workspaceTitle.textContent=practicalModes[practicalChoice()]?.label||'创作中心';
   for(const [selector,html] of [['#lastTake',resumeLastMarkup()],['#studioOverview',studioOverview()],['#creativeAttachments',chatAttachmentsMarkup()],['#seriesHomeControl',seriesHomeControl()],['#polishChoice',homePolishMarkup()],['#chatSubmitControls',homeSubmitMarkup()],['#homeChatNotice',homeNoticeMarkup()]]){
     const node=$(selector);if(node&&node._chatMarkup!==html){node.innerHTML=html;node._chatMarkup=html;}
   }
   const input=$('#simpleChatInput');
   if(input){
     input.readOnly=state.homeSending;
-    input.placeholder=state.homeDirectorMode==='trend'?'输入行业或业务，先比较三个选题…':state.homeDirectorMode==='leads'?'例如，想接刚换代账的电商老板，手里只有两份对不上的结算单…':'老板想怎么办？手里有什么凭据？';
+    input.placeholder=practicalChoice()?practicalModes[practicalChoice()].placeholder:state.homeDirectorMode==='trend'?'输入行业或业务，先比较三个选题…':state.homeDirectorMode==='leads'?'例如，想接刚换代账的电商老板，手里只有两份对不上的结算单…':'老板想怎么办？手里有什么凭据？';
   }
   const upload=$('#simpleChatForm [data-action="chat-upload"]');if(upload)upload.disabled=state.chatUploadBusy||state.homeSending;
 }
@@ -4301,8 +4438,10 @@ function homeProjectData(message,requestId,seriesId=state.homeSeriesId,kind=stat
     else {format=['情景短剧','双人对话','双人对戏'].includes(word)?'短剧':word;content_type='business_story';}
   }
   const name=Array.from(message.replace(marketMarker,'').replace(/\s+/g,' ').trim()).slice(0,30).join('')||'新的创作';
+  const lesson=practicalIntent(message,kind,seriesId,directorMode);
+  if(lesson){format='口播';content_type='practical_guide';}
   return {request_id:requestId,name,format,
-    settings:{...(series?{series}:{}),creator_mode:'simple',director_mode,business_goal:'吸引有需要的客户咨询',production_brief:message,video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false,brand_mark:true,brand_ai_label:false,brand_motto:false,effects_style:'subtle',brand_bookends:false,story_workflow_version:2,opening_strategy:'auto',ending_strategy:'auto',narrative_style:'grounded',planned_duration:30,casting_mode:'auto',content_type,content_region:'national'}
+    settings:{...(series?{series}:{}),creator_mode:'simple',director_mode,business_goal:lesson?'让观众能独立完成操作并核对结果':'吸引有需要的客户咨询',production_brief:message,video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false,brand_mark:true,brand_ai_label:false,brand_motto:false,effects_style:'subtle',brand_bookends:false,story_workflow_version:2,opening_strategy:'auto',ending_strategy:'auto',narrative_style:'grounded',planned_duration:lesson?45:30,casting_mode:'auto',content_type,content_region:lesson&&/深圳/.test(message)?'shenzhen':'national',...(lesson?{practical_mode:lesson}:{})}
   };
 }
 async function sendHomeMessage(provided,{direct=false}={}){
@@ -4311,7 +4450,9 @@ async function sendHomeMessage(provided,{direct=false}={}){
   if(state.browserExport){state.homeError='上一条视频仍在合成，请等它完成后发送。';refreshHomeFragments();return;}
   const references=[...state.homeReferences];
   const seriesId=state.homeSeriesId;
-  if(direct&&!directStoryAvailable(message)){
+  const lesson=practicalIntent(message);
+  if(lesson&&!references.length&&providerReady('llm'))direct=true;
+  if(direct&&!lesson&&!directStoryAvailable(message)){
     state.homeError='当前需求不适合直接写单集短剧，请用“开始创作”继续。';
     refreshHomeFragments();return;
   }
@@ -4321,7 +4462,7 @@ async function sendHomeMessage(provided,{direct=false}={}){
     if(state.homeCreateRequest.projectId)toast('原草稿已保留在历史对话中，这次按新方向另开一集。');
     state.homeCreateRequest=null;
   }
-  const request=state.homeCreateRequest||(state.homeCreateRequest={direct,polish:direct&&state.homePolish,requestId:uid('home'),projectId:null,message,references,seriesId,kind:state.homeIdeaKind,directorMode:state.homeDirectorMode});
+  const request=state.homeCreateRequest||(state.homeCreateRequest={direct,polish:direct&&!lesson&&state.homePolish,requestId:uid('home'),projectId:null,message,references,seriesId,kind:state.homeIdeaKind,directorMode:state.homeDirectorMode});
   state.homeDraft=message;state.homeError='';state.homeSending=true;refreshHomeFragments();
   try{
     await saveNow();if(state.conflict)throw new Error('请先处理上一份作品的保存冲突。');

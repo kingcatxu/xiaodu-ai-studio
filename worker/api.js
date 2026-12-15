@@ -1,3 +1,4 @@
+import { CloudPractical } from './practical.js';
 import { CloudNoirCast } from './noir-cast.js';
 import { CloudGuestCast } from './guest-cast.js';
 import { CloudSeries } from './series.js';
@@ -121,8 +122,9 @@ export const CloudAPI = (() => {
       if ('story_workflow_version' in settings && settings.story_workflow_version!==2) fail(400,'导演工作台版本须为 2。');
       if ('editorial_brief' in settings) settings.editorial_brief=CloudStoryCraft.editorialBrief(settings.editorial_brief,{status:400});
       for(const [key,values] of Object.entries({opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary']}))if(key in settings&&!values.includes(settings[key]))fail(400,`${key} 设置无效。`);
-      if ('content_type' in settings && !['business_story','knowledge_explainer','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、知识讲解或品牌介绍。');
+      if ('content_type' in settings && !['business_story','knowledge_explainer','practical_guide','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、实用图文、知识讲解或品牌介绍。');
       if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
+      if('practical_mode' in settings&&!CloudPractical.valid(settings.practical_mode))fail(400,'请选择办事指南、常见解惑或跟做教学。');
       if ('cast_actor_ids' in settings) {
         const ids=new Set((await CloudDB.list(env,'actors')).map(actor=>actor.id));
         if(!Array.isArray(settings.cast_actor_ids)||settings.cast_actor_ids.length>25||settings.cast_actor_ids.some(id=>typeof id!=='string'||!ids.has(id))||new Set(settings.cast_actor_ids).size!==settings.cast_actor_ids.length)fail(400,'手动参演名单包含未知或重复演员。');
@@ -277,7 +279,8 @@ export const CloudAPI = (() => {
     const base = CloudDB.createProject(fields.name || '未命名作品', fields.format || '情景剧');
     const project = { ...base, ...fields, ...(idempotentId?{id:idempotentId}:{}), settings:{ ...base.settings, ...(fields.settings || {}) } };
     if(historicalImport)delete project.cast_edition;
-    if(idempotentId&&!historicalImport&&project.settings.creator_mode==='simple'&&project.format==='口播'){
+    if(project.settings?.content_type==='practical_guide')project.format='口播';
+    else if(idempotentId&&!historicalImport&&project.settings.creator_mode==='simple'&&project.format==='口播'){
       const requested=CloudStoryCraft.requestedFormat({user_message:project.settings.production_brief});
       if(requested)project.format=requested;
     }
@@ -521,7 +524,7 @@ export const CloudAPI = (() => {
       // GETs, link previews and prefetches must never trigger model charges.
       if (method !== 'POST') return json({detail:'请通过灵感参考生成新内容。'},405,{Allow:'POST'});
       const input=await body(request);
-      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries','director_mode']),'灵感请求参数无效。');
+      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries','director_mode','practical_mode']),'灵感请求参数无效。');
       return json(await CloudInspiration.feed(env,input));
     }
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
@@ -540,7 +543,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'8.1.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'8.2.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -766,8 +769,9 @@ export const CloudAPI = (() => {
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
         const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
-        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','planned_duration','presenter_actor_id','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','practical_mode','planned_duration','presenter_actor_id','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
         if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
+        if(patch.script?.practical&&(!CloudPractical.matches(patch.script)||!same(current.script?.practical,patch.script.practical)))delete patch.script.practical;
         // Effect plans are derived by the server. A client may choose style/brief,
         // but cannot inject a different executable plan through a project save.
         if (patch.settings) {

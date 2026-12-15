@@ -63,6 +63,6 @@ export function douyinDraft(project){
     ?usable(context.replace(/[，,；;]$/u,'').replace(/([^。？！?!])$/u,'$1。')+question):'';
   const description=first(script.summary,teaser,question,story.viewer_promise,context);
   const type=settings.content_type||script.content_type;
-  const topic=type==='knowledge_explainer'?'财税知识':type==='brand_intro'?'企业服务':'创业故事';
+  const topic=type==='practical_guide'?({guide:'办事指南',answer:'财税答疑',tutorial:'实操教学'}[script.practical?.mode||settings.practical_mode]||'财税实务'):type==='knowledge_explainer'?'财税知识':type==='brand_intro'?'企业服务':'创业故事';
   return {title,description,topics:['#小都说财税','#'+topic,settings.content_region==='shenzhen'?'#深圳创业':'#企业经营']};
 }

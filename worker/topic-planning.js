@@ -220,13 +220,13 @@ function sameInspiration(a,b){
 export function buildTopicRequest(ctx={},options={}){
   const count=countFor(options),direction=directionFor(options);
   const brand_context=buildBrandContext(options);
-  const business=brand_context.content_type==='business_story',knowledge=brand_context.content_type==='knowledge_explainer',simpleTalk=simpleTalkFor(options);
+  const business=brand_context.content_type==='business_story',practical=brand_context.content_type==='practical_guide',knowledge=practical||brand_context.content_type==='knowledge_explainer',simpleTalk=simpleTalkFor(options);
   const series=business&&!simpleTalk&&ctx.series_context?.series;
   const scope=series?'focused':scopeFor(options);
   const historical=(Array.isArray(ctx.topics)?ctx.topics:[]).filter(item=>item&&text(item.title)).slice(0,100);
   const prior=business&&options.format!=='口播'?novelty(ctx):[];
   const request={
-    task:(business?'创作一批具有不同剧情冲突的经营故事选题。':knowledge?'创作一批先说适用条件、以真实依据为基础的知识选题，每集只解释一个问题。':'围绕已给出的公司、服务与格言创作不同品牌介绍角度，小都单人主讲，不编造情节或案例。')+'输出 JSON {topics:[{title,angle,format,audience,source_ids,category,conflict,story_structure,hook_type,cast_hint,editorial_brief:{audience_situation,viewer_question,opening_image,turn_or_change,payoff,production_note}}]}。editorial_brief 六项均为简短文本，每项不超过 600 字。',
+    task:(practical?'写可跟做的老板办事问题，单人讲解，包含一个具体产物、核对动作和常见卡点，不编情节。':business?'创作一批具有不同剧情冲突的经营故事选题。':knowledge?'创作一批先说适用条件、以真实依据为基础的知识选题，每集只解释一个问题。':'围绕已给出的公司、服务与格言创作不同品牌介绍角度，小都单人主讲，不编造情节或案例。')+'输出 JSON {topics:[{title,angle,format,audience,source_ids,category,conflict,story_structure,hook_type,cast_hint,editorial_brief:{audience_situation,viewer_question,opening_image,turn_or_change,payoff,production_note}}]}。editorial_brief 六项均为简短文本，每项不超过 600 字。',
     count,
     content_type:brand_context.content_type,
     content_region:brand_context.content_region,

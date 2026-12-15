@@ -30,7 +30,7 @@ export const CloudCreative = (() => {
   const conflict=message=>{throw Object.assign(new Error(message),{status:409});};
   const VOICES={vivi2:{label:'Vivi 2.0',voiceId:'zh_female_vv_uranus_bigtts',model:'doubao-seed-tts-2.0',speed:1,volume:1,pitch:0},wanzi3:{label:'樱桃丸子 3.0',voiceId:'multi_female_yingtaowanzi_v3_uranus_bigtts',model:'doubao-seed-tts-3.0',speed:1.12,volume:1,pitch:0}};
   const SETTINGS={planned_duration:[15,45],subtitle_size:[20,100],subtitle_y:[-1000,1000]};
-  const ENUMS={format:['口播','漫剧','情景剧','短剧','小故事'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary'],opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],effects_style:['auto','subtle','story','off'],content_type:['business_story','knowledge_explainer','brand_intro'],aspect_ratio:['9:16','16:9','1:1']};
+  const ENUMS={format:['口播','漫剧','情景剧','短剧','小故事'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary'],opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],effects_style:['auto','subtle','story','off'],content_type:['business_story','knowledge_explainer','practical_guide','brand_intro'],aspect_ratio:['9:16','16:9','1:1']};
   const FLAGS=['auto_caption','brand_mark','show_title'];
   const TEXT_SETTINGS=['production_brief','business_goal','effects_brief'];
   const DIRECTION=['setting','action','camera','effect_hint','blocking','interaction','shot_size','beat','setup','payoff','continuity'];
@@ -296,7 +296,7 @@ export const CloudCreative = (() => {
     if(!scenes.length&&!quotes.length)payload.task+=' 当前还没有镜头，不要生成镜头 ID 或执行分镜、剪辑操作。新的文案或分镜要求交给 script，想选题用 topics。';
     if(!quotes.length)payload.task+=' next_action 的 options 可省略。严格按 output_schema 传参，不要额外传入主题、模型、提示词或任务设置。';
     if(!quotes.length&&selected?.type!=='scene'&&!payload.keep_script_unchanged){
-      const format=CloudStoryCraft.requestedFormat(options);
+      const format=settings.content_type==='practical_guide'?'口播':CloudStoryCraft.requestedFormat(options);
       if(format)payload.requested_format=format;
       const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
       const direction=marketDirection(project,options,{format:format||project.format,original,rewriting});
@@ -340,7 +340,8 @@ export const CloudCreative = (() => {
       }else if(project.format==='小故事'&&CloudStoryCraft.narrative(project,options)){
         payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus+(CloudClientDuel.applies({project,message:question,original})?CloudClientDuel.topic:'');
       }
-      payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
+      if(settings.content_type==='practical_guide')payload.task+=' 这是单人实操图文。保留当前形式和主题，整篇写作或修改交给 script，operations=[]，不用短剧人物或冲突。缺少页面依据就讲待核实项，不猜入口。';
+      else payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }
     if(rewriting){
       // Do not advertise clip IDs, writable timing or duplicate scene text
@@ -352,7 +353,8 @@ export const CloudCreative = (() => {
       schema.intent.enum=['script','discuss'];
       schema.operations={type:'array',maxItems:0,items:{type:'object'}};
       schema.next_action={anyOf:[{type:'null'},actionShape('script',{revision_note:short})]};
-      if(settings.creator_mode==='simple'&&!CloudDramaWriting.isDraft(question)){
+      if(settings.content_type==='practical_guide')payload.task+=' 本轮只改实用口播和图文步骤。intent=script，next_action 只传 script 和 revision_note，保留原来事实和步骤依赖，禁止分镜操作或虚构人物。';
+      else if(settings.creator_mode==='simple'&&!CloudDramaWriting.isDraft(question)){
         payload.task+=' 本轮只打磨整集剧本。把用户要求交给编剧，保留原来人物和业务事实，人物有充分理由才改口，允许增减轮次。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note。body 只说明这一轮打算怎么改，完整新稿在正式写稿阶段交付。';
       }else{
         payload.task+=' 本轮只打磨整集剧本。若用户要求改开场，把缺的前因接进日常对白，让初次见到老板的观众听懂委托，接顺原有后文，不改无关情节。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';
@@ -593,6 +595,7 @@ export const CloudCreative = (() => {
         if(direction?.story_beat)direction.story_beat=copy(beat);
       }
     }
+    if(next.script?.practical&&!restoredVersion&&(scriptOrderChanged||next.script.body!==project.script?.body))delete next.script.practical;
     if(next.script?.writers_room&&!restoredVersion&&(scriptOrderChanged||next.script.body!==project.script?.body))delete next.script.writers_room;
     if(storyChanged&&[next.script?.hook,next.script?.body,next.script?.cta].some(Boolean))next.settings.script_needs_rewrite=true;
     if(!scopedIds.size)next.settings.brand_ai_label=false;

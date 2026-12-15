@@ -49,13 +49,15 @@ test('national editorial scope is independent of a Shenzhen company name',()=>{
   assert.deepEqual(Object.keys(BRAND_REGIONS),['national','shenzhen']);
 });
 
-test('three content types have distinct writing and evidence requirements',()=>{
-  assert.deepEqual(Object.keys(BRAND_CONTENT_TYPES),['business_story','knowledge_explainer','brand_intro']);
+test('four content types have distinct writing and evidence requirements',()=>{
+  assert.deepEqual(Object.keys(BRAND_CONTENT_TYPES),['business_story','practical_guide','knowledge_explainer','brand_intro']);
   const story=buildBrandContext(),knowledge=buildBrandContext({content_type:'knowledge_explainer'}),intro=buildBrandContext({content_type:'brand_intro'});
   assert.equal(story.evidence_policy.require_evidence_package,false);
   assert.equal(knowledge.evidence_policy.require_evidence_package,true);
   assert.equal(intro.evidence_policy.require_evidence_package,false);
-  for(const context of [story,knowledge,intro]){
+  const practical=buildBrandContext({content_type:'practical_guide'});
+  assert.match(practical.writing_rules.join(''),/验收|核对结果/);
+  for(const context of [story,knowledge,intro,practical]){
     assert.equal(context.evidence_policy.policy_claims_require_primary_sources,true);
     assert.equal(context.evidence_policy.qualification_claims_require_evidence,true);
     assert.equal(context.evidence_policy.unknown_is_not_verified,true);

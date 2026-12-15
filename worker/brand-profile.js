@@ -27,6 +27,11 @@ export const BRAND_CONTENT_TYPES=freezeBrandValue({
       '一旦涉及税率、资格、期限、法定义务、政策适用或具体办理流程，必须使用已核实的适用依据；缺证据时保留待核实问题，不写确定结论。'
     ]
   },
+  practical_guide:{
+    label:'实用指南与教学',description:'用一个能复现的业务动作回应观众的实际问题。',
+    require_evidence_package:false,
+    rules:['单人讲解。说清要办的事，给出能执行的步骤与核对结果，附卡点处理。不捏造菜单、回执、期限或业务规则。政策判断需匹配人工核验的政府依据。']
+  },
   knowledge_explainer:{
     label:'财税工商知识',
     description:'一集解释一个有依据的问题；必要的适用条件要交代清楚，但表达顺序服从观众理解和叙事节奏。',
