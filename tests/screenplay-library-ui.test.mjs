@@ -76,6 +76,50 @@ test('the opt-in room groups authored story turns, not render chunks, and filter
   assert.equal(h.requests.length,0);
 });
 
+test('rehearse a two-hander, jump on verified quotes and prepare a revision without sending it',async()=>{
+  const script=plain(sample);
+  script.writers_room.payoff={version:1,defense:{line:1,quote:'十家店的款'},turn:{line:4,quote:'第十家还没验收'},price:{line:5,quote:'电话我自己打'}};
+  const h=open(script);
+  await h.press(h.canvas.querySelector('[data-action="rehearse-open"]'));
+  assert.equal(h.body.querySelector('.rehearse').dataset.position,'1');
+  assert.equal(h.body.querySelectorAll('.rehearse nav button').length,3);
+  assert.equal(h.body.querySelector('.rehearse-dialogue mark').textContent,'十家店的款');
+  await h.press(h.body.querySelector('[data-step-next]'));
+  assert.equal(h.body.querySelector('.rehearse').dataset.position,'2');
+  await h.press(h.body.querySelector('[data-step-back]'));
+  assert.equal(h.body.querySelector('.rehearse').dataset.position,'1');
+  await h.press(h.body.querySelector('[data-cursor="4"]'));
+  assert.equal(h.body.querySelector('.rehearse-face.speaking strong').textContent,'小都');
+  const btn=h.footer.querySelector('[data-action="rehearse-polish"]');
+  h.run("state.chatDrafts[state.project.id]='原来的话'");
+  await assert.rejects(h.press(btn),/已保留/);
+  assert.equal(h.run('state.chatDrafts[state.project.id]'),'原来的话');
+  h.run('delete state.chatDrafts[state.project.id]');
+  await h.press(btn);
+  assert.match(h.run('state.chatDrafts[state.project.id]'),/第十家还没验收.*改变|第十家还没验收.*办妥/);
+  assert.equal(h.requests.length,0);
+  assert.deepEqual(h.plain('state.project.script'),script);
+});
+
+test('rehearsal uses the authored line across a physical split and drops stale or wrongly assigned anchors',async()=>{
+  const script=plain(sample);
+  script.body=script.body.replace('第十家还没验收','第十家还没\nxiaodu：验收');
+  script.scene_directions=[];
+  script.writers_room.shot_lines=[1,2,3,4,4,5];
+  script.writers_room.payoff={version:1,defense:{line:1,quote:'十家店的款'},turn:{line:4,quote:'第十家还没验收'},price:{line:5,quote:'电话我自己打'}};
+  const h=open(script);
+  await h.start();await h.page('rehearse');
+  await h.press(h.body.querySelector('[data-cursor="4"]'));
+  assert.match(h.body.textContent,/第十家还没验收.*第 4 \/ 5 句/);
+  for(const turn of [{line:4,quote:'初稿里才有'},{line:3,quote:'你刚接手'}]){
+    const bad=plain(script);bad.writers_room.payoff.turn=turn;
+    const k=open(bad);await k.start();await k.page('rehearse');
+    assert.equal(k.body.querySelectorAll('.rehearse nav button').length,0);
+    assert.doesNotMatch(k.body.innerHTML,/初稿里才有/);
+  }
+});
+
+
 test('blind reading contains only speech and act markers, never role metadata, the title or actions',async()=>{
   const h=open();
   await h.start();
@@ -279,4 +323,17 @@ test('rehearsal progress and usage disclosure reflect the extra pair of calls',(
     h.box.work=job('job_retake',{kind:'script',live_preview:{activity}});
     assert.equal(h.run('writerActivity(work)'),activity);
   }
+});
+test('only a pending calculation can prepare a cash review, never inventing a missing amount',async()=>{
+  const script=plain(sample);
+  script.writers_room.decision={goal:1,intervention:4,choice:5,open:'能听清缺口吗？',calculation_pending:true};
+  const h=open(script);
+  await h.start();await h.page('decision');
+  await h.press(h.body.querySelector('[data-action="decision-polish"][data-id="4"]'));
+  assert.match(h.run('state.chatDrafts[state.project.id]'),/算清现金缺口.*不能编造到账/);
+  assert.equal(h.requests.length,0);
+  delete script.writers_room.decision.calculation_pending;
+  const k=open(script);
+  await k.start();await k.page('decision');
+  assert.ok(!k.body.querySelector('[data-action="decision-polish"][data-id="4"]'));
 });

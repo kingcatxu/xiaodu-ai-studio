@@ -2,6 +2,7 @@ import { CloudCrisisDrama } from './crisis-drama.js';
 import {CloudWritersEditor} from './writers-editor.js';
 import {CloudBusinessDecision} from './business-decision.js';
 import {CloudSceneReview} from './scene-review.js';
+import { CloudSceneTurn } from './scene-turn.js';
 import {CloudClientDuel} from './client-duel.js';
 
 // Optional, bounded refinement of one new client/adviser scene. The last
@@ -74,6 +75,7 @@ export const CloudScriptPolish=(()=>{
         '听清老板本想得到的那个回答。让小都用现有证据帮他把麻烦当面解开一截，给对方一个需要换口气、换做法的理由。留住硬气、犹豫和没说透的交情。别让角色念动作、算式、条款或创作要求。',
         '把老板争的这件事放回他嘴里。被小都紧接着拿依据纠正的误判可以有劲，别把老板所有反问都改成请教。优先找那个本该还嘴却在复述题目的人，接住对方的原话往回顶。没有事实差错，先看哪次交锋最像在念材料。只加语气词或换同义词就交空稿。',
         '试着遮住说话人名字。老板在乎的是眼前的买卖、关系和面子，小都要帮他解决拦下之后的麻烦。用具体到这门生意的动词，拿掉换个行业也能说的套话。不写标语，不演居高临下的老师。',
+        ...(input.cause?[CloudSceneTurn.polish]:[]),
         '只能换指定句的说法。同一句的数字、量词、期限和出现顺序逐字保留，不能移到别句。别新增事实或道具，别替人答应，保留未核实状态和原有动作、承诺、结局。角色不换。只填对白，原句必须逐字对应。',
         '不要输入括号、冒号、角色名标签或动作说明。若反馈指出了问题，只修这件事；没有把握就不动。'
       ].join('\n'),requirements:input.requirements,cast:input.cast.map(({id,name})=>({id,name})),
@@ -86,6 +88,7 @@ export const CloudScriptPolish=(()=>{
         '像第一次刷到这条视频的老板一样读完整场。哪版让你更明白委托、相信顾问真能帮忙、听出老板为什么改了主意？更短、更强势、更像广告都不加分。',
         '对照委托，拒绝凭空补的金额、手续、到账、动机证据、第三方回音和确定性结论。核对每个数字对应哪笔业务，留住疑问、原有的承诺和人物关系。不能改动事实或与动作冲突。',
         '把角色在争执中说的猜测与整场认定的结果分开。仔细听反驳是否接得上，顾问有没有把难事揽过去。只改几个近义词、让两人都说一样谨慎的话，没有改善交锋也没补上实际漏洞，distinct 填 false。',
+        ...(input.cause?[CloudSceneTurn.vote]:[]),
         'choice 选 A 或 B，差不多填 tie，都有硬伤填 neither。distinct 表示差异是否确有戏剧价值，faithful 表示胜稿是否忠于委托。',
         'line 给出胜稿中起决定作用且不同于另一版的一行，quote 从该行原样连续摘录最能说明差别的短语，不能摘两稿都有的话。无胜稿填 0 和空串。',
         'next 仅当还有一个明确影响理解或可信度的问题才指定，否则填 done。'

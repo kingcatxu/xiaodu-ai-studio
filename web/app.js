@@ -1671,7 +1671,7 @@ function initEvents(){
    }
    if(el.id==='seriesChoice'||el.id==='seriesSource'){updateSeriesSelection(el.closest('#seriesForm'),el.id==='seriesSource');return;}
    const voiceForm=el.closest?.('#actorForm');if(voiceForm&&el.name==='voice_preset'){applyActorVoicePreset(voiceForm,el.value);return;}if(voiceForm&&['voice_id','voice_model'].includes(el.name)){const choice=voiceForm.querySelector('[name=voice_preset]');if(choice)choice.value=actorVoicePresetId({voiceId:voiceForm.querySelector('[name=voice_id]')?.value,model:voiceForm.querySelector('[name=voice_model]')?.value});state.dialogDirty=true;return;}if(el.id==='chatKind'){await handleSimpleAction('simple-kind',{dataset:{id:el.value}});return;}if(el.id==='themeSelect'){document.body.dataset.theme=el.value;localStorage.setItem('xiaodu-creative-theme',el.value);renderHeader();return;}if(el.id==='previewOutputSelect'){state.previewJobId=el.value;renderCreatePage();return;}if(el.dataset.projectField&&el.tagName==='SELECT')recordEdit(p=>p[el.dataset.projectField]=el.value);if(['content_type','content_region'].includes(el.dataset.projectSetting)&&el.tagName==='SELECT'){recordEdit(p=>{const key=el.dataset.projectSetting;p.settings[key]=el.value;if(key==='content_type'&&el.value==='brand_intro'){p.format='口播';p.settings.casting_mode='auto';}},{render:true});return;}if(el.dataset.projectSetting&&el.tagName==='SELECT')recordEdit(p=>p.settings[el.dataset.projectSetting]=el.dataset.projectSetting==='planned_duration'?Number(el.value):el.value);if(el.dataset.dialogueField==='actor_id'){editDialogue(el.dataset.id,'actor_id',el.value);renderCreatePage();}if(el.name==='manual_casting'){setCastingMode(el.checked?'manual':'auto');return;}if(el.name==='cast_actor_ids'){const selected=$$('#topicSetupForm [name=cast_actor_ids]:checked').map(n=>n.value);setCastingMode('manual',selected);return;}if(el.name==='source_ids'){const selected=$$('#pageContent [name=source_ids]:checked').map(n=>n.value);recordEdit(p=>p.script={...p.script,source_ids:selected});}if(el.closest?.('#settingsForm')){handleProviderEdit(el);return;}if(el.id==='assetFileInput'){await uploadPortrait(el.files[0]);el.value='';}if(el.id==='creativeReferenceInput'){await uploadCreativeReferences(Array.from(el.files||[]));el.value='';}}catch(err){formError(err.message);toast(err.message,'error',6500);}});
- document.addEventListener('keydown',e=>{if(handleHistoryMenuKey(e)||handleChatQuoteKey(e))return;if(e.key==='Escape'&&state.historyOpen){e.preventDefault();toggleHistory(false);$('.topbar .history-toggle')?.focus();return;}if(e.key==='Tab'&&state.historyOpen){const focusable=Array.from($('#workspaceSidebar')?.querySelectorAll?.('button:not([disabled]),a[href]')||[]).filter(item=>item.offsetParent!==null),first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();return;}if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();return;}}if(e.target?.id==='simpleChatInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendChatMessage();return;}const tab=e.target.closest?.('[role=tab][data-step]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){const tabs=$$('[role=tab][data-step]',tab.closest('[role=tablist]')),index=tabs.indexOf(tab),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();tabs.forEach((item,i)=>item.tabIndex=i===next?0:-1);tabs[next]?.focus();return;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(e.target.closest?.('#accountDialog,#douyinPackage,#confirmDialog'))return;if(state.view==='settings')saveSettingsForm($('#settingsForm')).catch(err=>formError(err.message));else saveNow().then(()=>toast('作品已保存')).catch(()=>{});}});
+ document.addEventListener('keydown',e=>{if(rehearsalKey(e)||handleHistoryMenuKey(e)||handleChatQuoteKey(e))return;if(e.key==='Escape'&&state.historyOpen){e.preventDefault();toggleHistory(false);$('.topbar .history-toggle')?.focus();return;}if(e.key==='Tab'&&state.historyOpen){const focusable=Array.from($('#workspaceSidebar')?.querySelectorAll?.('button:not([disabled]),a[href]')||[]).filter(item=>item.offsetParent!==null),first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();return;}if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();return;}}if(e.target?.id==='simpleChatInput'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendChatMessage();return;}const tab=e.target.closest?.('[role=tab][data-step]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){const tabs=$$('[role=tab][data-step]',tab.closest('[role=tablist]')),index=tabs.indexOf(tab),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;e.preventDefault();tabs.forEach((item,i)=>item.tabIndex=i===next?0:-1);tabs[next]?.focus();return;}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(e.target.closest?.('#accountDialog,#douyinPackage,#confirmDialog'))return;if(state.view==='settings')saveSettingsForm($('#settingsForm')).catch(err=>formError(err.message));else saveNow().then(()=>toast('作品已保存')).catch(()=>{});}});
  $('#workspaceDialog').addEventListener('cancel',e=>{e.preventDefault();closeDialog();});$('#confirmDialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});document.addEventListener('visibilitychange',()=>{if(!document.hidden){void poll();}});window.addEventListener('beforeunload',e=>{if(state.dirty||state.pageDirty||state.dialogDirty||state.browserExport||state.autoExportJobs.size||state.simpleExportJobs.size){e.preventDefault();e.returnValue='';}});
 }
 // Director workspace: editable stages share the same persisted project and media.
@@ -2229,7 +2229,8 @@ function screenplayReading(p){
   const usage=review?screenplayUsage(list(script.generation?.attempts)):'';
   const exchanges=screenplayExchanges(rows,offset,count,list(review?.table_read));
   const decision=screenplayDecision(review,lines,rows,offset,count,merged);
-  return {title,rows,speakers,acts,changes,continuity,techniques,cast,rounds,usage,exchanges,decision};
+  const marks=rehearsalMarks(review,rows,offset,count,merged);
+  return {title,rows,speakers,acts,changes,continuity,techniques,cast,rounds,usage,exchanges,decision,marks};
 }
 // A reference points into the authored body. Never substitute the draft
 // synopsis, a guessed narrator, or a physical shot for a missing line.
@@ -2253,7 +2254,7 @@ function screenplayDecision(review,lines,rows,offset,count,merged){
     }
     return {label,question,row:row||null};
   });
-  return {entries,open:publicDirection(d.open)};
+  return {entries,calculation:d.calculation_pending===true,open:publicDirection(d.open)};
 }
 function decisionRewrite(index){
   const tasks=[
@@ -2264,12 +2265,12 @@ function decisionRewrite(index){
   ];
   return Number.isInteger(index)&&tasks[index]?'请打磨整集剧本。'+tasks[index]+'保留已有事实、数字、人物关系和原有委托，不能编造新凭证、到账、承诺或第三人的回应。给我完整剧本，不生成视频。':'';
 }
-function screenplayDecisionMarkup({entries,open},editable=false){
+function screenplayDecisionMarkup({entries,calculation,open},editable=false){
   const items=entries.map(({label,row,question},index)=>'<section class="screenplay-decision"><header><h3>'+label+'</h3>'+
     (row?'<button type="button" data-action="screenplay-view" data-id="read" data-read-line="'+row.number+'">读第 '+row.number+' 句</button>':'')+'</header>'+
     (row?'<p><strong>'+esc(row.speaker)+'</strong>'+esc(row.text)+'</p>'+(row.action?'<p class="decision-action">'+esc(row.action)+'</p>':''):
       '<p class="decision-gap">没找到对应台词。'+question+'</p>')+(editable?'<button class="decision-fix" type="button" data-action="decision-polish" data-id="'+index+'">'+icon('edit')+' 拟修改要求</button>':'')+'</section>').join('');
-  return items+(open?'<aside class="decision-open"><strong>待核实</strong>'+esc(open)+'</aside>':'');
+  return items+(open?'<aside class="decision-open"><strong>待核实</strong>'+esc(open)+(calculation&&editable?'<button class="decision-fix" type="button" data-action="decision-polish" data-id="4">补这一笔账</button>':'')+'</aside>':'');
 }
 // Hold back the response and the stage directions until the reader reveals
 // them. Use only visible current lines. Hooks, CTAs and scene resets stay out.
@@ -2336,14 +2337,73 @@ function screenplayNotes({cast,rounds,continuity,techniques,usage}){
     (actors?'<h3>人物与动作衔接</h3><dl>'+actors+'</dl>':'')+
     (craft?'<h3>本集用到的编剧方法</h3><dl>'+craft+'</dl>':'')+'</div>';
 }
+// Seek only by authored dialogue. A long speech can cover several shots.
+function rehearsalMarks(review,rows,offset,count,merged){
+  const map=review?.shot_lines,proof=review?.payoff;
+  if(!count||offset<0||proof?.version!==1||map!=null&&!merged&&
+    (!Array.isArray(map)||map.length!==count||map.some((n,i)=>n!==i+1)))return [];
+  const marks=[],name=scriptSpeakerNames().get('xiaodu');
+  for(const [key,label] of [['defense','老板据理力争'],['turn','小都查明'],['price','老板改口']]){
+    const {line,quote}=proof[key]||{};
+    if(!Number.isSafeInteger(line)||line<1||line>count||typeof quote!=='string'||
+       (quote.match(/[\p{L}\p{N}]/gu)||[]).length<3||Array.from(quote).length>36)return [];
+    const row=rows[offset+line-1];
+    if(!row?.speaker||!row.text.includes(quote)||(key==='turn')!==(row.speaker===name)||
+       (key==='price'&&marks[0].speaker!==row.speaker)||marks.at(-1)?.number>=row.number||
+       rows.slice(offset,offset+count).some(r=>r!==row&&r.text.includes(quote)))return [];
+    marks.push({number:row.number,label,quote,speaker:row.speaker});
+  }
+  return marks;
+}
+function rehearsalMarkup(book,cursor){
+  const r=book.rows[cursor-1],last=book.rows.length,mark=book.marks.find(m=>m.number===cursor);
+  const go=(n,label,attr='')=>'<button type="button" data-action="screenplay-view" data-id="rehearse" data-cursor="'+n+'" '+attr+(n<1||n>last?' disabled':'')+'>'+label+'</button>';
+  const portraits=book.speakers.map(name=>{
+    const matches=state.actors.filter(a=>a.name===name);
+    const src=matches.length===1?creativeActorPortrait(matches[0]):'';
+    return '<div class="rehearse-face'+(r.speaker===name?' speaking':'')+'">'+
+      (src?'<img src="'+esc(src)+'" alt="">':'<span>'+esc(Array.from(name)[0])+'</span>')+
+      '<strong>'+esc(name)+'</strong></div>';
+  }).join('');
+  const pins=book.marks.map(m=>go(m.number,'<b>'+String(m.number).padStart(2,'0')+'</b>'+m.label,
+    'aria-current="'+(m.number===cursor)+'" title="'+esc(m.quote)+'"')).join('');
+  const i=mark?r.text.indexOf(mark.quote):-1;
+  const line=i<0?esc(r.text):esc(r.text.slice(0,i))+'<mark>'+esc(mark.quote)+'</mark>'+esc(r.text.slice(i+mark.quote.length));
+  return '<article class="rehearse" data-position="'+cursor+'"><div class="rehearse-cast">'+portraits+'</div>'+
+    (pins?'<nav aria-label="关键对白">'+pins+'</nav>':'')+
+    '<section class="rehearse-dialogue" aria-live="polite" aria-atomic="true"><strong>'+esc(r.speaker||'旁白')+'</strong><p>'+line+'</p>'+
+    (r.action?'<aside>'+esc(r.action)+'</aside>':'')+'</section>'+
+    '<div class="rehearse-transport">'+go(cursor-1,'上一句','data-step-back')+
+    '<div><span>第 '+cursor+' / '+last+' 句</span><progress value="'+cursor+'" max="'+last+'" aria-label="走戏进度"></progress></div>'+
+    go(cursor<last?cursor+1:1,cursor<last?'下一句':'从头读','data-step-next')+'</div></article>';
+}
+function rehearsalKey(e){
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||!['ArrowRight','ArrowLeft'].includes(e.key)||
+    state.dialogView!=='screenplay'||!e.target?.closest?.('#dialogBody,#dialogFooter'))return false;
+  const next=e.key==='ArrowRight';
+  const go=$('#dialogBody .rehearse '+(next?'[data-step-next]':'[data-step-back]'));
+  if(!go||go.disabled||next&&go.dataset.cursor==='1')return false;
+  e.preventDefault();go.click();return true;
+}
+function rehearsalRewrite(book,index){
+  const row=book.rows[index-1];
+  if(!row?.speaker||!row.text)return '';
+  const anchor=book.marks.find(m=>m.number===index);
+  const task=anchor?.label==='老板据理力争'?'让老板的一句反驳先赢得观众，给小都一个必须认真接住的事实。':
+    anchor?.label==='小都查明'?'让小都用老板认可的依据当场办妥一件事，逼他重新看待自己的决定。':
+    anchor?.label==='老板改口'?'让老板自己收回开头的主张，演出他为这个选择放弃了什么。':
+    '让这句真能接住对方，把改变带进下一句或紧跟着的动作。';
+  return '请打磨整集剧本的对手戏。重点看'+row.speaker+'这句「'+Array.from(row.text).slice(0,160).join('')+'」。'+task+
+    '保留人物、事实、数字、时间、承诺和结局。只做必要的前后呼应，不另编证据。先给完整剧本，不生成视频。';
+}
 function screenplayPages(book){
-  return [['read','读剧本'],['blind','遮名试读'],
+  return [['read','读剧本'],...(book.speakers.length===2?[['rehearse','走戏']]:[]),['blind','遮名试读'],
     ...(book.exchanges?.length?[['exchange','对手戏']]:[]),
     ...(book.decision?[['decision','委托复盘']]:[]),
     ...(book.changes.length?[['changes','改稿对照']]:[]),
     ...(book.rounds||book.continuity.length||book.techniques.length||book.usage?[['notes','本集手记']]:[])];
 }
-function screenplayMarkup(book,page,act,role){
+function screenplayMarkup(book,page,act,role,cursor=1){
   const blind=page==='blind',reading=page==='read'||blind;
   const pages=screenplayPages(book).map(([id,label])=>'<button type="button" data-action="screenplay-view" data-id="'+id+'" aria-pressed="'+(page===id)+'">'+label+'</button>').join('');
   const filter=(key,label,all,items,selected)=>items.length<2?'':'<select data-read-filter="'+key+'" aria-label="'+label+'"><option value="0">'+all+'</option>'+
@@ -2351,6 +2411,7 @@ function screenplayMarkup(book,page,act,role){
   const filters=reading?filter('act','按幕阅读','全剧',book.acts.map((label,i)=>'第 '+(i+1)+' 幕 · '+label),act)+
     (blind?'':filter('role','按角色阅读','所有角色',book.speakers,role)):'';
   let content='';
+  if(page==='rehearse')content=rehearsalMarkup(book,cursor);
   if(page==='notes')content=screenplayNotes(book);
   if(page==='exchange')content=screenplayExchangeMarkup(book.exchanges);
   if(page==='decision')content=screenplayDecisionMarkup(book.decision,state.view==='create'&&state.project?.script?.mode!=='manual'&&!pendingScriptSync()&&!activeProduction()&&!state.browserExport);
@@ -2397,7 +2458,7 @@ function readScreenplay(action,button){
     toast('剧本已更新，请重新打开编剧室。');return;
   }
   const book=screenplayReading(p);
-  const page=open?(button?.dataset?.page==='decision'&&book.decision?'decision':'read'):action==='screenplay-view'?button.dataset.id:room.dataset.page;
+  const page=open?(button?.dataset?.page==='decision'&&book.decision?'decision':button?.dataset?.page==='rehearse'&&book.speakers.length===2?'rehearse':'read'):action==='screenplay-view'?button.dataset.id:room.dataset.page;
   if(!screenplayPages(book).some(([key])=>key===page))return;
   if(action==='screenplay-download'){
     const file=screenplayFile(book,button.dataset.id,page==='blind');
@@ -2410,10 +2471,11 @@ function readScreenplay(action,button){
     return !open&&Number.isInteger(value)&&value>0&&value<=max?value:0;
   };
   const jump=page==='read'&&room?.dataset.page==='decision'&&Number(button?.dataset.readLine);
-  const html=screenplayMarkup(book,page,jump?0:filter('act',book.acts.length),page==='read'&&!jump?filter('role',book.speakers.length):0);
-  const rewrite=page==='exchange'&&state.view==='create'&&p.script.mode!=='manual'&&
+  const position=Number(button?.dataset?.cursor),cursor=Number.isSafeInteger(position)&&position>0&&position<=book.rows.length?position:1;
+  const html=screenplayMarkup(book,page,jump?0:filter('act',book.acts.length),page==='read'&&!jump?filter('role',book.speakers.length):0,cursor);
+  const rewrite=(page==='exchange'||page==='rehearse')&&state.view==='create'&&p.script.mode!=='manual'&&
     !pendingScriptSync()&&!activeProduction()&&!state.browserExport;
-  const footer='<div class="screenplay-files">'+(rewrite?'<button type="button" class="btn small primary" data-action="screenplay-polish">拟整集精修要求</button>':'')+
+  const footer='<div class="screenplay-files">'+(rewrite&&page==='rehearse'?'<button type="button" class="btn small primary" data-action="rehearse-polish">从这句精修</button>':rewrite?'<button type="button" class="btn small primary" data-action="screenplay-polish">拟整集精修要求</button>':'')+
     '<button type="button" class="btn small" data-action="screenplay-download" data-id="txt">'+
     icon('download')+(page==='blind'?'遮名全文 · TXT':'全剧 · TXT')+'</button>'+
     (page==='blind'?'':'<button type="button" class="btn small" data-action="screenplay-download" data-id="fountain">'+icon('download')+'全剧 · Fountain</button>')+'</div>';
@@ -2423,7 +2485,8 @@ function readScreenplay(action,button){
     $('#dialogFooter').innerHTML=footer;applyIcons($('#dialogFooter'));
     body.scrollTop=0;
     const focus=action==='filter'?'[data-read-filter="'+button.dataset.readFilter+'"]':'[aria-pressed="true"]';
-    body.querySelector(focus)?.focus({preventScroll:true});
+    const step=page==='rehearse'&&position&&body.querySelector('.rehearse '+(button.hasAttribute('data-step-back')&&cursor>1?'[data-step-back]':'[data-step-next]'));
+    (step||body.querySelector(focus))?.focus({preventScroll:true});
   }
   const panel=body.querySelector('.screenplay-room');
   panel.dataset.project=p.id;panel.dataset.revision=String(p.revision);
@@ -2701,7 +2764,7 @@ async function handleSimpleAction(action,button){
     }
     return true;
   }
-  if(action==='decision-open'){readScreenplay('screenplay-room',button);return true;}
+  if(action==='decision-open'||action==='rehearse-open'){readScreenplay('screenplay-room',button);return true;}
   if(action==='screenplay-room'||action==='screenplay-view'||action==='screenplay-download'){readScreenplay(action,button);return true;}
   if(action==='market-examples'){await openMarketExamples();return true;}
   if(action==='studio-library'){await openStudioLibrary();return true;}
@@ -2764,13 +2827,20 @@ async function handleSimpleAction(action,button){
   }
   if(action==='actor-group'){state.serviceActors=id==='service';state.actorSearch='';renderActorsPage();return true;}
   if(action==='series-home'||action==='series-edit'||action==='series-next'){await openSeriesDialog(action.slice(7),id);return true;}
-  if(action==='screenplay-polish'||action==='decision-polish'){
-    const decision=action==='decision-polish',instruction=decision&&/^[0-3]$/.test(button.dataset.id)?decisionRewrite(Number(button.dataset.id)):'';
+  if(action==='rehearse-polish'||action==='screenplay-polish'||action==='decision-polish'){
+    const staging=action==='rehearse-polish',decision=action==='decision-polish';
     const p=state.project,id=p?.id,panel=$('#dialogBody')?.querySelector('.screenplay-room');
-    if(!id||state.dialogView!=='screenplay'||panel?.dataset.page!==(decision?'decision':'exchange')||decision&&(!instruction||!screenplayReading(p).decision)||panel.dataset.project!==id||
+    const detail=decision&&screenplayEntry(p)?screenplayReading(p).decision:null;
+    let instruction=decision&&button.dataset.id==='4'&&detail?.calculation?
+      '请打磨整集剧本。老板请你算清现金缺口，先按原来约定的日期，比一比能用多少钱、必须付多少钱。让老板亲口算出差在哪。实在算不了，小都指出缺哪一项，现场用已有凭据先核清一步。保留现有人物、金额和结局，不能编造到账或假设可以继续预收。给我完整剧本，不生成视频。':decision&&/^[0-3]$/.test(button.dataset.id)?decisionRewrite(Number(button.dataset.id)):'';
+    if(!id||state.dialogView!=='screenplay'||panel?.dataset.page!==(staging?'rehearse':decision?'decision':'exchange')||decision&&(!instruction||!detail)||panel.dataset.project!==id||
         panel.dataset.revision!==String(p.revision)||state.view!=='create'||!screenplayEntry(p)||p.script.mode==='manual'||
         pendingScriptSync()||activeProduction()||state.browserExport)
       throw new Error('作品已变化或正在制作，请重新打开编剧室。');
+    if(staging){
+      const book=screenplayReading(p),n=Number(panel.querySelector('.rehearse')?.dataset.position);
+      if(book.speakers.length!==2||!Number.isSafeInteger(n)||!(instruction=rehearsalRewrite(book,n)))throw new Error('请重新打开走戏。');
+    }
     if(state.chatDrafts[id]?.trim()||$('#simpleChatInput')?.value?.trim()||state.chatQuotes[id]?.length||
         state.chatReferences[id]?.length||state.chatTargets[id])
       throw new Error('输入框已有内容或修改对象，已保留。请先处理原内容。');
@@ -3149,7 +3219,7 @@ function spokenPriceHints(lines){
   return result.length?'<aside class="price-hints" aria-label="试读提醒">'+result.join('')+'</aside>':'';
 }
 function readingControls(p,entry,reviewed,lines){
-  const decision=reviewed&&writersRoom(p)?.decision?screenplayReading(p).decision:null;
+  const book=reviewed&&writersRoom(p)?screenplayReading(p):null,decision=book?.decision;
   const marks=decision?.entries.map((item,i)=>({...item,i})).filter(item=>item.row)
     .sort((a,b)=>a.row.number-b.row.number).map(({label,row,i})=>{
       const role=['委托','转折',label.includes('追问')?'小都追问':label.includes('打算')?'下一步':'小都出手','决定'][i];
@@ -3158,6 +3228,7 @@ function readingControls(p,entry,reviewed,lines){
   const modes=[['dialogue','台词'],['acting','表演']].map(([key,label])=>
     '<button type="button" data-action="read-mode" data-id="'+key+'" aria-pressed="'+(state.readMode===key)+'">'+label+'</button>').join('');
   return '<div class="script-reader"><div class="read-switch" role="group" aria-label="读稿方式">'+modes+'</div>'+
+    (book?.speakers.length===2?'<button type="button" class="btn small" data-action="rehearse-open" data-page="rehearse" aria-haspopup="dialog">走戏</button>':'')+
     (decision?'<button type="button" class="btn small" data-action="decision-open" data-page="decision" aria-haspopup="dialog">看经营判断</button>':'')+entry+'</div>'+
     (marks?'<nav class="turn-rail" aria-label="关键台词">'+marks+'</nav>':'')+spokenPriceHints(lines);
 }

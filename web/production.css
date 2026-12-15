@@ -5,6 +5,52 @@ body[data-theme=dark],body[data-theme=creator]{
   --accent:#9bbfff;--accent-hover:#c0d8ff;--accent-soft:#74a4ff20;--action:#3165db;--action-hover:#3b71e4;
   --text:var(--accent);--creative-violet:var(--accent);--warm:#ffc281;--rail:#0e1520;
 }
+/* Two-person rehearsal. Portraits show the cast, never generated frames. */
+.screenplay-room[data-page="rehearse"] h2{font-size:19px;margin-block:13px}
+.rehearse{display:flex;flex-direction:column;gap:14px;isolation:isolate}
+.rehearse-cast,.rehearse nav,.rehearse-transport{display:flex;align-items:center;gap:10px}
+.rehearse-face{display:flex;align-items:center;flex:1;min-width:0;gap:16px;position:relative;border-radius:12px;background:var(--bg-hover);color:var(--text-secondary);overflow:hidden}
+.rehearse-face:last-child{flex-direction:row-reverse}
+.rehearse-face img,.rehearse-face span{width:clamp(92px,16vh,142px);height:clamp(90px,15vh,128px);border-radius:10px;object-fit:cover;object-position:50% 3%;filter:saturate(.5);opacity:.8}
+.rehearse-face span{display:grid;place-items:center;font-weight:700;font-size:32px;background:var(--accent-soft)}
+.rehearse-face strong{padding:6px;font-size:16px;line-height:1.35;flex:1;text-align:center}
+.rehearse-face.speaking{color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.rehearse-face.speaking img{opacity:1;filter:none}
+.rehearse-face img{margin:2px}
+.rehearse-face.speaking strong::before{content:"";display:inline-block;width:7px;height:7px;margin-inline-end:7px;border-radius:50%;vertical-align:middle;background:currentColor}
+.rehearse nav button,.rehearse-transport button{min-height:42px;border:1px solid var(--border-subtle);background:var(--bg-surface);border-radius:9px;font-weight:600;color:inherit}
+.rehearse nav button{flex:1;min-width:0;font-size:14px}
+.rehearse nav button b{margin-right:9px;font:600 13px ui-monospace,monospace;color:var(--accent)}
+.rehearse nav button[aria-current="true"],.rehearse button:enabled:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.rehearse-dialogue{padding:5px 3px 3px;min-height:170px}
+.rehearse-dialogue strong{font-size:15px;color:var(--accent)}
+.rehearse-dialogue p{font-size:21px;font-weight:550;line-height:1.62;margin:6px 0 14px;letter-spacing:.02em;text-wrap:pretty}
+.rehearse-dialogue mark{color:var(--accent);background:none}
+.rehearse-dialogue aside{font-size:14px;color:var(--text-secondary);line-height:1.65;border-left:2px solid var(--border-subtle);padding-inline-start:12px}
+.rehearse-transport{gap:22px;position:sticky;bottom:0;background:var(--bg-surface);padding:10px 0}
+.rehearse-transport button{width:105px;font-size:15px}
+.rehearse-transport [data-step-next]{color:white;background:var(--action,#285ad3);border-color:transparent}
+.rehearse-transport>div{flex:1;display:grid;gap:6px;min-width:0;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.rehearse progress{width:100%;height:6px;accent-color:var(--accent)}
+.rehearse button:disabled{opacity:.45}
+@media(max-width:590px){
+ .screenplay-room[data-page="rehearse"] h2{font-size:17px;margin-block:9px}
+ .screenplay-room[data-page="rehearse"] .screenplay-bar{padding:6px 0}
+ .rehearse,.rehearse-cast,.rehearse nav,.rehearse-transport{gap:7px}
+ .screenplay-room[data-page="rehearse"] .screenplay-pages{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ .screenplay-room[data-page="rehearse"] .screenplay-pages button{flex:1 0 auto;padding-inline:4px}
+ .rehearse-face{gap:3px;justify-content:space-around}
+ .rehearse-face strong{padding:4px;font-size:13px}
+ .rehearse-face img,.rehearse-face span{width:47%;height:82px}
+ .rehearse nav button{font-size:12px;padding:2px}
+ .rehearse nav button b{display:block;margin:0;font-size:12px}
+ .rehearse-dialogue{min-height:122px}
+ .rehearse-dialogue p{font-size:18px;margin:3px 0 10px}
+ .rehearse-transport button{width:80px}
+ .rehearse-transport>div{font-size:12px}
+}
+@media(max-height:540px){.rehearse-transport{position:static}}
+
 .price-hints{margin:10px 0 0;display:grid;gap:6px}
 .price-hints button{font-size:14px;text-align:left;background:color-mix(in srgb,var(--warm) 8%,var(--bg-surface));color:var(--warm);padding:10px 12px;line-height:1.7;border:0;border-radius:8px}
 .price-hints button:hover{text-decoration:underline;text-underline-offset:3px}
