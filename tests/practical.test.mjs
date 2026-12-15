@@ -78,6 +78,14 @@ test('an unsupported path, leaked secret, duplicated checkpoint, invented source
   const t=setup(project('tutorial','同一天两笔付款找回单'));
   assert.throws(()=>prepare({...draft(),trouble:'查不到记录问经办人。'},t),/金额也相同/);
 });
+test('skip repeated equal figures in speech, preserve distinct amounts, balances and arithmetic',()=>{
+  const copy=draft();copy.steps[0].say='选付款账户和昨天，两笔都是1200.50元，1200.50等于1200.50，金额不能定是哪笔。';
+  assert.equal(prepare(copy).practical.steps[0].say,'选付款账户和昨天，两笔都是1200.50元，金额不能定是哪笔。');
+  for(const sentence of ['两笔都是1200.50元，1200.50不等于1200.05，回头查。','这笔是1200.50元，200.50等于200.50，核对去向。','先算差额10元，10等于10，金额对上了。','这笔是10元，20减10等于10。']){
+    copy.steps[0].say=sentence;assert.equal(prepare(copy).practical.steps[0].say,sentence);
+  }
+});
+
 test('distinguish a warning or question from a universal bank claim',()=>{
   for(const line of ['并非开户前都要备案','不能认为每家银行都要求先备案','开户前必须先备案吗','开户前不一定都要先备案'])assert.equal(lessons.blanketBankClaim(line),false,line);
   for(const line of ['所有银行要求先备案','开对公户前必须先备案','这不是误会，但是开户前一律都要备案'])assert.equal(lessons.blanketBankClaim(line),true,line);
