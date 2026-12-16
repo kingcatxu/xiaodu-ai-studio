@@ -92,7 +92,24 @@ window.CloudExport = (() => {
     } finally { if (el?.pause) { el.pause(); el.removeAttribute('src'); el.load(); } URL.revokeObjectURL(url); }
   }
   function normalizedClips(project) {
-    if (project.clips?.length) return project.clips.filter(c => c.enabled !== false).map(c => ({...c,start:Math.max(0,+c.start||0),duration:Math.max(0,+c.duration||0)}));
+    if (project.clips?.length) {
+      const rows=project.clips.filter(c=>c.enabled!==false).map(c=>({...c,start:Math.max(0,+c.start||0),duration:Math.max(0,+c.duration||0)}));
+      if(project.settings?.comedy_mode!=='duo')return rows;
+      // A continuous recording needs only one decoder and one audio source.
+      // Never join across a retake, a gap, a trim, or a change in gain/framing.
+      const offset=c=>Number(c.in??c.trim_start)||0;
+      let last;
+      return rows.filter(c=>{
+        if(c.track!=='video')return true;
+        if(last&&last.native_audio&&c.native_audio&&c.asset_id&&last.asset_id===c.asset_id&&
+          ['volume','scale','x','y'].every(k=>c[k]===last[k])&&
+          Math.abs(last.start+last.duration-c.start)<1e-6&&
+          Math.abs(offset(last)+last.duration-offset(c))<1e-6){
+          last.duration+=c.duration;return false;
+        }
+        last=c;return true;
+      });
+    }
     const result = []; let start = 0;
     for (const scene of project.scenes || []) {
       const base = {start,duration:+scene.duration||3,scene_id:scene.id,enabled:true};

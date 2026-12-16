@@ -1,3 +1,4 @@
+import { CloudDuo } from './duo.js';
 import { CloudPractical } from './practical.js';
 import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudClientDuel } from './client-duel.js';
@@ -54,8 +55,9 @@ export const CloudInspiration = (() => {
     const cast=advisor?'':solo?'由小都单人讲解。':'由小都经办。';
     return field(context+service+cast+brief,600);
   }
-  async function feed(env,{avoid=[],series_id,industry_id='',previous_industries=[],director_mode,practical_mode}={}){
+  async function feed(env,{avoid=[],series_id,industry_id='',previous_industries=[],director_mode,practical_mode,comedy_mode}={}){
     if(director_mode!==undefined&&!CloudMarket.validMode(director_mode))throw CloudDB.error(400,'请选择已有创作方向。');
+    if(comedy_mode!==undefined&&(comedy_mode!=='duo'||series_id!==undefined||practical_mode!==undefined))throw CloudDB.error(400,'请单独选择反转喜剧。');
     if(practical_mode!==undefined&&(!CloudPractical.valid(practical_mode)||series_id!==undefined))
       throw CloudDB.error(400,'实用内容请选择独立的指南、解惑或教学。');
     if(!Array.isArray(avoid)||avoid.length>6||avoid.some(value=>typeof value!=='string'||!value.trim()||value.length>80))
@@ -68,14 +70,14 @@ export const CloudInspiration = (() => {
     const batch=CloudDB.uid('inspiration');
     const schedule=selected?Array(6).fill(selected):CloudSeries.choose(6);
     const plan=CloudIndustryPlanning.schedule(6,{industry_id,recent:avoid,previous:previous_industries});
-    if(practical_mode){
-      const mode=CloudPractical.modes[practical_mode];
-      const reply=await CloudJobs.llmJSON(env,{task:'practical_inspiration',count:6,mode:mode.name,
+    if(practical_mode||comedy_mode){
+      const mode=comedy_mode?{name:'财税反转喜剧'}:CloudPractical.modes[practical_mode];
+      const reply=await CloudJobs.llmJSON(env,{task:comedy_mode?'duo_inspiration':'practical_inspiration',count:6,mode:mode.name,
         industries:plan.map(r=>r.industry),avoid,variation:batch},
-        '你是面向中小企业老板的实操编辑。按 industries 顺序，每个位置出一个不同的真实办事问题。'+mode.task+
+        comedy_mode?CloudDuo.inspire:'你是面向中小企业老板的实操编辑。按 industries 顺序，每个位置出一个不同的真实办事问题。'+mode.task+
         '每一条严格围绕子都可以承接的代理记账、对公收付款、财务交接、发票与账务、工商或报税资料。按位置分别围绕银行流水、发票、往来款、平台结算或客户结算、报销、代账交接出题。行业只是背景，禁用纯仓储、物流交接、物料清点、展位、运营管理。标题必须是老板会问的具体问题，举例“给同一家付了两笔，怎么挑对回单？”不可用名词清单。不能凭空编造官方要求、菜单、金额、时限。不要写短剧。仅返回 JSON {items:[{title,note,message}]}，严格六项，title 是20字内的具体问题，note 写看完能做什么，message 用80字内提出创作要求。不得重复或使用网址。',{profile:'topics'});
       const seen=new Set(avoid.map(key));
-      if(!Array.isArray(reply?.items)||reply.items.length!==6)throw CloudDB.error(502,'这组实用选题不完整，请重新生成。');
+      if(!Array.isArray(reply?.items)||reply.items.length!==6)throw CloudDB.error(502,'这组选题不完整，请重新生成。');
       return {items:reply.items.map((item,i)=>{
         const title=field(item?.title,80),note=field(item?.note,160),message=field(item?.message,600);
         if(!key(title)||seen.has(key(title))||/https?:|www\./i.test(title+note+message))throw CloudDB.error(502,'本组有重复选题或外链，请重新生成。');

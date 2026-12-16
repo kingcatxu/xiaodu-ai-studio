@@ -340,6 +340,7 @@ export const CloudCreative = (() => {
       }else if(project.format==='小故事'&&CloudStoryCraft.narrative(project,options)){
         payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus+(CloudClientDuel.applies({project,message:question,original})?CloudClientDuel.topic:'');
       }
+      if(settings.comedy_mode==='duo')payload.task+=' 只写店主与小都的一场财税反转轻喜剧。若是写稿或整篇修改，调用 script，operations=[]，保留店主和顾问，不改成口播，不新增演员。仅讨论时不预先写一整篇剧本。';
       if(settings.content_type==='practical_guide')payload.task+=' 这是单人实操图文。保留当前形式和主题，整篇写作或修改交给 script，operations=[]，不用短剧人物或冲突。缺少页面依据就讲待核实项，不猜入口。';
       else payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }
@@ -353,6 +354,7 @@ export const CloudCreative = (() => {
       schema.intent.enum=['script','discuss'];
       schema.operations={type:'array',maxItems:0,items:{type:'object'}};
       schema.next_action={anyOf:[{type:'null'},actionShape('script',{revision_note:short})]};
+      if(settings.comedy_mode==='duo')payload.task+=' 整稿改写交给 script，只传 revision_note。只改某句时遵守选中范围，保留前后动作及设定。';
       if(settings.content_type==='practical_guide')payload.task+=' 本轮只改实用口播和图文步骤。intent=script，next_action 只传 script 和 revision_note，保留原来事实和步骤依赖，禁止分镜操作或虚构人物。';
       else if(settings.creator_mode==='simple'&&!CloudDramaWriting.isDraft(question)){
         payload.task+=' 本轮只打磨整集剧本。把用户要求交给编剧，保留原来人物和业务事实，人物有充分理由才改口，允许增减轮次。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note。body 只说明这一轮打算怎么改，完整新稿在正式写稿阶段交付。';

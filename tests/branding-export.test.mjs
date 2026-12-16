@@ -91,6 +91,19 @@ function snapshot(){
   return {project,assets:[{id:'native',kind:'video',url:'/media/full.mp4',pipeline_audio:'native_happywan'}]};
 }
 
+for(const engine of ['frame','realtime'])test(engine+' plays a continuous comedy take once and preserves a deliberate gain edit',async()=>{
+  for(const edited of [false,true]){
+    const h=harness(),data=snapshot(),p=data.project;
+    p.settings.comedy_mode='duo';
+    p.clips=[0,1,2].map(i=>({...p.clips[0],id:'line_'+i,start:i*2,duration:2,in:.2+i*2,volume:edited&&i===2?.5:.8}));
+    const before=JSON.stringify(data),result=await h.record(data,{engine});
+    assert.equal(result.duration,6);assert.equal(JSON.stringify(data),before);
+    const native=h.audioStarts.filter(s=>s.kind==='native');
+    assert.equal(native.length,edited?2:1);assert.deepEqual(native[0].args.slice(1),[.2,edited?4:6]);
+    if(edited)assert.deepEqual(native[1].args.slice(1),[4.2,2]);
+  }
+});
+
 for(const engine of ['frame','realtime'])test(`${engine} exports the original blue logo as a restrained signature, with unchanged native voice`,async()=>{
   const h=harness(),data=snapshot(),before=JSON.stringify(data),result=await h.record(data,{engine});
   assert.equal(result.duration,6);assert.equal(result.presentation_version,3);assert.equal(result.render_stats.presentation_version,3);assert.equal(result.render_stats.effects_video_events,2);assert.equal(result.render_stats.effects_sound_events,0);

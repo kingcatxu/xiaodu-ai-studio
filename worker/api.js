@@ -124,6 +124,7 @@ export const CloudAPI = (() => {
       for(const [key,values] of Object.entries({opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary']}))if(key in settings&&!values.includes(settings[key]))fail(400,`${key} 设置无效。`);
       if ('content_type' in settings && !['business_story','knowledge_explainer','practical_guide','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、实用图文、知识讲解或品牌介绍。');
       if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
+      if('comedy_mode' in settings&&settings.comedy_mode!=='duo')fail(400,'请选择双人反转喜剧。');
       if('practical_mode' in settings&&!CloudPractical.valid(settings.practical_mode))fail(400,'请选择办事指南、常见解惑或跟做教学。');
       if ('cast_actor_ids' in settings) {
         const ids=new Set((await CloudDB.list(env,'actors')).map(actor=>actor.id));
@@ -286,6 +287,12 @@ export const CloudAPI = (() => {
     }
     if (project.settings) delete project.settings.effects_plan;
     if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:false,brand_motto:fields.settings?.brand_motto??false, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    if(!historicalImport&&project.settings.comedy_mode==='duo'){
+      if(project.settings.content_type!=='business_story')fail(400,'反转喜剧请使用经营短剧类型。');
+      project.format='短剧';
+      if(!fields.width&&!fields.height){project.width=1920;project.height=1080;}
+      Object.assign(project.settings,{creator_mode:'simple',casting_mode:'manual',cast_actor_ids:['owner','xiaodu'],narrative_style:'dry_comedy',brand_bookends:false});
+    }
     CloudBranding.presentation(project);
     if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
     await validateProject(env, projectFields(project), true);
@@ -524,7 +531,7 @@ export const CloudAPI = (() => {
       // GETs, link previews and prefetches must never trigger model charges.
       if (method !== 'POST') return json({detail:'请通过灵感参考生成新内容。'},405,{Allow:'POST'});
       const input=await body(request);
-      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries','director_mode','practical_mode']),'灵感请求参数无效。');
+      allowed(input,new Set(['avoid','series_id','industry_id','previous_industries','director_mode','practical_mode','comedy_mode']),'灵感请求参数无效。');
       return json(await CloudInspiration.feed(env,input));
     }
     const jobEventsMatch=/^\/api\/jobs\/([^/]+)\/events$/.exec(path);
@@ -543,7 +550,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'8.2.1',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'8.3.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -721,7 +728,9 @@ export const CloudAPI = (() => {
       const draft=structuredClone(project),scene=draft.scenes.find(scene=>scene.id===payload.scene_id),take=scene?.takes?.find(take=>take.id===payload.take_id);
       if(!take)fail(404,'镜头版本不存在。');
       const asset=await get(env,'assets',take.asset_id);if(asset.kind!=='video')fail(400,'此版本不是视频。');
-      scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;scene.video_duration=asset.duration;scene.duration=asset.duration;scene.active_take_id=take.id;scene.media_stale=take.source_signature!==CloudWorkflow.mediaSignature(scene,draft);
+      scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;const length=take.slice_start===undefined?asset.duration:take.duration;
+      if(take.slice_start!==undefined&&(!Number.isFinite(take.slice_start)||take.slice_start<0||!(length>=.04)||take.slice_start+length>asset.duration+.001))fail(400,'连拍片段范围无效。');
+      scene.video_duration=length;scene.duration=length;scene.active_take_id=take.id;scene.media_stale=take.source_signature!==CloudWorkflow.mediaSignature(scene,draft);
       CloudJobs.assembleShots(draft,{assets:await CloudDB.list(env,'assets')},new Set([scene.id]));
       return json(await projectPresentation(env,await CloudDB.updateProject(env,project.id,{scenes:draft.scenes,clips:draft.clips,settings:draft.settings},payload.expected_revision,true)));
     }
@@ -769,7 +778,7 @@ export const CloudAPI = (() => {
         // cannot relabel saved dialogue and accidentally charge for the old plot.
         const isB=current.settings?.video_engine==='happywan'&&current.settings?.happywan_mode==='audio_track';
         const hasDraft=Boolean(current.scenes?.length||[current.script?.hook,current.script?.body,current.script?.cta].some(value=>String(value||'').trim()));
-        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','practical_mode','planned_duration','presenter_actor_id','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
+        const storyChanged=['name','topic_id','format'].some(key=>key in patch&&!same(patch[key]||null,current[key]||null))||['production_brief','business_goal','practical_mode','comedy_mode','planned_duration','presenter_actor_id','content_type','content_region','opening_strategy','ending_strategy','narrative_style','editorial_brief'].some(key=>patch.settings&&key in patch.settings&&!same(patch.settings[key],current.settings?.[key]));
         if(isB&&hasDraft&&(storyChanged||current.settings?.script_needs_rewrite===true))patch.settings={...current.settings,...(patch.settings||{}),script_needs_rewrite:true};
         if(patch.script?.practical&&(!CloudPractical.matches(patch.script)||!same(current.script?.practical,patch.script.practical)))delete patch.script.practical;
         // Effect plans are derived by the server. A client may choose style/brief,

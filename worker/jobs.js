@@ -1,3 +1,4 @@
+import { CloudDuo } from './duo.js';
 import { CloudPractical } from './practical.js';
 import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudGuestCast } from './guest-cast.js';
@@ -322,6 +323,11 @@ export const CloudJobs = (() => {
     const frozen=project._casting_candidates;
     const legacyIds=!frozen&&Object.keys(project.settings?.actor_visual_snapshots||{});
     const roster=frozen||ctx.actors.filter(actor=>!legacyIds?.length||legacyIds.includes(actor.id));
+    if(CloudDuo.enabled(project)){
+      const candidates=CloudDuo.cast.map(id=>roster.find(a=>a.id===id)||ctx.actors.find(a=>a.id===id));
+      if(candidates.some(a=>!a))fail('请恢复店主与小都的固定演员。');
+      return {mode:'manual',candidates,actor_ids:[...CloudDuo.cast]};
+    }
     if((options.content_type||project.settings?.content_type)==='practical_guide'||(options.content_type||project.settings?.content_type)==='brand_intro'||(writingScript||project.settings?.presenter_actor_id)&&simpleHost(project,options)){
       const hostId=(options.content_type||project.settings?.content_type)==='brand_intro'?'xiaodu':project.settings?.presenter_actor_id||'xiaodu',host=roster.find(actor=>actor.id===hostId);if(!host)fail('本片主讲人物还没有可用形象，请选择已有角色。');
       return {mode:'auto',candidates:[host],actor_ids:[hostId]};
@@ -363,7 +369,7 @@ export const CloudJobs = (() => {
       const separator=normalized.search(/[：:]/);
       let actor,text;
       if(separator>=0){
-        const speaker=normalized.slice(0,separator).trim();actor=aliases.get(speaker);
+        const speaker=normalized.slice(0,separator).trim();actor=aliases.get(speaker)||(speaker==='老板'&&!aliases.has(speaker)?aliases.get('owner'):null);
         if(!actor)fail(`对白包含未知或不唯一的说话人“${clean(speaker,80)}”，请使用演员的完整姓名、简称或 ID。`,status);
         text=normalized.slice(separator+1).trim();
       }else if(CloudBranding.role({text:normalized})||format==='口播'){
@@ -611,7 +617,7 @@ export const CloudJobs = (() => {
     const scenes=split.map((line,i)=>{
       let actor=speakers[i]||(['情景剧','短剧'].includes(project.format)?cast[i%cast.length]:cast[0]);
       if(!parsed)for(const candidate of ctx.actors) { const name=(candidate.name||'').replace(/（.*?）/g,'');const prefix=line.replace(/^【[^】]*】/,'');if(name&&(prefix.startsWith(name+'：')||prefix.startsWith(name+':'))) {actor=candidate;line=prefix.slice(name.length+1).trim();break;} }
-      const direction=directions[i],visualPrompt=direction?directionPrompt(direction):'竖屏 9:16，中近景；小都面向镜头，自然介绍栏目。';
+      const direction=directions[i],visualPrompt=direction?directionPrompt(direction).replace(/^竖屏 9:16/,project.width>project.height?'横屏 16:9':'竖屏 9:16'):'竖屏 9:16，中近景；小都面向镜头，自然介绍栏目。';
       return {id:uid('scene'),title:`镜头 ${String(i+1).padStart(2,'0')} · ${actor.name}`,duration:Math.round(lengths[i]/fps*1000)/1000,actor_id:actor.id,text:line,caption:line,...(direction?{direction:clone(direction),...(CloudStoryCraft.modern(project)?{visible_actor_ids:[...(direction.visible_actor_ids||[actor.id])]}:{})}:{}),prompt:isBProject(project)?visualPrompt:`竖屏 9:16，中近景；${actor.look||''}，保持角色外观。${actor.performance||''}；场景：财税咨询工作室。镜头稳定，动作自然。台词：${line}`,asset_id:project.settings?.actor_visual_snapshots?.[actor.id]?.portrait_asset_id||actor.portrait_asset_id||ctx.assets.find(a=>a.id===`portrait_${actor.id}`)?.id||null,audio_asset_id:null};
     });
     const clips=[];let cursor=0;
@@ -626,6 +632,15 @@ export const CloudJobs = (() => {
       if(plan){
         prepared.script={...prepared.script,drama_plan:plan};
         core.forEach((scene,i)=>{scene.duration=plan.line_seconds[i];});
+        if(CloudDuo.enabled(prepared)){
+          plan.line_seconds=core.map(s=>s.duration=CloudDuo.pace(s.text));
+          plan.duration_seconds=Number(plan.line_seconds.reduce((a,b)=>a+b,0).toFixed(1));
+          let pos=0;
+          plan.parts=CloudDuo.groups(core,core.map(s=>s.id),prepared.script.duo?.turn).map(group=>{
+            const first_line=pos+1;pos+=group.length;
+            return {first_line,last_line:pos,duration_seconds:plan.line_seconds.slice(first_line-1,pos).reduce((a,b)=>a+b,0)};
+          });
+        }
       }else{
         let remaining=Math.round(available*1000);for(const [index,scene] of core.entries()){const millis=index===core.length-1?remaining:Math.round(available*scene.duration/Math.max(1,total)*1000);scene.duration=millis/1000;remaining-=millis;}
       }
@@ -684,6 +699,7 @@ export const CloudJobs = (() => {
     const array=(value,fields)=>Array.isArray(value)?value.map(item=>isObject(item)?pick(item,fields):scalar(item)):scalar(value);
     const result=pick(raw,['audience','prepare','trouble','finish','assistant_note','title','hook','body','cta','notes','source_ids','casting','scene_directions','story_design','editorial_brief']);
     const summary=cleanDouyinSummary(raw.summary,raw);
+    if(Object.hasOwn(raw,'turns'))Object.assign(result,CloudDuo.snapshot(raw));
     if(Object.hasOwn(raw,'steps'))result.steps=array(raw.steps,['label','say','detail','check','visual']);
     if(summary)result.summary=summary;
     if(Array.isArray(raw.body))result.body=array(raw.body,['actor_id','text']);
@@ -714,10 +730,66 @@ export const CloudJobs = (() => {
   }
   function normalizedSources(ids,ctx) { if(!Array.isArray(ids)||ids.some(x=>typeof x!=='string'||!ctx.knowledge.some(k=>k.id===x))) fail('模型引用了不存在的知识条目，未写入项目。',502); return ids; }
   async function createScript(env,project,ctx,options,{onRepair,onRequest,onResponse,onPreview,savedResponses={}}={}) {
+    if(CloudDuo.enabled(project)&&options.mode!=='ai')fail('反转喜剧请先连接创作模型。');
     if((options.content_type||project.settings?.content_type)==='practical_guide'&&options.mode!=='ai')fail('实用图文请连接创作模型后生成。');
     if((options.mode||'local')==='local'){const script=localScript(project,ctx,options);return isBProject(project)?CloudBranding.script(script,project):script;}
     if(options.mode!=='ai')fail('写作模式须为 local 或 ai。');
     const policy=castingPolicy(project,ctx,options,true),format=options.format||project.format,budget=scriptBudget(project,options),brandContext=buildBrandContext({...project.settings,...options});
+    if(CloudDuo.enabled(project)&&!options.original_drama_text){
+      const payload=CloudDuo.request(project,options,budget.target_duration_seconds),attempts=[];
+      let fallback=null;
+      const generation=()=>({...attempts.at(-1),attempts:clone(attempts),repair_count:attempts.filter(a=>a.kind==='budget_repair').length,reading_count:attempts.filter(a=>a.kind==='duo_polish').length,usage:attempts.reduce((total,row)=>{
+        for(const [k,v] of Object.entries(row.usage||{}))total[k]=(total[k]||0)+v;
+        return total;
+      },{})});
+      for(const kind of ['initial','budget_repair','duo_polish']){
+        if(kind==='budget_repair'&&fallback)continue;
+        let raw=savedResponses[kind];
+        if(!raw){
+          if(kind!=='initial'&&await onRepair?.({message:'正在复核数字、反转和收尾动作',generation:generation()}))return null;
+          await onRequest?.(kind);
+          try{
+            raw=scriptResponseSnapshot(await llmJSON(env,payload,kind==='duo_polish'?CloudDuo.prompt+'\n'+CloudDuo.editor:CloudDuo.prompt,{profile:CloudReasoning.script(kind,project,options)}));
+          }catch(error){
+            if(!fallback)throw error;
+            raw={_skipped:true,_generation:{model:'',usage:null,request_id:null}};
+          }
+          await onResponse?.(kind,raw);
+        }
+        attempts.push({kind,...raw._generation,status:'completed'});
+        try{
+          if(fallback&&raw._skipped)throw new Error('试读未完成');
+          const script=CloudBranding.script(CloudDuo.prepare(raw,budget.target_duration_seconds),project);
+          script.content_region=brandContext.content_region;
+          script.summary=cleanDouyinSummary(script.summary,script);
+          if(!script.summary)throw Object.assign(new Error('补一句能发布的作品简介，不含角色标签。'),{status:502,duo_invalid:true});
+          script.story_design=CloudStoryCraft.design(script.story_design,{lineCount:script.scene_directions.length});
+          script.scene_directions=normalizeSceneDirections(script.scene_directions,script,policy,'短剧',project,ctx,options);
+          if(fallback){
+            const next=raw.turns.map(t=>({speaker:t.actor,text:t.say}));
+            if(!CloudDrama.check(fallback.body,next).ok||script.duo.prop!==fallback.duo.prop)throw new Error('试读改动了事实或道具');
+            script.duo.polish='accepted';
+          }
+          attempts.at(-1).validation={ok:true};
+          if(kind==='initial'&&options.adaptive_polish===true&&!project.script?.body){
+            fallback=script;const {_generation,...draft}=raw;
+            Object.assign(payload,{task:'duo_polish',draft});
+            continue;
+          }
+          return {...script,generation:generation()};
+        }catch(error){
+          attempts.at(-1).validation={ok:false};
+          if(fallback){
+            attempts.at(-1).status=raw._skipped?'skipped':'rejected';
+            fallback.duo.polish='kept';
+            return {...fallback,generation:generation()};
+          }
+          if(kind!=='initial'||!error.duo_invalid){error.model_usage=generation();throw error;}
+          const {_generation,...previous}=raw;
+          Object.assign(payload,{previous,repair:error.message+' 保持原委托，修正后重交完整 JSON。'});
+        }
+      }
+    }
     if(brandContext.content_type==='practical_guide'){
       if(format!=='口播')fail('实用内容由一位主讲人带做，请选择口播。');
       const task=CloudPractical.request(project,options,ctx,budget);
@@ -1626,7 +1698,7 @@ export const CloudJobs = (() => {
     for(const scene of scenes){
       const portrait=ctx.assets.find(asset=>asset.id===`portrait_${scene.actor_id}`);scene.asset_id ||= portrait?.id||null;
       const duration=Math.max(.2,Number(scene.duration)||3),common={scene_id:scene.id,enabled:true,scale:1,x:0,y:0,volume:1};
-      clips.push({id:uid('clip'),track:'video',title:scene.title,asset_id:scene.asset_id,text:'',start:cursor,duration,trim_start:0,...common});
+      clips.push({id:uid('clip'),track:'video',title:scene.title,asset_id:scene.asset_id,text:'',start:cursor,duration,...(activeSlice(scene)?{trim_start:activeSlice(scene).slice_start,source_start:activeSlice(scene).slice_start,native_audio:true}:{trim_start:0}),...common});
       if(scene.audio_asset_id)clips.push({id:uid('clip'),track:'audio',title:`${scene.title} · 固定音色`,asset_id:scene.audio_asset_id,text:'',start:cursor,duration:Math.min(duration,Number(scene.audio_duration)||duration),trim_start:0,...common});
       clips.push(...captionClips(scene.caption||scene.text,cursor,duration,scene.id,maxParts));
       cursor=Math.round((cursor+duration)*1000)/1000;
@@ -1833,16 +1905,36 @@ export const CloudJobs = (() => {
     if(isBProject(draft))CloudEffects.apply(draft);
     return draft;
   }
+  function activeSlice(scene){
+    const take=scene?.takes?.find(t=>t.id===scene.active_take_id&&t.asset_id===scene.asset_id);
+    return take?.slice_start!==undefined?take:null;
+  }
+  function shotReceipt(job,id){
+    const group=job._duo_groups?.find(ids=>ids.includes(id));
+    return job._media.video[group?.[0]||id];
+  }
+  // Each dialogue row points at its own contiguous subrange of a shared take.
+  // Original MP4 remains intact. Store the cut with the take for restoration.
+  function recordingRange(job,scene,asset){
+    const ids=job._duo_groups?.find(group=>group.includes(scene.id));
+    if(!ids||ids.length<2)return {duration:asset.duration};
+    const lengths=ids.map(id=>Number(job._duo_seconds[id])),n=ids.indexOf(scene.id);
+    const total=lengths.reduce((sum,v)=>sum+v,0),at=i=>i===ids.length?asset.duration:Math.round(lengths.slice(0,i).reduce((sum,v)=>sum+v,0)*asset.duration/total*1000)/1000;
+    const start=at(n),duration=at(n+1)-start;
+    if(!Number.isFinite(duration)||duration<.04)fail('连拍结果过短，已保留原片，请检查后再使用。');
+    return {slice_start:start,duration,group_size:ids.length};
+  }
   function assembleShots(draft,ctx,changedIds=new Set()) {
     const old=draft.clips||[],sceneMap=new Map((draft.scenes||[]).map(scene=>[scene.id,scene]));
     const oldVideos=old.filter(clip=>clip.track==='video').sort((a,b)=>Number(a.start)-Number(b.start)),videos=[],adjustments=[],captionTargets=[];
     const used=new Set();let shift=0,cursor=0;
     const make=(scene,previous,start,split=false)=>{
       const media=ctx.assets.find(asset=>asset.id===(scene.video_asset_id||scene.asset_id)),native=media?.kind==='video'&&(scene.generated_video||media.pipeline_audio==='native_happywan');
-      const max=Number(media?.duration||scene.duration),oldTrim=Number(previous?.in??previous?.trim_start)||0;
-      const trim=split&&oldTrim<max?oldTrim:0,duration=split?Math.max(.04,Math.min(Number(previous.duration),max-trim)):max;
+      const bound=activeSlice(scene),base=Number(bound?.slice_start)||0,max=bound?Number(bound.duration):Number(media?.duration||scene.duration);
+      const oldTrim=Math.max(0,(Number(previous?.in??previous?.trim_start)||0)-(Number(previous?.source_start)||0));
+      const rel=split?Math.min(oldTrim,Math.max(0,max-.04)):0,trim=base+rel,duration=split?Math.max(.04,Math.min(Number(previous.duration),max-rel)):max;
       const clip={...(previous||{}),id:previous?.id||uid('clip'),track:'video',title:scene.title,scene_id:scene.id,asset_id:scene.video_asset_id||scene.asset_id,start,duration,trim_start:trim,scale:previous?.scale||1,x:previous?.x||0,y:previous?.y||0,volume:native?(previous?.native_audio?previous.volume??1:1):0,native_audio:Boolean(native),enabled:previous?.enabled!==false};
-      delete clip.in;if(!scene.media_stale)delete clip.stale;else clip.stale=true;return clip;
+      delete clip.in;if(bound)clip.source_start=base;else delete clip.source_start;if(!scene.media_stale)delete clip.stale;else clip.stale=true;return clip;
     };
     for(const previous of oldVideos){
       const scene=sceneMap.get(previous.scene_id),start=Math.max(0,Number(previous.start)+shift),replace=scene&&changedIds.has(scene.id);
@@ -1877,12 +1969,12 @@ export const CloudJobs = (() => {
   async function commitShotMedia(env,job,ctx) {
     const draft=job._draft,ids=new Set(job.options.scene_ids||[]);
     for(const scene of draft.scenes.filter(scene=>ids.has(scene.id))) {
-      const receipt=job._media.video[scene.id],asset=receipt?.asset_id&&await CloudDB.get(env,'assets',receipt.asset_id);
+      const receipt=shotReceipt(job,scene.id),asset=receipt?.asset_id&&await CloudDB.get(env,'assets',receipt.asset_id);
       if(!asset)fail('所选镜头尚未完成转存。');
       scene.planned_duration ??= Number(scene.duration);
-      const take={id:`take_${job.id}_${scene.id}`,asset_id:asset.id,provider_task_id:receipt.id,job_id:job.id,created_at:receipt.created_at||now(),source_signature:receipt.source_signature||CloudWorkflow.mediaSignature(scene,draft),duration:asset.duration,input_revision:job.project_revision};
+      const take={id:`take_${job.id}_${scene.id}`,asset_id:asset.id,provider_task_id:receipt.id,job_id:job.id,created_at:receipt.created_at||now(),source_signature:CloudWorkflow.mediaSignature(scene,draft),...recordingRange(job,scene,asset),input_revision:job.project_revision};
       scene.takes=[...(scene.takes||[]).filter(item=>item.id!==take.id),take].slice(-20);scene.active_take_id=take.id;
-      scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;scene.media_stale=false;scene.video_duration=asset.duration;scene.duration=asset.duration;scene.pipeline_audio='native_happywan';
+      scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;scene.media_stale=false;scene.video_duration=take.duration;scene.duration=take.duration;scene.pipeline_audio='native_happywan';
       scene.reference_audio_asset_id=scene.audio_asset_id||scene.reference_audio_asset_id||null;delete scene.audio_asset_id;delete scene.audio_duration;
       if(!ctx.assets.some(item=>item.id===asset.id))ctx.assets.push(asset);
     }
@@ -1918,7 +2010,14 @@ export const CloudJobs = (() => {
       '逐人锁定五官、发型、身材比例、服装和配饰，不互换或变装。表演指导不朗读，语气以实际对白音轨为准。眼神先到，微表情带动肩颈和手势，呼吸连续，上一句的反应延续到接话的停顿。只有当前说话人跟随自己的台词做口型，同框听者闭口无声回应，不抢口型，不同步做表情。';
   }
   async function mediaHappyWanStep(env,job,step){
-    const options=job.options||{},segmented=options.generation_scope==='scenes',selected=(job._draft.scenes||[]).filter(scene=>!segmented||options.scene_ids?.includes(scene.id));
+    const options=job.options||{},segmented=options.generation_scope==='scenes',all=job._draft.scenes||[];
+    const duo=segmented&&CloudDuo.enabled(job._draft)&&options.happywan_mode==='audio_track';
+    if(duo&&!job._duo_groups){
+      // Do not regroup a request which already has provider receipts.
+      job._duo_groups=Object.keys(job._media?.video||{}).length?all.filter(s=>options.scene_ids.includes(s.id)).map(s=>[s.id]):CloudDuo.groups(all,options.scene_ids,job._draft.script?.duo?.turn);
+      job._duo_seconds=Object.fromEntries(all.map(s=>[s.id,s.duration]));
+    }
+    const selected=duo?job._duo_groups.map(ids=>all.find(s=>s.id===ids[0])):all.filter(scene=>!segmented||options.scene_ids?.includes(scene.id));
     // Each advance owns the job lease and performs at most one external
     // operation. Only opt-in server-side runs may have several outstanding
     // receipts. Keep the final edit order independent of completion order.
@@ -1927,7 +2026,9 @@ export const CloudJobs = (() => {
     const candidate=segmented&&waiting.length<windowSize&&selected.find(s=>!receipts[s.id]?.id&&!receipts[s.id]?.completed);
     const target=segmented?candidate||waiting.sort((a,b)=>(receipts[a.id].polled_at||0)-(receipts[b.id].polled_at||0))[0]:null;
     if(segmented&&!target){step.completed=selected.length;step.total=selected.length;return true;}
-    const draft=segmented?{...job._draft,scenes:[target],settings:{...job._draft.settings,effects_brief:job._draft.scenes[0]?.id===target.id?job._draft.settings.effects_brief:''}}:job._draft;
+    const memberIds=duo?job._duo_groups.find(ids=>ids[0]===target.id):null;
+    const together=memberIds?.length>1;
+    const draft=segmented?{...job._draft,scenes:together?all.filter(s=>memberIds.includes(s.id)):[target],settings:{...job._draft.settings,effects_brief:job._draft.scenes[0]?.id===target.id?job._draft.settings.effects_brief:''}}:job._draft;
     const receiptKey=segmented?target.id:'happywan_story',config=(await rawSettings(env)).happywan,tag=await configTag(config);
     if(!config.api_key||!config.base_url||!config.model)fail('请先保存 HappyWan 业务空间和 API Key。');
     job._media ||= {voice:{},video:{}};job._media.video ||= {};let receipt=job._media.video[receiptKey];
@@ -1981,13 +2082,13 @@ export const CloudJobs = (() => {
         const actor=plan.actors.find(a=>a.id===scene.actor_id),start=cursor;cursor+=Number(scene.duration);
         const audio=plan.mode==='audio_track'?`${actor.name} 说话时直接使用@音频${index+1}的人声音轨，按参考音频的正常原速播放，保留台词、音色、音高、语速和停顿，不变声、不跨角色串音。句尾静默时人物保持自然呼吸、视线和听者反应，嘴停止说话，不添加新台词或尴尬定格。`:'';
         const shotIndex=segmented?job._draft.scenes.findIndex(s=>s.id===scene.id):index;
-        const title=/^镜头\s+\d+\s*·/.test(scene.title||'')?`镜头 ${String(shotIndex+1).padStart(2,'0')} · ${actor.name}`:clean(scene.title,100);
+        const title=together?'连续对白 '+(index+1)+' · '+actor.name:/^镜头\s+\d+\s*·/.test(scene.title||'')?`镜头 ${String(shotIndex+1).padStart(2,'0')} · ${actor.name}`:clean(scene.title,100);
         const visible=CloudStoryCraft.visibleIds(scene),castNames=visible.map(id=>`@图${imageIndexes.get(id)}中的${plan.actors.find(item=>item.id===id)?.name||id}`);
         const modern=CloudStoryCraft.modern(draft);
         let staging='';
         if(modern){
           const narrative=CloudStoryCraft.narrative(draft);
-          const handoff=directionPlan?.cue(shotIndex,segmented)||'';
+          const handoff=together&&index>0?'接上句，机位和动作不断。':directionPlan?.cue(shotIndex,segmented)||'';
           const direction=directionWithBeat(scene.direction||{},draft.script||{});
           for(const key of ['blocking','interaction','shot_size','beat','setup','payoff','scene_cut','continuity'])if(scene[key]!==undefined)direction[key]=scene[key];
           direction.visible_actor_ids=visible;
@@ -2008,7 +2109,7 @@ export const CloudJobs = (() => {
         return `${start.toFixed(2)}–${cursor.toFixed(2)}秒，${title}：${extra}${staging}表演指导：${acting.prompt}说话人为@图${imageIndexes.get(actor.id)}中的${actor.name}，台词「${spokenText(scene,actor)}」。${audio}`;
       });
       const voiceDirection=plan.mode==='audio_track'?'固定声音要求：参考图仅决定形象，参考人声决定声音。不要从角色的外貌、体型推断声线、性别、年龄或音高；不要根据人物形象另配低沉、粗壮、咆哮或卡通声音。所有角色保持各自声音锚的音色和音高，正常原速，不变声，不重新配成另一种声线。情绪、动作、场景和特效不得覆盖这个声音约束；音效只作低音量背景，不处理主对白。':'';
-      const craftPolicy=CloudStoryCraft.policy(draft,options),productionDirection=segmented?`仅生成这部中文${draft.format||'情景剧'}的第 ${job._draft.scenes.findIndex(scene=>scene.id===target.id)+1} 个镜头；本次不是独立成片，不补片头、片尾、新情节或额外台词。`: `制作一段完整的中文${draft.format||'情景剧'}。`;
+      const craftPolicy=CloudStoryCraft.policy(draft,options),productionDirection=together?'拍一条连续的双人财税反转喜剧。以下编号仅标对白顺序，所有句子连贯演完，始终留住两人。不要逐句切镜或重置表情。固定轴线、服装、物件和左右位置。一人说，另一人听，交接时闭嘴换人，反转后留半拍。禁止补充对白、片头和片尾。':segmented?`仅生成这部中文${draft.format||'情景剧'}的第 ${job._draft.scenes.findIndex(scene=>scene.id===target.id)+1} 个镜头；本次不是独立成片，不补片头、片尾、新情节或额外台词。`: `制作一段完整的中文${draft.format||'情景剧'}。`;
       const craftDirection=segmented?CloudStoryCraft.STYLES[craftPolicy.style].direction:craftPolicy.direction;
       // A new work can still be named after the first 30 characters of the
       // user's request. Only the resulting film title belongs in the prompt.
@@ -2045,7 +2146,7 @@ export const CloudJobs = (() => {
       }
     }
     step.total=segmented?selected.length:1;step.completed=segmented?selected.filter(scene=>job._media.video[scene.id]?.completed).length:receipt.completed?1:0;
-    if(segmented)job.message=`镜头 ${step.completed}/${step.total} 已保存；当前 ${target.title||target.id}`;
+    if(duo)job.message='连拍 '+step.completed+'/'+step.total+' 段已保存';else if(segmented)job.message=`镜头 ${step.completed}/${step.total} 已保存；当前 ${target.title||target.id}`;
     step.message=job.message;job.provider_tasks=Object.entries(job._media.video).map(([key,item])=>({id:item.id,provider:'happywan',status:item.status,mode:item.mode,...(segmented?{scene_id:key}:{})}));
     await checkpoint(env,job);return segmented?step.completed===step.total:Boolean(receipt.completed);
   }
@@ -2201,8 +2302,8 @@ export const CloudJobs = (() => {
     let job=await CloudDB.get(env,'jobs',id);if(!job)fail('任务不存在。',404);if(!unfinished(job))return publicJob(job);
     if(job._lease&&Number(job._lease_until)>Date.now())return publicJob(job);
     const abandoned=job._external_inflight;
-    if(abandoned?.kind==='script'&&job._script_responses?.writer_draft&&
-        Object.hasOwn(CloudWritersRoom.activity,abandoned.attempt)&&abandoned.attempt!=='writer_draft'){
+    if(abandoned?.kind==='script'&&((abandoned.attempt==='duo_polish'&&job._script_responses?.initial)||(job._script_responses?.writer_draft&&
+        Object.hasOwn(CloudWritersRoom.activity,abandoned.attempt)&&abandoned.attempt!=='writer_draft'))){
       // Lost contact with an optional stage. Retire this slot durably before
       // a user can resume. Never bill it twice, even after a process restart.
       const before=JSON.stringify(job);
@@ -2341,7 +2442,7 @@ export const CloudJobs = (() => {
           onRequest:async attempt=>{
             await scriptPreview?.flush();
             job._external_inflight={kind:'script',attempt,at:now()};
-            const activity=CloudWritersRoom.activity[attempt];
+            const activity=attempt==='duo_polish'?'正在试读对白，核对凭据和最后一句':CloudWritersRoom.activity[attempt];
             if(activity)job.message=step.message=activity;
             if(simpleCreator(draft,options))job.live_preview={...(activity?playPreview():{}),phase:'streaming',activity:activity||(attempt==='budget_repair'?'正在精简文案':attempt==='dialogue_repair'?'正在补齐角色对白':'正在整理创作思路')};
             if(!await checkpoint(env,job))fail('任务已停止，未再次生成文案。',409);
@@ -2384,7 +2485,7 @@ export const CloudJobs = (() => {
         if(script.casting){draft.settings={...draft.settings,casting_mode:script.casting.mode,content_type:script.content_type||draft.settings?.content_type||'business_story',content_region:script.content_region||draft.settings?.content_region||'national'};CloudBranding.retainVisuals(draft,script.casting.actor_ids);job._settings_changed=true;}
         if(simpleCreator(draft,options)&&script.editorial_brief){draft.settings={...draft.settings,editorial_brief:script.editorial_brief};job._settings_changed=true;}
         if(simpleCreator(draft,options)&&script.title&&/^(?:我的新视频|未命名(?:视频|作品|项目)?|新(?:视频|作品|项目))$/.test(draft.name||'')){draft.name=script.title;job._name_changed=true;}
-        step.message=script.practical?'口播和实用图文已同步生成':script.original_dialogue_restored?'已按完整原稿恢复对白并安排分镜':script.dialogue_unchanged?'对白沿用原稿，已安排分镜':(script.casting?.mode==='auto'?'已按剧情选角并生成脚本':'脚本已生成')+(script.generation?.repair_count?`，已进行 ${script.generation.repair_count} 次字数修订`:'');job.model_usage=script.generation||null;
+        step.message=script.duo?(script.duo.polish==='kept'?'试读未通过，已保留首稿':script.duo.polish==='accepted'?'双人喜剧已试读，表演和对白已同步':'双人喜剧已写好，正在安排连拍'):script.practical?'口播和实用图文已同步生成':script.original_dialogue_restored?'已按完整原稿恢复对白并安排分镜':script.dialogue_unchanged?'对白沿用原稿，已安排分镜':(script.casting?.mode==='auto'?'已按剧情选角并生成脚本':'脚本已生成')+(script.generation?.repair_count?`，已进行 ${script.generation.repair_count} 次字数修订`:'');job.model_usage=script.generation||null;
       }else if(step.kind==='storyboard'){Object.assign(draft,storyboard(draft,ctx,options));if(job.steps.some(item=>item.kind==='script'&&item.status==='completed'))draft.settings={...draft.settings,script_needs_rewrite:false};job._settings_changed=true;step.message=`已拆分 ${draft.scenes.length} 个分镜，场景与动作已同步`;}
       else if(step.kind==='voice'){complete=await mediaVoiceStep(env,job,step);if(isBJob(job)){CloudEffects.apply(draft);job._settings_changed=true;}}
       else if(step.kind==='video')complete=usesHappyWan(job.kind,options)?await mediaHappyWanStep(env,job,step):await mediaVideoStep(env,job,step);
@@ -2399,7 +2500,7 @@ export const CloudJobs = (() => {
       if(job.step_index>=job.steps.length){
         const result={mode:options.mode||'local',assets:job._assets||[],topics:job._topics||[],message:options.render?'模型步骤已完成，等待浏览器合成最终成片。':'生成结果已写入项目，可预览或导出。',awaiting_browser_render:Boolean(options.render),model_usage:job.model_usage||null};
         if(usesHappyWan(job.kind,options)&&options.generation_scope!=='scenes'){const receipt=job._media?.video?.happywan_story,asset=receipt?.asset_id&&await CloudDB.get(env,'assets',receipt.asset_id);Object.assign(result,{video_engine:'happywan',happywan_mode:options.happywan_mode||'voice_reference',video_url:asset?.url,native_video_url:asset?.url,asset_id:asset?.id,native_audio:true,caption_timing:'estimated',comparison_id:options.comparison_id||null,reference_sources:receipt?.references||[],provider_task_id:receipt?.id});}
-        if(options.generation_scope==='scenes')Object.assign(result,{generation_scope:'scenes',shot_outputs:(options.scene_ids||[]).map(id=>{const scene=draft.scenes.find(scene=>scene.id===id),receipt=job._media.video[id],asset=ctx.assets.find(asset=>asset.id===receipt?.asset_id)||job._assets?.find(asset=>asset.id===receipt?.asset_id);return {scene_id:id,asset_id:receipt?.asset_id,video_url:asset?.url,take_id:scene?.active_take_id,provider_task_id:receipt?.id,reference_sources:receipt?.references||[]};}),awaiting_browser_render:false});
+        if(options.generation_scope==='scenes')Object.assign(result,{generation_scope:'scenes',shot_outputs:(options.scene_ids||[]).map(id=>{const scene=draft.scenes.find(scene=>scene.id===id),receipt=shotReceipt(job,id),asset=ctx.assets.find(asset=>asset.id===receipt?.asset_id)||job._assets?.find(asset=>asset.id===receipt?.asset_id);return {scene_id:id,...(activeSlice(scene)?{trim_start:activeSlice(scene).slice_start,duration:activeSlice(scene).duration}:{}),asset_id:receipt?.asset_id,video_url:asset?.url,take_id:scene?.active_take_id,provider_task_id:receipt?.id,reference_sources:receipt?.references||[]};}),awaiting_browser_render:false});
         if(job.kind==='discussion')Object.assign(result,job._discussion_result,{message:'已回复你的问题。',awaiting_browser_render:false});
         if(job.kind==='creative')Object.assign(result,job._creative_result,{message:job._creative_result.changes?.length?'已保存本次修改。':'已回复你的要求。',awaiting_browser_render:false});
         if(job.kind==='topics'&&job._topics_response)Object.assign(result,{reply:clean(job._topics_response.body,120),assistant_note:clean(job._topics_response.assistant_note,160),message:'选题已整理完成。',awaiting_browser_render:false});
@@ -2646,6 +2747,7 @@ export const CloudJobs = (() => {
         options.conversation_context=turns.slice(-6);
       }
       if((options.content_type||project.settings?.content_type)==='practical_guide')requested='口播';
+      if(CloudDuo.enabled(project))requested='短剧';
       if(requested)options.format=requested;
       if(payload.kind==='script'&&options.format)project.format=options.format;
       if(['短剧','情景剧','漫剧'].includes(requested))options.content_type='business_story';
