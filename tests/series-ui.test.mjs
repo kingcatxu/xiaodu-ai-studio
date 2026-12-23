@@ -54,17 +54,46 @@ async function submit(h,values={}){
   form.entries=Object.entries(values);h.box.form=form;
   return h.run('handleSubmit(form)');
 }
+async function generateInspiration(h){
+  h.box.generate=h.node('#homeInspirationFeed').querySelector('[data-action="inspiration-refresh"]');
+  assert.ok(h.box.generate&&!h.box.generate.disabled);
+  await h.run('handleAction(generate.dataset.action,generate)');
+}
+
+test('selecting a series, industry or content type before the first click does not call the model',async()=>{
+  const h=studio({view:'home'});
+  h.run("state.industry_catalog=[{id:'logistics',name:'物流运输'}];renderEditor();renderEditor()");
+  await change(h,'#inspirationSeries','dual');
+  await change(h,'#inspirationIndustry','logistics');
+  const feed=h.node('#homeInspirationFeed');
+  assert.equal(h.posts('/inspiration').length,0);
+  assert.match(feed.textContent,/生成灵感/);
+  assert.doesNotMatch(feed.textContent,/小都正在生成新灵感/);
+  await generateInspiration(h);
+  assert.deepEqual(h.posts('/inspiration').map(req=>req.data),[{avoid:[],series_id:'dual',industry_id:'logistics'}]);
+  for(const id of ['guide','answer','tutorial','duo','']){
+    h.box.mode=id;
+    await h.run("handleSimpleAction('practical-switch',{dataset:{id:mode}})");
+    h.run('renderEditor()');
+    assert.equal(h.posts('/inspiration').length,1);
+    assert.equal(h.node('#homeInspirationFeed').querySelectorAll('[data-inspiration]').length,0);
+    assert.doesNotMatch(h.node('#homeInspirationFeed').textContent,/小都正在生成新灵感/);
+  }
+});
 
 test('industry and series compose in memory, with one call only on regeneration',async()=>{
   const h=studio({view:'home'});
   h.run("state.industry_catalog=[{id:'logistics',name:'物流运输'}];renderEditor()");
   const cards=()=>h.node('#homeInspirationFeed').querySelectorAll('[data-inspiration]');
-  await reached(()=>cards().length===2);
+  assert.equal(cards().length,0);
+  assert.equal(h.posts('/inspiration').length,0);
+  await generateInspiration(h);
+  assert.equal(cards().length,2);
   await change(h,'#inspirationSeries','dual');
   await change(h,'#inspirationIndustry','logistics');
   assert.equal(cards().length,0);
   assert.equal(h.posts('/inspiration').length,1);
-  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  await generateInspiration(h);
   assert.deepEqual(h.posts('/inspiration')[1].data,{avoid:['意外账单','合同'],series_id:'dual',industry_id:'logistics'});
   assert.equal(cards().length,2);
   await change(h,'#inspirationIndustry','');
@@ -74,7 +103,7 @@ test('industry and series compose in memory, with one call only on regeneration'
   assert.equal(h.posts('/inspiration').length,2);
   h.run("state.homeInspiration.items.forEach(item=>item.industry='物流运输')");
   await change(h,'#inspirationIndustry','');
-  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  await generateInspiration(h);
   assert.deepEqual(h.posts('/inspiration')[2].data.previous_industries,['物流运输']);
   h.run('discardHomeInspiration()');
   assert.equal(h.run('state.inspirationIndustryId'),'');
@@ -86,7 +115,9 @@ test('series filtering is local until explicit regeneration; choosing an idea ca
   const storage=[],original=h.box.localStorage.setItem;
   h.box.localStorage.setItem=(key,value)=>{storage.push([key,value]);original(key,value);};
   h.run('renderEditor()');
-  await reached(()=>h.node('#homeInspirationFeed').querySelectorAll('[data-inspiration]').length===2);
+  assert.equal(h.posts('/inspiration').length,0);
+  await generateInspiration(h);
+  assert.equal(h.node('#homeInspirationFeed').querySelectorAll('[data-inspiration]').length,2);
   assert.equal(h.posts('/inspiration').length,1);
   assert.deepEqual(h.posts('/inspiration')[0].data,{avoid:[]});
   await change(h,'#inspirationSeries','dual');
@@ -95,7 +126,7 @@ test('series filtering is local until explicit regeneration; choosing an idea ca
   assert.match(feed.textContent,/新到的合同|合同/);
   assert.match(feed.textContent,/生成本系列/);
   assert.equal(h.posts('/inspiration').length,1);
-  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  await generateInspiration(h);
   assert.deepEqual(h.posts('/inspiration')[1].data,{avoid:['意外账单','合同'],series_id:'dual'});
   h.box.card=feed.querySelector('[data-inspiration="b"]');
   await h.run("handleSimpleAction('chat-fill',card)");

@@ -271,18 +271,25 @@ test('opening the current project from history still leaves home without discard
   assert.equal(h.posts('/projects').length,0);assert.equal(h.posts('/jobs').length,0);
 });
 
-test('inspiration generates on entry and explicit refresh only, never on poll, rerender or upload',async()=>{
+test('inspiration waits for an explicit request on boot, poll, rerender and upload',async()=>{
   const h=harness();let count=0;
   h.setTransport((path,options,normal)=>{
     if(path==='/inspiration')return {items:[{id:'batch-'+(++count),kind:'口播',title:'新的标题'+count,note:'说清一个角度',message:'帮我写第'+count+'条'}]};
     return normal(path,options);
   });
   await h.run('boot()');
-  await reached(()=>h.run('state.homeInspiration.items.length')===1);
-  assert.equal(h.posts('/inspiration').length,1);
+  assert.equal(h.posts('/inspiration').length,0);
+  assert.match(h.node('#pageContent').innerHTML,/data-action="inspiration-refresh"[^>]*>[\s\S]*生成灵感/);
+  assert.doesNotMatch(h.node('#pageContent').innerHTML,/小都正在生成新灵感/);
   h.run("state.homeDraft='原有草稿';state.homeReferences=['home-ref'];renderEditor();");
   await h.run("poll()");
   await h.run("uploadCreativeReferences([{type:'image/png',size:64}])");
+  assert.equal(h.posts('/inspiration').length,0);
+  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  assert.deepEqual(h.posts('/inspiration')[0].data,{avoid:[]});
+  assert.match(h.node('#homeInspirationFeed').innerHTML,/换一组/);
+  h.run('renderEditor()');
+  await h.run('poll()');
   assert.equal(h.posts('/inspiration').length,1);
   await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
   assert.equal(h.posts('/inspiration').length,2);
@@ -294,16 +301,22 @@ test('inspiration generates on entry and explicit refresh only, never on poll, r
   assert.equal(h.posts('/projects').length+h.posts('/jobs').length,0);
 });
 
-test('discarded inspiration cannot reappear after leaving home, including late responses',async()=>{
+test('repeated clicks share one request and returning home leaves it idle even after a late response',async()=>{
   const h=harness(),gate=deferred();let calls=0;
   h.setTransport((path,options,normal)=>path==='/inspiration'&&++calls===1?gate.promise:normal(path,options));
-  const late=h.run('loadHomeInspiration()');
-  await h.run('loadHomeInspiration({advance:true})');
+  h.run('renderEditor()');
+  const generate=()=>h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
+  const late=generate();
+  assert.match(h.node('#homeInspirationFeed').innerHTML,/小都正在生成新灵感/);
+  assert.match(h.node('#homeInspirationFeed').innerHTML,/data-action="inspiration-refresh"[^>]* disabled/);
+  await generate();
   assert.equal(calls,1);
   await h.run("selectProject('old-work')");
   assert.deepEqual(h.plain('state.homeInspiration'),h.plain('emptyHomeInspiration()'));
   await h.run('goHome()');
-  await reached(()=>h.run('state.homeInspiration.items.length')===1);
+  assert.equal(calls,1);
+  assert.doesNotMatch(h.run('homeInspirationFeedMarkup()'),/小都正在生成新灵感/);
+  await generate();
   assert.equal(calls,2);
   gate.resolve({items:[{id:'late',kind:'口播',title:'不能显示',message:'旧的想法'}]});
   await late;
@@ -319,12 +332,14 @@ test('no static fallback or silent retries when the model is missing or fails',a
   assert.match(h.run('homeInspirationFeedMarkup()'),/data-view="settings"/);
   assert.doesNotMatch(h.run('homeInspirationFeedMarkup()'),/inspiration-card/);
   h.setTransport(async()=>{throw new Error('生成失败 <script>');});
-  await h.run('state.capabilities.llm.configured=true;loadHomeInspiration()');
+  h.run('state.capabilities.llm.configured=true;renderEditor()');
+  assert.equal(h.posts('/inspiration').length,0);
+  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
   h.run('renderEditor();renderEditor()');
   assert.equal(h.posts('/inspiration').length,1);
   assert.match(h.run('homeInspirationFeedMarkup()'),/重新生成/);
   assert.doesNotMatch(h.run('homeInspirationFeedMarkup()'),/inspiration-card|<script>/);
-  await h.run('loadHomeInspiration({advance:true})');
+  await h.run("handleSimpleAction('inspiration-refresh',{dataset:{}})");
   assert.equal(h.posts('/inspiration').length,2);
 });
 

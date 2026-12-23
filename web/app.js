@@ -2994,7 +2994,7 @@ async function handleSimpleAction(action,button){
     if(field){field.value=message;refreshWritingHint();field.focus({preventScroll:true});$('#simpleChatForm')?.scrollIntoView?.({block:'center',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'auto':'smooth'});}
     return true;
   }
-  if(action==='inspiration-refresh'){await loadHomeInspiration({advance:true});return true;}
+  if(action==='inspiration-refresh'){await loadHomeInspiration();return true;}
   if(action==='inspiration-filter'){
     const kind=['all',...Object.values(practicalModes).map(m=>m.label),'口播','情景剧','短剧','小故事','服务介绍'].includes(id)?id:'all';state.creativeInspirationFilter=kind;
     $$('.inspiration-filter').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.id===kind)));
@@ -4269,7 +4269,7 @@ function homeInspirationFeedMarkup(){
   const industrySelector=state.industry_catalog.length?`<select class="series-filter" id="inspirationIndustry" aria-label="选择灵感行业"${feed.loading?' disabled':''}><option value="">跨行业</option>${state.industry_catalog.map(item=>`<option value="${esc(item.id)}"${item.id===industry?' selected':''}>${esc(item.name)}</option>`).join('')}</select>`:'';
   const label=feed.loading?'生成中…':changedIndustry?'生成灵感':switching&&chosen?'生成本系列':feed.error?'重新生成':feed.items.length?'换一组':'生成灵感';
   const action=ready
-    ?`<button type="button" class="btn small inspiration-refresh" data-action="inspiration-refresh" aria-disabled="${feed.loading}">${icon('refresh')} ${label}</button>`
+    ?`<button type="button" class="btn small inspiration-refresh" data-action="inspiration-refresh" aria-disabled="${feed.loading}"${feed.loading?' disabled':''}>${icon(feed.items.length||feed.error?'refresh':'spark')} ${label}</button>`
     :'<button type="button" class="btn small" data-view="settings">模型设置</button>';
   const heading=`<div class="section-row series-idea-heading"><h2 id="creativeGalleryTitle">${lesson?practicalModes[lesson].label+' · ':''}灵感参考</h2>${industrySelector}${seriesSelector}${action}</div>`;
   if(!ready)return heading+'<div class="idea-notice">连接创作模型后，小都就能为你生成灵感。</div>';
@@ -4278,7 +4278,7 @@ function homeInspirationFeedMarkup(){
   if(changedIndustry)return heading+'<div class="idea-notice" role="status">点击「生成灵感」按当前选择创作。</div>';
   const items=feed.items.filter(item=>!chosen||item.series_id===selected);
   if(!items.length&&lesson)return heading+'<div class="idea-notice">点击「生成灵感」，按当前行业写六个能实际解决的问题。</div>';
-  if(!items.length)return heading+(chosen?`<div class="idea-notice">${esc(chosen.premise)}　点击「生成本系列」查看新灵感。</div>`:'');
+  if(!items.length)return heading+(chosen?`<div class="idea-notice">${esc(chosen.premise)}　点击「生成本系列」查看新灵感。</div>`:'<div class="idea-notice">点击「生成灵感」后才会调用创作模型，按实际用量计费。</div>');
   const tones={'财税反转喜剧':'amber','办事指南':'mint','常见解惑':'violet','跟做教学':'cyan','口播':'cyan','情景剧':'violet','短剧':'rose','小故事':'mint','服务介绍':'amber'};
   const kinds=Object.keys(tones).filter(k=>items.some(item=>item.kind===k));
   return heading+`
@@ -4296,12 +4296,12 @@ function refreshHomeInspiration(){
   node.innerHTML=homeInspirationFeedMarkup();
   if(refocus)node.querySelector?.('[data-action="inspiration-refresh"]')?.focus({preventScroll:true});
 }
-async function loadHomeInspiration({advance=false}={}){
+// This paid operation is invoked only by the inspiration button.
+async function loadHomeInspiration(){
   if(state.view!=='home'||state.homeSending)return;
   if(!providerReady('llm')){discardHomeInspiration();refreshHomeInspiration();return;}
   const feed=state.homeInspiration;
-  // Only entering home or explicitly requesting a new set can make a paid call.
-  if(feed.loading||(!advance&&(feed.items.length||feed.error)))return;
+  if(feed.loading)return;
   const avoid=feed.items.map(item=>item.title);
   const previous_industries=[...new Set(feed.items.map(item=>item.industry).filter(Boolean))];
   const lesson=practicalChoice(),series_id=lesson?undefined:seriesFor(state.inspirationSeriesId)?.id;
@@ -4407,9 +4407,9 @@ function refreshWritingHint(){
 }
 function renderHomePage(){
   const previous=$('.creative-workspace');
-  if(previous?.dataset?.view==='home'&&$('#simpleChatForm')){refreshHomeFragments();void loadHomeInspiration();return;}
+  if(previous?.dataset?.view==='home'&&$('#simpleChatForm')){refreshHomeFragments();refreshHomeInspiration();return;}
   $('#pageContent').innerHTML=`<div class="creative-workspace is-welcome" data-view="home"><div class="mise"><img class="commission-art" src="/creative/night.jpg" width="1942" height="809" alt="" fetchpriority="high"><header class="creative-page-heading studio-intro"><div class="creative-home-heading" id="studioOverview">${studioOverview()}</div></header><div class="creative-layout"><aside class="chat-conversation" aria-label="开始一段新的创作"><form id="simpleChatForm" class="chat-composer"><div id="creativeAttachments" class="composer-attachments">${chatAttachmentsMarkup()}</div><label class="sr-only" for="simpleChatInput">这次想创作什么？</label><textarea id="simpleChatInput" rows="3" maxlength="2000" placeholder="老板想怎么办？手里有什么凭据？"${state.homeSending?' readonly':''}>${esc(state.homeDraft)}</textarea><div id="polishChoice">${homePolishMarkup()}</div><div class="chat-composer-bottom"><div class="chat-composer-tools"><button class="icon-btn" type="button" data-action="chat-upload" title="上传参考" aria-label="上传图片、视频或声音参考"${state.chatUploadBusy||state.homeSending?' disabled':''}>${icon('plus')}</button><span id="seriesHomeControl">${seriesHomeControl()}</span></div><span id="chatSubmitControls">${homeSubmitMarkup()}</span></div></form><p id="homeChatNotice" class="chat-composer-hint" role="status">${homeNoticeMarkup()}</p></aside></div></div><div id="lastTake">${resumeLastMarkup()}</div>${creativeInspirationMarkup()}</div>`;
-  refreshHomeFragments();void loadHomeInspiration();
+  refreshHomeFragments();
 }
 function refreshHomeFragments(){
   if(state.view!=='home')return;
