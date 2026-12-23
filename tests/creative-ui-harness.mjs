@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {CloudCaseIntent} from '../web/case-intent.js';
 
 // Execute the shipped UI. Time, transport and browser objects are controllable;
 // neither a live model nor production records are touched by these tests.
@@ -190,6 +191,7 @@ export function harness({jobs=[],reducedMotion=false}={}){
       settings:{llm:{model:'text-model',api_key_configured:true},tts:{api_key_configured:true},happywan:{api_key_configured:true}},
       capabilities:{llm:{configured:true,supported:true},tts:{configured:true,supported:true},happywan:{configured:true,supported:true}}}
   };
+  box.window.CloudCaseIntent=CloudCaseIntent;
   box.document.body.dataset.theme='dark';
   vm.createContext(box);vm.runInContext(source,box);
   const run=code=>vm.runInContext(code,box);

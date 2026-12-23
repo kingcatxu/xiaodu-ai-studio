@@ -33,6 +33,12 @@ export const CloudDrama=(()=>{
   // Outline and branch headings are directions. A season outline must not
   // be adopted as a multi-speaker draft when the user approves one episode.
   const heading=/^(?:第[一二三四五六七八九十百零〇\d]+集|EP\d+|分集大纲|集名|本集冲突|本集|前情|上集|下集|伏笔|线索|代价|选择|后果|看点|转折|结局|人物关系|共同起点|同一时刻|回到起点|回到选择前|回到抉择前|(?:分支|结局|选择|路线|走向)[AB一二12甲乙]|第[一二12](?:种结局|条路))$/iu;
+  // A brief can contain several colon-delimited facts. Keep these as
+  // boundaries between speeches, without locking the brief as a screenplay.
+  const briefHeading=/^(?:素材|案情|案例|参考资料|评论区|(?:案件|案例|案情|事件|故事|创作|素材|剧情|视频)?(?:背景|概述|简介|经过|梗概|摘要|要求)|(?:核查|调查|稽查|检查|查处|处罚|处理|判决|最终)?(?:结果|结论))$/u;
+  const clueHeading=/^(?:(?:第?[一二三四五六七八九十\d]+个?)?(?:异常信号|信号|异常|疑点|线索|证据|要点|风险点|问题)[一二三四五六七八九十\d]*|[\p{Script=Han}A-Za-z]{2,16}(?:异常|卡线|脱节|回流|相同|一致|快进快出))$/u;
+  const isHeading=label=>heading.test(label)||briefHeading.test(label)||clueHeading.test(label);
+  const nonSpeaker=label=>field.test(label)||isHeading(label);
   // A labelled speech can be preceded by its own action paragraph. Match
   // the following speaker, not the preceding one. A wrapped line of actual
   // dialogue must retain its words, even if it mentions someone by name.
@@ -44,7 +50,7 @@ export const CloudDrama=(()=>{
     for(let i=1;i<blocks.length;i++){
       const speech=blocks[i].trim().replace(/\*\*|__|\x60/g,'');
       const match=speech.match(/^([\p{Script=Han}·]{1,7}|[a-zA-Z][\w-]{0,79})(?:[（(][^）)\n]{1,40}[）)])?[ \t]*[：:][ \t]*(\S[^\r\n]*)$/u);
-      if(!match||field.test(match[1])||heading.test(match[1]))continue;
+      if(!match||nonSpeaker(match[1]))continue;
       const action=blocks[i-1].trim().replace(/\*\*|__|\x60/g,'');
       if(!action||action.length>300||/[\r\n]/u.test(action)||/^[^：:]{1,25}[：:]/u.test(action))continue;
       const start=action.startsWith(match[1])?match[1]:/^[他她]/u.test(action)?action[0]:'';
@@ -59,10 +65,15 @@ export const CloudDrama=(()=>{
       .replace(/\*([^*\n]+)\*/g,'$1')
       .replace(/^[ \t]*(?:[>#*+-]+|\d+[.、])[ \t]*/gm,'')
       .replace(/【([^：:\n】]{1,16})】(?=\s*[：:])/g,'$1')
-      .replace(/^([^\r\n：:]{1,14})[：:]/gm,(head,label)=>heading.test(label.replace(/\s/g,''))?'场景：':head);
+      .replace(/^([^\r\n：:]{1,32})[：:]/gm,(head,label)=>{
+        // Match the full heading before the token parser can mistake the
+        // last word of a spaced label (e.g. “开票 IP 相同”) for a character.
+        const tag=label.replace(/[\s\p{S}\uFE0F]/gu,'').replace(/^[一二三四五六七八九十\d]+[、.]/u,'');
+        return isHeading(tag)?'场景：':head;
+      });
     // Chat replies may contain newlines, markdown, or a whole scene on one line.
     const labels=[...raw.matchAll(/(?<![^\s。！？!?…；;】”」])([\p{Script=Han}·]{1,7}|[a-zA-Z][\w-]{0,79})[ \t]*(?:[（(][^）)\r\n]{1,50}[）)][ \t]*)?[：:]/gu)];
-    const names=new Set(labels.map(m=>m[1]).filter(label=>!field.test(label)&&!heading.test(label)));
+    const names=new Set(labels.map(m=>m[1]).filter(label=>!nonSpeaker(label)));
     const lines=[];
     for(const [i,m] of labels.entries()){
       if(!names.has(m[1]))continue;

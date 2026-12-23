@@ -18,6 +18,7 @@ import { CloudStoryCraft } from './story-craft.js';
 import { CloudPerformance } from './performance.js';
 import { CloudDrama } from './drama.js';
 import { CloudDramaWriting } from './drama-writing.js';
+import { CloudCaseDrama } from './case-drama.js';
 import { CloudProductionReview } from './production-review.js';
 import { CloudIndustryPlanning, buildTopicRequest, validateTopicBatch, TOPIC_SYSTEM_PROMPT } from './topic-planning.js';
 import { CloudWritersRoom } from './writers-room.js';
@@ -845,7 +846,8 @@ export const CloudJobs = (() => {
     const originalDrama=drama?options.original_drama_text||'':'';
     const proposal=Boolean(originalDrama&&project._drama_proposal);
     const original=!!(originalDrama||options.revision_note&&project.script?.body);
-    const duel=modern&&craft.narrative&&CloudClientDuel.applies({project,message:project._drama_request||options.user_message||options.revision_note||'',format,original:original&&!proposal,solo:soloDrama,manualIds:policy.mode==='manual'?policy.actor_ids:null});
+    const caseBrief=drama&&!soloDrama&&!originalDrama&&!savedResponses.choice&&CloudCaseDrama.source(project,options);
+    const duel=!caseBrief&&modern&&craft.narrative&&CloudClientDuel.applies({project,message:project._drama_request||options.user_message||options.revision_note||'',format,original:original&&!proposal,solo:soloDrama,manualIds:policy.mode==='manual'?policy.actor_ids:null});
     const fixedCut=!!budget?.timed_drama;
     const multipart=drama&&!savedResponses.choice&&!fixedCut;
     requestPayload.output_schema=scriptOutputSchema(policy,{modern,simple,host});
@@ -865,7 +867,7 @@ export const CloudJobs = (() => {
       }
     }
     if(modern&&craft.narrative&&format==='小故事'&&!project.script?.body)scriptSystemPrompt+=' '+CloudDramaWriting.businessFocus;
-    if(actedDrama){
+    if(actedDrama&&!caseBrief){
       scriptSystemPrompt+=' '+CloudDramaWriting.storyRule({original:original&&!proposal,solo:soloDrama,series:ctx.series_context?.series||project.settings?.series});
       const fields=requestPayload.output_schema.properties;
       fields.summary.description+=' 仅据正文写出同行老板会碰到的具体难题和眼前得失，有委托时点出客户请子都处理的事情。说出业务名，留住还没做的决定，不揭底、不夸公司，不写广告、评论或咨询引导。';
@@ -965,7 +967,7 @@ export const CloudJobs = (() => {
       requestPayload.task+=' 本集沿用霸总 × 小都的交锋。见 writing_guide.client_duel。用户明确指定的人物、原文和分支优先。';
       if(!original||proposal)requestPayload.casting_requirements+=' 选角默认让 xiaodu 与本行业的老板实际对话。老板的强势用表演表现，不改演员姓名或形象。';
     }
-    const marketDirection=modern&&craft.narrative?CloudCreative.marketDirection(project,options,{format,original:original&&!proposal,solo:soloDrama,topic:requestPayload.topic}):'';
+    const marketDirection=!caseBrief&&modern&&craft.narrative?CloudCreative.marketDirection(project,options,{format,original:original&&!proposal,solo:soloDrama,topic:requestPayload.topic}):'';
     requestPayload.task+=marketDirection;
     requestPayload.task+=' 最后另写 summary 作为抖音作品简介，按 schema 要求写给观众，不混入对白。';
     const choice=savedResponses.choice;
@@ -1090,9 +1092,13 @@ export const CloudJobs = (() => {
           profile:CloudReasoning.script(kind,project,options),
           onContent:simple&&onPreview?(_delta,full)=>{received=full;onPreview(kind,full);}:undefined,
         });
-      }catch(error){raw=restoreSource(error,kind,received);}
+      }catch(error){
+        if(kind!=='case_polish')raw=restoreSource(error,kind,received);
+        else raw={_skipped:true,_generation:{model:'',usage:null,request_id:null}};
+      }
       record(raw,kind);
       const response=scriptResponseSnapshot(raw);if(raw._restored)response._restored=raw._restored;
+      if(raw._skipped)response._skipped=true;
       if(onResponse)await onResponse(kind,response);return response;
     };
     const requirements=String(project._drama_request||options.user_message||options.revision_note||'');
@@ -1167,6 +1173,45 @@ export const CloudJobs = (() => {
       return response;
     };
     try{
+      if(caseBrief){
+        // Do not forward business_story's acquisition goals, client-pair
+        // schema, or a model-written handoff in place of the author's facts.
+        scriptSystemPrompt=systemPrompt+'\n'+CloudCaseDrama.prompt;
+        const assignment=CloudCaseDrama.request(caseBrief,policy.candidates,project,options,budget);
+        let previous,accepted;
+        for(const kind of ['initial','case_repair','case_polish']){
+          if(kind==='case_repair'&&accepted)continue;
+          if(kind==='case_polish'&&options.adaptive_polish===false)break;
+          if(submitted&&!savedResponses[kind]&&onRepair){
+            await onRepair({message:CloudCaseDrama.activity[kind],generation:generation()});
+            return null;
+          }
+          if(!savedResponses[kind])submitted=true;
+          const raw=await requestText(kind,kind==='initial'?assignment:{
+            ...assignment,task:kind,previous_attempt:previous,
+            revision:kind==='case_repair'?attempts.at(-1).validation.reason:
+              '逐镜试读。按原案复核人物身份、数字、证据和处理结果，保留每个有效事实与演员ID。删掉说教，压实开场反问和中间的抗辩，用具体物件接住追问和改口。同步重排每句动作、听者反应和景别。交完整稿。'
+          });
+          const current=attempts.at(-1);
+          if(raw._skipped&&accepted){current.status='skipped';accepted.case_drama.polish='skipped';break;}
+          try{
+            const draft=normalize(raw);
+            if(fixedCut)validateScriptBudget(draft,policy,format,budget);
+            accepted=CloudCaseDrama.review(caseBrief,raw,draft,fixedCut,accepted,spokenLines(draft));
+            if(kind==='case_polish')accepted.case_drama.polish='accepted';
+            current.validation={ok:true,parts:draft.drama_plan.parts.length,duration_seconds:draft.drama_plan.duration_seconds};
+          }catch(error){
+            if(error.status!==502)throw error;
+            current.validation={ok:false,reason:clean(error.message,300)};
+            current.status='rejected';
+            if(accepted){accepted.case_drama.polish='kept';break;}
+            if(kind!=='initial')throw error;
+          }
+          const {_generation,...draft}=raw;previous=draft;
+        }
+        const chosen=attempts.findLast(a=>a.validation?.ok);
+        return {...accepted,generation:generation(chosen)};
+      }
       let raw=choice?clone(choice.input):room?await CloudWritersRoom.run({
         base:{...requestPayload,market_direction:marketDirection,
           adaptive_polish:options.adaptive_polish===true&&!project.script?.body&&!originalDrama&&
@@ -2302,7 +2347,7 @@ export const CloudJobs = (() => {
     let job=await CloudDB.get(env,'jobs',id);if(!job)fail('任务不存在。',404);if(!unfinished(job))return publicJob(job);
     if(job._lease&&Number(job._lease_until)>Date.now())return publicJob(job);
     const abandoned=job._external_inflight;
-    if(abandoned?.kind==='script'&&((abandoned.attempt==='duo_polish'&&job._script_responses?.initial)||(job._script_responses?.writer_draft&&
+    if(abandoned?.kind==='script'&&((['duo_polish','case_polish'].includes(abandoned.attempt)&&job._script_responses?.initial)||(job._script_responses?.writer_draft&&
         Object.hasOwn(CloudWritersRoom.activity,abandoned.attempt)&&abandoned.attempt!=='writer_draft'))){
       // Lost contact with an optional stage. Retire this slot durably before
       // a user can resume. Never bill it twice, even after a process restart.
@@ -2442,7 +2487,7 @@ export const CloudJobs = (() => {
           onRequest:async attempt=>{
             await scriptPreview?.flush();
             job._external_inflight={kind:'script',attempt,at:now()};
-            const activity=attempt==='duo_polish'?'正在试读对白，核对凭据和最后一句':CloudWritersRoom.activity[attempt];
+            const activity=attempt==='duo_polish'?'正在试读对白，核对凭据和最后一句':CloudCaseDrama.activity[attempt]||CloudWritersRoom.activity[attempt];
             if(activity)job.message=step.message=activity;
             if(simpleCreator(draft,options))job.live_preview={...(activity?playPreview():{}),phase:'streaming',activity:activity||(attempt==='budget_repair'?'正在精简文案':attempt==='dialogue_repair'?'正在补齐角色对白':'正在整理创作思路')};
             if(!await checkpoint(env,job))fail('任务已停止，未再次生成文案。',409);
@@ -2752,7 +2797,10 @@ export const CloudJobs = (() => {
       if(payload.kind==='script'&&options.format)project.format=options.format;
       if(['短剧','情景剧','漫剧'].includes(requested))options.content_type='business_story';
       if(payload.kind==='script'&&CloudStoryCraft.flexibleDrama(project,options)&&!options.original_drama_text){
-        const adopted=CloudDramaWriting.adopt(source,options);
+        // A preliminary model reply is not an approved screenplay. When
+        // the user supplied a case outline, keep the outline as the source.
+        const adopted=CloudDramaWriting.adopt(CloudCaseDrama.source(project,options)?null:source,
+          {...options,user_message:parent?.user_message||options.user_message});
         if(adopted){
           options.original_drama_text=adopted;
           // A new proposal from this conversation is not an approved script.

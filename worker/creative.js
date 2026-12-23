@@ -10,6 +10,7 @@ import { CloudGuestCast } from './guest-cast.js';
 import { CloudDrama } from './drama.js';
 import { CloudIndustryPlanning } from './topic-planning.js';
 import { CloudDramaWriting } from './drama-writing.js';
+import { CloudCaseDrama } from './case-drama.js';
 import { CloudMarket } from './market.js';
 import { CloudEffects } from './effects.js';
 import { CloudReasoning } from './reasoning.js';
@@ -299,7 +300,9 @@ export const CloudCreative = (() => {
       const format=settings.content_type==='practical_guide'?'口播':CloudStoryCraft.requestedFormat(options);
       if(format)payload.requested_format=format;
       const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
-      const direction=marketDirection(project,options,{format:format||project.format,original,rewriting});
+      const caseDrama=settings.creator_mode==='simple'&&['短剧','情景剧','漫剧'].includes(format||project.format)&&
+        !settings.comedy_mode&&CloudCaseDrama.source(project,options);
+      const direction=caseDrama?'':marketDirection(project,options,{format:format||project.format,original,rewriting});
       payload.task+=direction;
       if(direction&&!original&&!rewriting&&!scenes.length&&!project.script?.body&&!payload.read_only&&
         CloudMarket.validMode(settings.director_mode)){
@@ -309,7 +312,9 @@ export const CloudCreative = (() => {
           payload.task+=' 本次首次进入热门选题，除非明确要求直接写稿，先选题。intent=topics，operations=[]，next_action.type=topics。只承接一句，候选交给下一步，不提前写对白、不启动视频。';
         }
       }
-      if(['短剧','情景剧','漫剧'].includes(format||project.format)){
+      if(caseDrama){
+        payload.task+=' '+CloudCaseDrama.guide+' 只讨论时保留讨论意图。明确创作或打磨整稿时用一句话承接，intent=script，operations=[]，next_action.type=script。由下一步从用户素材写对白和分镜。不要把案情小标题当说话人。';
+      }else if(['短剧','情景剧','漫剧'].includes(format||project.format)){
         if(!original&&!rewriting&&!payload.read_only&&CloudCrisisDrama.classify(question))payload.task+='\n'+CloudCrisisDrama.guide(question);
         if(context.series_context?.series){
           payload.task+=' '+CloudSeries.instructions;

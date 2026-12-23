@@ -2039,16 +2039,36 @@ function storyTiming(p=state.project){
   if(flexibleDrama(p)&&!dramaPlan(p)&&!p?.script?.body)return '按剧情分段';
   return '约 '+dramaDuration(p)+' 秒';
 }
+function caseRole(id){
+  const roles=state.project?.script?.case_drama?.roles;
+  return roles&&Object.hasOwn(roles,id)&&typeof roles[id]==='string'?roles[id]:'';
+}
+function caseDirection(text){
+  if(typeof text!=='string')return '';
+  return text.replace(/\b[a-zA-Z][a-zA-Z0-9_-]*\b/g,id=>caseRole(id)||id);
+}
+function sceneCastName(a){
+  const role=caseRole(a?.id),name=actorDisplayName(a);
+  return role&&name&&role!==name?role+'（'+name+' 饰）':role||name;
+}
 function dramaSummaryMarkup(plan=dramaPlan()){
   if(!plan)return '';
   const count=plan.parts.at(-1).last_line,ready=currentTimelineReady();
+  const description=ready?'各段已排入同一条时间轴，可合成一条视频。':'视频按镜头生成并计费，完成后自动合成一条视频。'+backgroundNotice();
+  const caseDrama=state.project?.script?.case_drama;
+  if(caseDrama){
+    const status={accepted:'已采用精修稿',kept:'精修后保留首稿',skipped:'本次未完成精修，已保留首稿',off:'未开启自动精修'}[caseDrama.polish]||'';
+    const shots=state.project.scenes?.length;
+    return '<div class="drama-summary"><details><summary><strong>普法短剧 · 约 '+dramaDuration()+' 秒 · '+plan.parts.length+' 段</strong> · 制作说明</summary>'+
+      '<span>对白为情景演绎。'+description+'</span></details><span>'+esc(status)+'</span>'+
+      (shots?'<button type="button" class="text-btn" data-action="chat-result" data-id="scenes">查看 '+shots+' 个分镜 '+icon('forward')+'</button>':'')+'</div>';
+  }
   if(state.project?.settings?.comedy_mode==='duo'){
     const groups=plan.parts.map(pt=>pt.first_line===pt.last_line?'第 '+pt.first_line+' 句':'第 '+pt.first_line+'–'+pt.last_line+' 句');
     const actual=new Set(state.project.scenes.filter(s=>s.generated_video).map(s=>s.video_asset_id||s.asset_id)).size;
     return '<div class="drama-summary"><details><summary><strong>双人喜剧 · 约 '+dramaDuration()+' 秒 · '+Number(count)+' 句对白 · '+(ready?actual+' 条原片':'预计连拍 '+groups.length+' 段')+'</strong></summary><span>'+
       (state.project.script?.duo?.polish==='kept'?'试读未通过，已保留首稿。':'')+(ready?'各句共用所在段的原声画面，剪辑可逐句调整。':groups.join(' / ')+'。按实测配音和转场分段，每段单独计费。局部重拍只提交选中的对白。')+'</span></details></div>';
   }
-  const description=ready?'各段已排入同一条时间轴，可合成一条视频。':'视频按镜头生成并计费，完成后自动合成一条视频。'+backgroundNotice();
   const unchanged=state.project.script?.dialogue_unchanged?'<span class="drama-restored">对白沿用了初稿，这一轮只安排了表演和分镜。</span>':'';
   const restored=state.project.script?.original_dialogue_restored?'<span class="drama-restored">打磨稿遗漏了情节，已保留原版对白。分镜由系统自动编排，请先确认画面。</span>':unchanged;
   return '<div class="drama-summary"><details><summary><strong>全片约 '+dramaDuration()+' 秒 · '+plan.parts.length+' 段 · '+Number(count)+' 个镜头</strong> · 制作说明</summary><span>'+description+'</span></details>'+restored+'</div>';
@@ -2079,16 +2099,16 @@ function dramaStageMarkup(plan,row,index,reviewed=false){
     heading='<h4 class="drama-part">第 '+(part+1)+' 段<span>'+(state.project?.settings?.comedy_mode==='duo'?'对白 ':'镜头 ')+Number(section.first_line)+'–'+Number(section.last_line)+' · 约 '+Math.ceil(section.duration_seconds)+' 秒</span></h4>';
   }
   // Stage directions are separate from the lines read aloud by each voice.
-  const p=state.project,directions=reviewed&&p.script.scene_directions;
+  const p=state.project,directions=(reviewed||p.script?.case_drama)&&p.script.scene_directions;
   const direction=row?.direction||directions?.[index];
   if(!direction||['default','brief'].includes(direction.source))return heading;
   const previous=p.scenes?.[index-1]?.direction||directions?.[index-1];
   const action=direction.action&&direction.action!==previous?.action?direction.action:'';
   const location=direction.setting&&(index===0||direction.scene_cut)?direction.setting:'';
-  const reaction=(reviewed||p?.settings?.comedy_mode==='duo')&&direction.interaction!==previous?.interaction&&
+  const reaction=(reviewed||p.script?.case_drama||p?.settings?.comedy_mode==='duo')&&direction.interaction!==previous?.interaction&&
     !/^(?:当前说话人执行本句动作|用可见的微动作承接剧情|以克制的即时反应承接上一句)/.test(direction.interaction)?direction.interaction:'';
   const note=[...new Set([location,action,reaction].filter(s=>typeof s==='string'&&s.trim()))].join(' · ');
-  return heading+(note?'<div class="drama-action">'+esc(reviewed?publicDirection(note):note)+'</div>':'');
+  return heading+(note?'<div class="drama-action">'+esc(p.script?.case_drama?caseDirection(note):reviewed?publicDirection(note):note)+'</div>':'');
 }
 function publicDirection(value){
   if(typeof value!=='string')return '';
@@ -2180,6 +2200,7 @@ function authoredReading(p,spoken=simpleScriptLines(p)){
 }
 function screenplayReading(p){
   const script=p.script,review=writersRoom(p),names=scriptSpeakerNames();
+  const roles=new Map(Object.entries(script.case_drama?.roles||{}).map(([id,role])=>[names.get(id),role]));
   const list=value=>Array.isArray(value)?value:[];
   const {lines,offset,count,merged}=authoredReading(p);
   const directions=new Map(list(script.scene_directions).map(d=>[d?.line,d]));
@@ -2200,11 +2221,12 @@ function screenplayReading(p){
       acts.push(Object.hasOwn(turns,turn)?turns[turn]:'转场');
     }
     if(turn)previousTurn=turn;
-    const speaker=line.speaker||names.get(d?.actor_id)||'';
+    const actorName=line.speaker||names.get(d?.actor_id)||'';
+    const speaker=roles.get(actorName)||actorName;
     if(speaker&&!speakers.includes(speaker))speakers.push(speaker);
     const action=aligned?[d.scene_cut||!previous||d.setting!==previous.setting?d.setting:'',
-      d.action!==previous?.action?d.action:'',review&&d.interaction!==previous?.interaction?d.interaction:'']
-      .map(publicDirection).filter(value=>value&&!/^(?:当前说话人执行本句动作|用可见的微动作承接剧情|以克制的即时反应承接上一句)/.test(value)):[];
+      d.action!==previous?.action?d.action:'',(review||script.case_drama)&&d.interaction!==previous?.interaction?d.interaction:'']
+      .map(script.case_drama?caseDirection:publicDirection).filter(value=>value&&!/^(?:当前说话人执行本句动作|用可见的微动作承接剧情|以克制的即时反应承接上一句)/.test(value)):[];
     if(merged&&aligned)for(let shot=number;shot<=line.lastShot;shot++){
       const next=directions.get(shot+1);
       if(!next||['default','brief'].includes(next.source))continue;
@@ -2238,7 +2260,7 @@ function screenplayReading(p){
   const title=String(script.title||p.name||'剧本').replace(/[\r\n]+/g,' ');
   const cast=list(review?.actor_ids).map(id=>names.get(id)).filter(name=>speakers.includes(name));
   const rounds=[1,2].includes(review?.rounds)?review.rounds:0;
-  const usage=review?screenplayUsage(list(script.generation?.attempts)):'';
+  const usage=review||script.case_drama?screenplayUsage(list(script.generation?.attempts)):'';
   const exchanges=screenplayExchanges(rows,offset,count,list(review?.table_read));
   const decision=screenplayDecision(review,lines,rows,offset,count,merged);
   const marks=rehearsalMarks(review,rows,offset,count,merged);
@@ -2326,6 +2348,7 @@ function screenplayExchangeMarkup(pairs){
 }
 function screenplayUsage(attempts){
   const labels={writer_draft:'初稿',writer_first:'角色试戏',writer_second:'对手试戏',writer_retake_first:'角色复演',writer_retake_second:'对手复演',writer_edit:'审稿',writer_polish1:'精修首轮',writer_vote1:'首次对读',writer_polish2:'精修复查',writer_vote2:'再次对读',writer_stage:'分镜',dialogue_repair:'对白修订',budget_repair:'字数修订'};
+  if(state.project?.script?.case_drama)Object.assign(labels,{initial:'案件初稿',case_repair:'补齐案情与分镜',case_polish:'逐镜精修'});
   const rows=[];
   let total=0,reported=0;
   for(const item of attempts){
@@ -2371,7 +2394,7 @@ function rehearsalMarkup(book,cursor){
   const r=book.rows[cursor-1],last=book.rows.length,mark=book.marks.find(m=>m.number===cursor);
   const go=(n,label,attr='')=>'<button type="button" data-action="screenplay-view" data-id="rehearse" data-cursor="'+n+'" '+attr+(n<1||n>last?' disabled':'')+'>'+label+'</button>';
   const portraits=book.speakers.map(name=>{
-    const matches=state.actors.filter(a=>a.name===name);
+    const matches=state.actors.filter(a=>(caseRole(a.id)||a.name)===name);
     const src=matches.length===1?creativeActorPortrait(matches[0]):'';
     return '<div class="rehearse-face'+(r.speaker===name?' speaking':'')+'">'+
       (src?'<img src="'+esc(src)+'" alt="">':'<span>'+esc(Array.from(name)[0])+'</span>')+
@@ -2523,6 +2546,10 @@ function originalDramaForScript(job=latestSimpleTask(['script'])){
 }
 function originalDramaButton(job){
   if(!originalDramaReply(job))return '';
+  if(job.kind==='creative'&&caseWritingRequest(job.options?.user_message)){
+    const failed=latestSimpleTask(['script']);
+    if((failed?.options?.original_drama_job_id||failed?.options?.source_creative_job_id)===job.id&&failedCaseBrief(failed))return '';
+  }
   const busy=dramaRewriteBusy()||state.creativeFollowupBusy||state.creativeFollowups.has(job.id);
   return '<button type="button" class="btn small original-drama" data-action="original-drama" data-id="'+esc(job.id)+'" data-project-id="'+esc(state.project.id)+'" data-revision="'+Number(state.project.revision)+'" title="沿用本条回复的完整剧情和人物，只打磨剧本和分镜"'+(busy?' disabled':'')+'>用原稿打磨短剧</button>';
 }
@@ -2552,6 +2579,46 @@ function dramaRewriteButton(job=null){
   const label=job?.drama_requires_rewrite?'重新写双人短剧':'改成双人短剧';
   return `<button type="button" class="btn small" data-action="drama-rewrite" data-project-id="${esc(state.project.id)}" data-revision="${Number(state.project.revision)}" data-id="${esc(job?.id||'')}" data-retry-count="${Number(job?.retry_count||0)}" title="保留原来的主题、情节和人物，只写双人剧本和分镜"${dramaRewriteBusy()?' disabled':''}>${label}</button>`;
 }
+function failedCaseBrief(job){
+  const p=state.project;
+  if(job?.kind!=='script'||job.status!=='failed'||!p||job.project_id!==p.id||job.recovery_project_id||
+    job.recovery_job_id||job.diagnostics?.uncertain_external_request||
+    job.result?.stale||jobRevisionConflict(job)||job.project_revision!=null&&Number(job.project_revision)!==Number(p.revision)||
+    p.settings?.series||p.settings?.comedy_mode||latestSimpleTask(['script'])?.id!==job.id)return '';
+  // A follow-up may contain the assistant's discarded dialogue. Only the
+  // linked user's request (or the user turn preserved on a fork) is a brief.
+  const link=job.options?.original_drama_job_id||job.options?.source_creative_job_id;
+  const source=link?currentJobs().find(j=>j.id===link&&j.kind==='creative'&&j.status==='completed'&&!j.result?.stale):job;
+  const options=source?.options;
+  if(!options||options.target||options.quotes?.length||options.reference_asset_ids?.length)return '';
+  if(caseWritingRequest(options.user_message))return options.user_message;
+  const turns=options.conversation_context;
+  if(!link&&options.original_drama_text&&turns?.length===1&&turns[0].role==='user'&&caseWritingRequest(turns[0].content))return turns[0].content;
+  return '';
+}
+// A saved response alone can also be a rejected draft. These two checkpoints
+// prove the script has passed and the same task can finish without rewriting.
+function caseResumeStage(job){
+  if(job?.kind!=='script'||job.status!=='failed'||job.drama_requires_rewrite||job.script_recovery)return '';
+  if(job.phase==='storyboard'||job.steps?.[job.step_index]?.kind==='storyboard'||
+    job.steps?.some(step=>step.kind==='script'&&step.status==='completed'))return 'storyboard';
+  return job.diagnostics?.skipped_writer_stage==='case_polish'?'case_polish':'';
+}
+function casePreviewMarkup(job,body,title){
+  if(!body)return '';
+  return '<details class="chat-recovery"><summary>'+(caseResumeStage(job)?'查看中断时的预览':'查看未采用的草稿')+'</summary>'+chatBodyMarkup(body,title)+'</details>';
+}
+function caseRecoveryMarkup(job){
+  if(!failedCaseBrief(job))return '';
+  const busy=dramaRewriteBusy()||state.creativeFollowupBusy;
+  const resume=caseResumeStage(job);
+  const message=resume==='case_polish'?'精修中断，已保留通过检查的初稿。继续将跳过本次精修，不会重复请求文字模型。':
+    resume==='storyboard'?'剧本已写好，分镜尚未保存。继续使用已有剧本，不会重复请求文字模型。':
+    '这次未完成。可按你最初提供的案情重写，保留调查经过和处理结果。最多调用 3 次文字模型，按实际用量计费。';
+  return '<div class="chat-recovery script-recovery"><p>'+message+'</p>'+
+    '<button type="button" class="btn small primary" data-action="'+(resume?'simple-retry':'case-rewrite')+'" data-id="'+esc(job.id)+'" data-project-id="'+esc(job.project_id)+'" data-revision="'+Number(state.project.revision)+'" data-retry-count="'+Number(job.retry_count||0)+'"'+(busy?' disabled':'')+'>'+(resume?'继续整理分镜':'按原案重写、精修并分镜')+'</button>'+
+    (job.error?'<details><summary>查看原因</summary><p>'+esc(job.error)+'</p></details>':'')+'</div>';
+}
 // Reuse an existing request only when the user would be submitting exactly
 // these unfinished shots on the same revision. A retake has its own scope.
 function pausedVoiceVideo(){
@@ -2573,6 +2640,8 @@ function jobRecoveryMarkup(job){
     return `<div class="chat-recovery"><p>${esc(message)}</p><button class="btn small primary" data-action="voice-recovery" data-padding="${padding}" data-id="${esc(job.id)}" data-retry-count="${Number(job.retry_count||0)}" data-fork="${conflict}"${busy?' disabled':''}>${label}</button></div>`;
   }
   if(!padding&&(!job||job.status!=='failed'||!['script','pipeline'].includes(job.kind)))return '';
+  const caseRecovery=caseRecoveryMarkup(job);
+  if(caseRecovery)return caseRecovery;
   if(job.recovery_project_id)return `<div class="chat-recovery"><button class="btn small" data-action="open-project" data-id="${esc(job.recovery_project_id)}">打开已另存的作品</button></div>`;
   const original=originalDramaForScript(job);
   if(original&&(job.drama_requires_rewrite||job.script_recovery)){
@@ -2797,6 +2866,22 @@ async function handleSimpleAction(action,button){
     return true;
   }
   if(action==='market-use'){await fillMarketIdea(button);return true;}
+  if(action==='case-rewrite'){
+    if(dramaRewriteBusy()||state.creativeFollowupBusy)return true;
+    const p=state.project,failed=currentJobs().find(j=>j.id===id),message=failedCaseBrief(failed);
+    if(!message||caseResumeStage(failed)||p.id!==button.dataset.projectId||Number(p.revision)!==Number(button.dataset.revision)||
+      Number(failed.retry_count||0)!==Number(button.dataset.retryCount))throw new Error('案情或作品已更新，请重新选择。');
+    if(state.dirty||state.saving||state.conflict)throw new Error('请先保存当前修改，再按案情重写。');
+    if(!providerReady('llm'))throw new Error('请先在设置连接文案模型。');
+    state.simpleBusy=true;
+    try{
+      await ensureSimpleProject({copy:dramaNeedsCopy(p)});
+      state.chatResultView='script';
+      const job=await submitJob('script',caseScriptOptions(message,true));
+      if(job)trackScriptFollowup(job);
+    }finally{state.simpleBusy=false;refreshChatFragments();}
+    return true;
+  }
   if(action==='original-drama'){
     if(dramaRewriteBusy()||state.creativeFollowupBusy||state.creativeFollowups.has(id))return true;
     const p=state.project,source=currentJobs().find(j=>j.id===id),text=originalDramaReply(source);
@@ -2992,7 +3077,7 @@ function writerActivity(job){
   // Only the public stage name can stand in for a missing SSE preview.
   const stage=job.live_preview?.activity||job.steps?.[job.step_index]?.message;
   if(typeof stage!=='string')return '';
-  return /^正在(?:写人物和故事|试读第一位当事人的台词|换位试读对手戏|调整动机并复演关键一句|复演对方听后的回应|核对前因和人物改口的理由|从观众视角找出最弱的一处对白|匿名对读两版台词|根据上轮发现再改一处|复核最后一次修改|按定稿安排表演和分镜)$/.test(stage)?stage:'';
+  return /^正在(?:写人物和故事|试读第一位当事人的台词|换位试读对手戏|调整动机并复演关键一句|复演对方听后的回应|核对前因和人物改口的理由|从观众视角找出最弱的一处对白|匿名对读两版台词|根据上轮发现再改一处|复核最后一次修改|按定稿安排表演和分镜|核对案情和逐镜打磨对白|补齐案件线索和分镜)$/.test(stage)?stage:'';
 }
 function chatPreview(job){
   const value=job?.live_preview,activity=writerActivity(job);
@@ -3094,11 +3179,17 @@ function chatTopicChoices(topics){return `<div class="chat-topic-choices">${(top
 function chatAssistantMarkup(job){
   const preview=chatPreview(job),busy=['queued','running'].includes(job.status),failed=job.status==='failed',saved=job.status==='completed'&&!job.result?.stale,progress=clamp(job.progress||0,0,100),entry=syncChatPresentation(job),pending=chatPresentationPending(job),source=chatPresentationSource(job);
   const recovery=jobRecoveryMarkup(job);
+  if(recovery&&failedCaseBrief(job))return casePreviewMarkup(job,source.body,source.title)+'<div data-chat-tail="'+esc(job.id)+'">'+recovery+'</div>';
   if(recovery)return `${source.body?chatBodyMarkup(source.body,source.title):''}<div data-chat-tail="${esc(job.id)}">${recovery}</div>`;
   let text='',tail='';
   if(['script','creative','discussion','topics'].includes(job.kind)){
     const stream=entry&&(!entry.done||job.kind!=='script');
-    text=chatProcessMarkup(job,entry,preview)+(stream?chatStreamBodyMarkup(job,entry):source.body?chatBodyMarkup(source.body,job.kind==='script'?source.title:'',job.kind==='script'):'');
+    let answer=stream?chatStreamBodyMarkup(job,entry):source.body?chatBodyMarkup(source.body,job.kind==='script'?source.title:'',job.kind==='script'):'';
+    // Preserve actor-labelled dialogue in the chat so a quote can still be
+    // verified against the exact source. The screenplay uses dramatic roles.
+    if(!stream&&answer&&saved&&job.kind==='script'&&job.result?.project_patch?.script?.case_drama)
+      answer='<details class="chat-recovery"><summary>查看演员对白</summary>'+answer+'</details>';
+    text=chatProcessMarkup(job,entry,preview)+answer;
     if(job.kind==='script'){
       if(busy&&job.server_managed!==true&&state.advanceErrors.has(job.id)){
         tail+='<div class="chat-recovery"><p>当前步骤的连接中断了。可以继续这次写稿。</p><button class="btn small" type="button" data-action="resume-job" data-id="'+esc(job.id)+'">继续写稿</button></div>';
@@ -3215,7 +3306,7 @@ function sceneForScriptLine(line,index,lines){
   if(spoken.length===lines.length&&spoken.every((scene,i)=>String(scene.text||'').trim()===String(lines[i].text||'').trim()&&(!lines[i].speaker||actor(scene.actor_id)?.name===lines[i].speaker||scene.actor_id===lines[i].speaker)))return spoken[index];
   return null;
 }
-function creativeSceneMarkup(){const p=state.project,scenes=p.scenes||[],target=state.chatTargets[p.id],busy=activeProduction();if(!scenes.length)return `<div class="chat-result-empty">${icon('video')}<h3>画面会和文案一起准备</h3><p>有了内容之后，我会安排人物、动作和镜头。</p></div>`;return `<div class="creative-scene-heading"><p>想改哪一个镜头，选中后直接说。</p><span>${scenes.length} 个镜头</span></div><div class="creative-scene-grid">${scenes.map((s,i)=>{const media=sceneMedia(s),cast=(s.visible_actor_ids||s.direction?.visible_actor_ids||[s.actor_id]).map(id=>actor(id)).filter(Boolean),video=media?.kind==='video'||media?.mime?.startsWith('video/'),url=safeUrl(media?.url),title=String(actorDisplayName(state.actors.find(a=>a.id===s.actor_id))||s.title||`镜头 ${i+1}`).slice(0,42);return `<article class="creative-scene-card${target?.type==='scene'&&target.id===s.id?' selected':''}" data-creative-scene="${esc(s.id)}"><div class="creative-scene-preview">${url&&video?`<video controls playsinline preload="metadata" data-player-key="scene_${esc(s.id)}" src="${esc(url)}" aria-label="第 ${i+1} 个镜头预览"></video>`:url?`<img src="${esc(url)}" alt="第 ${i+1} 个镜头参考">`:`<div class="scene-cast-preview">${cast.slice(0,3).map(a=>`<img src="${esc(creativeActorPortrait(a))}" alt="${esc(a.name)}参考">`).join('')}</div>`}<span class="scene-card-number">${String(i+1).padStart(2,'0')}</span><span class="scene-card-time">${Number(s.duration||0).toFixed(1)}s</span>${!video?'<span class="scene-card-reference">人物参考 · 尚未生成画面</span>':''}</div><div class="creative-scene-copy"><div class="row spread wrap"><h3>${esc(title)}</h3>${cast.length>1?`<span class="scene-cast-names">同框 · ${cast.filter(a=>a.id!==s.actor_id).map(a=>esc(actorDisplayName(a))).join(' · ')}</span>`:''}${s.media_stale?'<span class="pill">待更新</span>':''}</div><p>${esc(s.text||s.direction?.action||'无台词镜头')}</p>${scenePerformanceMarkup(s)}${actingSceneButton(s)}<button class="btn small" data-action="creative-target" data-type="scene" data-id="${esc(s.id)}"${busy?' disabled':''}>${icon('edit')} 修改这个镜头</button></div></article>`;}).join('')}</div>`;}
+function creativeSceneMarkup(){const p=state.project,scenes=p.scenes||[],target=state.chatTargets[p.id],busy=activeProduction();if(!scenes.length)return `<div class="chat-result-empty">${icon('video')}<h3>画面会和文案一起准备</h3><p>有了内容之后，我会安排人物、动作和镜头。</p></div>`;return `<div class="creative-scene-heading"><p>想改哪一个镜头，选中后直接说。</p><span>${scenes.length} 个镜头</span></div><div class="creative-scene-grid">${scenes.map((s,i)=>{const media=sceneMedia(s),cast=(s.visible_actor_ids||s.direction?.visible_actor_ids||[s.actor_id]).map(id=>actor(id)).filter(Boolean),video=media?.kind==='video'||media?.mime?.startsWith('video/'),url=safeUrl(media?.url),title=String(sceneCastName(state.actors.find(a=>a.id===s.actor_id))||s.title||`镜头 ${i+1}`).slice(0,42);return `<article class="creative-scene-card${target?.type==='scene'&&target.id===s.id?' selected':''}" data-creative-scene="${esc(s.id)}"><div class="creative-scene-preview">${url&&video?`<video controls playsinline preload="metadata" data-player-key="scene_${esc(s.id)}" src="${esc(url)}" aria-label="第 ${i+1} 个镜头预览"></video>`:url?`<img src="${esc(url)}" alt="第 ${i+1} 个镜头参考">`:`<div class="scene-cast-preview">${cast.slice(0,3).map(a=>`<img src="${esc(creativeActorPortrait(a))}" alt="${esc(a.name)}参考">`).join('')}</div>`}<span class="scene-card-number">${String(i+1).padStart(2,'0')}</span><span class="scene-card-time">${Number(s.duration||0).toFixed(1)}s</span>${!video?'<span class="scene-card-reference">人物参考 · 尚未生成画面</span>':''}</div><div class="creative-scene-copy"><div class="row spread wrap"><h3>${esc(title)}</h3>${cast.length>1?`<span class="scene-cast-names">同框 · ${cast.filter(a=>a.id!==s.actor_id).map(a=>esc(caseRole(a.id)||actorDisplayName(a))).join(' · ')}</span>`:''}${s.media_stale?'<span class="pill">待更新</span>':''}</div><p>${esc(s.text||s.direction?.action||'无台词镜头')}</p>${scenePerformanceMarkup(s)}${actingSceneButton(s)}<button class="btn small" data-action="creative-target" data-type="scene" data-id="${esc(s.id)}"${busy?' disabled':''}>${icon('edit')} 修改这个镜头</button></div></article>`;}).join('')}</div>`;}
 function businessRevisionMarkup(plan){
   if(!plan||state.dirty)return '';
   const findings=state.project?.workflow?.quality?.findings||[];
@@ -3336,7 +3427,8 @@ function creativeScriptMarkup(body,title,plan=null,current=Boolean(plan)){
     const shot=line.firstShot===undefined?index:line.firstShot+offset;
     const row=line.firstShot===line.lastShot?sceneForScriptLine(line,shot,spoken):null;
     const note=merged&&line.firstShot===undefined?'':dramaStageMarkup(plan,row,line.firstShot??index,reviewed);
-    return `${note}<div class="creative-copy-paragraph"${entry?` tabindex="-1" data-turn="${index+1}" data-speaker="${['小都','xiaodu'].includes(line.speaker)?'consultant':'client'}"`:''}><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(line.speaker==='店主'&&row?.actor_id==='owner'&&/厂里|厂子|工厂|印刷厂|咱厂/.test(body)?'老板':line.speaker)}：</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;
+    const speaker=current&&caseRole(row?.actor_id)||(line.speaker==='店主'&&row?.actor_id==='owner'&&/厂里|厂子|工厂|印刷厂|咱厂/.test(body)?'老板':line.speaker);
+    return `${note}<div class="creative-copy-paragraph"${entry?` tabindex="-1" data-turn="${index+1}" data-speaker="${['小都','xiaodu'].includes(line.speaker)?'consultant':'client'}"`:''}><p>${multi&&line.speaker?`<span class="simple-speaker">${esc(speaker)}：</span>`:''}${esc(line.text)}</p><button class="paragraph-edit" data-action="creative-target" data-type="${row?'scene':'script'}"${row?` data-id="${esc(row.id)}"`:' disabled title="这段没有唯一对应的镜头，请在画面中选择要修改的镜头。"'} aria-label="修改第 ${index+1} 段">${icon('edit')}<span>修改这段</span></button></div>`;
   }).join('')}</div>`;
 }
 function creativeVersionsMarkup(){const versions=(state.versions||[]).filter(v=>v.project_id===state.project?.id).slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,6);return `<div class="creative-version-list">${versions.length?versions.map(v=>`<div><span><strong>${esc(v.label||'已保存版本')}</strong><small>${fmtDate(v.created_at)}</small></span><button class="btn small" data-action="creative-restore" data-id="${esc(v.id)}" data-label="${esc(v.label||'这个版本')}">恢复这一版</button></div>`).join(''):'<p class="hint">每次修改后，会保留之前的版本。</p>'}</div>`;}
@@ -3344,6 +3436,7 @@ function creativeVersionsMarkup(){const versions=(state.versions||[]).filter(v=>
 // Never estimate model charges from story beats or label a generated clip as reviewed.
 function directorMode(p){
   const type=p?.settings?.content_type;
+  if(p?.script?.case_drama)return '普法短剧';
   if(type==='brand_intro')return '服务介绍';
   if(p?.settings?.comedy_mode==='duo')return '财税反转喜剧';
   if(type==='practical_guide')return practicalModes[p.settings.practical_mode]?.label||'办事指南';
@@ -3353,10 +3446,12 @@ function directorMode(p){
 }
 function scenePerformanceMarkup(s){
   const d=s.direction||{};
-  const notes=[['动作',d.action],['站位',d.blocking],['回应',d.interaction],['动机',d.motivation]]
+  const isCase=Boolean(state.project?.script?.case_drama);
+  const framing=isCase?[['地点',d.setting],['机位',d.camera||d.shot_size]]:[];
+  const notes=[...framing,['动作',d.action],['站位',d.blocking],['回应',d.interaction],['动机',d.motivation]]
     .filter(([,v])=>typeof v==='string'&&v.trim()&&v!==s.text);
   if(!notes.length)return '';
-  return '<details class="scene-performance"><summary>表演与调度</summary>'+notes.map(([title,v])=>'<p><b>'+title+'</b> '+esc(v)+'</p>').join('')+'</details>';
+  return '<details class="scene-performance"'+(isCase?' open':'')+'><summary>'+(isCase?'镜头与表演':'表演与调度')+'</summary>'+notes.map(([title,v])=>'<p><b>'+title+'</b> '+esc(isCase?caseDirection(v):v)+'</p>').join('')+'</details>';
 }
 function deskSnapshot(p){
   const shots=p.scenes||[],quality=state.dirty?{}:p.workflow?.quality||{},direction=quality.direction||{};
@@ -3376,6 +3471,7 @@ function deskCard(plan){
 }
 function clientStoryMarkup(p){
   if(!p?.script?.body||p.settings?.content_type!=='business_story'||!['短剧','漫剧','情景剧'].includes(p.format))return '';
+  if(p.script.case_drama)return dramaSummaryMarkup(dramaPlan(p));
   if(writersRoom(p))return writersReviewMarkup(p);
   const story=p.script.story_design||{};
   const items=[['老板的委托',story.audience_situation],['他担心失去什么',story.stake],['原来怎么想',story.setup],['哪件事改变了判断',story.turn],['谁做了决定，办到了哪一步',story.payoff]].filter(([,s])=>typeof s==='string'&&s.trim());
@@ -3447,8 +3543,14 @@ function chatResultMarkup(){
   const p=state.project,out=currentOutput(),syncing=pendingScriptSync(),scriptSync=syncing?.result?.project_patch?.script?syncing:null,job=scriptSync||latestSimpleTask(['script']),preview=chatPreview(job),isDraft=Boolean(preview?.body&&(['queued','running','failed','cancelled'].includes(job?.status)||job?.result?.stale||preview?.phase==='stale')),savedScript=scriptSync?.result?.project_patch?.script,lines=simpleScriptLines(savedScript?{script:savedScript}:p),body=scriptSync?(savedScript?lines.map(line=>line.speaker?`${line.speaker}：${line.text}`:line.text).join('\n'):preview?.body||''):isDraft?preview.body:lines.map(line=>line.speaker?`${line.speaker}：${line.text}`:line.text).join('\n'),title=scriptSync?(savedScript?.title||preview?.title||p.name):isDraft?preview.title:p.script?.title||p.name;
   const presentation=job?syncChatPresentation(job):null,showLive=Boolean(presentation&&presentation.targetBody&&(['queued','running'].includes(job.status)||chatPresentationPending(job)));
   const view=state.chatResultView||(out?'video':'script'),ready=currentTimelineReady(),active=activeProduction();
+  const caseRecovery=caseRecoveryMarkup(job);
   let content='';
   if(view==='desk')content=directorDesk(p);
+  else if(caseRecovery&&(view==='script'&&(isDraft||!body)||view==='scenes'&&!p.scenes?.length)){
+    content='<article class="creative-document"><h3>普法短剧</h3>'+caseRecovery+
+      '<details class="chat-recovery"><summary>查看原始案情</summary><p>'+esc(failedCaseBrief(job))+'</p></details>'+
+      (isDraft?casePreviewMarkup(job,body,title):'')+'</article>';
+  }
   else if(view==='scenes')content=creativeSceneMarkup();
   else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?esc(mediaProgress(active)||'生成进展会实时出现在对话中。'):'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`${isDirectorProject(p)&&currentFinalMatches(p,out)?`<button class="btn" data-action="production-add" data-stage="final">${icon('plus')} 记录此处问题</button>`:''}<button class="btn" data-action="chat-result" data-id="desk">审片与回改</button><button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}${consultationButton(p,out)}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
   else if(!showLive&&writerActivity(job))content='<div class="chat-result-empty" role="status">'+icon('script')+'<h3>'+esc(writerActivity(job))+'</h3></div>';
@@ -3457,6 +3559,11 @@ function chatResultMarkup(){
   return `<div class="creative-canvas-toolbar"><div class="chat-result-tabs" role="group" aria-label="作品内容"><button data-action="chat-result" data-id="script" aria-pressed="${view==='script'}">${icon('script')} 剧本</button><button data-action="chat-result" data-id="scenes" aria-pressed="${view==='scenes'}">${icon('layout')} 分镜${p.scenes?.length?`<span>${p.scenes.length}</span>`:''}</button><button data-action="chat-result" data-id="desk" aria-pressed="${view==='desk'}">${icon('check')} 制作检查</button><button data-action="chat-result" data-id="video" aria-pressed="${view==='video'}">${icon('play')} 成片</button></div><div class="row"><button class="icon-btn creative-canvas-toggle" data-action="creative-canvas-toggle" aria-label="${state.chatCanvasExpanded?'收起画布':'展开画布'}" title="${state.chatCanvasExpanded?'收起画布':'展开画布'}" aria-pressed="${Boolean(state.chatCanvasExpanded)}">${icon(state.chatCanvasExpanded?'panel':'expand')}</button><button class="icon-btn" data-action="creative-versions" title="版本记录" aria-label="查看作品版本">${icon('history')}</button></div></div><div class="creative-canvas-content">${content}</div><div class="creative-canvas-status"><span>${esc(p.format||'口播')} · ${storyTiming(p)}</span><span>${syncing?'保存同步中':`版本 ${Number(p.revision||1)}`}</span></div>`;
 }
 function chatQuickActionsMarkup(active=activeProduction(),hasDraft=simpleScriptLines().length>0){active=active||pendingScriptSync();const rehearse=flexibleDrama()&&!state.chatTargets[state.project.id]&&!state.chatQuotes[state.project.id]?.length;
+  if(hasDraft&&state.project?.script?.case_drama&&rehearse){
+    return [['打磨对白','打磨这部普法短剧的对白，让陈述和追问贴合人物身份。保留原案的线索、查证过程、关键数字和处理结果，给出完整剧本和分镜，先不制作视频。'],
+      ['打磨分镜','请按现有对白打磨分镜。用动作和特写呈现关键证据，区分风险线索与调查结论，保留案情和处理结果，先不制作视频。']]
+      .map(([label,message])=>'<button type="button" data-action="chat-fill" data-message="'+esc(message)+'"'+(active?' disabled':'')+'>'+label+'</button>').join('');
+  }
   if(state.project?.settings?.content_type==='practical_guide'){
     const actions=hasDraft?[
       ['带入一个例子','请改写整篇口播和配套图文，用一个贯穿始终、能重复核对的小例子说明。保留原题和关键条件。'],
@@ -3470,6 +3577,7 @@ function chatQuickActionsMarkup(active=activeProduction(),hasDraft=simpleScriptL
 function chatSubmitMarkup(active=activeProduction()){if(state.browserExport)return `<button class="btn small creative-stop" type="button" data-action="cancel-browser-export">${icon('stop')} 停止合成</button>`;return active?`<button class="btn small creative-stop" type="button" data-action="cancel-job" data-id="${esc(active.id)}">${icon('stop')} 停止</button>`:`<button class="btn primary chat-send" type="submit"${state.chatSending||state.chatUploadBusy||pendingScriptSync()?' disabled':''}>${pendingScriptSync()?'同步中':state.chatSending?'发送中':'发送'}</button>`;}
 // Series choices are explicit. Browsing the catalogue or starting a sequel never queues a job.
 function consultationButton(p,job){
+  if(p?.script?.case_drama)return '';
   if(job&&!douyinButton(job))return '';
   if(!job&&(!p.script?.body||(p.settings?.content_type||p.script.content_type||'business_story')!=='business_story'))return '';
   return `<button class="btn" data-action="consultation" data-project="${esc(p.id)}" data-revision="${Number(p.revision)}" data-job="${esc(job?.id||'')}">引流与接待</button>`;
@@ -4214,19 +4322,42 @@ async function loadHomeInspiration({advance=false}={}){
     if(feed===state.homeInspiration){feed.controller=null;feed.loading=false;refreshHomeInspiration();}
   }
 }
+// Only an actual brief may skip discussion. A pasted case can also be a
+// reference for brainstorming, fact checking or a question about the law.
+function caseWritingRequest(message){
+  const text=String(message||'').trim();
+  if(!text||text.length>2000||!window.CloudCaseIntent?.matches(text))return false;
+  const request=text.replace(/\s+/g,'');
+  const discussing=/(?:先|只|暂时|单纯|想|请|帮我)(?:聊|谈|讨论|分析|核实|查证|看看|问|咨询|评估)|(?:求|只要)(?:建议|思路|分析|选题)/.test(request);
+  const ideas=/(?:给我|帮我|出|想|找|推荐|列|要|征集|提供|生成)[^，。！？；]{0,14}(?:选题|话题|点子|灵感)/.test(request);
+  const question=/(?:是否|怎么|如何|能否|可否|能不能).{0,6}(?:改编|拍摄|写成|写好)|(?:可以吗|合适吗|违法吗|真实吗|靠谱吗|对吗|怎么看)[？?]?$/.test(request);
+  const hold=/(?:不|别|不要|不用|暂缓)(?:急着|直接|马上|先)?(?:写|拍|做|生成|改编|编剧)(?:剧本|稿|短剧|文案|分镜|[，。！？；,]|$)/.test(request);
+  return !discussing&&!ideas&&!question&&!hold;
+}
+function homeCaseAvailable(message=state.homeDraft){
+  return !state.homeReferences?.length&&!state.homeSeriesId&&['','single','auto','trend'].includes(state.homeDirectorMode||'')&&
+    ['','短剧'].includes(state.homeIdeaKind||'')&&providerReady('llm')&&caseWritingRequest(message)&&
+    !practicalIntent(message)&&homeProjectData(message,'').format==='短剧';
+}
+function caseScriptOptions(message,polish){
+  return {mode:'ai',format:'短剧',content_type:'business_story',user_message:message,adaptive_polish:Boolean(polish)};
+}
 function directStoryAvailable(message=state.homeDraft){
+  if(window.CloudCaseIntent?.matches(message)&&!caseWritingRequest(message))return false;
   return !state.homeReferences?.length&&!state.homeSeriesId&&['','single','auto'].includes(state.homeDirectorMode||'')&&
     ['','短剧','情景剧'].includes(state.homeIdeaKind||'')&&providerReady('llm')&&
     (!message||['短剧','情景剧'].includes(homeProjectData(message,'').format));
 }
 function homePolishMarkup(){
   if(practicalIntent(state.homeDraft)==='duo'&&!state.homeReferences?.length&&providerReady('llm'))return '<label class="polish-option"><input type="checkbox" id="homePolish"'+(state.homePolish?' checked':'')+(state.homeSending||state.homeCreateRequest?.direct?' disabled':'')+'><strong>双人试读</strong><span>复核关键凭据和笑点，最多加 1 次文字调用</span></label>';
+  if(homeCaseAvailable())return '<label class="polish-option"><input type="checkbox" id="homePolish"'+(state.homePolish?' checked':'')+(state.homeSending||state.homeCreateRequest?.direct?' disabled':'')+'><strong>自动精修</strong><span>按案情打磨对白和镜头，多 1 次文字调用</span></label>';
   if(!directStoryAvailable())return '';
   return '<label class="polish-option"><input type="checkbox" id="homePolish"'+(state.homePolish?' checked':'')+
     (state.homeSending||state.homeCreateRequest?.direct?' disabled':'')+'><strong>自动精修</strong><span>双人短剧 · 最多加 4 次付费文字调用</span></label>';
 }
 function homeSubmitMarkup(){
   const disabled=state.homeSending||state.chatUploadBusy?' disabled':'';
+  if(homeCaseAvailable())return '<button class="btn primary chat-send" type="submit"'+disabled+'>'+(state.homeSending?'正在打开':state.homePolish?'写剧本、精修并分镜':'写剧本和分镜')+icon('forward')+'</button>';
   if(practicalIntent(state.homeDraft)==='duo'&&!state.homeReferences?.length&&providerReady('llm'))return '<button class="btn primary chat-send" type="submit"'+disabled+'>'+(state.homeSending?'正在打开':'写反转喜剧')+icon('forward')+'</button>';
   if(practicalIntent(state.homeDraft)&&!state.homeReferences?.length&&providerReady('llm'))return '<button class="btn primary chat-send" type="submit"'+disabled+'>'+(state.homeSending?'正在打开':'写口播和图文')+icon('forward')+'</button>';
   if(directStoryAvailable())return '<button class="btn discuss-first" type="submit"'+disabled+'>先聊想法</button>'+
@@ -4246,11 +4377,13 @@ function writingFeeHint(){
   const home=state.view==='home',id=state.project?.id;
   const draft=String((home?state.homeDraft:state.chatDrafts[id])||'').trim();
   if(!draft||!providerReady('llm')||state.chatSending||state.homeSending)return '';
+  if(home&&homeCaseAvailable(draft))return '<span class="writers-fee">普法短剧 · 保留案情和处理结果。首稿不合格时最多再修订 1 次，按文字模型实际用量计费。</span>';
   if(home&&state.homeDirectorMode==='trend')return '';
   if(!home){
     const target=state.chatTargets[id];
     if(target&&target.type!=='script'||state.chatQuotes[id]?.length||activeProduction())return '';
     if(!target&&state.project?.script?.body&&!/写|剧本|改稿|台词|对白|打磨|润色|一集/.test(draft))return '';
+    if(state.project?.script?.case_drama)return '<span class="writers-fee">如需重写普法短剧，按文字模型实际用量计费。</span>';
   }
   if(home&&practicalIntent(draft))return '<span class="writers-fee">口播和图文一起写 · 内容不完整时最多再修订一次</span>';
   const format=home?homeProjectData(draft,'').format:state.project?.format;
@@ -4478,9 +4611,9 @@ async function sendHomeMessage(provided,{direct=false}={}){
   if(state.browserExport){state.homeError='上一条视频仍在合成，请等它完成后发送。';refreshHomeFragments();return;}
   const references=[...state.homeReferences];
   const seriesId=state.homeSeriesId;
-  const lesson=practicalIntent(message);
-  if(lesson&&!references.length&&providerReady('llm'))direct=true;
-  if(direct&&!lesson&&!directStoryAvailable(message)){
+  const lesson=practicalIntent(message),caseDrama=homeCaseAvailable(message);
+  if(caseDrama||lesson&&!references.length&&providerReady('llm'))direct=true;
+  if(direct&&!caseDrama&&!lesson&&!directStoryAvailable(message)){
     state.homeError='当前需求不适合直接写单集短剧，请用“开始创作”继续。';
     refreshHomeFragments();return;
   }
@@ -4495,7 +4628,9 @@ async function sendHomeMessage(provided,{direct=false}={}){
   try{
     await saveNow();if(state.conflict)throw new Error('请先处理上一份作品的保存冲突。');
     if(!request.projectId){
-      const created=await api('/projects',{method:'POST',data:homeProjectData(request.message,request.requestId,request.seriesId,request.kind,request.directorMode)});
+      const data=homeProjectData(request.message,request.requestId,request.seriesId,request.kind,request.directorMode);
+      if(caseDrama)data.settings.business_goal='按所给案情演绎调查经过和处理结果，区分风险线索与已核实的事实';
+      const created=await api('/projects',{method:'POST',data});
       if(!created?.id)throw new Error('没有收到创作回执，请再试一次。');
       request.projectId=created.id;
       if(!state.projects.some(p=>p.id===created.id))state.projects.unshift(created);
@@ -4522,7 +4657,8 @@ async function sendHomeMessage(provided,{direct=false}={}){
         request.scriptRequestId=uid('direct');
       }
       const project=state.project;
-      accepted=await submitJob('script',{mode:'ai',format:project.format,user_message:message,...(request.polish?{adaptive_polish:true}:{})},{requestId:request.scriptRequestId||('write_'+request.requestId)});
+      const options=caseDrama?caseScriptOptions(message,request.polish):{mode:'ai',format:project.format,user_message:message,...(request.polish?{adaptive_polish:true}:{})};
+      accepted=await submitJob('script',options,{requestId:request.scriptRequestId||('write_'+request.requestId)});
       if(!accepted?.id)throw new Error('没有收到写稿回执，请检查工作台任务。');
       trackScriptFollowup(accepted);
       if(state.project?.id===request.projectId){
