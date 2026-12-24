@@ -124,6 +124,7 @@ export const CloudAPI = (() => {
       if ('story_workflow_version' in settings && settings.story_workflow_version!==2) fail(400,'导演工作台版本须为 2。');
       if ('editorial_brief' in settings) settings.editorial_brief=CloudStoryCraft.editorialBrief(settings.editorial_brief,{status:400});
       for(const [key,values] of Object.entries({opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary']}))if(key in settings&&!values.includes(settings[key]))fail(400,`${key} 设置无效。`);
+      if ('delivery_style' in settings) validateDelivery(settings.delivery_style);
       if ('content_type' in settings && !['business_story','knowledge_explainer','practical_guide','brand_intro'].includes(settings.content_type)) fail(400,'请选择经营故事、实用图文、知识讲解或品牌介绍。');
       if ('content_region' in settings && !['national','shenzhen'].includes(settings.content_region)) fail(400,'内容适用范围须为全国或深圳。');
       if('comedy_mode' in settings&&settings.comedy_mode!=='duo')fail(400,'请选择双人反转喜剧。');
@@ -238,7 +239,7 @@ export const CloudAPI = (() => {
       fail(400,'前作还没有剧情，先写正文或填入本集事实、伏笔。');
     const episode=(prior?.episode||1)+1;
     const settings={creator_mode:'simple',director_mode:'series',content_type:'business_story',content_region:source.settings?.content_region||'national',
-      narrative_style:source.settings?.narrative_style||'grounded',opening_strategy:'auto',ending_strategy:'auto',
+      delivery_style:source.settings?.delivery_style||'lively',narrative_style:source.settings?.narrative_style||'grounded',opening_strategy:'auto',ending_strategy:'auto',
       production_brief:'续写《'+series.title+'》第'+episode+'集。接住前作留下的选择和代价，延续人物关系，演完这集的新冲突。',
       series:{id:series.id,episode,parent_id:source.id,...(input.branch?{branch:input.branch}:{}),facts:'',threads:''}};
     const draft=await newProject(env,{name:series.title+' · 第'+episode+'集',format:'短剧',settings,width:source.width,height:source.height,fps:source.fps},{idempotentId:id,episodeSource:source});
@@ -288,7 +289,7 @@ export const CloudAPI = (() => {
       if(requested)project.format=requested;
     }
     if (project.settings) delete project.settings.effects_plan;
-    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:false,brand_motto:false,brand_mark:false, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
+    if (!historicalImport) project.settings = { ...project.settings, ...fields.settings, story_workflow_version:2,delivery_style:fields.settings?.delivery_style===undefined?'lively':fields.settings.delivery_style,opening_strategy:fields.settings?.opening_strategy||'auto',ending_strategy:fields.settings?.ending_strategy||'auto',narrative_style:fields.settings?.narrative_style||'grounded', content_type:fields.settings?.content_type===undefined?'business_story':fields.settings.content_type,content_region:fields.settings?.content_region===undefined?'national':fields.settings.content_region,brand_profile_version:BRAND_PROFILE.version,brand_ai_label:false,brand_motto:false,brand_mark:false, casting_mode:fields.settings?.casting_mode||'auto', video_engine:'happywan', happywan_mode:'audio_track', auto_caption:false, show_title:false, effects_style:fields.settings?.effects_style || 'auto', effects_brief:fields.settings?.effects_brief || '' };
     if(env.XIAODU_USER?.role==='user'){
       Object.assign(project.settings,{brand_mark:false,brand_motto:false,brand_bookends:false,brand_profile_version:'company-v1',story_workflow_version:2});
       if(!historicalImport&&project.format==='口播'&&!project.settings.presenter_actor_id)project.settings.presenter_actor_id=env.XIAODU_USER.profile?.presenter_actor_id||'xiaodu';
@@ -356,8 +357,13 @@ export const CloudAPI = (() => {
     }
     return fields;
   }
+  const deliveryStyles=['natural','lively','punchy'];
+  function validateDelivery(style){
+    if(!deliveryStyles.includes(style))fail(400,'请选择自然、明快或激情。');
+  }
   async function forkProject(env,sourceId,input){
-    allowed(input,new Set(['request_id','expected_revision','name']),'复制作品只能指定作品版本、请求编号和新名字。');
+    allowed(input,new Set(['request_id','expected_revision','name','delivery_style']),'请检查复制作品的参数。');
+    if('delivery_style' in input)validateDelivery(input.delivery_style);
     if(!('expected_revision' in input))fail(428,'请先保存当前作品，再复制。');
     const revision=number(input.expected_revision,'作品版本',1,100000000,true);
     if(typeof input.request_id!=='string'||!/^[-\w]{1,128}$/.test(input.request_id))fail(400,'请提供有效的复制请求编号。');
@@ -369,18 +375,30 @@ export const CloudAPI = (() => {
     const replay=record=>{
       if(!record)fail(409,'复制过程中原稿发生了变化，请刷新后再试。');
       if(record.deleted_at)fail(410,'副本已删除，请先恢复。');
-      if(record._fork?.revision!==revision||record._fork.name!==name)fail(409,'本次复制请求有变化，请重新复制。');
+      if(record._fork?.revision!==revision||record._fork.name!==name||record._fork.delivery_style!==input.delivery_style)fail(409,'本次复制请求有变化，请重新复制。');
       return record;
     };
     const existing=await CloudDB.get(env,'projects',id);
     if(existing)return replay(existing);
     if(source.revision!==revision)fail(409,'原稿已有改动，请刷新后再复制。');
     const fields=forkFields(source);
+    // Rerecord in a separate project. Keep the source timeline and its takes intact.
+    if(input.delivery_style){
+      fields.settings.delivery_style=input.delivery_style;
+      delete fields.settings.happywan_output_asset_id;
+      fields.clips=[];
+      for(const scene of fields.scenes||[]){
+        scene.duration=scene.planned_duration??scene.happywan_planned_duration??scene.duration;
+        if(scene.generated_video||scene.video_asset_id||scene.video_duration)delete scene.asset_id;
+        for(const key of ['video_asset_id','audio_asset_id','reference_audio_asset_id','audio_duration','video_duration',
+          'generated_video','media_stale','takes','active_take_id','pipeline_audio','happywan_planned_duration'])delete scene[key];
+      }
+    }
     const suffix=' · 副本';
     fields.name=name||source.name.slice(0,200-suffix.length).replace(/[\uD800-\uDBFF]$/u,'')+suffix;
     await validateProject(env,fields,true);
     const copy=CloudDB.stamp({...CloudDB.createProject(fields.name,fields.format),...fields,id,
-      cast_edition:source.cast_edition,_fork:{revision,name}});
+      cast_edition:source.cast_edition,_fork:{revision,name,delivery_style:input.delivery_style}});
     if(copy.settings.video_engine==='happywan'&&copy.settings.happywan_mode==='audio_track')CloudEffects.apply(copy);
     // A retry after a lost response must not replace edits to an existing copy.
     await insertFromCurrent(env,'projects',copy,source);
@@ -393,7 +411,7 @@ export const CloudAPI = (() => {
     if(!id&&method==='GET')return json({items:(await CloudDB.list(env,'recipes')).sort((a,b)=>b.updated_at.localeCompare(a.updated_at))});
     if(id?!['PATCH','DELETE'].includes(method):method!=='POST')fail(405,'不支持这个操作。');
     const input=await body(request),deleting=method==='DELETE';
-    const keys=['name','brief','shape','tone','kind','cast'];
+    const keys=['name','brief','shape','tone','kind','cast','delivery_style'];
     allowed(input,new Set([...(deleting?[]:keys),...(id?['revision']:[])]),'请检查拍法内容。');
     const previous=id?await get(env,'recipes',id):null;
     if(id&&input.revision!==previous.revision)fail(409,'拍法有更新，请重新打开。');
@@ -404,12 +422,13 @@ export const CloudAPI = (() => {
     }else{
       const name=text(input.name,'拍法名字',48,true).trim(),brief=text(input.brief,'创作要求',2000).trim();
       const {shape,tone,kind,cast}=input;
+      if('delivery_style' in input)validateDelivery(input.delivery_style);
       if(!['auto','portrait','landscape','square'].includes(shape)||!['auto','grounded','warm','dry_comedy','suspense','documentary'].includes(tone)||
         !['auto','短剧','口播','小故事','漫剧'].includes(kind))fail(400,'请重新选择形式、画幅和风格。');
       const ids=new Set((await CloudDB.list(env,'actors')).map(a=>a.id));
       if(!Array.isArray(cast)||cast.length>(kind==='口播'?1:6)||new Set(cast).size!==cast.length||
         cast.some(key=>!ids.has(key))||cast.length&&(kind==='auto'||kind!=='口播'&&cast.length<2))fail(400,'请在当前空间重新选择演员。');
-      record=CloudDB.stamp({id:id||CloudDB.uid('recipe'),created_at:previous?.created_at,revision:(previous?.revision||0)+1,name,brief,shape,tone,kind,cast});
+      record=CloudDB.stamp({id:id||CloudDB.uid('recipe'),created_at:previous?.created_at,revision:(previous?.revision||0)+1,name,brief,shape,tone,kind,cast,delivery_style:input.delivery_style});
       if(id){
         result=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='recipes' AND id=? AND json_extract(payload,'$.revision')=?")
           .bind(JSON.stringify(record),record.updated_at,id,input.revision).run();
@@ -709,7 +728,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'12.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'13.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -757,6 +776,16 @@ export const CloudAPI = (() => {
       if (!object(payload) || !object(payload.project || payload)) fail(400,'工程格式无效。');
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
       return json(await projectPresentation(env,await newProject(env,fields,{historicalImport:true})),201);
+    }
+    const deliveryMatch=/^\/api\/projects\/([^/]+)\/delivery$/.exec(path);
+    if(deliveryMatch&&method==='GET'){
+      const project=await get(env,'projects',deliveryMatch[1]),actors=await CloudDB.list(env,'actors');
+      const styles=Object.fromEntries(deliveryStyles.map(style=>{
+        const draft={...project,settings:{...project.settings,delivery_style:style}};
+        const plan=CloudJobs.withPerformance(draft,actors).workflow.performance_plan;
+        return [style,plan.map(({scene_id,tone,tts,delivery})=>({scene_id,tone,tts,delivery}))];
+      }));
+      return json({revision:project.revision,styles});
     }
     const forkMatch=/^\/api\/projects\/([^/]+)\/fork$/.exec(path);
     if(forkMatch&&method==='POST')return json(await projectPresentation(env,await forkProject(env,forkMatch[1],await body(request))),201);

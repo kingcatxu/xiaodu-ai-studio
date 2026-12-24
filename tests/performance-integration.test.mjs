@@ -183,9 +183,14 @@ function fakeAudio(t){
   return requests;
 }
 
-for(const v2 of [true,false]){
-  test('directed TTS '+(v2?'2.0':'3.0')+' profiles match the wire and only changed delivery costs a new take',async t=>{
+for(const legacy of [true,false])for(const v2 of [true,false]){
+  test((legacy?'legacy':'paced')+' TTS '+(v2?'2.0':'3.0')+' profiles match the wire and only changed delivery costs a new take',async t=>{
     const {env,project,actors,call,drive}=await fixture(t),requests=fakeAudio(t);
+    assert.equal(project.settings.delivery_style,'lively');
+    if(legacy){
+      delete project.settings.delivery_style;
+      await CloudDB.put(env,'projects',project);
+    }
     const actor=actors.find(item=>item.id==='xiaodu'),target=project.scenes[1];
     if(v2){
       Object.assign(actor.voice,{voiceId:'zh_female_vv_uranus_bigtts',model:'doubao-seed-tts-2.0'});
@@ -226,11 +231,27 @@ for(const v2 of [true,false]){
     const replay=await take();
     assert.equal(requests.length,1);
     assert.equal(replay._media.voice[target.id].reused,true);
+    if(!legacy){
+      assert.equal(saved.delivery_style,'lively');
+      assert.equal(saved.delivery_version,2);
+      assert.ok(plan.tts.speed>1);
+      const faster=await read();
+      faster.settings.delivery_style='punchy';
+      await CloudDB.put(env,'projects',faster);
+      const retake=await take();
+      assert.equal(requests.length,2);
+      const updated=await CloudDB.get(env,'assets',retake._media.voice[target.id].asset_id);
+      assert.equal(updated.delivery_style,'punchy');
+      assert.ok(updated.voice_profile.voice_settings.speed>profile.voice_settings.speed);
+      assert.equal(updated.voice_profile.voice_settings.pitch,profile.voice_settings.pitch);
+      assert.equal(updated.voice_profile.voice_settings.volume,profile.voice_settings.volume);
+      assert.notEqual(updated.voice_fingerprint,saved.voice_fingerprint);
+    }
     const edited=await read();
     Object.assign(edited.scenes[1].direction,{emotion:'悲伤',intensity:5});
     await CloudDB.put(env,'projects',edited);
     const changed=await take();
-    assert.equal(requests.length,2);
+    assert.equal(requests.length,legacy?2:3);
     assert.notEqual(changed._media.voice[target.id].voice_fingerprint,saved.voice_fingerprint);
     const manual=await read();
     manual.settings.actor_voice_overrides={xiaodu:{speed:1.17}};
@@ -238,8 +259,27 @@ for(const v2 of [true,false]){
     const fixed=await take();
     const fixedTrack=await CloudDB.get(env,'assets',fixed._media.voice[target.id].asset_id);
     assert.equal(fixedTrack.voice_profile.voice_settings.speed,1.17);
-    assert.equal(fixedTrack.voice_profile.silence_duration,undefined);
-    assert.equal(fixedTrack.voice_profile.additions?.context_texts,undefined);
+    if(legacy){
+      assert.equal(fixedTrack.voice_profile.silence_duration,undefined);
+      assert.equal(fixedTrack.voice_profile.additions?.context_texts,undefined);
+    }else{
+      const preview=CloudJobs.withPerformance(manual,actors).workflow.performance_plan[1];
+      assert.equal(preview.delivery.fixed_speed,true);
+      assert.equal(preview.tts.speed,1);
+      assert.equal(fixedTrack.voice_profile.silence_duration,preview.tts.pause_ms);
+      assert.equal(fixedTrack.voice_profile.voice_settings.pitch,profile.voice_settings.pitch);
+      const wire=requests.at(-1).body;
+      if(v2){
+        const additions=JSON.parse(wire.req_params.additions);
+        assert.equal(wire.req_params.audio_params.speech_rate,17);
+        assert.deepEqual(additions.context_texts,[preview.tone]);
+        assert.equal(additions.silence_duration,preview.tts.pause_ms);
+      }else{
+        assert.equal(wire.voice_settings.speed,1.17);
+        assert.equal(wire.silence_duration,preview.tts.pause_ms);
+        assert.ok(!JSON.stringify(wire).includes('context_texts'));
+      }
+    }
   });
 }
 

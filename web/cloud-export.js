@@ -159,7 +159,11 @@ window.CloudExport = (() => {
     const clips=normalizedClips(project),timelineDuration=Math.max(0,...clips.map(c=>c.start+c.duration));
     if(!timelineDuration)throw new Error('时间轴没有可导出的内容。');
     const {limitMB,budgetMB}=renderBudget(project,timelineDuration);
-    const frameCount=Math.ceil(timelineDuration*fps-1e-7),duration=frameCount/fps,sampleRate=48000,sampleFrames=Math.round(duration*sampleRate);
+    const rate=options.rate??1;
+    if(rate!==1&&(!options.localCut||![1.08,1.16,1.25].includes(rate)||clips.length!==1||clips[0].start!==0||
+      clips[0].track!=='video'||!clips[0].native_audio||project.scenes?.length||project.settings?.effects_style!=='off'))
+      throw Error('提速导出只支持完整的单条成片。');
+    const frameCount=Math.ceil(timelineDuration*fps/rate-1e-7),duration=frameCount/fps,sampleRate=48000,sampleFrames=Math.round(duration*sampleRate);
     const bitrate=Math.min(5000000,Math.max(500000,Math.floor(budgetMB*1024*1024*8/duration)-128000));
     const effects=await preparePresentation(project,{duration,signal});
     const stats={presentation_version:effects.version,target_fps:fps,canvas_draws:0,encoded_video_frames:0,encoded_audio_packets:0,audio_sample_rate:sampleRate,audio_sample_frames:sampleFrames,total_draw_ms:0,max_draw_ms:0,max_encode_wait_ms:0,source_frame_error_max_ms:0,source_frame_error_mean_ms:0,recording_elapsed_ms:0,progress_updates:0,output_duration_seconds:duration,timeline_duration_seconds:timelineDuration};
@@ -177,7 +181,7 @@ window.CloudExport = (() => {
       const library=await loadFrameLibrary(),codecs=await frameCodecs(library,width,height,fps,bitrate);check(signal);
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw new Error('无法创建逐帧合成画布。');
       await document.fonts?.ready;
-      const frames=Array.from({length:frameCount},(_,index)=>({index,time:index/fps,clip:active('video',index/fps)}));
+      const frames=Array.from({length:frameCount},(_,index)=>({index,time:index/fps,clip:active('video',index/fps*rate)}));
       const byClip=new Map();for(const frame of frames)if(frame.clip){if(!byClip.has(frame.clip.id))byClip.set(frame.clip.id,[]);byClip.get(frame.clip.id).push(frame);}
       for(const [id,plan] of byClip){
         check(signal);const clip=plan[0].clip,scene=sceneMap.get(clip.scene_id),media=assetMap.get(clip.asset_id||scene?.asset_id),actor=actorMap.get(scene?.actor_id),url=media?.url||actor?.portrait_url||actor?.preview_url;
@@ -194,7 +198,7 @@ window.CloudExport = (() => {
           const first=await track.getFirstTimestamp(),end=await track.computeDuration(),offset=Math.max(0,Number(clip.in??clip.trim_start)||0);
           if(!Number.isFinite(first)||!Number.isFinite(end)||end<=first||offset>=end)throw new Error(`“${media.name||id}”的源视频范围或裁剪起点无效。`);
           if(options.localCut&&offset+clip.duration>end+Math.max(.09,2/fps))throw Error('选取的时间超出了源视频，请缩短这段的结尾再试。');
-          const times=plan.map(frame=>Math.min(Math.max(first,offset+frame.time-clip.start),end-.000001));
+          const times=plan.map(frame=>Math.min(Math.max(first,offset+frame.time*rate-clip.start),end-.000001));
           const sink=new library.VideoSampleSink(track),iterator=sink.samplesAtTimestamps(times);iterators.push(iterator);
           resources.set(id,{kind:'video',iterator,times,index:0,lastIndex:plan.at(-1).index});
         }else{
@@ -204,7 +208,7 @@ window.CloudExport = (() => {
         emit('loading',Math.round(resources.size/Math.max(1,byClip.size)*12),`已读取 ${resources.size} / ${byClip.size} 个画面源`);
       }
       const OfflineClass=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-      const offline=new OfflineClass(2,sampleFrames,sampleRate),audioBuffers=new Map();
+      const offline=new OfflineClass(2,rate>1?Math.ceil(timelineDuration*sampleRate):sampleFrames,sampleRate),audioBuffers=new Map();
       for(const clip of soundClipsFor(clips,assetMap)){
         check(signal);const media=assetMap.get(clip.asset_id);if(!media?.url)throw new Error(`音频“${clip.title||clip.id}”的源文件已丢失。`);
         if(!audioBuffers.has(media.url)){
@@ -216,14 +220,19 @@ window.CloudExport = (() => {
           const response=local?local.blob:await fetch(mediaUrl(media.url),{signal,credentials:'same-origin'});if(!local&&!response.ok)throw new Error(`配音读取失败（${response.status}）。`);
           try{audioBuffers.set(media.url,await offline.decodeAudioData(await response.arrayBuffer()));}catch{throw new Error(`无法解码配音“${media.name||clip.id}”。`);}
         }
-        const buffer=audioBuffers.get(media.url),offset=Math.max(0,Number(clip.in??clip.trim_start)||0),length=Math.min(clip.duration,buffer.duration-offset,duration-clip.start);if(length<=0)continue;
+        const buffer=audioBuffers.get(media.url),offset=Math.max(0,Number(clip.in??clip.trim_start)||0),length=Math.min(clip.duration,buffer.duration-offset,(rate>1?timelineDuration:duration)-clip.start);if(length<=0)continue;
         const source=offline.createBufferSource(),gain=offline.createGain();source.buffer=buffer;gain.gain.value=clamp(clip.volume??1,0,3);source.connect(gain);gain.connect(offline.destination);
         source.start(Math.round(clip.start*sampleRate)/sampleRate,offset,length);
       }
       stats.effects_video_events=effects?.visualCount||0;
       stats.effects_sound_events=effects?.scheduleAudio(offline)||0;
       emit('mixing',14,stats.effects_sound_events?'正在保留视频原声并合成轻量提示音…':'正在按固定 48 kHz 采样时间混合对白与视频原声…',true);
-      const mixed=await offline.startRendering();check(signal);
+      let mixed=await offline.startRendering();check(signal);
+      if(rate>1){
+        emit('mixing',15,'正在对齐原声和画面，保留原来的音高…',true);
+        mixed=await window.XiaoduRetime.fit(mixed,sampleFrames,rate,signal);
+        check(signal);
+      }
       if(mixed.length!==sampleFrames||mixed.sampleRate!==sampleRate)throw new Error('离线音频采样长度与时间轴不一致，导出已停止。');
       const target=new library.BufferTarget();output=new library.Output({format:new library.Mp4OutputFormat({fastStart:'in-memory'}),target});
       const encodedTimes=new Set();
@@ -262,6 +271,7 @@ window.CloudExport = (() => {
   async function record(snapshot,options={}){
     const capability=support({engine:options.engine||'frame'});if(!capability.ok)throw new Error(capability.reason);
     if(capability.engine==='frame')return recordFrames(snapshot,options);
+    if(options.rate&&options.rate!==1)throw Error('提速导出需要支持逐帧合成的浏览器。');
     return recordRealtime(snapshot,options);
   }
   async function recordRealtime(snapshot, options = {}) {

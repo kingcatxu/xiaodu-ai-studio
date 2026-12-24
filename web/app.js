@@ -1529,7 +1529,7 @@ function renderSettingsShell(title,body,footer){
   </div>`;
   renderHeader();
 }
-function showDialog(title,body,footer='',{view='custom',iconName='layout',badgeHtml='',width=900}={}){disposePresentationPreview();pause();state.dialogView=view;state.dialogDirty=false;$('#dialogTitle').textContent=title;$('#dialogIcon').innerHTML=icon(iconName);$('#dialogBadge').innerHTML=badgeHtml;$('#workspaceDialog .dialog-head [data-action=close-dialog]').hidden=view==='login';$('#dialogBody').innerHTML=body;$('#dialogFooter').innerHTML=footer||'<button class="btn" data-action="close-dialog">完成</button>';$('#workspaceDialog').style.width=`${width}px`;if(!$('#workspaceDialog').open)$('#workspaceDialog').showModal();$('#dialogBody').scrollTop=0;applyIcons($('#workspaceDialog'));}
+function showDialog(title,body,footer='',{view='custom',iconName='layout',badgeHtml='',width=900}={}){if(state.dialogView==='tempo')window.XiaoduTempo?.close();disposePresentationPreview();pause();state.dialogView=view;state.dialogDirty=false;$('#dialogTitle').textContent=title;$('#dialogIcon').innerHTML=icon(iconName);$('#dialogBadge').innerHTML=badgeHtml;$('#workspaceDialog .dialog-head [data-action=close-dialog]').hidden=view==='login';$('#dialogBody').innerHTML=body;$('#dialogFooter').innerHTML=footer||'<button class="btn" data-action="close-dialog">完成</button>';$('#workspaceDialog').style.width=`${width}px`;if(!$('#workspaceDialog').open)$('#workspaceDialog').showModal();$('#dialogBody').scrollTop=0;applyIcons($('#workspaceDialog'));}
 async function closeDialog(force=false){if(state.browserExport){toast('导出进行中，请先取消导出。');return;}if(state.dialogView==='login'&&!force)return;if(!force&&state.dialogDirty&&!(await confirmAction('关闭未保存的表单？','面板中还有未提交的修改。','关闭面板')))return;disposePresentationPreview();$('#workspaceDialog').close();state.dialogView=null;state.dialogDirty=false;}
 function formError(message){if(!$('#workspaceDialog').open){showError(message);return;}let el=$('#dialogBody .error-message');if(!el){el=document.createElement('div');el.className='error-message';el.setAttribute('role','alert');$('#dialogBody').prepend(el);}el.textContent=message;el.scrollIntoView({block:'nearest'});}
 function renderNewProject(){return goHome();}
@@ -3187,7 +3187,8 @@ function openDraftTool(action,button){
 }
 function boardTools(p){
   const canRead=readyToRead(p),context=toolContext(p);
-  const tools=canRead?'<button type="button" data-action="paper-cut" class="paper-open" aria-haspopup="dialog"'+context+' title="选台词、换顺序，剪成一个新视频">'+icon('slate')+'按台词粗剪</button>'+draftTool('read-lines',p,context)+draftTool('delivery-kit',p,context):'';
+  const tempo='<button type="button" class="tempo-start" data-action="delivery-style" aria-haspopup="dialog"'+context+' title="调整语速、情绪，试听成片">'+icon('clock')+'节奏'+(p.settings?.delivery_style?' · '+deliveryLabels[p.settings.delivery_style]:'与情绪')+'</button>';
+  const tools=tempo+(canRead?'<button type="button" data-action="paper-cut" class="paper-open" aria-haspopup="dialog"'+context+' title="选台词、换顺序，剪成一个新视频">'+icon('slate')+'按台词粗剪</button>'+draftTool('read-lines',p,context)+draftTool('delivery-kit',p,context):'');
   if(!boardAvailable(p))return tools?'<div class="board-tools">'+tools+'</div>':'';
   return '<div class="board-tools"><button class="board-play" type="button" data-action="shot-preview"'+context+' aria-haspopup="dialog" title="按当前镜头和台词试映，不调用模型">'+icon('play')+'分镜试映</button>'+
     tools+'<button type="button" data-action="shooting-sheet"'+context+' title="另存离线拍摄单，可打印为 PDF">'+icon('download')+'下载拍摄单</button></div>';
@@ -3231,6 +3232,7 @@ async function handleSimpleAction(action,button){
     else await goHome();
     return true;
   }
+  if(action==='delivery-style'){await window.XiaoduTempo.open(button);return true;}
   if(action==='review-link'){if(state.project?.id===button.dataset.projectId)openLinkReview(state.project.settings.production_brief);return true;}
   if(action==='outline'){openOutline();return true;}
   if(action==='compare-scripts'){await reviewRevision(button);return true;}
@@ -4939,10 +4941,12 @@ function freeShoot(){
 function currentShoot(){
   return freeShoot()?state.shootPlan:null;
 }
+const deliveryLabels={lively:'明快',punchy:'激情',natural:'自然'};
 function shootDefaults(){
-  return {kind:state.homeIdeaKind==='情景剧'?'短剧':freeShoot()&&state.homeIdeaKind||'auto',tone:'auto',shape:'auto',cast:[],brief:state.homeDraft||'',name:''};
+  return {kind:state.homeIdeaKind==='情景剧'?'短剧':freeShoot()&&state.homeIdeaKind||'auto',tone:'auto',shape:'auto',delivery_style:state.homeDelivery||'lively',cast:[],brief:state.homeDraft||'',name:''};
 }
 function applyShootPlan(data,plan){
+  data.settings.delivery_style=state.homeDelivery||plan?.delivery_style||'lively';
   if(!plan)return data;
   const size={portrait:[1080,1920],landscape:[1920,1080],square:[1080,1080]}[plan.shape];
   if(size)[data.width,data.height]=size;
@@ -4968,6 +4972,7 @@ function shootControls(){
   return '<div class="shoot-controls">'+(freeShoot()?'<button type="button" data-action="shoot-plan" aria-haspopup="dialog"'+disabled+'>'+icon('users')+
     '<span>'+(plan?'拍法 · '+esc(shootLabel(plan)):'选演员、画幅和风格')+'</span></button>':'')+
     (plan?'<button type="button" data-action="shoot-clear" title="清除拍法，保留文字" aria-label="清除拍法，保留文字"'+disabled+'>'+icon('close')+'</button>':'')+
+    '<button type="button" class="tempo-start" data-action="delivery-style" aria-haspopup="dialog"'+disabled+'>'+icon('clock')+'节奏 · '+deliveryLabels[state.homeDelivery||'lively']+'</button>'+
     '<button type="button" data-action="shoot-collection" aria-haspopup="dialog"'+disabled+'>'+icon('book')+'我的拍法</button></div>';
 }
 function fromExistingShoot(p){
@@ -4983,7 +4988,7 @@ function fromExistingShoot(p){
     if(!companySpace()&&cast.length&&roster.has('xiaodu'))cast=known(['xiaodu',...cast]);
     if(kind==='auto'||cast.length<2||cast.length>6)cast=[];
   }
-  return {kind,tone,shape,cast};
+  return {kind,tone,shape,cast,...(p.settings?.delivery_style?{delivery_style:p.settings.delivery_style}:{})};
 }
 function openShootPlan(existing=null){
   if(state.view!=='home'||state.homeSending)return;
@@ -4991,10 +4996,10 @@ function openShootPlan(existing=null){
   const selected=new Set(plan.cast),host='xiaodu';
   const fields=(key,labels,label)=>'<label>'+label+'<select name="'+key+'">'+Object.entries(labels).map(([id,name])=>'<option value="'+id+'"'+(plan[key]===id?' selected':'')+'>'+name+'</option>').join('')+'</select></label>';
   const past=sortedConversations().filter(p=>!state.deletedProjectIds.has(p.id)&&p.scenes?.length);
-  const reuse=past.length&&!existing?'<label>沿用已有作品<select id="shootFrom"><option value="">只带入形式、画幅、讲法和演员</option>'+
+  const reuse=past.length&&!existing?'<label>沿用已有作品<select id="shootFrom"><option value="">带入形式、画幅、讲法、节奏和演员</option>'+
     past.map((p,i)=>'<option value="'+i+'">'+esc(p.script?.title||conversationTitle(p))+'</option>').join('')+'</select></label>':'';
   showDialog(existing?'编辑拍法':'这条怎么拍',
-    '<div class="shoot-panel" id="shootPanel">'+reuse+'<div class="shoot-fields">'+fields('kind',shootKinds,'形式')+fields('shape',shootShapes,'画幅')+fields('tone',shootTones,'讲法')+
+    '<div class="shoot-panel" id="shootPanel">'+reuse+'<div class="shoot-fields">'+fields('kind',shootKinds,'形式')+fields('shape',shootShapes,'画幅')+fields('tone',shootTones,'讲法')+fields('delivery_style',deliveryLabels,'节奏')+
     '</div><div class="shoot-roles"><strong>谁来演</strong><button class="text-btn" id="shootAuto" type="button">自动选角</button></div>'+
     '<p class="hint" id="shootHelp"></p><div id="shootCast" class="shoot-cast"></div>'+
     '<label>想拍什么<textarea rows="3" maxlength="2000" placeholder="比如，开头从顾客问价演起。用大白话，别夸自己。">'+esc(plan.brief)+'</textarea></label>'+
@@ -5020,7 +5025,7 @@ function openShootPlan(existing=null){
   if(source)source.onchange=()=>{
     if(!source.value)return;
     const next=fromExistingShoot(past[Number(source.value)]);
-    for(const key of ['kind','shape','tone'])query('[name='+key+']').value=next[key];
+    for(const key of ['kind','shape','tone','delivery_style'])query('[name='+key+']').value=next[key]||'lively';
     selected.clear();next.cast.forEach(id=>selected.add(id));renderCast();state.dialogDirty=true;
     error.textContent=next.cast.length?'':'原班人马不适合直接带入，已改为自动选角。';
   };
@@ -5046,7 +5051,7 @@ function openShootPlan(existing=null){
   async function finish(store){
     if(!panel.isConnected||save.disabled||state.view!=='home'||state.homeSending)return;
     error.textContent='';
-    const value={kind:kind.value,shape:query('[name=shape]').value,tone:query('[name=tone]').value,cast:[...selected],
+    const value={kind:kind.value,delivery_style:query('[name=delivery_style]').value,shape:query('[name=shape]').value,tone:query('[name=tone]').value,cast:[...selected],
       brief:query('textarea').value.trim(),name:query('input').value.trim()};
     if(store&&!value.name){error.textContent='先给这套拍法取个名字。';query('input').focus();return;}
     if(value.kind!=='口播'&&value.cast.length===1){error.textContent='再选一个搭档，或者点「自动选角」。';return;}
@@ -5079,6 +5084,7 @@ async function useShootPlan(plan,fromLibrary){
   state.homeDraft=fromLibrary&&!plan.brief?prior:plan.brief;
   state.homeSeriesId='';state.homeDirectorMode='single';state.homePresenter='';
   state.homeIdeaKind=plan.kind==='auto'?'':plan.kind;state.homeError='';
+  state.homeDelivery=plan.delivery_style||'lively';
   state.shootPlan={kind:plan.kind,tone:plan.tone,shape:plan.shape,cast:[...plan.cast],name:plan.name};
   await closeDialog(true);refreshHomeFragments();
   const field=$('#simpleChatInput');
@@ -5498,12 +5504,12 @@ async function sendHomeMessage(provided,{direct=false,checked=null}={}){
     refreshHomeFragments();return;
   }
   if(state.homeCreateRequest&&(JSON.stringify(state.homeCreateRequest.shoot||null)!==JSON.stringify(shoot||null)||Boolean(state.homeCreateRequest.direct)!==direct||state.homeCreateRequest.seriesId!==seriesId||
-    (state.homeCreateRequest.directorMode||'')!==state.homeDirectorMode||
+    (state.homeCreateRequest.delivery||'lively')!==(state.homeDelivery||'lively')||(state.homeCreateRequest.directorMode||'')!==state.homeDirectorMode||
     (state.homeCreateRequest.kind||'')!==state.homeIdeaKind)){
     if(state.homeCreateRequest.projectId)toast('原草稿已保留在历史对话中，这次按新方向另开一集。');
     state.homeCreateRequest=null;
   }
-  const request=state.homeCreateRequest||(state.homeCreateRequest={direct,shoot,polish:!checked&&direct&&(!lesson||lesson==='duo')&&state.homePolish,requestId:uid('home'),projectId:null,message,references,seriesId,kind:state.homeIdeaKind,directorMode:state.homeDirectorMode});
+  const request=state.homeCreateRequest||(state.homeCreateRequest={direct,shoot,delivery:state.homeDelivery||'lively',polish:!checked&&direct&&(!lesson||lesson==='duo')&&state.homePolish,requestId:uid('home'),projectId:null,message,references,seriesId,kind:state.homeIdeaKind,directorMode:state.homeDirectorMode});
   state.homeDraft=message;state.homeError='';state.homeSending=true;refreshHomeFragments();
   try{
     await saveNow();if(state.conflict)throw new Error('请先处理上一份作品的保存冲突。');
@@ -5572,6 +5578,10 @@ async function sendChatMessage(provided,{useCurrentBrief=false,retrySnapshot=nul
   if(message.length>2000||retrySnapshot&&retrySnapshot.project_id!==projectId)return;
   if(window.XiaoduReference?.has(message))return openLinkReview(message);
   const targetAtSend=retrySnapshot?retrySnapshot.targetAtSend:state.chatTargets[projectId],target=clone(retrySnapshot?retrySnapshot.target||null:targetAtSend||null),targetScene=retrySnapshot?retrySnapshot.targetScene:target?.type==='scene'?JSON.stringify(state.project.scenes.find(scene=>scene.id===target.id)):null,quotes=clone(retrySnapshot?retrySnapshot.quotes||[]:state.chatQuotes[projectId]||[]),references=[...(retrySnapshot?retrySnapshot.references||[]:state.chatReferences[projectId]||[])],pending=retrySnapshot||{id:uid('chat'),project_id:projectId,message,quotes,target,targetAtSend,targetScene,references,status:'sending'},intent=quotes.length?'creative':chatIntent(message);
+  if(!retrySnapshot&&!target&&!references.length&&!quotes.length){
+    const style=window.XiaoduTempo?.intent(message);
+    if(style)return window.XiaoduTempo.open(null,style);
+  }
   pending.status='sending';delete pending.error;if(!retrySnapshot){state.chatPending.push(pending);state.chatDrafts[projectId]='';const input=$('#simpleChatInput');if(input)input.value='';}
   state.chatSending=true;refreshChatFragments();let creativeAudio=intent==='creative'?preparePipelineAudio():null;
   try{

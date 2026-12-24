@@ -31,13 +31,35 @@ async function fixture(t){
   project=await approve(env,project);return {env,project};
 }
 
-test('natural short dialogue requests an actual trailing hold and cached audio reuses that exact profile',async t=>{
+test('legacy dialogue keeps its trailing hold and exact cached voice profile',async t=>{
   const {env}=await fixture(t);let project=(await CloudDB.list(env,'projects')).find(p=>p.name==='签单背面'),calls=[];
+  delete project.settings.delivery_style;
+  await CloudDB.put(env,'projects',project);
   stub(t,'speech',async(config,input)=>{calls.push(input);assert.ok(input.silence_duration>=300&&input.silence_duration<=2300);const profile=CloudProviders.speechProfile(config,input.actor,env,input);return {bytes:wave(.8+input.silence_duration/1000),mime:'audio/wav',voice_id:profile.voice_id,model:profile.model};});
   let job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'voice'}));assert.equal(job.status,'completed',job.error);assert.equal(calls.length,2);assert.deepEqual(calls.map(call=>call.text),['你签的？','没有。']);
   project=await api(env,`/api/projects/${project.id}`);const first=await CloudDB.get(env,'assets',project.scenes[0].audio_asset_id);assert.ok(first.duration>=2);assert.equal(first.metadata_status,'audio_frames');assert.equal(first.voice_profile.silence_duration,calls[0].silence_duration);
   const originalAssets=project.scenes.map(scene=>scene.audio_asset_id);
   job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'voice'}));assert.equal(job.status,'completed',job.error);assert.equal(calls.length,2,'identical audio is not charged again');project=await api(env,`/api/projects/${project.id}`);assert.deepEqual(project.scenes.map(scene=>scene.audio_asset_id),originalAssets);
+});
+
+test('lively dialogue requests a short beat, pads only a measured short file and reuses it',async t=>{
+  const {env,project}=await fixture(t);let calls=0;
+  stub(t,'speech',async(config,input)=>{
+    calls++;
+    assert.ok(input.silence_duration>0&&input.silence_duration<200);
+    const profile=CloudProviders.speechProfile(config,input.actor,env,input);
+    return {bytes:wave(.8),mime:'audio/wav',voice_id:profile.voice_id,model:profile.model};
+  });
+  for(let i=0;i<2;i++){
+    const job=await drive(env,await api(env,'/api/jobs',{project_id:project.id,kind:'voice'}));
+    assert.equal(job.status,'completed',job.error);
+    const saved=await api(env,'/api/projects/'+project.id);
+    for(const s of saved.scenes){
+      assert.ok(s.audio_duration>=2&&s.audio_duration<=2.1);
+      assert.ok(Math.abs(s.duration-s.audio_duration-.08)<.002);
+    }
+  }
+  assert.equal(calls,2);
 });
 
 test('short response overrides the inaccurate provider duration, then reuses the measured file',async t=>{

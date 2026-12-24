@@ -6,6 +6,7 @@ import { CloudWritersEditor } from './writers-editor.js';
 import { CloudWritersDirector } from './writers-director.js';
 import { CloudSceneReview } from './scene-review.js';
 import { CloudDialogueCraft } from './dialogue-craft.js';
+import { CloudDeliveryWriting } from './delivery-writing.js';
 import { CloudActingBeats } from './acting-beats.js';
 import { CloudDramaWriting } from './drama-writing.js';
 import { CloudClientDuel } from './client-duel.js';
@@ -156,7 +157,7 @@ export const CloudWritersRoom=(()=>{
         '以 numbered_lines 为唯一正式稿，按原动作动机设计逐句表演，不能改词、交换角色、补故事或把尚未发生的事演成已完成。',
         acting.length?'acting_beats 仅供同场同框时参考。line 的 interaction 首个引号保留原句触发词，注明听者姓名及无声反应。reply_line 承接反应。与原动作冲突时以原稿为准，禁止念出提示或角色 ID。':'',
         'scene_directions 逐句对应，从1开始，不能漏行。visible_actor_ids 含说话人，按站位从左到右排列。同场沿用机位方向、视线和道具状态。换人说话不等于换机位。先演关系，观众需要证据时再给近景。让听者在听到关键字后才反应，避免人人同步点头皱眉。长句可以在动作中说完。',
-        '只在换场、跳时或重置分支才标 scene_cut=true。表演可有喜感，克制处给人时间听见迟疑，按角色声音和经历区分语气。beats 仅标出确有变化的行，line 不重复，action 写可见行动，because 写前因，change 写后果。',
+        '只在换场、跳时或重置分支才标 scene_cut=true。按角色声音和经历区分语气，别每个人都先停一停再开口。说话人心里变了，才让眼神、动作和重音跟着变。beats 仅标出确有变化的行，line 不重复，action 写可见行动，because 写前因，change 写后果。',
         CloudStoryCraft.dualEnding(series)?'共同起点后依次标注 payoff、bridge、payoff，bridge 所在镜头填 scene_cut=true。':'',
         'summary 是面向抖音观众的一句简介。用跟朋友聊这事的大白话，说清是谁碰到了什么难处，悬念留在人物的决定。不要复述台词、透露结局、写编号、人名ID、话题、广告或编造真实案例。'
       ].join('\n'),numbered_lines:lines.map(({speaker,text,action},i)=>({line:i+1,speaker,text,action})),
@@ -305,6 +306,11 @@ export const CloudWritersRoom=(()=>{
     const read=CloudDialogueCraft.notes(lines,locked);
     if(locked.length<lines.length){
       edit.payload.task+=' '+CloudDialogueCraft.edit;
+      const rhythm=CloudDeliveryWriting.review(lines,locked);
+      if(rhythm.length){
+        edit.payload.rhythm_notes=rhythm;
+        edit.payload.task+=' rhythm_notes 只供试读。结合上下句再决定要不要改，别动锁定行、原话和数字。';
+      }
       if(edit.payload.speech_notes)edit.payload.task+=' speech_notes 标出了几句念起来费劲的台词。结合上下句，挑最妨碍听懂的地方换成大白话。示例只教说法，不加事实。已有的证据、数字、原话、否定和前提都得留。';
       if(read.length){
         edit.payload.table_read=read;

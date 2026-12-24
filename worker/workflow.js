@@ -21,6 +21,7 @@ export const CloudWorkflow = (() => {
   const mediaInput = (scene,project) => {
     const settings=project.settings || {},cast=new Set([scene.actor_id,...(scene.visible_actor_ids || scene.direction?.visible_actor_ids || [])]),beat=project.script?.story_design?.beats?.find(item=>item.line===scene.direction?.line);
     return {scene:sceneInput(scene),format:project.format,width:project.width,height:project.height,
+      ...(settings.delivery_style?{delivery_style:settings.delivery_style}:{}),
       ...(scene.reference_asset_ids?.length?{reference_asset_ids:scene.reference_asset_ids}:{}),
       ...(settings.actor_voice_overrides?.[scene.actor_id]?{voice:settings.actor_voice_overrides[scene.actor_id]}:{}),
       ...(Object.entries(settings.actor_performance_overrides||{}).some(([id])=>cast.has(id))?{performance:Object.fromEntries(Object.entries(settings.actor_performance_overrides).filter(([id])=>cast.has(id)))}:{}),

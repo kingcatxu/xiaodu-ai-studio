@@ -285,6 +285,70 @@ export const CloudPerformance = (() => {
     const pause_ms=explicit||note||!space?0:Math.min(350,Math.round(space*(.4+.6*amount)/10)*10);
     return {tone,tts:{speed,pause_ms}};
   }
+  // Speed is a multiplier of the selected actor's normal voice, not a player
+  // playback rate. The request keeps the actor's pitch, volume and text.
+  const rhythms={
+    natural:{base:102,min:98,max:108,numbers:102,soft:98,space:1.2,cue:'像当面聊天，轻重分明'},
+    lively:{base:115,min:104,max:121,numbers:110,soft:102,space:.85,cue:'起声有劲，语尾利落'},
+    punchy:{base:124,min:107,max:130,numbers:115,soft:104,space:.65,cue:'提气起声，有冲劲但别喊'}
+  };
+  // [label, stress, vocal contour, relative rate in percentage points, tail ms]
+  const phrases={
+    open:['开场','第一处反差','一开口就抓住人，先扬后收',4,70],
+    question:['追问','疑问词','咬住疑问词，尾音短促上挑',5,90],
+    reply:['接话','回应的头几个字','接住对方的情绪，回答干脆',2,60],
+    rebuttal:['反驳','否定词','先截住话头，理由一气说完',6,60],
+    turn:['转折','前后的区别','前半句连起来，转折处换口气',-2,120],
+    reveal:['揭底','结果或证据','压低一点再点破，结论落重',-6,165],
+    count:['报数','数字和单位','数字分组，单位咬清，前后对比',-8,130],
+    close:['收尾','最后的决定','最后一个动作说实，干净收尾',-3,110],
+    lift:['报喜','好消息','带笑起音，重音弹起来',4,95],
+    stress:['点题','关键动作','短句接紧，重音落在动词上',3,65],
+    explain:['讲述','关键信息','前后句连起来，只突出一个重点',0,80],
+    soft:['轻叙','关键事实','放柔起声，稳住气息，字尾说清',0,170]
+  };
+  const figures=/[0-9０-９]|百分之|千分之|万分之|[零〇一二三四五六七八九十百两]+[十百千万亿年月日%％元块吨岁成折倍秒时]|[零〇一二三四五六七八九十百千万两]{2,}(?:人|家|点|单|份|张|件|次|号)/u;
+  const delicate=/逝世|离世|去世|病故|丧生|遇难|身亡|伤亡|死者|遗体|葬礼|哀悼|重伤|重病|癌症|确诊|病危|家暴|失去亲人|抑郁|自杀|自残|性侵|被害|受害者/u;
+  const styleFor=settings=>Object.hasOwn(rhythms,settings.delivery_style)?settings.delivery_style:null;
+  function lineBeat(text,role,emotion,index,scenes){
+    if(emotion==='悲伤'||delicate.test(text))return 'soft';
+    if(/[?？][！!？?”」』’"）)]*$/.test(text)||/为什么|到底谁|凭什么|怎么回事/.test(text))return 'question';
+    if(/^(?:不对|不行|等一下|等等|慢着|打住|先别|可我|你错了|哪有|才不是)|根本没/.test(text))return 'rebuttal';
+    if(role==='payoff'||/真相|查清|查明|原来|结果却|竟然是|没想到|藏在|说穿了|其实是/.test(text))return 'reveal';
+    if(role==='turn'||/但是|可是|话说回来|问题是|偏偏|不过|反倒|反而|却/.test(text))return 'turn';
+    if(figures.test(text))return 'count';
+    if(emotion==='喜悦')return 'lift';
+    if(role==='hook'||!index)return 'open';
+    if(index===scenes.length-1)return 'close';
+    if(role==='pressure'||scenes[index-1]?.actor_id!==scenes[index]?.actor_id)return 'reply';
+    if(/[！!]$/.test(text)||text.length<=9)return 'stress';
+    return 'explain';
+  }
+  function pace(style,settings,scenes,index,speaker,direction,text,emotion,level,override,terms,original){
+    const rhythm=rhythms[style],beat=lineBeat(text,direction.story_beat?.role,emotion,index,scenes);
+    const [label,emphasis,contour,offset,space]=phrases[beat];
+    const explicit=vocal.test(override)||(direction.source!=='llm'&&terms.some(line=>vocal.test(line)&&line.length<=14));
+    const fixed=explicit||settings.actor_voice_overrides?.[speaker.id]?.speed!==undefined;
+    const deliveryCue={style,beat,label,emphasis,fixed_speed:fixed};
+    if(explicit)return {delivery:deliveryCue,tone:original.tone,tts:{speed:1,pause_ms:0}};
+    const [inflection,delta,rest]=delivery[emotion],numeric=figures.test(text),gentle=beat==='soft';
+    const [,habit]=voice(speaker.id);
+    const energy=gentle?'沉稳真挚':rhythm.cue;
+    const tone=[energy,contour,numeric&&beat!=='count'?'数字和单位分组念清':'',
+      emotion!=='平静'&&(!gentle||emotion==='悲伤')?inflection:'',
+      gentle||emotion==='平静'||(style!=='natural'&&level<=2)?'':shades[level]].filter(Boolean).join('，');
+    // Give emotional peaks a quick attack; leave room for the consequence.
+    // Rates never compound across edits. An already fast actor stays at their
+    // recorded base speed when the automatic upper bound is reached.
+    const accent=Math.round(delta*level/8);
+    const target=Math.min(rhythm.max,Math.max(rhythm.min,rhythm.base+offset+accent+habit));
+    const actorSpeed=Number(speaker.voice?.speed)||1;
+    const safeLimit=Math.max(100,Math.floor(140/actorSpeed));
+    const rate=gentle?rhythm.soft:numeric?Math.min(target,rhythm.numbers):target;
+    const pause=space*rhythm.space+rest*level/50;
+    const pause_ms=gentle?170:Math.round(Math.max(numeric?110:0,pause)/5)*5;
+    return {delivery:deliveryCue,tone,tts:{speed:fixed?1:Math.min(rate,safeLimit)/100,pause_ms}};
+  }
   // Each cue belongs to an approved beat. The camera stays on the same
   // side. The balance changes through timing, attention and reaction.
   const duelBeats={
@@ -355,7 +419,12 @@ export const CloudPerformance = (() => {
       const transition=previous?.silent&&previous.index===index-1?'接住听话时的'+previous.emotion+'再开口':
         residual?'余韵渐弱':previous&&previous.index>=index-2&&previous.emotion!=='平静'&&!repeat?'从'+previous.emotion+'转入本句':'';
       const reaction=listeners.length?[...listeners.slice(0,2).map((a,i)=>listen(a,cues.get(a.id)||[],settings,!i,i?'另一人':'听者',emotion,seen,scripted)), ...(listeners.length>2?['其余人安静观察']:[])].join('，')+'，全程闭口无声':'';
-      const {tone:baseTone,tts}=ensembleTake(project,settings,speaker,direction,terms,emotion,level,speak(speaker.id,emotion,level,override,terms));
+      const original=ensembleTake(project,settings,speaker,direction,terms,emotion,level,speak(speaker.id,emotion,level,override,terms));
+      // Old projects omit the style: their recorded voice fingerprints must
+      // still match until a creator asks for a different performance.
+      const style=styleFor(settings);
+      const {tone:baseTone,tts,delivery:deliveryCue}=style&&!scene.brand_role?
+        pace(style,settings,scenes,index,speaker,direction,text,emotion,level,override,terms,original):original;
       const duel=scripted?null:duelCue(project,settings,people,direction,terms);
       const tone=duel?.delivery?baseTone+'，'+duel.delivery:baseTone;
       const title=clean(actorName(speaker)||'说话人',6)+emotion+' '+level+'/5，'+levels[level];
@@ -369,7 +438,7 @@ export const CloudPerformance = (() => {
         const response=infer(gesture);
         if(response)last.set(id,{index,emotion:response,intensity:strength(null,gesture,response,{}),take:0,silent:true});
       }
-      return {emotion,intensity:level,motivation,action,reaction,tone,tts,prompt};
+      return {emotion,intensity:level,motivation,action,reaction,tone,tts,prompt,...(deliveryCue?{delivery:deliveryCue}:{})};
     });
   }
   // One attention shift per dramatic beat. The actual camera, blocking,

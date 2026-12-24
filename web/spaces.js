@@ -30,6 +30,7 @@ window.XiaoduSpaces = (() => {
     // If the browser's unsaved-work warning cancels the navigation, the old
     // company must stay hidden and the user must have a way to continue.
     document.body.style.visibility = 'hidden';
+    window.XiaoduTempo?.close();
     document.body.setAttribute('data-space-changed','');
     const notice = element('dialog','space-manager space-changed');
     notice.setAttribute('aria-label','重新打开创作空间');

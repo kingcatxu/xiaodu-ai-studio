@@ -7,7 +7,7 @@ import {CloudEffects} from '../worker/effects.js';
 // path. New-workflow tests keep the actual /api/projects defaults.
 export async function asLegacyProject(env,created) {
   const project=await CloudDB.get(env,'projects',created.id);
-  project.settings={...project.settings};delete project.settings.story_workflow_version;delete project.settings.generation_scope;
+  project.settings={...project.settings};delete project.settings.delivery_style;delete project.settings.story_workflow_version;delete project.settings.generation_scope;
   project.script={...project.script};delete project.script.story_workflow_version;
   delete project.workflow;
   CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});

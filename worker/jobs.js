@@ -17,6 +17,7 @@ import { CloudEffects } from './effects.js';
 import { CloudBranding } from './branding.js';
 import { CloudClientDuel } from './client-duel.js';
 import { CloudStoryCraft } from './story-craft.js';
+import { CloudDeliveryWriting } from './delivery-writing.js';
 import { CloudPerformance } from './performance.js';
 import { CloudDrama } from './drama.js';
 import { CloudDramaWriting } from './drama-writing.js';
@@ -833,7 +834,7 @@ export const CloudJobs = (() => {
           if(kind!=='initial'&&await onRepair?.({message:'正在复核数字、反转和收尾动作',generation:generation()}))return null;
           await onRequest?.(kind);
           try{
-            raw=scriptResponseSnapshot(await llmJSON(env,payload,kind==='duo_polish'?CloudDuo.prompt+'\n'+CloudDuo.editor:CloudDuo.prompt,{profile:CloudReasoning.script(kind,project,options)}));
+            raw=scriptResponseSnapshot(await llmJSON(env,payload,(kind==='duo_polish'?CloudDuo.prompt+'\n'+CloudDuo.editor:CloudDuo.prompt)+'\n'+CloudDeliveryWriting.guide(project,options,kind),{profile:CloudReasoning.script(kind,project,options)}));
           }catch(error){
             if(!fallback)throw error;
             raw={_skipped:true,_generation:{model:'',usage:null,request_id:null}};
@@ -890,7 +891,7 @@ export const CloudJobs = (() => {
         if(!raw){
           if(kind!=='initial'&&await onRepair?.({message:'正在补齐操作步骤和核对结果',generation:generation()}))return null;
           await onRequest?.(kind);
-          const reply=await llmJSON(env,task.payload,CloudPractical.prompt,{profile:CloudReasoning.script(kind,project,options)});
+          const reply=await llmJSON(env,task.payload,CloudPractical.prompt+'\n'+CloudDeliveryWriting.guide(project,options,'practical'),{profile:CloudReasoning.script(kind,project,options)});
           raw=scriptResponseSnapshot(reply);
           await onResponse?.(kind,raw);
         }
@@ -1204,7 +1205,7 @@ export const CloudJobs = (() => {
       if(onRequest)await onRequest(kind);
       let raw,received='';
       try{
-        raw=await llmJSON(env,payload,scriptSystemPrompt,{
+        raw=await llmJSON(env,payload,scriptSystemPrompt+'\n'+CloudDeliveryWriting.guide(project,options,kind),{
           profile:CloudReasoning.script(kind,project,options),
           onContent:simple&&onPreview?(_delta,full)=>{received=full;onPreview(kind,full);}:undefined,
         });
@@ -1309,7 +1310,7 @@ export const CloudJobs = (() => {
           }
           const guides=CloudWriterKnowledge.select(kind,payload);
           const craft_notes=guides.map(c=>c.guide);
-          raw=await llmJSON(env,{...payload,writing_stage:kind,craft_notes},prompt+' craft_notes 仅供写作参考，服从本场事实、原文锁定和输出格式，禁止复述方法。',{
+          raw=await llmJSON(env,{...payload,writing_stage:kind,craft_notes},prompt+'\n'+CloudDeliveryWriting.guide(project,options,kind)+' craft_notes 仅供写作参考，服从本场事实、原文锁定和输出格式，禁止复述方法。',{
             profile:kind==='writer_draft'?CloudReasoning.script('initial',project,options):profile,
             onContent:kind==='writer_draft'&&onPreview?(_delta,full)=>onPreview(kind,full):undefined
           });
@@ -2017,7 +2018,7 @@ export const CloudJobs = (() => {
   }
   function dialogueSpeechRequest(scene,actor,project,performance){
     if(scene.brand_role==='intro')return {actor,silence_duration:1000};
-    if(!CloudStoryCraft.modern(project)||scene.brand_role)return {actor};
+    if((!CloudStoryCraft.modern(project)&&!project.settings?.delivery_style)||scene.brand_role)return {actor};
     // Never change the stored voice, pitch or gain. An explicit per-film
     // speed takes precedence over the small timing variation on this beat.
     const request={actor},base=actor.voice?.speed??1,tempo=performance?.tts?.speed??1;
@@ -2026,9 +2027,9 @@ export const CloudJobs = (() => {
       request.actor={...actor,voice:{...actor.voice,speed}};
     }
     if(performance?.tts?.pause_ms)request.silence_duration=performance.tts.pause_ms;
-    if(performance?.tone&&project.settings?.actor_voice_overrides?.[actor.id]?.speed===undefined)request.tone=performance.tone;
+    if(performance?.tone&&(project.settings?.delivery_style||project.settings?.actor_voice_overrides?.[actor.id]?.speed===undefined))request.tone=performance.tone;
     const count=Array.from(spokenText(scene,actor).replace(/[\p{P}\p{S}\s]/gu,'')).length;
-    if(!count||count>=12)return request;
+    if(project.settings?.delivery_style||!count||count>=12)return request;
     const rate=Math.max(.5,Math.min(2,Number(request.actor.voice?.speed)||1));
     // Request an actual trailing hold from TTS. This estimate only sets the
     // request; measured audio still must satisfy the provider's 2-second gate.
@@ -2042,7 +2043,7 @@ export const CloudJobs = (() => {
       !isObject(asset.voice_profile)||typeof asset.voice_fingerprint!=='string')return false;
     // Do not bill for replacing a verified recording from a pre-direction
     // project merely because the new preview can infer a delivery for it.
-    const directed=asset.delivery_version||scene.direction?.emotion||scene.direction?.intensity||scene.direction?.motivation||project.settings?.actor_performance_overrides?.[actor.id];
+    const directed=asset.delivery_version||project.settings?.delivery_style||scene.direction?.emotion||scene.direction?.intensity||scene.direction?.motivation||project.settings?.actor_performance_overrides?.[actor.id];
     const speechOptions=dialogueSpeechRequest(scene,actor,project,directed?performance:undefined);
     // A verified old recording already long enough needs no artificial hold.
     // Compare every recorded voice parameter and its fingerprint as before.
@@ -2202,7 +2203,7 @@ export const CloudJobs = (() => {
     const scenes=project.scenes||[];
     return CloudPerformance.plan(scenes,actors,project.settings,project).map((beat,index)=>{
       const scene=scenes[index],manual=project.settings?.actor_voice_overrides?.[scene.actor_id]?.speed!==undefined;
-      return {scene_id:scene.id,...beat,...(manual?{tts:{speed:1,pause_ms:0}}:{})};
+      return {scene_id:scene.id,...beat,...(manual?{tts:{speed:1,pause_ms:project.settings?.delivery_style?beat.tts.pause_ms:0}}:{})};
     });
   }
   function performanceMap(project,actors){
@@ -2300,7 +2301,7 @@ export const CloudJobs = (() => {
         const shotIndex=segmented?job._draft.scenes.findIndex(s=>s.id===scene.id):index;
         const title=together?'连续对白 '+(index+1)+' · '+actor.name:/^镜头\s+\d+\s*·/.test(scene.title||'')?`镜头 ${String(shotIndex+1).padStart(2,'0')} · ${actor.name}`:clean(scene.title,100);
         const visible=CloudStoryCraft.visibleIds(scene),castNames=visible.map(id=>`@图${imageIndexes.get(id)}中的${plan.actors.find(item=>item.id===id)?.name||id}`);
-        const modern=CloudStoryCraft.modern(draft);
+        const modern=CloudStoryCraft.modern(draft)||Boolean(draft.settings?.delivery_style);
         let staging='';
         if(modern){
           const narrative=CloudStoryCraft.narrative(draft);
@@ -2332,7 +2333,12 @@ export const CloudJobs = (() => {
       // user's request. Only the resulting film title belongs in the prompt.
       const topic=directionPlan?clean(draft.script?.title,200)
         .replace(/参考样本\s*[：:]?\s*\d{17,20}/gu,'').trim()||(independent?'本片故事':'经营委托故事'):clean(draft.name,200);
-      const prompt=`${productionDirection}主题：${topic}。只使用指定演员，人物形象在所有镜头中保持一致，人物对白、口型和镜头动作配合，完整说出下列台词，${independent?'不增加事实或改变数字。':'不自行增加财税结论或改变数字。'}${CloudStoryCraft.modern(draft)?' '+craftDirection+' 说话人是声音分配，同镜阵容是画面分配，两者不能混淆；不因每段只有一个声音参考就只画一个人。':''}\n${speakerLines.join('\n')}\n${voiceDirection}\n分镜与对白：\n${sceneLines.join('\n')}\n画面中不要字幕、文字、水印或额外标志。四个角保持干净，不画角标、小字、台标或品牌署名，台词只由演员说出。不要背景音乐，保留自然环境声且低于对白。每位演员只说自己的台词，避免抢话。\n${CloudEffects.generationInstructions(draft)}`;
+      const deliveryCue={
+        natural:'顺着原声的呼吸演，听者有反应，语气有起伏，别说完一句停在那里等。一起一落要自然。',
+        lively:'一开口就进事，接话快。听者先有反应，手势跟着重音走，数字要清楚。说完立刻接动作，不慢放。',
+        punchy:'开场抓人，追问紧接，反驳有力度，揭底前收一下再落重音。眼神先到，动作利索，跟紧原声。沉重的事收住演，别从头喊到尾。'
+      }[draft.settings?.delivery_style]||'';
+      const prompt=`${productionDirection}${deliveryCue}主题：${topic}。只使用指定演员，人物形象在所有镜头中保持一致，人物对白、口型和镜头动作配合，完整说出下列台词，${independent?'不增加事实或改变数字。':'不自行增加财税结论或改变数字。'}${CloudStoryCraft.modern(draft)?' '+craftDirection+' 说话人是声音分配，同镜阵容是画面分配，两者不能混淆；不因每段只有一个声音参考就只画一个人。':''}\n${speakerLines.join('\n')}\n${voiceDirection}\n分镜与对白：\n${sceneLines.join('\n')}\n画面中不要字幕、文字、水印或额外标志。四个角保持干净，不画角标、小字、台标或品牌署名，台词只由演员说出。不要背景音乐，保留自然环境声且低于对白。每位演员只说自己的台词，避免抢话。\n${CloudEffects.generationInstructions(draft)}`;
       const seconds=Math.min(45,Math.ceil(Math.round(plan.duration*1000)/1000)+(job._shoot?.reaction||0)),ratio=draft.width===draft.height?'1:1':draft.width>draft.height?'16:9':'9:16';
       if(job._shoot){
         const used=Object.values(receipts).reduce((n,r)=>n+Number(r.requested_duration),0);
@@ -2368,10 +2374,12 @@ export const CloudJobs = (() => {
     await checkpoint(env,job);return segmented?step.completed===step.total:Boolean(receipt.completed);
   }
   function dialogueDuration(draft,scene,seconds,reused=false){
-    const padded=Math.round((seconds+.24)*1000)/1000;
+    const style=draft.settings?.delivery_style;
+    const tail=style==='punchy' ? .04 : style==='lively' ? .08 : style==='natural' ? .14 : .24;
+    const padded=Math.round((seconds+tail)*1000)/1000;
     // The silence at the end is optional. Keep the whole spoken reference
     // even when its measured length leaves less than 240 ms of headroom.
-    if(CloudStoryCraft.flexibleDrama(draft)||checkedProject(draft))return Math.min(45,padded);
+    if(style||CloudStoryCraft.flexibleDrama(draft)||checkedProject(draft))return Math.min(45,padded);
     return reused?Math.max(Number(scene.duration)||0,padded):padded;
   }
   // The requested pause is only a hint to TTS. Check actual audio frames,
@@ -2478,7 +2486,7 @@ export const CloudJobs = (() => {
     if(!Number.isFinite(duration)||duration<=0)fail('语音已返回，但未取得可解析时长。请核对服务音频格式后重试。',502);
     const index=draft.scenes.findIndex(item=>item.id===scene.id),ext=(audio.mime||'').includes('wav')?'wav':'mp3',key=`outputs/${job.id}/voice_${index+1}.${ext}`;
     const url=await output(env,key,data,audio.mime||'audio/mpeg');
-    const asset=await CloudDB.put(env,'assets',{id:`${job.id}_voice_${index+1}`,name:`${actor.name}_${String(index+1).padStart(2,'0')}_固定音色.${ext}`,kind:'audio',mime:audio.mime||'audio/mpeg',url,storage_key:key,duration,width:0,height:0,size:data.length,origin:'ai-voice',actor_id:actor.id,scene_id:scene.id,project_id:job.project_id,text:voiceText,voice_id:audio.voice_id,model:audio.model||voice_profile.model,voice_profile,voice_fingerprint,...hold?.meta,...(job._performances?{delivery_version:1}:{}),request_id:audio.request_id,metadata_status:measured?'audio_frames':'provider_duration',created_at:now()});
+    const asset=await CloudDB.put(env,'assets',{id:`${job.id}_voice_${index+1}`,name:`${actor.name}_${String(index+1).padStart(2,'0')}_固定音色.${ext}`,kind:'audio',mime:audio.mime||'audio/mpeg',url,storage_key:key,duration,width:0,height:0,size:data.length,origin:'ai-voice',actor_id:actor.id,scene_id:scene.id,project_id:job.project_id,text:voiceText,voice_id:audio.voice_id,model:audio.model||voice_profile.model,voice_profile,voice_fingerprint,...hold?.meta,...(job._performances?draft.settings?.delivery_style?{delivery_version:2,delivery_style:draft.settings.delivery_style}:{delivery_version:1}:{}),request_id:audio.request_id,metadata_status:measured?'audio_frames':'provider_duration',created_at:now()});
     if(!await freshActive(env,job))return false;
     scene.text=voiceText;scene.caption=voiceText;scene.audio_asset_id=asset.id;scene.audio_duration=duration;scene.duration=dialogueDuration(draft,scene,duration);
     job._media.voice[scene.id]={completed:true,asset_id:asset.id,duration,voice_fingerprint,...hold?.meta,request_id:audio.request_id,usage:audio.usage||null};job._assets ||= [];job._assets.push(asset);delete job._external_inflight;
@@ -2624,7 +2632,7 @@ export const CloudJobs = (() => {
         if(!raw){
           job._external_inflight={kind:'creative',at:now()};job.live_preview={phase:'streaming',activity:scoped?(request.target?.type==='scene'?`正在检查第 ${request.target.scene_index} 个镜头的修改`:'正在核对引用和修改范围'):'正在理解这条需求',...(scoped?{assistant_note:scopeNote}:{})};
           if(!await checkpoint(env,job))fail('创作已停止，未发送新的请求。',409);
-          raw=CloudCreative.responseSnapshot(await previewedJSON(env,job,request,ctx.workspace?CloudCreative.SYSTEM.replace('你是小都视频创作助手','你是短视频创作助手'):CloudCreative.SYSTEM,{suppressPreview:scoped,wholeStory:CloudCreative.wholeStory(current,options)}),current,options);
+          raw=CloudCreative.responseSnapshot(await previewedJSON(env,job,request,(ctx.workspace?CloudCreative.SYSTEM.replace('你是小都视频创作助手','你是短视频创作助手'):CloudCreative.SYSTEM)+'\n仅在原任务要求写稿或修改台词时参考以下表演节奏，不扩大修改范围。'+CloudDeliveryWriting.guide(current,options,'creative'),{suppressPreview:scoped,wholeStory:CloudCreative.wholeStory(current,options)}),current,options);
           job._creative_response=raw;delete job._external_inflight;
           if(!await checkpoint(env,job)){
             const stopped=await CloudDB.get(env,'jobs',job.id);

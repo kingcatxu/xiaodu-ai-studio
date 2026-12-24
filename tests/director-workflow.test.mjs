@@ -35,7 +35,9 @@ async function mediaFixture(t,env,project,{speech}={}) {
     const actor=await CloudDB.get(env,'actors',scene.actor_id),portrait=await CloudDB.get(env,'assets',actor.portrait_asset_id),key=`uploads/director/${actor.id}.png`,audioKey=`uploads/director/${actor.id}.wav`;
     await env.BUCKET.put(key,new Uint8Array([137,80,78,71]));await CloudDB.put(env,'assets',{...portrait,url:'/media/'+key,mime:'image/png'});
     await env.BUCKET.put(audioKey,new Uint8Array([82,73,70,70]));
-    const voice_profile=CloudProviders.speechProfile(tts,actor),voice_fingerprint='sha256:'+createHash('sha256').update(CloudWorkflow.stable(voice_profile)).digest('hex');
+    const beat=project.workflow.performance_plan.find(row=>row.scene_id===scene.id);
+    const speed=Math.round((actor.voice?.speed??1)*beat.tts.speed*100)/100;
+    const voice_profile=CloudProviders.speechProfile(tts,{...actor,voice:{...actor.voice,speed}},env,{tone:beat.tone,silence_duration:beat.tts.pause_ms}),voice_fingerprint='sha256:'+createHash('sha256').update(CloudWorkflow.stable(voice_profile)).digest('hex');
     const audio=await CloudDB.put(env,'assets',{id:'director_audio_'+actor.id,kind:'audio',mime:'audio/wav',url:'/media/'+audioKey,actor_id:actor.id,text:scene.text,duration:3,model:voice_profile.model,voice_id:voice_profile.voice_id,voice_profile,voice_fingerprint});
     scene.audio_asset_id=audio.id;scene.audio_duration=3;
   }
