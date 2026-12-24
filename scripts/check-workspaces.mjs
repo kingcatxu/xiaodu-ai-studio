@@ -182,6 +182,10 @@ async function verify(user,other){
   await expectStatus(request(user,other.asset.url),404);
   await expectStatus(request(user,other.asset.url,{headers:{range:'bytes=0-2'}}),404);
   await expectStatus(request(user,'/api/projects/'+other.project.id),404);
+  const foreign='/api/projects/'+other.project.id;
+  await expectStatus(request(user,foreign+'/versions'),404);
+  await expectStatus(json(user,foreign+'/versions',{expected_revision:other.project.revision,label:'跨空间保存'}),404);
+  await expectStatus(json(user,foreign+'/fork',{expected_revision:other.project.revision,request_id:'cross_space'}),404);
   await expectStatus(json(user,'/api/projects/'+other.project.id,{expected_revision:other.project.revision,name:'跨空间修改'},'PATCH'),404);
   await expectStatus(json(user,'/api/actors/'+other.actorId,{role:'跨空间修改'},'PATCH'),404);
   await expectStatus(json(user,'/api/knowledge/'+other.item,{title:'跨空间修改'},'PATCH'),404);
@@ -247,8 +251,24 @@ try{
   assert.deepEqual(await recipes(alice),{items:[]});
   assert.deepEqual(await recipes(bob),{items:[bob.recipe]});
   assert.deepEqual((await bootstrap(alice)).projects.map(p=>p.id),[alice.project.id]);
+  const original='/api/projects/'+alice.project.id, expected_revision=alice.project.revision;
+  const checkpoint=await read(json(alice,original+'/versions',{label:'开头第一版',expected_revision}));
+  assert.equal(checkpoint.snapshot.script.body,alice.script);
+  assert.ok((await read(request(alice,original+'/versions'))).some(v=>v.id===checkpoint.id));
+  const fork=()=>read(json(alice,original+'/fork',{name:'换个结尾',expected_revision,request_id:'my_new_ending'}));
+  const copy=await fork();
+  assert.equal(copy.name,'换个结尾');
+  assert.equal(copy.script.body,alice.script);
+  assert.notEqual(copy.id,alice.project.id);
+  assert.equal((await fork()).id,copy.id);
+  assert.deepEqual((await bootstrap(alice)).projects.map(p=>p.id).sort(),[alice.project.id,copy.id].sort());
+  for(const other of [bob,owner]){
+    await expectStatus(request(other,original+'/versions'),404);
+    await expectStatus(request(other,'/api/projects/'+copy.id),404);
+    await expectStatus(json(other,original+'/fork',{name:copy.name,expected_revision,request_id:'my_new_ending'}),404);
+  }
   assert.ok(await readFile(join(directory,'account.json'),'utf8')===account);
-  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, recipes, scripts, profiles, actors, media, settings and knowledge.');
+  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, recipes, versions, forks, scripts, profiles, actors, media, settings and knowledge.');
 }finally{
   await stop();
   await rm(directory,{recursive:true,force:true});

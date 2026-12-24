@@ -22,6 +22,8 @@ window.XiaoduSpaces = (() => {
     if (switching) return;
     switching = true;
     manager?.dispose();
+    window.XiaoduPaperCut?.close?.();
+    window.XiaoduCompare?.close?.();
     window.XiaoduRehearsal?.close?.();
     window.XiaoduDeliveryKit?.close?.();
     window.XiaoduShotPreview?.close?.();

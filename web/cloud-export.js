@@ -163,6 +163,9 @@ window.CloudExport = (() => {
     const stats={presentation_version:effects.version,target_fps:fps,canvas_draws:0,encoded_video_frames:0,encoded_audio_packets:0,audio_sample_rate:sampleRate,audio_sample_frames:sampleFrames,total_draw_ms:0,max_draw_ms:0,max_encode_wait_ms:0,source_frame_error_max_ms:0,source_frame_error_mean_ms:0,recording_elapsed_ms:0,progress_updates:0,output_duration_seconds:duration,timeline_duration_seconds:timelineDuration};
     let output,finished=false,sourceErrorTotal=0,sourceSamples=0,lastProgress=-Infinity;
     const started=performance.now(),inputs=[],iterators=[],images=new Map(),resources=new Map(),assetMap=new Map(assets.map(a=>[a.id,a])),sceneMap=new Map((project.scenes||[]).map(s=>[s.id,s])),actorMap=new Map(actors.map(a=>[a.id,a]));
+    // Reordered excerpts often come from the same large MP4. Share its bytes
+    // and parsed source within this one export, never across projects or logins.
+    const cutSources=new Map();
     const active=(track,time)=>clips.filter(c=>c.track===track&&c.start<=time&&c.start+c.duration>time).sort((a,b)=>a.start-b.start).at(-1);
     const emit=(stage,progress,message,force=false)=>{if(!force&&performance.now()-lastProgress<250)return;lastProgress=performance.now();stats.progress_updates++;onProgress({stage,progress,message,time:0,duration});};
     const aborted=()=>{for(const input of inputs){try{input.dispose();}catch{}}if(output)void output.cancel().catch(()=>{});};
@@ -178,11 +181,17 @@ window.CloudExport = (() => {
         check(signal);const clip=plan[0].clip,scene=sceneMap.get(clip.scene_id),media=assetMap.get(clip.asset_id||scene?.asset_id),actor=actorMap.get(scene?.actor_id),url=media?.url||actor?.portrait_url||actor?.preview_url;
         if(!url)throw new Error(`片段“${clip.title||id}”没有画面素材。`);
         if(media?.kind==='video'){
-          const response=await fetch(mediaUrl(url),{signal,credentials:'same-origin'});if(!response.ok)throw new Error(`视频素材读取失败（${response.status}）。`);
-          const input=new library.Input({source:new library.BlobSource(await response.blob()),formats:library.ALL_FORMATS});inputs.push(input);
+          let {input}=cutSources.get(url)||{};
+          if(!input){
+            const response=await fetch(mediaUrl(url),{signal,credentials:'same-origin'});if(!response.ok)throw new Error(`视频素材读取失败（${response.status}）。`);
+            const blob=await response.blob();
+            input=new library.Input({source:new library.BlobSource(blob),formats:library.ALL_FORMATS});inputs.push(input);
+            if(options.localCut)cutSources.set(url,{input,blob,hasSound:Boolean(await input.getPrimaryAudioTrack())});
+          }
           const track=await input.getPrimaryVideoTrack();if(!track||!await track.canDecode())throw new Error(`浏览器不能逐帧解码“${media.name||id}”，请换用新版浏览器，或下载原片。`);
           const first=await track.getFirstTimestamp(),end=await track.computeDuration(),offset=Math.max(0,Number(clip.in??clip.trim_start)||0);
           if(!Number.isFinite(first)||!Number.isFinite(end)||end<=first||offset>=end)throw new Error(`“${media.name||id}”的源视频范围或裁剪起点无效。`);
+          if(options.localCut&&offset+clip.duration>end+Math.max(.09,2/fps))throw Error('选取的时间超出了源视频，请缩短这段的结尾再试。');
           const times=plan.map(frame=>Math.min(Math.max(first,offset+frame.time-clip.start),end-.000001));
           const sink=new library.VideoSampleSink(track),iterator=sink.samplesAtTimestamps(times);iterators.push(iterator);
           resources.set(id,{kind:'video',iterator,times,index:0,lastIndex:plan.at(-1).index});
@@ -197,7 +206,9 @@ window.CloudExport = (() => {
       for(const clip of soundClipsFor(clips,assetMap)){
         check(signal);const media=assetMap.get(clip.asset_id);if(!media?.url)throw new Error(`音频“${clip.title||clip.id}”的源文件已丢失。`);
         if(!audioBuffers.has(media.url)){
-          const response=await fetch(mediaUrl(media.url),{signal,credentials:'same-origin'});if(!response.ok)throw new Error(`配音读取失败（${response.status}）。`);
+          const local=cutSources.get(media.url);
+          if(local&&!local.hasSound)continue;
+          const response=local?local.blob:await fetch(mediaUrl(media.url),{signal,credentials:'same-origin'});if(!local&&!response.ok)throw new Error(`配音读取失败（${response.status}）。`);
           try{audioBuffers.set(media.url,await offline.decodeAudioData(await response.arrayBuffer()));}catch{throw new Error(`无法解码配音“${media.name||clip.id}”。`);}
         }
         const buffer=audioBuffers.get(media.url),offset=Math.max(0,Number(clip.in??clip.trim_start)||0),length=Math.min(clip.duration,buffer.duration-offset,duration-clip.start);if(length<=0)continue;

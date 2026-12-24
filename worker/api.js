@@ -326,6 +326,65 @@ export const CloudAPI = (() => {
     // retries without overwriting a script that has already started saving.
     return newProject(env,payload,{idempotentId:id});
   }
+  // Changes to series metadata and approval state need not bump the creative
+  // revision. Check the entire saved document again in the write statement.
+  async function insertFromCurrent(env,collection,record,source){
+    return env.DB.prepare(`INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at)
+      SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM records WHERE collection='projects'
+        AND id=? AND payload=? AND json_extract(payload,'$.deleted_at') IS NULL)`)
+      .bind(collection,record.id,JSON.stringify(record),record.created_at,record.updated_at,source.id,JSON.stringify(source)).run();
+  }
+  // Read the saved document in this account's DB. Scene and clip IDs are local
+  // to the project; retaining them keeps cuts, captions and take ranges linked.
+  const forkOmit=new Set([
+    'request_id','request_ids','job_id','source_job_id','task_id','provider_task_id','provider_tasks',
+    'comparison_id','comparison_source_project_id','comparison_source_revision','input_revision',
+    'access_token','refresh_token','apiKey','password','authorization','api_secret','client_secret',
+    'approvals','approval','review_status','approved_at','jobs','messages','publications','chat_history'
+  ]);
+  function forkFields(source){
+    const fields=JSON.parse(JSON.stringify(publicData(projectFields(source)),(key,value)=>forkOmit.has(key)?undefined:value));
+    const settings=fields.settings||{};
+    delete settings.effects_plan;
+    delete settings.series_version;
+    // A copy can start its own series. Never add a second child to the
+    // original episode, or pull later changes to earlier episodes into it.
+    if(settings.series){
+      const {id,facts,threads}=episodeFields(settings.series);
+      settings.series={id,episode:1,parent_id:null,facts,threads};
+    }
+    return fields;
+  }
+  async function forkProject(env,sourceId,input){
+    allowed(input,new Set(['request_id','expected_revision','name']),'复制作品只能指定作品版本、请求编号和新名字。');
+    if(!('expected_revision' in input))fail(428,'请先保存当前作品，再复制。');
+    const revision=number(input.expected_revision,'作品版本',1,100000000,true);
+    if(typeof input.request_id!=='string'||!/^[-\w]{1,128}$/.test(input.request_id))fail(400,'请提供有效的复制请求编号。');
+    const name='name' in input?text(input.name,'副本名称',200,true).trim():null;
+    const source=await get(env,'projects',sourceId);
+    const key=JSON.stringify([env.XIAODU_USER?.id||'',source.id,input.request_id]);
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+    const id='project_fork_'+Array.from(new Uint8Array(hash).slice(0,16),b=>b.toString(16).padStart(2,'0')).join('');
+    const replay=record=>{
+      if(!record)fail(409,'复制过程中原稿发生了变化，请刷新后再试。');
+      if(record.deleted_at)fail(410,'副本已删除，请先恢复。');
+      if(record._fork?.revision!==revision||record._fork.name!==name)fail(409,'本次复制请求有变化，请重新复制。');
+      return record;
+    };
+    const existing=await CloudDB.get(env,'projects',id);
+    if(existing)return replay(existing);
+    if(source.revision!==revision)fail(409,'原稿已有改动，请刷新后再复制。');
+    const fields=forkFields(source);
+    const suffix=' · 副本';
+    fields.name=name||source.name.slice(0,200-suffix.length).replace(/[\uD800-\uDBFF]$/u,'')+suffix;
+    await validateProject(env,fields,true);
+    const copy=CloudDB.stamp({...CloudDB.createProject(fields.name,fields.format),...fields,id,
+      cast_edition:source.cast_edition,_fork:{revision,name}});
+    if(copy.settings.video_engine==='happywan'&&copy.settings.happywan_mode==='audio_track')CloudEffects.apply(copy);
+    // A retry after a lost response must not replace edits to an existing copy.
+    await insertFromCurrent(env,'projects',copy,source);
+    return replay(await CloudDB.get(env,'projects',id));
+  }
   // Save only deliberately chosen creative inputs. No media URLs, provider
   // settings, company identifiers or job history travel with a recipe.
   async function recipes(request,env,id){
@@ -642,7 +701,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'10.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'11.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -691,6 +750,8 @@ export const CloudAPI = (() => {
       const fields = projectFields(payload.project || payload); fields.name = (fields.name || '导入项目').slice(0,190) + '（导入）';
       return json(await projectPresentation(env,await newProject(env,fields,{historicalImport:true})),201);
     }
+    const forkMatch=/^\/api\/projects\/([^/]+)\/fork$/.exec(path);
+    if(forkMatch&&method==='POST')return json(await projectPresentation(env,await forkProject(env,forkMatch[1],await body(request))),201);
     const episodeMatch=/^\/api\/projects\/([^/]+)\/next-episode$/.exec(path);
     if(episodeMatch&&method==='POST')return json(await projectPresentation(env,await nextEpisode(env,episodeMatch[1],await body(request))),201);
     const outcomesMatch=/^\/api\/projects\/([^/]+)\/outcomes$/.exec(path);
@@ -913,7 +974,19 @@ export const CloudAPI = (() => {
     if (match) {
       const project = await get(env,'projects',match[1]);
       if (method === 'GET') return json((await CloudDB.list(env,'versions')).filter(row => row.project_id === project.id));
-      if (method === 'POST') { const payload = await body(request); const label = text(payload.label || `版本 ${project.revision}`,'版本名称',200,true); return json(await CloudDB.put(env,'versions',{id:CloudDB.uid('version'),project_id:project.id,label,project_revision:project.revision,snapshot:project}),201); }
+      if (method === 'POST') {
+        const payload=await body(request);
+        allowed(payload,new Set(['expected_revision','label']),'保存版本只能指定作品版本和版本名称。');
+        if('expected_revision' in payload){
+          number(payload.expected_revision,'作品版本',1,100000000,true);
+          if(payload.expected_revision!==project.revision)fail(409,'原稿已有改动，请刷新后再保存版本。');
+        }
+        const label=text(payload.label||`版本 ${project.revision}`,'版本名称',200,true);
+        const record=CloudDB.stamp({id:CloudDB.uid('version'),project_id:project.id,label,project_revision:project.revision,snapshot:project});
+        const result=await insertFromCurrent(env,'versions',record,project);
+        if(result.meta?.changes!==1)fail(409,'保存时原稿发生了变化，请刷新后再试。');
+        return json(record,201);
+      }
     }
     match = /^\/api\/projects\/([^/]+)\/versions\/([^/]+)\/restore$/.exec(path);
     if (match && method === 'POST') {

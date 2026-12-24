@@ -10,6 +10,7 @@ window.XiaoduShotPreview=(()=>{
   const positive=value=>Number.isFinite(+value)&&+value>0?+value:0;
   const own=(object,id)=>object&&Object.hasOwn(object,id)?object[id]:null;
   function local(url){
+    if(url==='/creative/noodles.jpg')return url;
     if(typeof url!=='string'||!url.startsWith('/media/'))return '';
     try{
       // Some bundled actors have percent-encoded Chinese filenames.
