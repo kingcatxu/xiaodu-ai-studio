@@ -16,6 +16,10 @@
   <link rel="stylesheet" href="/workbench.css?v=9.0.0">
   <link rel="stylesheet" href="/spaces.css?v=9.0.0">
   <link rel="stylesheet" href="/shot-preview.css?v=9.0.0">
+  <link rel="stylesheet" href="/atelier.css?v=10.0.0">
+  <link rel="stylesheet" href="/library.css?v=10.0.0">
+  <link rel="stylesheet" href="/rehearsal.css?v=10.0.0">
+  <link rel="stylesheet" href="/delivery-kit.css?v=10.0.0">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -28,6 +32,7 @@
       <div class="spacer"></div>
       <span id="connectionError" class="danger" role="alert" hidden>连接中断</span>
       <div id="saveState" class="save-state" role="status" hidden><span class="dot"></span><span id="saveText"></span></div>
+      <button type="button" data-action="quick-jump" class="top-find" aria-label="快速查找作品、演员和功能" aria-haspopup="dialog"><svg data-icon="search"></svg><span>快速查找</span><kbd>Ctrl K</kbd></button>
       <button type="button" class="icon-btn" id="studioTheme" data-action="theme-studio" aria-label="切换主题"></button>
       <button type="button" class="compact-settings" data-view="settings"><svg data-icon="settings"></svg>模型设置</button>
     </header>
@@ -128,7 +133,9 @@
   <script type="module" src="/case-intent.js?v=8.4.0"></script>
   <script src="/shot-preview.js?v=9.0.0" defer></script>
   <script src="/shooting-sheet.js?v=9.0.0" defer></script>
-  <script src="/spaces.js?v=9.0.0" defer></script>
-  <script src="/app.js?v=9.0.0" defer></script>
+  <script src="/rehearsal.js?v=10.0.0" defer></script>
+  <script src="/delivery-kit.js?v=10.0.0" defer></script>
+  <script src="/spaces.js?v=10.0.0" defer></script>
+  <script src="/app.js?v=10.0.0" defer></script>
 </body>
 </html>

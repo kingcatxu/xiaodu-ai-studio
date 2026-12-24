@@ -1,0 +1,120 @@
+/* The native workspace dialog sits outside .app. Keep this palette local. */
+#workspaceDialog:has(#studioShelf) {
+  --bg-surface:#141e2a;--bg-elevated:#1b2836;--bg-input:#101923;--bg-hover:#1e3040;
+  --text-primary:#f1f6fa;--text-secondary:#c2cfdb;--text-tertiary:#9cafc1;
+  --accent:#8aecd5;--accent-soft:#1a3b39;--border-subtle:#2e4050;--border-strong:#425969;
+  --shelf-blue:#a5caff;--shelf-gold:#ffd49b;
+  color:var(--text-primary);background:var(--bg-surface);border-color:var(--border-strong);
+  height:min(840px,calc(100dvh - 48px));
+}
+body[data-theme=light] #workspaceDialog:has(#studioShelf) {
+  --bg-surface:#fff;--bg-elevated:#f3f7f9;--bg-input:#fff;--bg-hover:#eaf2f5;
+  --text-primary:#13252e;--text-secondary:#345363;--text-tertiary:#536b79;
+  --accent:#006a5d;--accent-soft:#dcf5ee;--border-subtle:#d9e4e8;--border-strong:#bbccd3;
+  --shelf-blue:#195ca1;--shelf-gold:#945414;
+}
+#workspaceDialog:has(#studioShelf) :is(.dialog-head,.dialog-footer) {
+  padding-block:14px;background:var(--bg-surface);border-color:var(--border-subtle)
+}
+#workspaceDialog:has(#studioShelf) #dialogIcon {color:var(--accent)}
+#dialogBody:has(#studioShelf) {flex:1;padding-block:0}
+#studioShelf {
+  min-height:100%;align-content:start;gap:12px;padding-bottom:12px;
+  font-variant-numeric:tabular-nums;
+}
+#studioShelf button,#studioShelf a {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  color:var(--text-secondary);background:transparent;border:0;border-radius:9px;
+  font-size:14px;line-height:1.4;cursor:pointer;text-decoration:none;min-height:38px;padding:6px 10px;
+}
+#studioShelf button:disabled {opacity:.6;cursor:wait}
+#studioShelf button:hover,#studioShelf a:hover {color:var(--accent);background:var(--bg-hover)}
+#studioShelf :is(input,select,a,button):focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+#studioShelf .shelf-filters {
+  position:sticky;top:0;z-index:1;display:grid;align-items:center;
+  grid-template-columns:minmax(185px,1fr) repeat(3,minmax(128px,.36fr));gap:10px;
+  padding:18px 0 10px;background:var(--bg-surface);box-shadow:0 1px 0 var(--border-subtle);
+}
+#studioShelf .shelf-search {position:relative;min-width:0}
+#studioShelf .shelf-search svg {position:absolute;top:50%;left:12px;transform:translateY(-50%);color:var(--text-tertiary)}
+#studioShelf :is(input,select) {
+  width:100%;min-width:0;color:var(--text-primary);font-size:14px;border-radius:10px;
+  background-color:var(--bg-input);border:1px solid var(--border-strong);
+}
+#studioShelf input {padding-left:38px}
+#studioShelf input::placeholder {color:var(--text-tertiary)}
+#studioShelf select {text-overflow:ellipsis;padding:6px 25px 6px 12px}
+#studioShelf :is(.shelf-controls,.shelf-actions) {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#studioShelf .shelf-controls {font-size:13px;color:var(--text-secondary)}
+#studioShelf #studioCount {margin-left:auto}
+#studioShelf :is(#studioClear,[data-shelf-retry],.studio-empty button) {color:var(--accent)}
+#studioShelf #studioPins {background:var(--bg-elevated)}
+#studioShelf [aria-pressed=true] {color:var(--accent);background:var(--accent-soft)}
+#studioShelf #studioPins[aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--accent)}
+#studioShelf [aria-pressed=true] svg {fill:currentColor}
+#studioShelf #studioSummary {font-size:14px;color:var(--text-secondary)}
+#studioShelf #studioSummary:empty {display:none}
+#studioShelf .studio-totals {gap:8px}
+#studioShelf .studio-totals>div {
+  border:0;background:var(--bg-elevated);padding:12px 16px;border-radius:12px;line-height:1.4;
+}
+#studioShelf .studio-totals strong {color:var(--text-primary);line-height:1.5}
+#studioShelf .studio-totals>div:first-child strong {color:var(--accent)}
+#studioShelf .studio-totals small {color:var(--text-tertiary)}
+#studioShelf .shelf-work {
+  display:grid;grid-template-columns:74px minmax(0,1fr) auto 260px;gap:12px;
+  align-items:center;border-bottom:1px solid var(--border-subtle);padding:16px 0;
+}
+#studioShelf .shelf-work:last-child {border-bottom:0}
+#studioShelf .shelf-stage {
+  flex-direction:column;min-height:72px;border-radius:12px;
+  font-size:13px;color:var(--text-secondary);background:var(--bg-elevated);
+}
+#studioShelf .shelf-stage svg {width:21px;height:21px}
+#studioShelf [data-stage=有成片] .shelf-stage {color:var(--accent);background:var(--accent-soft)}
+#studioShelf :is([data-stage=有旧版],[data-stage=制作中]) .shelf-stage {color:var(--shelf-gold)}
+#studioShelf [data-stage=有分镜] .shelf-stage {color:var(--shelf-blue)}
+#studioShelf .shelf-copy .studio-title {
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;
+  font-size:16px;font-weight:650;color:var(--text-primary);padding:2px 0;min-height:30px;border-radius:4px;
+}
+#studioShelf .shelf-copy .studio-title:hover {background:transparent;color:var(--accent)}
+#studioShelf .shelf-copy p {
+  margin:1px 0 3px;font-size:14px;color:var(--text-secondary);
+  line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#studioShelf .shelf-copy small {display:inline-block;font-size:12px;color:var(--text-tertiary);margin-right:12px}
+#studioShelf .shelf-copy .shelf-metrics {color:var(--accent)}
+#studioShelf .shelf-actions {gap:4px;justify-content:flex-end}
+#studioShelf .shelf-actions svg {width:15px;height:15px}
+#studioShelf .shelf-actions .shelf-open {color:var(--accent);background:var(--accent-soft);padding-inline:12px 8px}
+#studioShelf .shelf-actions .shelf-open:hover {box-shadow:inset 0 0 0 1px var(--accent)}
+@media(max-width:850px) {
+  #studioShelf .shelf-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #studioShelf .shelf-search {grid-column:1/-1}
+  #studioShelf .shelf-work {grid-template-columns:68px minmax(0,1fr) 42px;gap:8px 12px}
+  #studioShelf .shelf-work .shelf-actions {grid-column:1/-1}
+  #studioShelf .shelf-pin {align-self:start}
+}
+@media(max-width:620px) {
+  #workspaceDialog:has(#studioShelf) {height:calc(100dvh - 20px)}
+  #workspaceDialog:has(#studioShelf) :is(.dialog-head,.dialog-footer) {padding:10px 14px}
+  #dialogBody:has(#studioShelf) {padding-inline:14px}
+  #studioShelf .shelf-filters {gap:8px 6px;padding-top:12px}
+  #studioShelf select {padding:6px 1px 6px 6px;font-size:13px}
+  #studioShelf input {font-size:16px}
+  #studioShelf .shelf-work {grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:12px 0}
+  #studioShelf .shelf-stage {grid-area:1/1;justify-self:start;flex-direction:row;min-height:34px}
+  #studioShelf .shelf-stage svg {width:16px;height:16px}
+  #studioShelf .shelf-copy {grid-area:2/1/3/-1}
+  #studioShelf .shelf-actions {margin-top:5px}
+  #studioShelf .shelf-actions :is(a,button),#studioShelf .shelf-pin {min-height:42px;min-width:42px}
+  #studioShelf .shelf-controls {gap:4px}
+  #studioShelf .shelf-controls button {padding-inline:7px;font-size:13px}
+  #studioShelf .studio-totals {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #studioShelf .studio-totals>div {padding:8px 12px;font-size:13px}
+  #studioShelf .studio-totals small {font-size:12px}
+}
+@media(max-height:540px) {
+  #studioShelf .shelf-filters {position:static}
+}

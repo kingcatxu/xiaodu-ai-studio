@@ -1,0 +1,203 @@
+/* Studio colours extend through the cast library, model connections and dialogs. */
+body[data-theme]:not([data-theme=light]){
+  --bg-canvas:#0a1119;--bg-surface:#141e2a;--bg-elevated:#1c2938;--bg-hover:#203444;--bg-input:#0e1721;
+  --border-subtle:#2b3a48;--border-strong:#445a6d;--text-primary:#eff6fb;--text-secondary:#c1cfdd;--text-tertiary:#9eb1c3;
+  --accent:#80ead4;--accent-soft:#6be2c416;--action:#0b776b;--action-hover:#076153;--rail:#101923;
+}
+body[data-theme=light]{--rail:#fff;--accent:#006c60;--accent-soft:#def6f0;--action:#0c766a;--action-hover:#0b5e54}
+body[data-theme] .app {--mint:#91f0d6;--ink:#102621}
+body[data-theme] .app[data-studio] .sidebar {background:var(--rail);border-color:var(--border-subtle)}
+body[data-theme] .app[data-studio] .sidebar .nav-item.active:not([data-view=home]) {background:var(--accent-soft);color:var(--accent)}
+body[data-theme] .app[data-studio] .sidebar .nav-item[data-view=home]{min-height:44px;justify-content:center;color:var(--ink);font-weight:680;background:var(--mint);border-radius:12px}
+body[data-theme=light] .app[data-studio] .sidebar .nav-item[data-view=home]{color:white;background:var(--action)}
+body[data-theme] .app[data-studio] .sidebar .nav-item svg {color:currentColor}
+body[data-theme] .app[data-studio] .topbar {background:var(--bg-canvas);border-bottom:1px solid var(--border-subtle)}
+body[data-theme] :is(.btn.primary,#workspaceDialog .btn.primary){background:var(--action);border-color:transparent;color:white}
+body[data-theme] .top-find {display:inline-flex;align-items:center;gap:9px;border:1px solid var(--border-subtle);border-radius:11px;background:var(--bg-surface);color:var(--text-secondary);font-size:13px;padding:6px 10px;min-height:36px}
+.top-find kbd {padding:1px 6px;line-height:18px;border-radius:5px;background:var(--bg-elevated);font:inherit;color:var(--text-tertiary);border:1px solid var(--border-subtle)}
+body[data-theme] .top-find svg,.shoot-controls svg,.cut-recent svg,.jump-box svg {width:17px;height:17px;flex:none;stroke:currentColor}
+body[data-theme] :is(.top-find,.shoot-controls button,.cut-list button,.shoot-cast button:not(:disabled)):hover{border-color:var(--accent);color:var(--accent)}
+body[data-theme] .app .creative-workspace.is-welcome {padding-top:clamp(8px,1vw,20px)}
+body[data-theme] .app .is-welcome .mise{
+  --film-base:#132330;--gutter:clamp(24px,2.45vw,40px);
+  position:relative;isolation:isolate;overflow:hidden;border-radius:24px;
+  background:radial-gradient(ellipse at 7% 3%,#39c7ad15,transparent 52%),var(--film-base);
+}
+body[data-theme=light] .app .is-welcome .mise{--film-base:#e3f1f0}
+body[data-theme] .app .mise .studio-intro .creative-home-heading h1 {font-weight:740;letter-spacing:-.04em;line-height:1.22}
+body[data-theme] .app .mise .studio-intro .creative-home-heading p {margin-bottom:14px}
+body[data-theme] .app .mise .practical-switch {border-bottom:1px solid var(--border-strong);gap:0 15px}
+body[data-theme] .app .mise .practical-switch button,
+body[data-theme] .app .mise .practical-switch button[aria-pressed=true] {border-radius:0;background:transparent;color:var(--text-secondary);padding:7px 0 9px;border:0;border-bottom:3px solid transparent;margin-bottom:-1px;font-size:14px;min-height:40px}
+body[data-theme] .app .mise .practical-switch button[aria-pressed=true],
+body[data-theme] .app .mise .practical-switch button:hover {border-color:var(--accent);color:var(--accent)}
+body[data-theme] .app .mise .crisis-choices {margin-top:14px}
+body[data-theme] .app .mise .crisis-choices button:not([data-action=swap-examples]){background:var(--bg-surface);border-color:var(--border-subtle);color:var(--text-secondary)}
+body[data-theme] .app .creative-workspace.is-welcome .mise .chat-composer {border:1px solid var(--border-strong);border-radius:19px;padding:14px 16px 11px;box-shadow:0 8px 20px #001d250d}
+body[data-theme] .app .creative-workspace.is-welcome .mise .chat-composer:focus-within {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+body[data-theme] .app .creative-workspace.is-welcome .mise #simpleChatInput{min-height:86px}
+.sample-screen{position:relative;grid-column:2;grid-row:1/-1;display:flex;flex-direction:column;align-self:stretch;min-width:0}
+.sample-picker {z-index:2;display:flex;gap:3px;padding:4px;border-radius:12px;background:#07131e99;border:1px solid #ffffff40;backdrop-filter:blur(14px);width:max-content;position:absolute;top:22px;left:50%;transform:translateX(-50%)}
+body[data-theme] .app .sample-picker button {font-size:13px;padding:6px 12px;min-height:34px;white-space:nowrap;color:#f3f7fc;border-radius:8px;border:none;background:none}
+body[data-theme] .app .sample-picker button:is([aria-pressed=true],:hover){background:#e7f9f7;color:#112721;font-weight:620}
+body[data-theme] .app .sample-screen .sample-poster {flex:1;margin:0;min-width:0}
+@media(min-width:1031px){
+  body[data-theme] .app .is-welcome .mise{grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);gap:16px 0;padding:var(--gutter) 0 var(--gutter) var(--gutter)}
+  .sample-screen{margin-block:calc(-1 * var(--gutter))}
+  body[data-theme] .app .sample-screen .sample-poster{border:0;border-radius:0;box-shadow:none;background:var(--film-base)}
+  .sample-screen .sample-poster>img {object-position:93% center;mask-image:linear-gradient(90deg,transparent,#000 25%)}
+  .sample-screen .sample-poster>img[src$=".webp"]{object-position:center}
+  .sample-screen .sample-poster:before {background:linear-gradient(0deg,#08131f 0%,#08131fa1 22%,transparent 55%,#06111b55);mask-image:linear-gradient(90deg,transparent,#000 20%)}
+  .sample-screen .sample-poster .sample-caption {left:13%;bottom:48px}
+  .sample-screen .sample-poster .sample-caption strong {font-size:clamp(20px,1.8vw,29px)}
+  .sample-screen .sample-poster .sample-label,.sample-screen .sample-duration{top:auto;bottom:119px;left:13%;right:auto}
+  .sample-screen .sample-duration{left:calc(13% + 85px)}
+  .sample-screen .sample-strip {bottom:26px;left:13%;right:8%}
+  .sample-screen .sample-picker {left:54%}
+  body[data-theme] .app .mise .creative-layout {align-self:start}
+}
+.shoot-controls {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;padding-block:6px}
+body[data-theme] .shoot-controls button {display:inline-flex;gap:6px;align-items:center;padding:6px 10px;min-height:34px;border:1px solid var(--border-subtle);border-radius:9px;color:var(--text-secondary);background:var(--bg-elevated);font-size:13px;min-width:0;max-width:100%}
+.shoot-controls button span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(34vw,340px)}
+body[data-theme] .shoot-controls button[data-action=shoot-clear]{padding-inline:6px}
+body[data-theme] .shoot-controls button svg{color:var(--accent)}
+body[data-theme] .shoot-controls button[data-action=shoot-collection]{margin-left:auto}
+body[data-theme] .shoot-panel {display:grid;gap:15px;color:var(--text-primary)}
+.shoot-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.shoot-panel label {display:grid;gap:7px;font-size:14px;font-weight:570;min-width:0}
+body[data-theme] .shoot-panel :is(select,textarea,input){width:100%;min-width:0;border-radius:10px;line-height:1.55;background:var(--bg-input);font-weight:400}
+.shoot-panel p {margin:0;line-height:1.6}
+#shootError:empty{display:none}
+.shoot-roles {display:flex;align-items:center;justify-content:space-between}
+.shoot-cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;max-height:25vh;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+.shoot-cast:empty {display:none}
+body[data-theme] .shoot-cast button {display:flex;align-items:center;gap:6px;border:1px solid var(--border-subtle);border-radius:12px;text-align:left;padding:8px;min-width:0;background:var(--bg-input);color:var(--text-primary);font-size:14px}
+body[data-theme] .shoot-cast button[aria-pressed=true] {border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.shoot-cast button img {width:34px;height:39px;object-fit:cover;border-radius:7px}
+.shoot-cast button span {overflow-wrap:anywhere}
+.shoot-cast button svg {margin-left:auto;flex:none;stroke:currentColor;width:15px}
+.shoot-cast button[aria-pressed=false] svg {visibility:hidden}
+.shoot-list article{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border-subtle);padding:16px 0;overflow-wrap:anywhere}
+.shoot-list article p{font-size:13px;color:var(--text-secondary);margin:5px 0 0}
+.shoot-list article .row {flex:none}
+.shoot-empty {padding:40px 15px;text-align:center;line-height:1.75}
+.shoot-empty svg {width:34px;height:34px;color:var(--accent)}
+.jump-box label{display:flex;align-items:center;gap:8px;color:var(--text-secondary)}
+.jump-box label input{flex:1}
+#jumpRows {margin-top:12px;max-height:min(54dvh,540px);overflow:auto;overscroll-behavior:contain}
+body[data-theme] #jumpRows button {display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:12px;border:0;color:var(--text-primary);background:none;border-radius:11px}
+#jumpRows button small {margin-left:auto;flex:none;color:var(--text-tertiary)}
+#jumpRows button span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+body[data-theme] #jumpRows button:is(.jump-focus,:hover) {color:var(--accent);background:var(--accent-soft)}
+body[data-theme] .app .cut-recent {padding-top:20px}
+body[data-theme] .app .cut-recent h2 {font-size:18px;margin:0;font-weight:680}
+.cut-recent .section-row {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cut-recent .text-btn {display:inline-flex;gap:4px;align-items:center}
+.cut-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(28%,330px),1fr));gap:14px}
+body[data-theme] .app .cut-list button {display:flex;align-items:center;gap:13px;min-width:0;padding:12px;border-radius:15px;background:var(--bg-surface);border:1px solid var(--border-subtle);text-align:left;color:var(--text-primary)}
+body[data-theme] .app .cut-list button:hover {border-color:var(--accent)}
+.cut-list img {width:54px;height:62px;object-fit:cover;border-radius:10px;flex:none}
+.cut-list button>span {min-width:0;flex:1}
+.cut-list :is(strong,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cut-list strong {font-size:15px;font-weight:650;line-height:1.6}
+.cut-list small {margin-top:7px;color:var(--text-tertiary);font-size:12px}
+.cut-list small b {color:var(--accent);font-weight:560;margin-right:10px}
+.cut-list button>svg {color:var(--text-tertiary)}
+.scene-strip {border:1px solid var(--border-subtle);border-radius:14px;padding:13px;margin:0 0 18px;background:var(--bg-canvas);min-width:0;max-width:100%}
+.scene-strip>div{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:8px;flex-wrap:wrap}
+.scene-strip>div span {color:var(--text-secondary);font-size:12px}
+.scene-strip nav {display:flex;gap:6px;padding:4px 2px;overflow:auto;margin-top:6px;scrollbar-width:thin}
+body[data-theme] .scene-strip button {position:relative;display:grid;align-items:center;grid-template-columns:auto 1fr;gap:4px 8px;min-width:104px;max-width:140px;border:1px solid var(--border-subtle);border-top:3px solid var(--border-strong);padding:7px 9px;border-radius:9px;background:var(--bg-elevated);text-align:left;color:var(--text-primary)}
+body[data-theme] .scene-strip button.made{border-top-color:var(--accent)}
+body[data-theme] .scene-strip button.outdated{border-top-color:#ff9e53}
+body[data-theme] .scene-strip button:hover{border-color:var(--accent)}
+.scene-strip button b {grid-row:1/3;font-size:17px;color:var(--accent);font-variant-numeric:tabular-nums}
+.scene-strip button span {font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.scene-strip button small {font:12px/1.1 ui-monospace,monospace;color:var(--text-secondary)}
+body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools{order:3;width:100%;margin:0;gap:6px;padding-top:8px;border-top:1px solid var(--border-subtle)}
+body[data-theme] .app .board-tools button{flex:1;min-width:0;min-height:36px;white-space:nowrap;border-radius:9px;font-size:13px;padding:5px 4px}
+body[data-theme] .app .has-session .chat-result-tabs button{border-radius:8px;min-height:36px}
+body[data-theme] .app .has-session .creative-work-heading h1 {font-weight:710}
+body[data-theme] .app .has-session .creative-copy-paragraph {border-color:var(--border-subtle)}
+body[data-theme] .app .has-session .chat-conversation .chat-composer {border-radius:16px;background:var(--bg-input)}
+body[data-theme] .app .has-session .chat-conversation .chat-composer:focus-within {border-color:var(--accent)}
+body[data-theme] .app .has-session .chat-conversation .chat-composer textarea{color:var(--text-primary)}
+body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-card {border:1px solid var(--border-subtle);background:var(--bg-surface);border-radius:18px;overflow:hidden}
+body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-card:hover{border-color:var(--accent)}
+body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-info {padding:14px}
+body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-cover img {border-radius:0}
+body[data-theme] .app[data-studio=settings] :is(.model-settings-head,.connection-card,.model-card) {border-color:var(--border-subtle)}
+@container(max-width:510px){
+  body[data-theme] .app .creative-canvas-toolbar .board-tools button {font-size:12px}
+  body[data-theme] .app .creative-canvas-toolbar .board-tools svg {display:none}
+}
+@media(max-width:1030px){
+  .sample-screen {order:3;gap:0}
+  body[data-theme] .app .sample-screen .sample-poster{min-height:130px}
+  .sample-picker{top:auto;bottom:8px;left:12px;transform:none;background:#0810188f}
+  body[data-theme] .app .sample-picker button{min-height:30px;font-size:12px;padding:4px 10px}
+  .sample-screen .sample-poster .sample-caption{bottom:43px}
+  body[data-theme] .app .cut-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .cut-list button>svg{display:none}
+  body[data-theme] .app .cut-list button{gap:8px;padding:9px}
+  .cut-list img{width:36px;height:49px}
+}
+@media(max-width:760px){
+  body[data-theme] .top-find {width:36px;justify-content:center;padding:0}
+  .top-find :is(span,kbd){display:none}
+  body[data-theme] .app .cut-list{display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:6px}
+  body[data-theme] .app .cut-list button{flex:0 0 min(85%,270px);scroll-snap-align:start}
+  body[data-theme] .app .cut-list button:only-child{flex-basis:100%}
+  .shoot-list article{align-items:flex-start;flex-direction:column}
+  .shoot-list article .row{width:100%;flex-wrap:wrap}
+}
+@media(max-width:650px){
+  body[data-theme] .app .mise .practical-switch{flex-wrap:nowrap;justify-content:space-between;gap:4px;overflow-x:auto;scrollbar-width:thin}
+  body[data-theme] .app .mise .practical-switch button:nth-child(n){flex:0 0 auto;font-size:12px;padding-inline:1px;min-height:38px;white-space:nowrap}
+  body[data-theme] .app .creative-workspace.is-welcome .mise .chat-composer{padding:10px 11px;border-radius:14px}
+  body[data-theme] .app .creative-workspace.is-welcome .mise #simpleChatInput{min-height:72px}
+  body[data-theme] .app .shoot-controls button {font-size:12px;padding:5px 7px;gap:4px}
+  body[data-theme] .app .shoot-controls button span{max-width:38vw}
+  .shoot-fields {gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .shoot-fields label:first-child {grid-column:1/-1}
+  body[data-theme] .app .shoot-controls button svg{width:14px}
+  body[data-theme] .app .sample-screen .sample-poster .sample-caption{left:12px;bottom:43px;max-width:90%}
+  body[data-theme] .app .sample-screen .sample-poster .sample-caption strong{font-size:17px}
+  body[data-theme] .app .sample-screen .sample-poster .sample-caption small{font-size:12px}
+  body[data-theme] .app .sample-picker button{padding-inline:7px}
+  .shoot-panel {gap:10px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools{gap:4px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{font-size:12px;padding:5px 2px}
+}
+@media(max-width:365px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools{display:grid;grid-template-columns:1fr 1fr}
+  .shoot-fields {grid-template-columns:minmax(0,1fr)}
+  body[data-theme] .app .shoot-controls button svg:not([data-icon]){display:none}
+  body[data-theme] .app .shoot-controls button[data-action=shoot-clear] svg{display:block}
+}
+
+body[data-theme] .app .model-settings {--settings-surface:var(--bg-surface);--settings-border:var(--border-subtle);--settings-field:var(--bg-input);--settings-blue:var(--accent)}
+body[data-theme] .app .model-settings .settings-brief {margin:-6px 0 18px;color:var(--text-secondary);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+body[data-theme] .app .model-settings #settingsForm .connection-card[open] {border-color:var(--border-strong);box-shadow:0 6px 30px #0001}
+body[data-theme] .app[data-studio=actors] .creative-actor-grid .acting-profile {color:var(--accent);background:var(--accent-soft);border-color:var(--border-subtle)}
+body[data-theme] #workspaceDialog:has(:is(.shoot-list,.shoot-panel,.jump-box)) {background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:18px}
+body[data-theme] #workspaceDialog:has(:is(.shoot-list,.shoot-panel,.jump-box)) :is(.dialog-head,.dialog-body,.dialog-footer) {background:var(--bg-surface);border-color:var(--border-subtle)}
+body[data-theme] #workspaceDialog #shootCast button:disabled {opacity: .9}
+body[data-theme] .app .has-session .chat-result-tabs svg {stroke:currentColor}
+@media(max-width:760px){
+  body[data-theme] .app .has-session:not(.canvas-expanded) .creative-canvas:has(.board-tools) {flex:1 1 auto;min-height:0}
+  body[data-theme] .app .has-session:not(.canvas-expanded) .creative-canvas:has(.board-tools)~.chat-conversation{flex:0 0 clamp(211px,31dvh,285px)}
+  .scene-strip {margin:6px 8px 12px;padding:9px}
+  body[data-theme] .scene-strip button {min-width:92px;padding:5px 7px}
+  body[data-theme] .app .has-session .creative-scene-heading {padding-inline:9px}
+}
+@media(max-width:365px){
+  body[data-theme] .app .topbar .compact-settings{width:36px;min-width:36px;overflow:hidden;font-size:0;padding:0;gap:0;justify-content:center}
+  body[data-theme] .app .topbar .compact-settings svg {width:17px;height:17px}
+  body[data-theme] .app .mise .practical-switch{gap:9px}
+}
+@media(max-height:575px) and (max-width:760px){
+  body[data-theme] .app .has-session:not(.canvas-expanded) .creative-canvas:has(.board-tools)~.chat-conversation {flex-basis:150px}
+  body[data-theme] .app .has-session .creative-canvas:has(.board-tools){min-height:220px}
+  body[data-theme] .app .has-session .creative-layout:has(.board-tools) {overflow-y:auto}
+}

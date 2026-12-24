@@ -326,6 +326,41 @@ export const CloudAPI = (() => {
     // retries without overwriting a script that has already started saving.
     return newProject(env,payload,{idempotentId:id});
   }
+  // Save only deliberately chosen creative inputs. No media URLs, provider
+  // settings, company identifiers or job history travel with a recipe.
+  async function recipes(request,env,id){
+    const method=request.method;
+    if(!id&&method==='GET')return json({items:(await CloudDB.list(env,'recipes')).sort((a,b)=>b.updated_at.localeCompare(a.updated_at))});
+    if(id?!['PATCH','DELETE'].includes(method):method!=='POST')fail(405,'不支持这个操作。');
+    const input=await body(request),deleting=method==='DELETE';
+    const keys=['name','brief','shape','tone','kind','cast'];
+    allowed(input,new Set([...(deleting?[]:keys),...(id?['revision']:[])]),'请检查拍法内容。');
+    const previous=id?await get(env,'recipes',id):null;
+    if(id&&input.revision!==previous.revision)fail(409,'拍法有更新，请重新打开。');
+    let result,record;
+    if(deleting){
+      result=await env.DB.prepare("DELETE FROM records WHERE collection='recipes' AND id=? AND json_extract(payload,'$.revision')=?")
+        .bind(id,input.revision).run();
+    }else{
+      const name=text(input.name,'拍法名字',48,true).trim(),brief=text(input.brief,'创作要求',2000).trim();
+      const {shape,tone,kind,cast}=input;
+      if(!['auto','portrait','landscape','square'].includes(shape)||!['auto','grounded','warm','dry_comedy','suspense','documentary'].includes(tone)||
+        !['auto','短剧','口播','小故事','漫剧'].includes(kind))fail(400,'请重新选择形式、画幅和风格。');
+      const ids=new Set((await CloudDB.list(env,'actors')).map(a=>a.id));
+      if(!Array.isArray(cast)||cast.length>(kind==='口播'?1:6)||new Set(cast).size!==cast.length||
+        cast.some(key=>!ids.has(key))||cast.length&&(kind==='auto'||kind!=='口播'&&cast.length<2))fail(400,'请在当前空间重新选择演员。');
+      record=CloudDB.stamp({id:id||CloudDB.uid('recipe'),created_at:previous?.created_at,revision:(previous?.revision||0)+1,name,brief,shape,tone,kind,cast});
+      if(id){
+        result=await env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='recipes' AND id=? AND json_extract(payload,'$.revision')=?")
+          .bind(JSON.stringify(record),record.updated_at,id,input.revision).run();
+      }else{
+        result=await env.DB.prepare("INSERT INTO records(collection,id,payload,created_at,updated_at) SELECT 'recipes',?,?,?,? WHERE (SELECT count(*) FROM records WHERE collection='recipes')<60")
+          .bind(record.id,JSON.stringify(record),record.created_at,record.updated_at).run();
+      }
+    }
+    if(!result.meta.changes)fail(409,id?'这份拍法刚刚改过，请重新打开。':'最多保存 60 份拍法，先清理不用的。');
+    return json(record||{ok:true},id?200:201);
+  }
   async function companyProfile(env){
     const record=await CloudDB.get(env,'workspace','profile');
     return {about:record?.about||'',audience:record?.audience||'',style:record?.style||'',presenter_actor_id:record?.presenter_actor_id||'xiaodu'};
@@ -578,6 +613,8 @@ export const CloudAPI = (() => {
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
     const account=env.XIAODU_USER;
+    const recipeRoute=/^\/api\/recipes(?:\/(recipe_[a-f0-9]{16}))?$/.exec(path);
+    if(recipeRoute)return recipes(request,env,recipeRoute[1]);
     if(path==='/api/space-profile'&&method==='PATCH')return json(await saveCompanyProfile(env,await body(request)));
     if(account?.role==='user'&&(method!=='GET'||path==='/api/bootstrap')){
       env={...env,XIAODU_USER:{...account,profile:await companyProfile(env)}};
@@ -605,7 +642,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'9.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'10.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

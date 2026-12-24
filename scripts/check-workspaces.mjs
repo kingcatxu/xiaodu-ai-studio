@@ -76,6 +76,56 @@ async function bootstrap(user){
   assert.ok(!('hash' in state.current_user)&&!('salt' in state.current_user));
   return state;
 }
+const recipes=user=>read(request(user,'/api/recipes'));
+const recipePath=user=>'/api/recipes/'+user.recipe.id;
+async function saveRecipe(user){
+  assert.deepEqual(await recipes(user),{items:[]});
+  // Deliberately use the same name in both companies. Only the cast and
+  // the brief differ. Never let a client supply a storage owner or id.
+  const fields={name:'门店日常',brief:user.script,shape:'portrait',tone:'warm',kind:'口播',cast:[user.actorId]};
+  const response=await json(user,'/api/recipes',fields);
+  assert.equal(response.status,201);
+  const created=await read(response);
+  const {id,created_at,updated_at}=created;
+  assert.match(id,/^recipe_[a-f0-9]{16}$/);
+  assert.ok(created_at&&updated_at);
+  assert.deepEqual(created,{...fields,id,created_at,updated_at,revision:1});
+  const path='/api/recipes/'+id;
+  const edit={...fields,kind:'短剧',shape:'landscape',cast:[user.actorId,'owner'],revision:1};
+  // Two tabs save the same version at once. Exactly one may win.
+  const saves=await Promise.all(['生活短剧','门店故事'].map(name=>json(user,path,{...edit,name},'PATCH')));
+  assert.deepEqual(saves.map(r=>r.status).sort(),[200,409]);
+  const winner=saves.findIndex(r=>r.ok);
+  const saved=await read(saves[winner]);
+  await saves[1-winner].body?.cancel();
+  assert.deepEqual(saved,{...edit,id,created_at,updated_at:saved.updated_at,revision:2,name:['生活短剧','门店故事'][winner]});
+  user.recipe=saved;
+  await expectStatus(json(user,path,edit,'PATCH'),409);
+  await expectStatus(json(user,path,{revision:1},'DELETE'),409);
+  await expectStatus(json(user,path,fields,'PATCH'),409);
+  await expectStatus(json(user,'/api/recipes',{...fields,id}),400);
+  await expectStatus(json(user,'/api/recipes',{...fields,settings:{model:user.model}}),400);
+  for(const cast of [['missing_actor'],[user.actorId,'owner']]){
+    await expectStatus(json(user,'/api/recipes',{...fields,cast}),400);
+  }
+  assert.deepEqual(await recipes(user),{items:[saved]});
+}
+async function verifyRecipes(user,other){
+  assert.deepEqual(await recipes(user),{items:[user.recipe]});
+  const fields={name:'跨账号覆盖',brief:'测试',tone:'warm',kind:'短剧',shape:'square',cast:[user.actorId,'owner']};
+  const path=recipePath(user),foreign=recipePath(other);
+  await expectStatus(json(user,foreign,{...fields,revision:other.recipe.revision},'PATCH'),404);
+  await expectStatus(json(user,foreign,{revision:other.recipe.revision},'DELETE'),404);
+  await expectStatus(json(user,'/api/recipes',{...fields,id:other.recipe.id}),400);
+  await expectStatus(json(user,'/api/recipes',{...fields,company_id:other.id}),400);
+  for(const cast of [[other.actorId,'owner'],[user.actorId,user.actorId],[user.actorId]]){
+    await expectStatus(json(user,'/api/recipes',{...fields,cast}),400);
+    await expectStatus(json(user,path,{...fields,cast,revision:user.recipe.revision},'PATCH'),400);
+  }
+  await expectStatus(json(user,path,{revision:user.recipe.revision},'DELETE',{'x-xiaodu-space':other.id}),401);
+  assert.deepEqual(await recipes(user),{items:[user.recipe]});
+  assert.deepEqual(await recipes(other),{items:[other.recipe]});
+}
 async function populate(user){
   const page=await request(user,'/');
   assert.equal(page.status,200);
@@ -105,11 +155,13 @@ async function populate(user){
   const project=await read(json(user,'/api/projects',{name:user.company+'的第一条',format:'口播',script:{body:user.script,mode:'manual'}}));
   assert.ok(project.id);
   user.project=project;
+  await saveRecipe(user);
   // Only save a random placeholder to the temporary store. Never test a provider.
   const settings=await read(json(user,'/api/settings',{llm:{model:user.model,api_key:secret()}},'PATCH'));
   assert.equal(settings.llm.api_key,'');
 }
 async function verify(user,other){
+  await verifyRecipes(user,other);
   const state=await bootstrap(user);
   for(const [key,value] of Object.entries(user.profile))assert.equal(state.space_profile[key],value);
   assert.deepEqual(state.projects.map(p=>p.id),[user.project.id]);
@@ -141,11 +193,13 @@ async function verify(user,other){
 }
 async function verifyOwner(){
   const state=await bootstrap(owner);
+  assert.deepEqual(await recipes(owner),{items:[]});
   assert.equal(state.projects.length,0);
   assert.equal(state.knowledge.length,0);
   assert.equal(state.settings.llm.api_key_configured,false);
   assert.ok(!state.actors.some(a=>[alice.actorId,bob.actorId].includes(a.id)));
   for(const user of [alice,bob]){
+    await expectStatus(json(owner,recipePath(user),{revision:user.recipe.revision},'DELETE'),404);
     await expectStatus(request(owner,user.asset.url),404);
     await expectStatus(request(owner,'/api/projects/'+user.project.id),404);
   }
@@ -155,15 +209,18 @@ try{
   const account=JSON.stringify(await makeAccount(owner.password));
   await writeFile(join(directory,'account.json'),account,{mode:0o600,flag:'wx'});
   await start();
+  await expectStatus(request(null,'/api/recipes'),401);
   await login(owner);
   await create(alice);await create(bob);
   assert.notEqual(alice.id,bob.id);
   await Promise.all([populate(alice),populate(bob)]);
+  assert.notEqual(alice.recipe.id,bob.recipe.id);
   await verify(alice,bob);
   await verify(bob,alice);
   await verifyOwner();
   await read(form(owner,'/account/users',{action:'disable',id:alice.id}));
   await expectStatus(request(alice,'/api/bootstrap'),401);
+  await expectStatus(request(alice,'/api/recipes'),401);
   await expectStatus(request(alice,alice.asset.url),401);
   await expectStatus(form(null,'/account/login',{username:alice.username,password:alice.password}),401);
   await read(form(owner,'/account/users',{action:'enable',id:alice.id}));
@@ -184,8 +241,14 @@ try{
   await verify(alice,bob);
   await verify(bob,alice);
   await verifyOwner();
+  const remove=()=>json(alice,recipePath(alice),{revision:alice.recipe.revision},'DELETE');
+  assert.deepEqual(await read(remove()),{ok:true});
+  await expectStatus(remove(),404);
+  assert.deepEqual(await recipes(alice),{items:[]});
+  assert.deepEqual(await recipes(bob),{items:[bob.recipe]});
+  assert.deepEqual((await bootstrap(alice)).projects.map(p=>p.id),[alice.project.id]);
   assert.ok(await readFile(join(directory,'account.json'),'utf8')===account);
-  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, scripts, profiles, actors, media, settings and knowledge.');
+  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, recipes, scripts, profiles, actors, media, settings and knowledge.');
 }finally{
   await stop();
   await rm(directory,{recursive:true,force:true});

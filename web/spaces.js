@@ -22,6 +22,9 @@ window.XiaoduSpaces = (() => {
     if (switching) return;
     switching = true;
     manager?.dispose();
+    window.XiaoduRehearsal?.close?.();
+    window.XiaoduDeliveryKit?.close?.();
+    window.XiaoduShotPreview?.close?.();
     // If the browser's unsaved-work warning cancels the navigation, the old
     // company must stay hidden and the user must have a way to continue.
     document.body.style.visibility = 'hidden';
