@@ -30,11 +30,36 @@ window.XiaoduPaperCut=(()=>{
     const current=!!(output?.status==='completed'&&project.id&&project.id===output.project_id&&project.revision!=null&&
       output.result?.output_revision!=null&&!output.result.stale&&Number(project.revision)===Number(output.result.output_revision));
     const videoUrl=url=>/^\/media\/(uploads|outputs)\//.test(url)?local(url):'';
-    const film=current?videoUrl(output.result.video_url):'';
+    const rendered=current?videoUrl(output.result.video_url):'';
     const rows=[];
     const valid=c=>Number.isFinite(+c.start)&&+c.start>=0&&num(c.duration)>0;
     const timeline=!shared&&active.length&&active.every(c=>valid(c)&&byId.has(c.scene_id));
     const estimated=!timeline;
+    // Earlier browser renders may have a signature baked into the pixels.
+    // Only substitute a complete native soundtrack and continuous matching
+    // originals. Never discard a separate voice mix, or guess missing media.
+    const version=output?.result?.presentation_version;
+    const legacyOutput=Boolean(rendered&&(version!=null?Number(version)<4:output.kind==='render'));
+    function originalsReady(){
+      if((!timeline&&!shared)||!num(output.result.duration)||scenes.some(s=>s.media_stale))return false;
+      if((project.clips||[]).some(c=>c?.track==='audio'&&c.enabled!==false&&Number(c.volume??1)>0))return false;
+      if(shared){
+        const whole=active[0];
+        if(Number(whole.in??whole.trim_start??0)!==0||!scenes.length||!scenes.every(s=>num(s.duration)>0)||
+            Math.abs(+whole.duration-scenes.reduce((total,s)=>total+num(s.duration),0))>=.04)return false;
+      }
+      let end=0;
+      for(const c of active){
+        const media=catalog.get(c.asset_id),offset=Number(c.in??c.trim_start??0);
+        if(!valid(c)||c.stale||Math.abs(+c.start-end)>.002||!(offset>=0)||!(Number(c.volume??1)>0)||
+            media?.kind!=='video'||media.deleted_at||media.has_audio!==true||media.origin==='browser-export'||media.url===rendered||
+            !videoUrl(media.url)||num(media.duration)+.002<offset+(+c.duration)||
+            !(c.native_audio===true||media.pipeline_audio==='native_happywan'))return false;
+        end=+c.start+(+c.duration);
+      }
+      return Math.abs(end-num(output.result.duration))<=1/(num(project.fps)||25)+.002;
+    }
+    const film=legacyOutput&&originalsReady()?'':rendered;
     function append(scene,clip,start,duration,mapped){
       const actorId=scene.actor_id||scene.direction?.actor_id,actor=cast.get(actorId);
       const role=project.script?.case_drama?.roles;
@@ -82,7 +107,7 @@ window.XiaoduPaperCut=(()=>{
         cursor+=duration;
       }
     }
-    return {rows,estimated,old:!!output&&!current,fromScript:!scenes.length,film:!!film,
+    return {rows,estimated,old:!!output&&!current,fromScript:!scenes.length,film:!!film,legacyOutput,
       name:text(workTitle)||text(project.script?.title)||text(project.name)||'我的短视频',revision:project.revision,
       total:sec(rows.reduce((t,row)=>t+row.duration,0))};
   }
@@ -401,8 +426,9 @@ window.XiaoduPaperCut=(()=>{
       $('.pc-stats span').textContent=pretty(data.total)+' → '+pretty(view.duration);
       $('.pc-toolbar strong').textContent=data.fromScript?'按行选台词':'勾选保留的镜头';
       range.max=String(view.duration);
-      const note=(!hasMedia?'暂无可用视频，按台词卡预演。':data.estimated?'分镜时间为估算，开剪前先听每句的头尾。':
-        data.film?'按当前成片剪辑。':'按已有镜头剪辑，预览只播放视频原声。');
+      const note=(!hasMedia?'暂无可用视频，按台词卡预演。':data.legacyOutput?
+        (data.film?'按旧成片剪，片中已有的字会保留。':'已用原镜头和原声，不带旧片的字幕和角标。'):
+        data.estimated?'分镜时间为估算，开剪前先听每句的头尾。':data.film?'按当前成片剪辑。':'按已有镜头剪辑，预览只播放视频原声。');
       info.textContent=(data.old?'已忽略旧版成片。':'')+note+'点 ＋ 剪掉 0.2 秒，点 − 恢复。';
       notice(hasMedia&&!view.exportable&&view.duration?'还有镜头缺画面。取消勾选后可导出视频。':view.saved?'这次剪法已记在当前标签页。原稿不动。':view.canUndo?'原稿不动。想留底，点「剪辑清单」。':'原稿不动，可以放心试剪。');
       show(!focus||selected()?.index===focus.row);

@@ -93,7 +93,9 @@ window.CloudExport = (() => {
   }
   function normalizedClips(project) {
     if (project.clips?.length) {
-      const rows=project.clips.filter(c=>c.enabled!==false).map(c=>({...c,start:Math.max(0,+c.start||0),duration:Math.max(0,+c.duration||0)}));
+      // Ignore old disclosure clips before resolving overlaps so they cannot
+      // hide the real dialogue underneath or extend the output duration.
+      const rows=project.clips.filter(c=>c.enabled!==false&&!(c.track==='text'&&window.StudioEffects?.isLabel?.(c))).map(c=>({...c,start:Math.max(0,+c.start||0),duration:Math.max(0,+c.duration||0)}));
       if(project.settings?.comedy_mode!=='duo')return rows;
       // A continuous recording needs only one decoder and one audio source.
       // Never join across a retake, a gap, a trim, or a change in gain/framing.
@@ -132,7 +134,7 @@ window.CloudExport = (() => {
   async function preparePresentation(project,options){
     const runtime=window.StudioEffects;
     if(typeof runtime?.createPresentation!=='function')throw new Error('视频包装组件未加载，已停止导出。请刷新工作台后重试。');
-    // Both encoders await the actual logo bytes before starting media work.
+    if(!(runtime.version>=4))throw new Error('剪辑组件已更新，请刷新工作台再导出。');
     return runtime.createPresentation(project,options);
   }
   let bunnyPromise;
@@ -207,7 +209,10 @@ window.CloudExport = (() => {
         check(signal);const media=assetMap.get(clip.asset_id);if(!media?.url)throw new Error(`音频“${clip.title||clip.id}”的源文件已丢失。`);
         if(!audioBuffers.has(media.url)){
           const local=cutSources.get(media.url);
-          if(local&&!local.hasSound)continue;
+          if(local&&!local.hasSound){
+            if(media.has_audio===true)throw Error('原镜头缺少已记录的音轨，请检查素材后再导出。');
+            continue;
+          }
           const response=local?local.blob:await fetch(mediaUrl(media.url),{signal,credentials:'same-origin'});if(!local&&!response.ok)throw new Error(`配音读取失败（${response.status}）。`);
           try{audioBuffers.set(media.url,await offline.decodeAudioData(await response.arrayBuffer()));}catch{throw new Error(`无法解码配音“${media.name||clip.id}”。`);}
         }

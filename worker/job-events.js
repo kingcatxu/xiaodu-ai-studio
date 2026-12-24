@@ -1,5 +1,6 @@
 import { CloudDB } from './db.js';
 import { CloudJobs } from './jobs.js';
+import { CloudBranding } from './branding.js';
 
 // A progress subscription only observes saved work. Opening or reconnecting it
 // never claims a job, advances a step, or invokes a generation provider.
@@ -20,7 +21,7 @@ export const CloudJobEvents = (() => {
           .map(([field,limit])=>[field,item[field].replace(/\0/g,'').slice(0,limit)])):{};
         return [key,preview];
       }
-      return [key,key==='brand_ai_label'?false:publicValue(item)];
+      return [key,CloudBranding.retiredFlag(key)?false:publicValue(item)];
     }));
   }
   async function readActiveProjectJob(env,id){

@@ -157,7 +157,7 @@ fixedFlags.noEncoder=false;fixedFlags.dropFrame=false;fixedVideoCalls.length=0;f
 const nativeSnapshot={project:{name:'HappyWan 原声',width:1080,height:1920,fps:25,settings:{auto_caption:false,show_title:false,brand_mark:true},scenes:[],clips:[{id:'native_clip',track:'video',asset_id:'native_video',start:.08,duration:.4,in:.2,volume:.5},{id:'disabled_tts',track:'audio',asset_id:'unused_tts',start:0,duration:.48,enabled:false}]},assets:[{id:'native_video',kind:'video',url:'/media/native.mp4',has_audio:true,pipeline_audio:'native_happywan'}]};
 const nativeOutput=await fixedBox.window.CloudExport.record(nativeSnapshot);
 assert.equal(nativeOutput.duration,.48);
-assert(paintTexts.includes('小都说财税'),'B export retains the small brand mark');
+assert.equal(paintTexts.length,0,'A legacy brand_mark flag cannot add text when captions and titles are off');
 assert(!paintTexts.includes('HappyWan 原声'),'B export does not add a large persistent title');
 assert(paintRects.every(paint=>typeof paint.style==='string'),'B with titles and captions disabled never paints the darkening gradient');
 assert.equal(fixedAudioStarts.length,1,'Native video contributes exactly one dialogue track, with no disabled TTS overlay');

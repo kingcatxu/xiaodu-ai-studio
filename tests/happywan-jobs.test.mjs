@@ -407,11 +407,12 @@ test('B submission uses edited actor and dialogue while removing only recognized
   scenes[1].prompt=`竖屏 9:16，中近景；${owner.look}，保持角色外观。${oldPerformance}；场景：柜台旁。右手将凭据放到桌上。台词：${oldText}；导演动作：抬起账单给镜头看。`;
   scenes[1].actor_id='xiaodu';scenes[1].text='请逐笔核对这份退款凭据。';scenes[1].caption=scenes[1].text;
   const handwritten='镜头沿柜台缓慢横移，保留店内自然光；导演动作：左手打开资料夹。';
-  scenes[2].actor_id='xiaodu';scenes[2].text='核对完成后保留原始记录。';scenes[2].caption=scenes[2].text;scenes[2].prompt=handwritten;
+  scenes[2].actor_id='xiaodu';scenes[2].text='核对完成后保留原始记录。';scenes[2].caption=scenes[2].text;scenes[2].prompt=handwritten+'右上角添加「AI情景演绎」。蓝色 Logo 小署名与自然留白收尾。';
   await call(env,`/api/projects/${project.id}`,{expected_revision:current.revision,scenes},'PATCH');
   const done=await drive(env,await call(env,'/api/jobs',{project_id:project.id,kind:'video',options:{render:false}}));assert.equal(done.status,'completed',done.error);
   const prompt=seen.input.prompt;assert.equal(prompt.includes(oldText),false);assert.equal(prompt.includes(oldPerformance),false);assert.equal(prompt.includes(owner.look),false);assert.equal(prompt.includes('镜头 01 · 店主'),false);
   assert.ok(prompt.includes('右手将凭据放到桌上'));assert.ok(prompt.includes('导演动作：抬起账单给镜头看'));assert.ok(prompt.includes(handwritten));
+  assert.doesNotMatch(prompt,/AI情景演绎|小署名与自然留白/);assert.match(prompt,/四个角保持干净/);
   assert.match(prompt,/说话人为@图1中的小都/);assert.deepEqual(spoken,scenes.filter(scene=>!scene.brand_role).map(scene=>({actor_id:'xiaodu',text:scene.text})));
   assert.equal(seen.input.media.filter(item=>item.type==='reference_image').length,1);assert.equal(seen.input.media.filter(item=>item.type==='reference_audio').length,4);
 });

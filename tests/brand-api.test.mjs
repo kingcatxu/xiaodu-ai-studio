@@ -78,7 +78,7 @@ test('EP000 is a clearly attributed manual, single-host, source-free draft befor
   assert.equal(project.script.hook,'');assert.equal(project.script.cta,'');assert.ok(project.script.body.includes(company));assert.match(project.script.body,/财税代理/);assert.match(project.script.body,/工商代办/);assert.match(project.script.body,/把财税讲明白，让经营少走弯路/);
   assert.match(project.script.body,/经营遇到难题/);
   assert.equal(project.settings.brand_ai_label,false);assert.equal(project.settings.brand_motto,false);
-  assert.ok(project.script.scene_directions.every(direction=>!direction.effect_hint.includes('关键词')));
+  assert.ok(project.script.scene_directions.every(direction=>!/关键词|角标|署名|水印/.test(direction.effect_hint)));
   const bodyLines=project.script.body.split('\n').filter(Boolean);assert.ok(bodyLines.every(line=>line.startsWith('小都：')));
   const characters=bodyLines.reduce((sum,line)=>sum+Array.from(line.replace(/^小都：/,'').replace(/[\p{P}\s]/gu,'')).length,0);assert.ok(characters>=60&&characters<=80,`EP000 body should fit its 30-second budget, got ${characters}`);
   assert.ok(project.script.scene_directions.length>0);assert.ok(project.script.scene_directions.every(direction=>direction.actor_id==='xiaodu'));
@@ -96,7 +96,7 @@ test('brand profile and bootstrap report user facts and current configured voice
     assert.equal(value.company.name,company);assert.deepEqual(value.company.services,['财税代理','工商代办']);assert.equal(value.company.qualification_status,'not_verified');
     assert.equal(value.brand.name,'小都说财税');assert.equal(value.brand.motto,'把财税讲明白，让经营少走弯路');
     assert.equal(value.brand.positioning,'把财税讲明白，让经营少走弯路。');assert.equal(value.brand.pronunciation.display,'xiǎo dū');
-    assert.equal(value.logo_url,'/brand/logo.webp');assert.equal(value.visual.logo_url,value.logo_url);assert.equal(value.presentation.decorative_ai_label,false);
+    assert.equal(value.logo_url,'/brand/logo.webp');assert.equal(value.visual.logo_url,value.logo_url);assert.equal(value.presentation.decorative_ai_label,false);assert.equal(value.presentation.version,4);
     assert.equal(value.current_host.actor_id,'xiaodu');assert.equal(value.current_host.voice_id,saved.voice.voiceId);assert.equal(value.current_host.voice_model,saved.voice.model);assert.equal(value.current_host.voice_label,saved.voice.label);assert.equal(value.current_host.voice_locked,true);
     assert.equal(value.current_host.visual_version_id,saved.active_visual_version_id,'Use the actual active image version, not a hard-coded old or pending default');
     assert.equal(value.publishing.preferred_platform,'douyin');assert.equal(value.publishing.automatic_publish_enabled,false);assert.equal(value.publishing.mode,'materials_only');
@@ -158,37 +158,41 @@ test('a partial preferences save retains the director workflow, reviewed visuals
   assert.deepEqual(paid,[]);
 });
 
+const oldBrandFlags={brand_ai_label:true,brand_mark:true,brand_motto:true};
+function expectCleanFrame(project){
+  for(const key of Object.keys(oldBrandFlags))assert.equal(project.settings[key],false,key);
+}
 test('retired decorative labels stay disabled through create, old read projections, save, restore and import',async t=>{
   const env=await fixture(t),paid=forbidPaidCalls(t),created=await draft(env);
-  assert.equal(created.settings.brand_ai_label,false);assert.equal(created.settings.brand_motto,false);
-  const legacy=clone(created);legacy.settings.brand_ai_label=true;legacy.settings.effects_plan={version:1,style:'auto',duration:12,scenes:[{scene_id:legacy.scenes[0].id,index:1,start:0,duration:12,effects:[{kind:'push_in',delivery:'export',start:0,duration:12},{kind:'chime',delivery:'export',start:1,duration:.2,gain:.025}]}]};
+  expectCleanFrame(created);
+  const legacy=clone(created);Object.assign(legacy.settings,oldBrandFlags);legacy.settings.effects_plan={version:1,style:'auto',duration:12,scenes:[{scene_id:legacy.scenes[0].id,index:1,start:0,duration:12,effects:[{kind:'push_in',delivery:'export',start:0,duration:12},{kind:'chime',delivery:'export',start:1,duration:.2,gain:.025}]}]};
   await CloudDB.put(env,'projects',legacy);
   const snapshot=await CloudDB.put(env,'versions',{id:'old-presentation-snapshot',project_id:legacy.id,label:'旧包装稿',project_revision:legacy.revision,snapshot:legacy});
   const rawBefore=await CloudDB.get(env,'projects',legacy.id),historyBefore=await CloudDB.get(env,'versions',snapshot.id);
   const direct=await call(env,`/api/projects/${legacy.id}`),bootstrap=await call(env,`/api/bootstrap?project_id=${legacy.id}`),download=await call(env,`/api/projects/${legacy.id}/download`),versions=await call(env,`/api/projects/${legacy.id}/versions`);
-  for(const project of [direct,bootstrap.project,bootstrap.projects.find(p=>p.id===legacy.id),download.project,versions.find(v=>v.id===snapshot.id).snapshot])assert.equal(project.settings.brand_ai_label,false);
+  for(const project of [direct,bootstrap.project,bootstrap.projects.find(p=>p.id===legacy.id),download.project,versions.find(v=>v.id===snapshot.id).snapshot])expectCleanFrame(project);
   assert.deepEqual(await CloudDB.get(env,'projects',legacy.id),rawBefore,'Read projections do not rewrite historical storage');
   assert.deepEqual(await CloudDB.get(env,'versions',snapshot.id),historyBefore);
-  const saved=await call(env,`/api/projects/${legacy.id}`,{expected_revision:legacy.revision,settings:{brand_ai_label:true}},'PATCH');
-  assert.equal(saved.settings.brand_ai_label,false);assert.equal(saved.settings.effects_plan.presentation_version,3);
+  const saved=await call(env,`/api/projects/${legacy.id}`,{expected_revision:legacy.revision,settings:oldBrandFlags},'PATCH');
+  expectCleanFrame(saved);assert.equal(saved.settings.effects_plan.presentation_version,4);assert.equal(saved.revision,legacy.revision);
   assert(!saved.settings.effects_plan.scenes.flatMap(scene=>scene.effects).some(effect=>effect.delivery==='export'));
   const restored=await call(env,`/api/projects/${legacy.id}/versions/${snapshot.id}/restore`,{expected_revision:saved.revision});
-  assert.equal(restored.settings.brand_ai_label,false);assert.equal(restored.settings.effects_plan.version,2);
+  expectCleanFrame(restored);assert.equal(restored.settings.effects_plan.version,2);
   assert.deepEqual(restored.scenes,legacy.scenes);assert.deepEqual(restored.clips,legacy.clips);
   const form=new FormData();form.set('file',new File([JSON.stringify({project:legacy})],'historical.json',{type:'application/json'}));
   const response=await CloudAPI.handle(new Request('https://studio.example/api/projects/import',{method:'POST',body:form}),env,{}),imported=await response.json();
-  assert.equal(response.status,201);assert.notEqual(imported.id,legacy.id);assert.equal(imported.settings.brand_ai_label,false);assert.equal(imported.settings.effects_plan.presentation_version,3);
+  assert.equal(response.status,201);assert.notEqual(imported.id,legacy.id);expectCleanFrame(imported);assert.equal(imported.settings.effects_plan.presentation_version,4);
   assert.deepEqual(paid,[]);
 });
 
 test('brand display flags reject truthy non-booleans and cannot re-enable the retired label',async t=>{
   const env=await fixture(t),project=await draft(env);
-  for(const flag of ['brand_ai_label','brand_motto'])for(const value of ['true',1,{},null]){
+  for(const flag of Object.keys(oldBrandFlags))for(const value of ['true',1,{},null]){
     await assert.rejects(call(env,'/api/projects',{name:'无效展示开关',settings:{[flag]:value}}),error=>error.status===400);
     await assert.rejects(call(env,`/api/projects/${project.id}`,{expected_revision:project.revision,settings:{[flag]:value}},'PATCH'),error=>error.status===400);
   }
-  const requested=await call(env,'/api/projects',{name:'已停用的装饰开关',settings:{brand_ai_label:true}});
-  assert.equal(requested.settings.brand_ai_label,false);
+  const requested=await call(env,'/api/projects',{name:'已停用的装饰开关',settings:oldBrandFlags});
+  expectCleanFrame(requested);
   assert.equal((await CloudDB.get(env,'projects',project.id)).revision,project.revision);
 });
 
@@ -206,11 +210,11 @@ test('delegated caption rebuild projects use the same retired-label projection a
 
 test('delegated job projection preserves empty credential placeholders but never exposes private snapshots or nested secrets',async t=>{
   const env=await fixture(t),project=await draft(env),secret='private-response-sentinel';
-  const job=await CloudDB.put(env,'jobs',{id:'private_failed_job',project_id:project.id,kind:'voice',status:'failed',_draft:{settings:{api_key:secret}},options:{token:secret},result:{project_patch:{settings:{brand_ai_label:true,credentials:{secret},api_key:secret,brand_mark:false}}}});
+  const job=await CloudDB.put(env,'jobs',{id:'private_failed_job',project_id:project.id,kind:'voice',status:'failed',_draft:{settings:{api_key:secret}},options:{token:secret},result:{project_patch:{settings:{...oldBrandFlags,credentials:{secret},api_key:secret}}}});
   const before=await CloudDB.get(env,'jobs',job.id);
   for(const output of [await call(env,`/api/jobs/${job.id}`),await call(env,`/api/jobs/${job.id}/cancel`,{})]){
     assert.equal(output._draft,undefined);assert.equal(output.options.token,undefined);assert.equal(output.result.project_patch.settings.credentials,undefined);
-    assert.equal(output.result.project_patch.settings.brand_ai_label,false);assert.equal(output.result.project_patch.settings.brand_mark,false);
+    expectCleanFrame(output.result.project_patch);
     assert(!JSON.stringify(output).includes(secret));
   }
   assert.deepEqual(await CloudDB.get(env,'jobs',job.id),before,'Public redaction never alters stored recovery data');

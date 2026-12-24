@@ -146,7 +146,8 @@ test('local presentation notes ignore other shots effects but recheck shared ove
   assert.equal((await Review.projectIssues(project,[resolved]))[0].display_status,'resolved');
   project.clips.push({id:'caption0',track:'text',text:'只在第一镜',start:0,duration:2});assert.equal((await Review.projectIssues(project,[resolved]))[0].display_status,'resolved');
   project.clips.push({id:'caption1',track:'text',text:'覆盖了第二镜',start:5,duration:2});assert.equal((await Review.projectIssues(project,[resolved]))[0].display_status,'needs_recheck');
-  project.clips.pop();project.settings.brand_mark=false;assert.equal((await Review.projectIssues(project,[resolved]))[0].display_status,'needs_recheck');
+  project.clips.pop();project.settings.brand_mark=false;assert.equal((await Review.projectIssues(project,[resolved]))[0].display_status,'resolved');
+  project.settings.auto_caption=false;assert.equal((await Review.projectIssues(project,[resolved]))[0].display_status,'needs_recheck');
 });
 
 test('malformed stored notes fail explicitly rather than claiming an empty review',async()=>{

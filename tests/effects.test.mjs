@@ -20,7 +20,7 @@ test('ordinary dialogue retains the full composition without automatic zooms, la
   assert(!events.some(e=>e.delivery==='export'));
   assert(!events.some(e=>['outfit','portal','clone','voice_character','reverse','whoosh'].includes(e.kind)));
   assert.equal(p.settings.effects_plan.timing,'script_estimate');
-  assert.equal(p.settings.effects_plan.version,2);assert.equal(p.settings.effects_plan.presentation_version,3);
+  assert.equal(p.settings.effects_plan.version,2);assert.equal(p.settings.effects_plan.presentation_version,4);
 });
 
 test('expressions and real desk props do not trigger beauty filters, transitions or typography',()=>{
@@ -128,36 +128,44 @@ function brandedProject(style='off'){
 }
 function effectsRuntime(){const box={window:{}};vm.createContext(box);vm.runInContext(readFileSync(new URL('../web/effects.js',import.meta.url),'utf8'),box);return box.window.StudioEffects;}
 
-test('fixed bookends retain real export packaging when optional story effects are off',()=>{
+test('fixed bookends retain acting and speech without adding an export overlay',()=>{
   const p=brandedProject(),plan=p.settings.effects_plan;
   assert.equal(plan.brand_policy,'fixed_bookends');
-  assert.deepEqual(plan.scenes.map(s=>s.effects.filter(e=>e.delivery==='export').map(e=>e.kind)),[['brand_intro'],[],[],[],['brand_outro']]);
-  assert(plan.scenes.flatMap(s=>s.effects).filter(e=>e.delivery==='export').every(e=>e.logo_url==='/brand/logo.webp'&&e.presentation_version===3));
-  assert(!plan.scenes.flatMap(s=>s.effects).filter(e=>e.delivery==='export').some(e=>/关注|提示音|贴纸/.test(e.text||'')));
+  assert.deepEqual(plan.scenes.flatMap(s=>s.effects.filter(e=>e.delivery==='export')),[]);
+  assert.deepEqual(plan.scenes.flatMap(s=>s.effects.map(e=>e.kind)),['brand_entrance','brand_farewell']);
+  assert.doesNotMatch(JSON.stringify(plan),/Logo|小署名|水印/i);
   assert.deepEqual(plan.scenes[0].effects[0].start,0);
   assert.equal(plan.scenes.at(-1).effects[0].start+plan.scenes.at(-1).effects[0].duration,20);
   const prompt=CloudEffects.generationInstructions(p);
   assert(prompt.includes('大家好，我是小都。')&&prompt.includes('关注小都，企业经营不迷路。'));
-  assert(prompt.includes('不能替代小都说出这两句完整对白'));
+  assert(prompt.includes('保留小都两句完整对白'));
+  assert.doesNotMatch(prompt,/蓝色 Logo|小署名|署名留白/);
   assert(prompt.includes('不使用变声'));
   const once=JSON.stringify(p);CloudEffects.apply(p);assert.equal(JSON.stringify(p),once,'Planning is idempotent and does not insert dialogue');
 });
 
-test('brand renderer scales opening and ending to actual duration, with no brand change to historical projects',()=>{
-  const p=brandedProject(),runtime=effectsRuntime(),before=JSON.stringify(p),effects=runtime.prepare(p,{duration:30});
-  const intro=effects.events.find(e=>e.kind==='brand_intro'),outro=effects.events.find(e=>e.kind==='brand_outro');
-  assert.equal(intro.start,0);assert.equal(intro.duration,3);
-  assert.equal(outro.start,24);assert.equal(outro.duration,6);
-  assert.equal(outro.start+outro.duration,30);
-  assert.equal(effects.visualCount,2);assert.equal(effects.soundCount,0);
+test('legacy brand overlays retire without changing dialogue or the timing of intentional story cues',()=>{
+  const p=brandedProject('story'),runtime=effectsRuntime();
+  p.settings.effects_plan.scenes[0].effects.push(
+    {kind:'brand_intro',scope:'brand',delivery:'export',start:0,duration:2,explicit:true},
+    {kind:'brand_outro',scope:'brand',delivery:'export',start:16,duration:4,explicit:true},
+    {kind:'keyword',scope:'brand',delivery:'export',start:0,duration:2,explicit:true,text:'项目落款'},
+    {kind:'keyword',delivery:'export',start:4,duration:2,explicit:true,text:'小票在哪儿？'}
+  );
+  const before=JSON.stringify(p),effects=runtime.prepare(p,{duration:30});
+  assert.equal(effects.events.some(e=>e.scope==='brand'),false);
+  const cue=effects.events.find(e=>e.text==='小票在哪儿？');
+  assert.equal(cue.start,6);assert.equal(cue.duration,3);
   assert.equal(JSON.stringify(p),before);
+  p.settings.effects_style='off';
+  assert.equal(runtime.prepare(p,{duration:30}),null);
   delete p.settings.brand_bookends;delete p.settings.brand_bookends_version;
   assert.equal(runtime.prepare(p,{duration:30}),null,'Legacy off projects acquire no new packaging');
   const old=project('auto');old.scenes[0].brand_role='intro';old.scenes.at(-1).brand_role='outro';CloudEffects.apply(old);
   assert(!old.settings.effects_plan.scenes.flatMap(s=>s.effects).some(e=>e.scope==='brand'),'Markers alone cannot upgrade historic work');
 });
 
-test('old implicit sounds cannot revive through snapshots and missing bookends stop a branded export',()=>{
+test('old implicit sounds and missing brand events do not affect exports',()=>{
   const runtime=effectsRuntime(),p=brandedProject('story');
   // Deliberately fill each ordinary per-scene budget before the bookends.
   for(const scene of p.settings.effects_plan.scenes)scene.effects.unshift(...Array.from({length:12},(_,i)=>({kind:'tick',delivery:'export',start:scene.start+i*.01,duration:.06,gain:.02})));
@@ -165,10 +173,10 @@ test('old implicit sounds cannot revive through snapshots and missing bookends s
   const context={sampleRate:1000,destination:{},createBuffer:(_c,l)=>({getChannelData:()=>new Float32Array(l)}),createBufferSource:()=>({connect(){},start(t){starts.push(t);}}),createGain:()=>{const gain={gain:{value:0},connect(){}};gains.push(gain);return gain;}};
   assert.equal(effects.scheduleAudio(context),0,'Historical implicit sounds are retired');
   assert.deepEqual(starts,[]);
-  assert.equal(effects.events.filter(e=>e.kind==='brand_intro'||e.kind==='brand_outro').length,2);
+  assert.equal(effects.events.filter(e=>e.kind==='brand_intro'||e.kind==='brand_outro').length,0);
   assert.equal(gains.length,0);
   const broken=brandedProject();broken.settings.effects_plan.scenes.at(-1).effects=[];
-  assert.throws(()=>runtime.prepare(broken,{duration:20}),/片头片尾包装不完整/);
+  assert.equal(runtime.prepare(broken,{duration:20}),null);
   delete broken.settings.effects_plan;
-  assert.throws(()=>runtime.prepare(broken,{duration:20}),/包装计划尚未准备/);
+  assert.equal(runtime.prepare(broken,{duration:20}),null);
 });

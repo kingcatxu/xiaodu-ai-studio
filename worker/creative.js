@@ -5,6 +5,7 @@ import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudClientDuel } from './client-duel.js';
 import { CloudWritersRoom } from './writers-room.js';
 import { CloudStoryCraft } from './story-craft.js';
+import { CloudBranding } from './branding.js';
 import { CloudWorkflow } from './workflow.js';
 import { CloudPerformance } from './performance.js';
 import { CloudSeries } from './series.js';
@@ -34,7 +35,7 @@ export const CloudCreative = (() => {
   const VOICES={vivi2:{label:'Vivi 2.0',voiceId:'zh_female_vv_uranus_bigtts',model:'doubao-seed-tts-2.0',speed:1,volume:1,pitch:0},wanzi3:{label:'樱桃丸子 3.0',voiceId:'multi_female_yingtaowanzi_v3_uranus_bigtts',model:'doubao-seed-tts-3.0',speed:1.12,volume:1,pitch:0}};
   const SETTINGS={planned_duration:[15,45],subtitle_size:[20,100],subtitle_y:[-1000,1000]};
   const ENUMS={format:['口播','漫剧','情景剧','短剧','小故事'],narrative_style:['grounded','warm','dry_comedy','suspense','satire','documentary'],opening_strategy:['auto','cold_open','question','brand_intro','none'],ending_strategy:['auto','payoff','cliffhanger','reflection','soft_cta','none'],effects_style:['auto','subtle','story','off'],content_type:['business_story','knowledge_explainer','practical_guide','brand_intro'],aspect_ratio:['9:16','16:9','1:1']};
-  const FLAGS=['auto_caption','brand_mark','show_title'];
+  const FLAGS=['auto_caption','show_title'];
   const TEXT_SETTINGS=['production_brief','business_goal','effects_brief'];
   const DIRECTION=['setting','action','camera','effect_hint','blocking','interaction','shot_size','beat','setup','payoff','continuity'];
   const actingFields=()=>({
@@ -519,7 +520,7 @@ export const CloudCreative = (() => {
           if(same(next.settings[key],value))continue;next.settings[key]=value;
           if(STORY_SETTINGS.includes(key))storyChanged=true;
           if(['subtitle_size','subtitle_y','subtitle_color','auto_caption'].includes(key))needsCaptions=true;
-          const labels={planned_duration:`目标时长调整为 ${value} 秒`,subtitle_size:`字幕字号调整为 ${value}`,subtitle_y:'已调整字幕位置',subtitle_color:'已调整字幕颜色',auto_caption:value?'已开启字幕':'已关闭字幕',brand_mark:value?'已显示品牌 Logo':'已隐藏品牌 Logo',brand_motto:value?'已显示品牌短句':'已隐藏品牌短句',show_title:value?'已显示标题':'已隐藏标题',narrative_style:'已更新叙事风格',opening_strategy:'已更新开场方式',ending_strategy:'已更新收尾方式',effects_style:'已更新画面特效',effects_brief:'已更新画面要求',production_brief:'已记录创作需求',business_goal:'已更新视频目标',content_type:'已更新内容方向',presenter_actor_id:'已更新本片主讲人物'};changes.push(labels[key]);
+          const labels={planned_duration:`目标时长调整为 ${value} 秒`,subtitle_size:`字幕字号调整为 ${value}`,subtitle_y:'已调整字幕位置',subtitle_color:'已调整字幕颜色',auto_caption:value?'已开启字幕':'已关闭字幕',show_title:value?'已显示标题':'已隐藏标题',narrative_style:'已更新叙事风格',opening_strategy:'已更新开场方式',ending_strategy:'已更新收尾方式',effects_style:'已更新画面特效',effects_brief:'已更新画面要求',production_brief:'已记录创作需求',business_goal:'已更新视频目标',content_type:'已更新内容方向',presenter_actor_id:'已更新本片主讲人物'};changes.push(labels[key]);
         }
       }else if(operation.type==='scene'){
         fields(operation,['type','id','values'],'镜头修改');text(operation.id,'镜头',128);const scene=next.scenes.find(s=>s.id===operation.id);if(!scene)fail(next.scenes.length?'未匹配到当前稿的镜头，原作品未改动。请选中要改的镜头后重新发送。':'当前还没有镜头，请先生成文案和分镜，再选择要改的镜头。');
@@ -610,7 +611,7 @@ export const CloudCreative = (() => {
     if(next.script?.practical&&!restoredVersion&&(scriptOrderChanged||next.script.body!==project.script?.body))delete next.script.practical;
     if(next.script?.writers_room&&!restoredVersion&&(scriptOrderChanged||next.script.body!==project.script?.body))delete next.script.writers_room;
     if(storyChanged&&[next.script?.hook,next.script?.body,next.script?.cta].some(Boolean))next.settings.script_needs_rewrite=true;
-    if(!scopedIds.size)next.settings.brand_ai_label=false;
+    if(!scopedIds.size){next.settings.brand_ai_label=false;CloudBranding.presentation(next);}
     let action=raw.next_action;
     if(action!=null){
       fields(action,['type','options'],'后续动作');

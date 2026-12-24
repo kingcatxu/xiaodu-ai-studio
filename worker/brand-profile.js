@@ -102,14 +102,13 @@ export const BRAND_PROFILE=freezeBrandValue({
     asset_status:'candidate_not_approved',
     logo_url:'/brand/logo.webp',
     logo_anchor:'wearer_left_chest',
-    rules:['沿用作品锁定的演员版本与造型。同框统一头身比例、光源和材质，保持每位角色的年龄与辨识度。','工服使用原蓝色公司 Logo，保持图形和颜色，不镜像；画面角落水印不能代替佩戴者左胸 Logo。','Logo 跟踪、成片人物一致性与素材定稿需要真实检查，不能仅凭提示词标为通过。']
+    rules:['沿用作品锁定的演员版本与造型。同框统一头身比例、光源和材质，保持每位角色的年龄与辨识度。','工服使用原蓝色公司 Logo，保持图形和颜色，不镜像；只保留参考工服上已有的图案，画面四角保持干净。','Logo 跟踪、成片人物一致性与素材定稿需要真实检查，不能仅凭提示词标为通过。']
   },
   presentation:{
-    version:3,
-    style:'logo_signature',
-    logo_url:'/brand/logo.webp',
+    version:4,
+    style:'clean_frame',
     decorative_ai_label:false,
-    rules:['使用原蓝色 Logo 的透明素材，以小尺寸署名与自然留白收束，不用厚重遮挡人物的卡片。','普通对白保持稳定构图，不为突出说话人裁掉同框听者；文字、转场和音效只在明确叙事动机下使用。','不自动添加关注按钮、促销贴饰、重复关键词或提示音。']
+    rules:['不在画面叠加角标、水印、品牌署名或说明小字。','普通对白保持稳定构图，不为突出说话人裁掉同框听者；文字、转场和音效只在明确叙事动机下使用。','不自动添加关注按钮、促销贴饰、重复关键词或提示音。']
   },
   voice:{
     policy:'preserve_configured_actor_voice',
@@ -142,7 +141,7 @@ export function buildBrandContext(options={}){
     company:BRAND_PROFILE.company,brand:BRAND_PROFILE.brand,
     bookends:modern?{mode:'adaptive',opening_strategy:input.opening_strategy||'auto',ending_strategy:input.ending_strategy||'auto',fixed_dialogue:false}:BRAND_PROFILE.legacy_bookends,
     visual:BRAND_PROFILE.visual,voice:BRAND_PROFILE.voice,presentation:BRAND_PROFILE.presentation,
-    writing_rules:[...BRAND_PROFILE.brand.editorial_principles,...type.rules,modern?'本稿按题材与开收尾策略创作，不强加固定问好或关注口播。品牌通过原 Logo 与克制署名表达，结尾先完成故事或答案。':'保留旧稿已经写入的首尾对白，不额外追加固定口号、关注口播、关注手势或提示音；新包装使用原 Logo 署名与自然留白。'],
+    writing_rules:[...BRAND_PROFILE.brand.editorial_principles,...type.rules,modern?'本稿按题材与开收尾策略创作，不强加固定问好或关注口播。结尾先完成故事或答案。':'保留旧稿已经写入的首尾对白，不额外追加固定口号、关注口播、关注手势或提示音。'],
     jurisdiction:{name:region.jurisdiction,rules:[...region.rules]},
     evidence_policy:{
       require_evidence_package:type.require_evidence_package,

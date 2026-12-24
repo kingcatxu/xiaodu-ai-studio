@@ -36,6 +36,72 @@ function fixture(){
 const film={source:'output',sceneId:'a',start:0,duration:3};
 const shot={...film,source:'timeline',clipId:'first'};
 
+function legacy(){
+  const input=fixture();
+  Object.assign(input.output,{kind:'render'});
+  Object.assign(input.output.result,{presentation_version:3,duration:7});
+  Object.assign(input.assets[0],{has_audio:true,duration:12,pipeline_audio:'native_happywan'});
+  input.project.clips.splice(2,2);
+  input.project.clips[1].start=3;
+  return input;
+}
+
+test('a legacy render with intact native originals is cut from those originals without reusing old overlays',()=>{
+  for(const presentation_version of [1,2,3,undefined]){
+    const input=legacy();
+    input.output.result.presentation_version=presentation_version;
+    const before=structuredClone(input),data=paper.source(input),edit=paper.editor(data);
+    assert.equal(data.legacyOutput,true);
+    assert.equal(data.film,false);
+    assert.ok(data.rows.every(row=>row.url===input.assets[0].url&&row.sound));
+    edit.change('up',1);edit.change('head-in',1);
+    const choice=edit.snapshot();
+    assert.ok(choice.exportable);
+    assert.ok(choice.segments.every(s=>s.source==='timeline'));
+    const cut=build(input,choice.segments);
+    assert.deepEqual(Array.from(cut.assets,a=>a.url),[input.assets[0].url]);
+    assert.deepEqual(Array.from(cut.project.clips,c=>[c.scene_id,c.start,c.in,c.duration,c.volume]),[
+      ['b',0,8.2,3.8,.75],['a',3.8,1,3,1]
+    ]);
+    assert.deepEqual(input,before);
+  }
+});
+
+test('a legacy render with one continuous matching take keeps its source audio and scene boundaries',()=>{
+  const input=legacy();
+  input.project.settings.happywan_output_asset_id='camera';
+  input.project.clips=[{...input.project.clips[0],duration:7,trim_start:0}];
+  const data=paper.source(input);
+  assert.equal(data.film,false);
+  assert.equal(data.estimated,true);
+  const cut=build(input,paper.editor(data).snapshot().segments);
+  assert.deepEqual(Array.from(cut.project.clips,c=>[c.start,c.in,c.duration,c.volume]),[[0,0,3,1],[3,3,4,1]]);
+});
+
+test('a current clean render or a timeline with unverified sound or timing keeps the matched film',()=>{
+  for(const change of [
+    i=>i.output.result.presentation_version=4,
+    i=>i.output.result.duration=6.1,
+    i=>i.project.clips[0].volume=0,
+    i=>i.project.clips[1].start=3.1,
+    i=>i.project.clips[1].in=9,
+    i=>i.project.clips.push({id:'voice',track:'audio',asset_id:'voice',start:0,duration:7}),
+    i=>i.assets[0].has_audio=false,
+    i=>delete i.assets[0].has_audio,
+    i=>i.assets[0].pipeline_audio='separate_fixed_voice',
+    i=>i.assets[0].origin='browser-export',
+    i=>i.assets[0].deleted_at=1,
+    i=>i.assets[0].url='https://example.test/unknown',
+    i=>i.assets=[]
+  ]){
+    const input=legacy();change(input);
+    const data=paper.source(input);
+    assert.equal(data.film,true,String(change));
+    assert.equal(data.legacyOutput,input.output.result.presentation_version<4);
+    assert.ok(data.rows.every(row=>row.url===input.output.result.video_url));
+  }
+});
+
 test('current film is cut in dialogue order with its own sound and no added layers',()=>{
   const input=fixture(),before=structuredClone(input);
   const edit=paper.editor(paper.source(input));

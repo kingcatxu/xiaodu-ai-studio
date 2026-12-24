@@ -180,7 +180,7 @@ export const CloudDB = (() => {
     return {
       id: uid('project'), cast_edition:8, name, format, topic_id: null, width: 1080, height: 1920, fps: 25, revision: 1,
       script: { title: name, hook: '', body: '', cta: '', source_ids: [], mode: 'manual' },
-      scenes: [], clips: [], settings: { theme: 'dark', safe_area: true, auto_caption: true, brand_mark: true },
+      scenes: [], clips: [], settings: { theme: 'dark', safe_area: true, auto_caption: true, brand_mark: false },
       review_status: 'pending', created_at: now(), updated_at: now()
     };
   }

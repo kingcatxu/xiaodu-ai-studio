@@ -9,10 +9,22 @@ export const CloudBranding = (() => {
   const normalize = value => String(value || '').trim().replace(/^【[^】]*】\s*/, '').replace(/^(?:小都|xiaodu)[：:]\s*/i, '').replace(/[\s，,。.!！?？；;：:]/g, '');
   const role = scene => scene?.brand_role === 'intro' || scene?.brand_role === 'outro' ? scene.brand_role : normalize(scene?.text) === normalize(intro) || normalize(scene?.text) === normalize(legacyIntro) ? 'intro' : normalize(scene?.text) === normalize(outro) ? 'outro' : null;
   const isB = project => project?.settings?.video_engine === 'happywan' && project?.settings?.happywan_mode === 'audio_track';
-  // Retired display preference: old snapshots may carry true, but it no
-  // longer enables a decoration in any newly prepared or exported project.
+  // Ignore retired overlay switches from saved work and earlier clients.
+  // Keep legacy spoken dialogue, clothing on reference actors and normal captions.
+  const retiredFlags=Object.freeze(['brand_ai_label','brand_mark','brand_motto']);
+  const retiredFlag=key=>retiredFlags.includes(key);
+  // Discard only overlay instructions in visual notes. Never run this over
+  // dialogue, caption tracks or media: those remain the author's own content.
+  const overlay=/角标|(?:[左右上下四]角|画面|叠加|贴上|加上|添加|显示|印上|视频|整片|全程|常驻).{0,18}(?:水印|小字|logo|署名|台标)|(?:logo|品牌|蓝色)\s*(?:小尺寸|小)?(?:署名|短句|卡|水印)|AI\s*(?:情景|场景|数字人|动漫|剧情|模拟|虚拟人物)?\s*(?:演绎|生成(?:内容)?|合成|制作)|^(?:水印|台标|品牌署名|watermark)/iu;
+  function cleanVisual(value) {
+    return String(value??'').split(/(?<=[。！？；，,;!?\n])/u)
+      .filter(part=>!overlay.test(part.trim())).join('').trim();
+  }
   function presentation(project) {
-    if(project.settings && Object.hasOwn(project.settings,'brand_ai_label'))project.settings={...project.settings,brand_ai_label:false};
+    if(project.settings && retiredFlags.some(key=>project.settings[key]===true)){
+      project.settings={...project.settings};
+      for(const key of retiredFlags)if(project.settings[key]===true)project.settings[key]=false;
+    }
     return project;
   }
   function activate(project) {
@@ -81,12 +93,12 @@ export const CloudBranding = (() => {
       // speech profile/fingerprint before allowing any paid-request cache hit.
       const cached = !previous?.audio_asset_id && (ctx.assets || []).filter(asset => asset.actor_id === 'xiaodu' && asset.text === text && asset.kind === 'audio' && asset.voice_profile && asset.voice_fingerprint).sort((a,b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0];
       const visual = project.settings?.actor_visual_snapshots?.xiaodu;
-      return {...(previous || {}), ...(cached?{audio_asset_id:cached.id,audio_duration:cached.duration}:{}), id:previous?.id || `brand_${which}_${String(project.id).replace(/[^\w-]/g,'').slice(-80)}`, title:which === 'intro' ? '小都固定开场' : '小都固定片尾', actor_id:'xiaodu', text, caption:text, duration:Math.max(2.5, Number(previous?.duration) || Number(cached?.duration) + .24 || (which === 'intro' ? 3 : 4)), prompt:which === 'intro' ? '保留旧稿开场对白。小都面向镜头自然点头介绍，手势克制；保持参考外观与声音，画面边缘为后期蓝色 Logo 小署名保留留白。' : '保留旧稿结束语。小都完整说完后自然收势，目光停留片刻；保持原场景与声音，蓝色 Logo 小署名随留白收尾，不额外指向按钮或做促销手势。', asset_id:visual?.portrait_asset_id || actor.portrait_asset_id || previous?.asset_id || 'portrait_xiaodu', brand_role:which, brand_bookends_version:1};
+      return {...(previous || {}), ...(cached?{audio_asset_id:cached.id,audio_duration:cached.duration}:{}), id:previous?.id || `brand_${which}_${String(project.id).replace(/[^\w-]/g,'').slice(-80)}`, title:which === 'intro' ? '小都固定开场' : '小都固定片尾', actor_id:'xiaodu', text, caption:text, duration:Math.max(2.5, Number(previous?.duration) || Number(cached?.duration) + .24 || (which === 'intro' ? 3 : 4)), prompt:which === 'intro' ? '保留旧稿开场对白。小都面向镜头自然点头介绍，手势克制；保持参考外观与声音。' : '保留旧稿结束语。小都完整说完后自然收势，目光停留片刻；保持原场景与声音，不额外指向按钮或做促销手势。', asset_id:visual?.portrait_asset_id || actor.portrait_asset_id || previous?.asset_id || 'portrait_xiaodu', brand_role:which, brand_bookends_version:1};
     };
     project.scenes = [make('intro'), ...story, make('outro')];
     const metadata = project.script || {};
     project.script = {...metadata, hook:`小都：${intro}`, body:story.map(scene => `${(ctx.actors || []).find(item => item.id === scene.actor_id)?.name || scene.actor_id}：${scene.text}`).join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
     return project;
   }
-  return {intro, outro, role, activate, script, ensure, snapshotVisuals, retainVisuals, presentation};
+  return {intro, outro, role, activate, script, ensure, snapshotVisuals, retainVisuals, presentation, retiredFlag, retiredFlags, cleanVisual};
 })();

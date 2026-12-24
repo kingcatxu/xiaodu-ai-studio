@@ -14,7 +14,7 @@ window.StudioPresentationPreview = (() => {
     const status=root.querySelector('[data-presentation-status]');
     const controller=new AbortController(),signal=controller.signal;
     const assetMap=new Map(assets.map(item=>[item.id,item]));
-    const enabledClips=(project.clips||[]).filter(item=>item.enabled!==false);
+    const enabledClips=(project.clips||[]).filter(item=>item.enabled!==false&&!(item.track==='text'&&window.StudioEffects?.isLabel?.(item)));
     const clips=enabledClips.filter(item=>item.track==='video').slice().sort((a,b)=>Number(a.start)-Number(b.start));
     const videos=clips.filter(item=>assetMap.get(item.asset_id)?.kind==='video'&&mediaUrl(assetMap.get(item.asset_id)?.url));
     const rawDuration=enabledClips.length?Math.max(.1,...enabledClips.map(item=>Number(item.start)+Number(item.duration))):Math.max(.1,(project.scenes||[]).reduce((sum,item)=>sum+(Number(item.duration)||0),0)||Number(project.settings?.planned_duration)||30);
@@ -26,7 +26,7 @@ window.StudioPresentationPreview = (() => {
     const context=canvas.getContext('2d'),images=new Map();
     let runtime=null,time=0,currentClip=null,currentSource=null,frame=0,playing=false,loading=false,serial=0,lastTick=0,playIntent=0;
     const activeCaption=()=>{
-      const caption=(project.clips||[]).filter(item=>item.track==='text'&&item.enabled!==false&&Number(item.start)<=time&&Number(item.start)+Number(item.duration)>time).slice().sort((a,b)=>Number(a.start)-Number(b.start)).at(-1);
+      const caption=enabledClips.filter(item=>item.track==='text'&&Number(item.start)<=time&&Number(item.start)+Number(item.duration)>time).sort((a,b)=>Number(a.start)-Number(b.start)).at(-1);
       if(caption)return caption;
       if(videos.length)return null;
       let cursor=0;
@@ -123,6 +123,7 @@ window.StudioPresentationPreview = (() => {
     const ready=(async()=>{
       try{
         if(!window.StudioEffects?.createPresentation)throw new Error('视频包装组件未载入，请刷新工作台。');
+        if(!(window.StudioEffects.version>=4))throw new Error('剪辑组件已更新，请刷新工作台再预览。');
         runtime=await window.StudioEffects.createPresentation(project,{duration,signal});if(signal.aborted)return;
         const baked=videos.some(item=>assetMap.get(item.asset_id)?.origin==='browser-export');
         status.textContent=baked?'视频轨引用了已合成文件；源片里已有的文字会保留。更换为原始镜头可重新包装。':videos.length?'画面包装预览 · 播放当前片段原声，配乐与提示音以导出为准':'静帧样式预览 · 尚未生成视频';status.dataset.state='ready';

@@ -1,0 +1,19 @@
+#refPanel{display:grid;gap:14px;color:var(--text-primary);font-size:14px;line-height:1.55}
+#refPanel .ref-info{background:var(--bg-subtle,var(--bg-surface));padding:14px 16px;border:1px solid var(--border-subtle);border-left:3px solid var(--accent);border-radius:10px;overflow-wrap:anywhere}
+#refPanel .ref-info div,#refPanel .ref-text,#refPanel .ref-details{display:flex;align-items:center;justify-content:space-between;gap:9px}
+#refPanel .ref-settings{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#refPanel :is(label,textarea,select,input){display:block;width:100%;min-width:0}
+#refPanel label{font-weight:600}
+#refPanel :is(textarea,select,input){margin-top:6px;padding:9px 11px;border:1px solid var(--border-subtle);background:var(--bg-surface);color:inherit;border-radius:9px;font:inherit;font-weight:400;line-height:1.6}
+#refPanel textarea{margin-top:-8px;resize:vertical;min-height:115px;max-height:36vh}
+#refPanel .ref-text label{width:auto}
+#refPanel .ref-file{position:relative;cursor:pointer}
+#refPanel .ref-file input{position:absolute;opacity:0;inset:0;height:100%;padding:0;margin:0;cursor:pointer}
+#refPanel .ref-file:focus-within{outline:2px solid var(--accent)}
+#refPanel strong{display:block;font-size:17px;line-height:1.45;margin:5px 0}
+#refPanel p{margin:0}
+#refPanel :is(.ref-cost,.ref-details,#refDetail){color:var(--text-secondary);font-size:13px}
+#refPanel .ref-details{margin-top:-9px}
+#refPanel :is(#refStatus,.ref-file,a){font-size:13px;color:var(--accent)}
+#refPanel :is(#refCount,a){flex:none}
+@media(max-width:600px){#refPanel{gap:11px}#refPanel .ref-info{padding:10px}#refPanel textarea{height:145px}#refPanel strong{font-size:16px}}

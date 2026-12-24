@@ -63,11 +63,10 @@ export const CloudEffects = (() => {
     const brief=clean(project.settings?.effects_brief, 1000);
     const fixedVoices=project.settings?.video_engine==='happywan'&&project.settings?.happywan_mode==='audio_track';
     const entries=(project.scenes||[]).slice(0,60);
-    // A separate opt-in keeps historical exports unchanged. Bookend effects
-    // are part of the branded format, independent of optional story effects.
+    // Historical bookends retain their actor and dialogue, never their overlay.
     const branded=project.settings?.brand_bookends===true&&project.settings?.brand_bookends_version===1;
-    const result={version:2,presentation_version:BRAND_PROFILE.presentation.version,style,timing:'script_estimate',voice_policy:fixedVoices?'reference_only':'scene_request',brand_policy:branded?'fixed_bookends':'none',scenes:[],notes:style==='off'?[branded?'剧情特效已关闭，旧稿首尾对白使用克制 Logo 署名。':'本片不添加额外剧情特效。']:['特效只响应明确的镜头与导演要求，普通对白不自动推镜、弹字或加音效。','导出包装按剧本时段安排，未做逐字语音或物体跟踪。',...(fixedVoices?['本片保持各角色的参考声线，特效不改变人声音色、音高或语速。']:[])]};
-    if(branded)result.notes.push('旧稿首尾保留自然表演，以原蓝色 Logo 小署名和留白收束，不额外添加提示音。');
+    const result={version:2,presentation_version:BRAND_PROFILE.presentation.version,style,timing:'script_estimate',voice_policy:fixedVoices?'reference_only':'scene_request',brand_policy:branded?'fixed_bookends':'none',scenes:[],notes:style==='off'?[branded?'剧情特效已关闭，保留旧稿首尾对白。':'本片不添加额外剧情特效。']:['特效只响应明确的镜头与导演要求，普通对白不自动推镜、弹字或加音效。','导出包装按剧本时段安排，未做逐字语音或物体跟踪。',...(fixedVoices?['本片保持各角色的参考声线，特效不改变人声音色、音高或语速。']:[])]};
+    if(branded)result.notes.push('旧稿首尾保留自然表演，不叠加装饰或提示音。');
     let cursor=0,emphasisCount=0,soundCount=0,transitionCount=0;
     for(let i=0;i<entries.length;i++){
       const scene=entries[i],duration=safeDuration(scene.duration),start=round(cursor);cursor+=duration;
@@ -76,7 +75,7 @@ export const CloudEffects = (() => {
       const brandRole=branded&&scene.actor_id==='xiaodu'&&((i===0&&scene.brand_role==='intro')||(i===entries.length-1&&scene.brand_role==='outro'))?scene.brand_role:null;
       // Dialogue is not an effect command. Global creative requests are
       // assigned once, not blindly repeated on every shot.
-      const requestedText=values=>values.map(value=>clean(value,3000)).join('。').split(/[。；;，,!?！？\n]/).filter(part=>!negative.test(part.trim())).join('。');
+      const requestedText=values=>values.map(value=>CloudBranding.cleanVisual(clean(value,3000))).join('。').split(/[。；;，,!?！？\n]/).filter(part=>!negative.test(part.trim())).join('。');
       const instructions=requestedText([direction.effect_hint,i===0?brief:'']);
       const positive=requestedText([instructions,context,direction.setting,direction.action,direction.camera]);
       const effects=[];
@@ -86,8 +85,7 @@ export const CloudEffects = (() => {
       };
       if(brandRole){
         const intro=brandRole==='intro';
-        add(intro?'brand_intro':'brand_outro',intro?'开场 · 蓝色 Logo 署名':'收尾 · Logo 与留白','export',intro?'原蓝色 Logo 与小尺寸品牌署名轻柔显现，保留主体、嘴型与场景空间。':'保留人物自然收势，以原蓝色 Logo 与品牌小署名结束；不出现关注按钮或促销贴饰。','旧稿自然首尾的品牌署名',0,duration,{scope:'brand',brand_role:brandRole,text:BRAND_PROFILE.brand.name,subtitle:BRAND_PROFILE.company.name,logo_url:BRAND_PROFILE.visual.logo_url,presentation_version:BRAND_PROFILE.presentation.version});
-        add(intro?'brand_entrance':'brand_farewell',intro?'自然问候与署名留白':'自然收势与留白','model',intro?'保留旧稿开场对白「大家好，我是小都。」；小都自然点头，手势克制，画面边缘为后期小署名留白。':'保留旧稿结束语「关注小都，企业经营不迷路。」；说完自然收势，留一个平静停顿，不额外指向按钮或做促销手势。','保留已写对白与自然表演',0,duration,{scope:'brand',brand_role:brandRole});
+        add(intro?'brand_entrance':'brand_farewell',intro?'自然问候':'自然收势','model',intro?'保留旧稿开场对白「大家好，我是小都。」；小都自然点头，手势克制。':'保留旧稿结束语「关注小都，企业经营不迷路。」；说完自然收势，留一个平静停顿，不额外指向按钮或做促销手势。','保留已写对白与自然表演',0,duration,{scope:'brand',brand_role:brandRole});
       }
       if(style!=='off'&&i===0)add('color_grade',style==='story'?'暖调故事感':'自然统一调色','model',style==='story'?'使用统一的柔和电影暖色，保持肤色、角色服装和凭据颜色准确。':'统一曝光与自然色彩，主体清晰、背景干净，保留固定人物材质。','全片统一画面质感');
       if(style!=='off'&&!brandRole){
@@ -102,7 +100,7 @@ export const CloudEffects = (() => {
         // captions. Explicit overlay instructions still go to the exporter.
         const textRequest=/关键词(?:提示|标注|包装|卡)|文字(?:提示|标注|包装|跟踪)|打字机|(?:叠加|添加|包装|加上|制作)(?:一个)?(?:搜索框|聊天框|弹窗)/.test(positive)||
           /搜索框|聊天框|弹窗/.test(instructions);
-        if(phrase&&textRequest&&emphasisCount<textLimit){
+        if(phrase&&CloudBranding.cleanVisual(phrase)===phrase&&textRequest&&emphasisCount<textLimit){
           emphasisCount++;
           const kind=/搜索框/.test(positive)?'search_box':/打字机|逐字|聊天框/.test(positive)?'typewriter':'keyword';
           add(kind,phrase,'export','在安全留白处克制显示一次短文字，不遮挡人物、嘴部或关键道具，时间按剧本估算。','明确的文字包装要求',Math.min(duration*.22,.8),Math.min(2.2,duration*.65),{text:phrase,explicit:true});
@@ -140,7 +138,7 @@ export const CloudEffects = (() => {
       return effects.length?`镜头${scene.index}（${scene.start.toFixed(2)}–${(scene.start+scene.duration).toFixed(2)}秒）：${effects.map(effect=>effect.description).join(' ')}`:'';
     }).filter(Boolean);
     const voiceConstraint=value.voice_policy==='reference_only'?'每位角色全片保持各自绑定参考声音的音色、音高与语速，不从动物外形、剧情情绪或画面特效重新设计声线，不使用变声；背景音效不处理或替换人声。':'仅在明确剧情中安排角色声音变化。';
-    return `按场景安排特效：\n${lines.join('\n')}\n${value.style==='off'?'剧情特效关闭，仅保留旧稿首尾对白的自然表演。\n':''}导演约束：特效服务于剧情因果，不连续堆叠。主角身份以参考图为准；仅在明确剧情中安排变装或分身。${voiceConstraint}涉及变速、倒放、定格只作用于无对白动作，不改变人声音轨的速度和方向。不要生成可读字幕、搜索框、品牌文字或重复的提示音；只有明确要求的文字和独立音效由工作台导出时添加。${value.brand_policy==='fixed_bookends'?'蓝色 Logo 与克制小署名由工作台导出时添加，不能替代小都说出这两句完整对白；不额外生成促销按钮、贴饰或音效。':''}普通对白保持稳定构图；只有明确机位要求才推进，多人镜头保留全部可见演员和关键道具，不做无目的中心裁切。`;
+    return `按场景安排特效：\n${lines.join('\n')}\n${value.style==='off'?'剧情特效关闭，仅保留旧稿首尾对白的自然表演。\n':''}导演约束：特效服务于剧情因果，不连续堆叠。主角身份以参考图为准；仅在明确剧情中安排变装或分身。${voiceConstraint}涉及变速、倒放、定格只作用于无对白动作，不改变人声音轨的速度和方向。不要生成可读字幕、搜索框、品牌文字或重复的提示音；只有明确要求的文字和独立音效由工作台导出时添加。${value.brand_policy==='fixed_bookends'?'保留小都两句完整对白，禁止生成角标、署名、促销按钮、贴饰或音效。':''}普通对白保持稳定构图；只有明确机位要求才推进，多人镜头保留全部可见演员和关键道具，不做无目的中心裁切。`;
   }
   return {plan,apply,generationInstructions,visualNote};
 })();

@@ -50,7 +50,7 @@ test('fixed intro requests a trailing pause without changing accepted voice or w
   assert.equal(calls[0].text,CloudBranding.intro);assert.equal(calls[0].silence_duration,1000);assert.ok(calls.slice(1).every(call=>call.silence_duration===undefined));assert.ok(calls.every(call=>call.actor.voice.speed===.97));
   const intro=job.result.assets.find(asset=>asset.text===CloudBranding.intro);assert.equal(intro.voice_profile.silence_duration,1000);assert.deepEqual(intro.voice_profile.voice_settings,{speed:.97,volume:1.04,pitch:-1});
   const second=await drive(env,await api(env,'/api/jobs',{project_id:p.id,kind:'voice',options:{}}));assert.equal(second.status,'completed',second.error);assert.equal(calls.length,3);
-  const current=await CloudDB.get(env,'projects',p.id);assert.equal(current.scenes.length,3);assert.ok(current.settings.effects_plan.scenes.flatMap(scene=>scene.effects).some(effect=>effect.kind==='brand_intro'));assert.deepEqual((await CloudDB.get(env,'actors','xiaodu')).voice,voiceBefore);
+  const current=await CloudDB.get(env,'projects',p.id);assert.equal(current.scenes.length,3);assert.ok(current.settings.effects_plan.scenes.flatMap(scene=>scene.effects).some(effect=>effect.kind==='brand_entrance'&&effect.delivery==='model'));assert.ok(!current.settings.effects_plan.scenes.flatMap(scene=>scene.effects).some(effect=>effect.kind==='brand_intro'));assert.deepEqual((await CloudDB.get(env,'actors','xiaodu')).voice,voiceBefore);
 });
 
 test('trash hides only its own work and jobs, restores exact revision/output links and never deletes actor or asset files',async t=>{

@@ -15,8 +15,9 @@ test('brand facts are user supplied and do not imply professional qualifications
   assert.equal(BRAND_PROFILE.visual.asset_status,'candidate_not_approved');
   assert.equal(BRAND_PROFILE.visual.logo_anchor,'wearer_left_chest');
   assert.equal(BRAND_PROFILE.visual.logo_url,'/brand/logo.webp');
-  assert.equal(BRAND_PROFILE.presentation.logo_url,BRAND_PROFILE.visual.logo_url);
-  assert.equal(BRAND_PROFILE.presentation.version,3);
+  assert.equal(BRAND_PROFILE.presentation.logo_url,undefined);
+  assert.equal(BRAND_PROFILE.presentation.style,'clean_frame');
+  assert.equal(BRAND_PROFILE.presentation.version,4);
   assert.equal(BRAND_PROFILE.presentation.decorative_ai_label,false);
   assert.equal(BRAND_PROFILE.voice.policy,'preserve_configured_actor_voice');
   assert.equal(BRAND_PROFILE.publishing.automatic_publish_enabled,false);
@@ -86,7 +87,10 @@ test('director brand context has adaptive endings while legacy context preserves
   assert.equal(legacy.bookends.outro,BRAND_PROFILE.legacy_bookends.outro);
   assert.match(legacy.writing_rules.join(''),/保留旧稿已经写入的首尾对白/);
   assert.match(legacy.writing_rules.join(''),/不额外追加固定口号、关注口播、关注手势或提示音/);
-  assert.match(legacy.writing_rules.join(''),/原 Logo 署名与自然留白/);
+  for(const context of [modern,legacy]){
+    assert.doesNotMatch(context.writing_rules.join(''),/Logo 署名|克制署名/);
+    assert.match(context.presentation.rules.join(''),/不在画面叠加角标、水印/);
+  }
   // Performance notes for saved bookends are attached to the shots at production time.
   const scenes=['intro','outro'].map(role=>({id:role,actor_id:'xiaodu',brand_role:role,text:legacy.bookends[role]}));
   const plan=CloudEffects.plan({settings:{brand_bookends:true,brand_bookends_version:1},scenes});
