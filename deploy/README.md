@@ -1,6 +1,6 @@
 # 小都创作空间独立部署
 
-本版基于 GitHub 提交 `2aaa38940fbcccf12946104508e14b08b1b362e4`，保留原来的 Sites 构建入口。独立站只运行 `scripts/serve.mjs`，不开放开发预览、QA 路由或外部存储服务。域名为 [xiaodu.zidutax.com](https://xiaodu.zidutax.com/)。
+仓库保留原来的 Sites 构建入口。独立站只运行 `scripts/serve.mjs`，不开放开发预览、QA 路由或外部存储服务。域名为 [xiaodu.zidutax.com](https://xiaodu.zidutax.com/)。
 
 ## 服务器布局
 
@@ -12,6 +12,14 @@
 | `/var/lib/xiaodu-toonflow-acme` | 证书续期验证目录 |
 
 父目录名沿用服务器已有的数据盘挂载。Docker 启动检查依赖这两个挂载点，保留挂载关系。正式站容器为 `xiaodu-studio-studio-1`，重启后需要重新登录，作品和模型连接会保留。
+
+## 9.0.0 独立公司空间
+
+- 原账号 `xiaodu` 是超级管理员，沿用原密码，保留小都公司的作品、演员和模型连接。在「用户管理」可创建普通用户、修改公司名、重置密码或停用、重新启用账号。重置密码和停用会使该用户的已有登录失效。停用保留数据。
+- 一个账号一个空间，即使填写同一公司名也不共享。公司名可以修改，空间编号固定。新用户第一次登录后，在「公司资料」填写公司做什么、主要观众和说话方式，在「演员与试音」新增演员，再选择默认口播主讲。每个空间有四位初始演员，各自单独配置模型。
+- 原空间仍在 `/data`。超级管理员凭据保存在 `account.json`，普通账号信息及密码散列保存在 `users.json`，每个普通用户的数据库、媒体和模型加密密钥在 `/data/spaces/<id>/`。请求和后台任务都按登录身份选择空间。管理员的用户管理只提供账号操作。
+- 升级要一起更新 `dist/server/index.js` 和下方列出的服务脚本，尤其是新增的 `scripts/workspaces.mjs`。先确认各空间没有制作中的任务，停服后备份整个数据目录并保留属主与权限。恢复时保留匹配的密钥、账号表及空间目录。重启后重新登录。
+- 首页的分镜示范、分镜试映和下载拍摄单均在本机完成。灵感仍需点击才会生成。
 
 ## 8.5.0 新稿默认说大白话
 
@@ -235,9 +243,10 @@ node --test tests/*.test.mjs
 node tests/frontend.mjs
 node tests/frontend-export.mjs
 docker run --rm --network none --user 1000:1000 -v "$PWD:/app:ro" -w /app node:24-bookworm-slim node scripts/check-standalone.mjs
+docker run --rm --network none --user 1000:1000 -v "$PWD:/app:ro" -w /app node:24-bookworm-slim node scripts/check-workspaces.mjs
 ```
 
-最后一项在独立容器中临时创建账号与数据库，验证匿名访问限制、改密、重启、待导出任务和最后一条会话的删除。模型测试使用模拟响应。
+最后两项在独立容器中临时创建账号与数据库，验证登录、改密、重启、待导出任务、最后一条会话的删除，以及不同公司的作品、素材、演员、公司资料、知识库和模型设置隔离。模型测试使用模拟响应。
 
 ## 发布文件
 
@@ -247,13 +256,13 @@ docker run --rm --network none --user 1000:1000 -v "$PWD:/app:ro" -w /app node:2
 mkdir -p dist/release/runtime/{dist/server,scripts,drizzle}
 cp dist/server/index.js dist/release/runtime/dist/server/
 cp package.json dist/release/runtime/
-cp scripts/{serve,account,local-bindings,media-queue}.mjs dist/release/runtime/scripts/
+cp scripts/{serve,account,workspaces,local-bindings,media-queue}.mjs dist/release/runtime/scripts/
 cp drizzle/0000_cloud_records.sql dist/release/runtime/drizzle/
 cp deploy/{compose.yaml,nginx.conf} dist/release/
 tar -C dist/release -czf dist/xiaodu-web.tgz runtime compose.yaml nginx.conf
 ```
 
-仅首次初始化时，在可信本地运行 `node scripts/init-account.mjs /path/to/empty-private-dir`。将其中的 `account.json` 以 0600 权限和属主 1000 放入服务器私有数据目录，妥善保管本地 `login.txt`。更新时保留整个私有数据目录，尤其是 `records.sqlite`、`preview-key`、`account.json` 和 `bucket`。密钥文件用于解密模型凭据。
+仅首次初始化时，在可信本地运行 `node scripts/init-account.mjs /path/to/empty-private-dir`。将其中的 `account.json` 以 0600 权限和属主 1000 放入服务器私有数据目录，妥善保管本地 `login.txt`。更新时保留整个私有数据目录，尤其是 `records.sqlite`、`preview-key`、`account.json`、`users.json`、`spaces` 和 `bucket`。密钥文件用于解密模型凭据。
 
 解压到应用目录，确认容器用户可读 runtime。运行 `sudo docker compose up -d --force-recreate`，在 Nginx 启用本目录的配置，核对证书路径并执行 `sudo nginx -t` 后再重载。单进程持有登录会话，不要对同一数据目录开启多副本。
 

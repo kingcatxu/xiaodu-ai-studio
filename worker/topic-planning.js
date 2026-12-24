@@ -3,6 +3,7 @@ import {CloudClientDuel} from './client-duel.js';
 import {CloudStoryCraft} from './story-craft.js';
 import {CloudSeries} from './series.js';
 import {CloudMarket} from './market.js';
+import {CloudWorkspaceWriting} from './workspace-writing.js';
 import {CloudPlainSpeech} from './plain-speech.js';
 
 // Topic planning has a separate creative brief from policy-sensitive script
@@ -145,7 +146,7 @@ const countFor = options => Math.max(1,Math.min(12,Math.floor(Number(options?.co
 const simpleTalkFor = options => options?.creator_mode==='simple'&&options?.format==='口播'&&(options?.content_type||'business_story')==='business_story';
 const directionFor = options => text(options?.topic_direction||options?.angle||options?.prompt,1000);
 const scopeFor = options => options?.topic_scope==='focused'?'focused':options?.topic_scope==='broad'?'broad':directionFor(options)?'focused':'broad';
-const everydayTopic = (ctx,options) => !ctx.series_context?.series&&(options.content_type||'business_story')==='business_story'&&(
+const everydayTopic = (ctx,options) => !!ctx.workspace||!ctx.series_context?.series&&(options.content_type||'business_story')==='business_story'&&(
   options.everyday??CloudPlainSpeech.everyday({settings:options},{...options,angle:directionFor(options)})
 );
 function topicCopy(value,max){
@@ -317,6 +318,15 @@ export function buildTopicRequest(ctx={},options={}){
     });
   }
   request.editorial_requirements+=' 标题和看点都说大白话。viewer_question 是观众真会问的一句话，opening_image 写清谁在做什么，payoff 用一句能听懂的话回应开头。别把内部分类、广告口号写进台词。';
+  if(ctx.workspace){
+    const solo=request.preferred_format==='口播'||practical||request.content_type==='brand_intro';
+    request.task=CloudWorkspaceWriting.purpose(request.content_type)+output;
+    request.brand_context=CloudWorkspaceWriting.profile(ctx.workspace,brand_context);
+    request.categories=[{id:'operations',label:'自选题材'}];
+    request.actors=CloudWorkspaceWriting.casting(workspaceCast(ctx,options,solo));
+    request.audience=text(options.audience||ctx.workspace.profile?.audience||request.audience,120);
+    request.diversity_requirements.cast=solo?'cast_hint 只填主讲人的姓名。':'cast_hint 按用户指定的人物关系选角，只填给出的演员姓名。';
+  }
   if(business)request.task+=' '+CloudIndustryPlanning.relationship;
   if(business&&request.preferred_format!=='口播'){
     request.task+=' '+CloudIndustryPlanning.selection;
@@ -368,6 +378,12 @@ function chooseLead(batch,frames,previous){
   const lead=frames.findIndex(fresh);
   return lead<=0?batch:[batch[lead],...batch.slice(0,lead),...batch.slice(lead+1)];
 }
+function workspaceCast(ctx,options,solo){
+  const roster=ctx.actors||[];
+  if(solo)return roster.filter(a=>a.id===(options.presenter_actor_id||'xiaodu'));
+  return options.cast_actor_ids?.length?roster.filter(a=>options.cast_actor_ids.includes(a.id)):roster;
+}
+
 export function validateTopicBatch(rawTopics,ctx={},options={}){
   const count=countFor(options),issues=[];
   const brand_context=buildBrandContext(options);
@@ -376,6 +392,8 @@ export function validateTopicBatch(rawTopics,ctx={},options={}){
   const audience=everyday||brand_context.content_type==='practical_guide'?'第一次碰到这件事的普通观众':'小微企业经营者';
   if(!Array.isArray(rawTopics)||rawTopics.length<count)reject([`需要 ${count} 条选题，模型仅返回 ${Array.isArray(rawTopics)?rawTopics.length:0} 条`]);
   const knowledgeIds=new Set((ctx.knowledge||[]).map(item=>item.id));
+  const solo=options.format==='口播'||['brand_intro','practical_guide'].includes(brand_context.content_type);
+  const roster=ctx.workspace&&workspaceCast(ctx,options,solo);
   const batch=rawTopics.slice(0,count).map((raw,index)=>{
     if(!raw||typeof raw!=='object'||Array.isArray(raw)){issues.push(`第 ${index+1} 条不是完整选题`);return null;}
     const title=topicCopy(raw.title,160),angle=topicCopy(raw.angle,1200),conflict=topicCopy(raw.conflict,400),category=valueFor(raw.category,TOPIC_CATEGORIES),story_structure=valueFor(raw.story_structure,TOPIC_STRUCTURES),hook_type=valueFor(raw.hook_type,TOPIC_HOOKS);
@@ -384,16 +402,17 @@ export function validateTopicBatch(rawTopics,ctx={},options={}){
     if(raw.format&&!formats.has(raw.format))issues.push(`第 ${index+1} 条内容形式无效`);
     const source_ids=raw.source_ids==null?[]:raw.source_ids;
     if(!Array.isArray(source_ids)||source_ids.some(id=>typeof id!=='string'||!knowledgeIds.has(id)))issues.push(`第 ${index+1} 条引用了不存在的知识条目`);
-    const cast_hint=Array.isArray(raw.cast_hint)?raw.cast_hint.map(item=>text(item,80)).filter(Boolean).slice(0,3):[];
+    let cast_hint=Array.isArray(raw.cast_hint)?raw.cast_hint.map(item=>text(item,80)).filter(Boolean).slice(0,3):[];
+    if(roster)cast_hint=solo?roster.map(actor=>actor.name):cast_hint.map(hint=>roster.find(actor=>actor.id===hint||actor.name===hint)?.name).filter(Boolean);
     let editorial_brief;
     if('editorial_brief' in raw)try{editorial_brief=CloudStoryCraft.editorialBrief(raw.editorial_brief);}catch(error){issues.push(`第 ${index+1} 条${error.message}`);}
-    return {title,angle,format:simpleTalk?'口播':formats.has(raw.format)?raw.format:formats.has(options.format)?options.format:business?'情景剧':'口播',audience:text(raw.audience||options.audience||audience,120),content_type:brand_context.content_type,content_region:brand_context.content_region,source_ids:Array.isArray(source_ids)?[...new Set(source_ids)]:[],category,conflict,story_structure,hook_type,cast_hint:simpleTalk?['小都']:cast_hint,...(editorial_brief?{editorial_brief}:{})};
+    return {title,angle,format:simpleTalk?'口播':formats.has(raw.format)?raw.format:formats.has(options.format)?options.format:business?'情景剧':'口播',audience:text(raw.audience||options.audience||ctx.workspace?.profile?.audience||audience,120),content_type:brand_context.content_type,content_region:brand_context.content_region,source_ids:Array.isArray(source_ids)?[...new Set(source_ids)]:[],category,conflict,story_structure,hook_type,cast_hint:simpleTalk&&!ctx.workspace?['小都']:cast_hint,...(editorial_brief?{editorial_brief}:{})};
   });
   if(issues.length)reject(issues);
   if(dramatic&&!ctx.series_context?.series&&scopeFor(options)==='broad'&&new Set(batch.map(item=>item.category)).size<Math.min(count,6))issues.push(`业务处境重复，本批需要覆盖至少 ${Math.min(count,6)} 个不同业务轴`);
   if(dramatic&&new Set(batch.map(item=>item.story_structure)).size<Math.min(count,4))issues.push(`故事结构集中在同一种套路，需要至少 ${Math.min(count,4)} 种`);
   if(new Set(batch.map(item=>item.hook_type)).size<Math.min(count,simpleTalk?2:4))issues.push(`开场方式集中在同一种套路，需要至少 ${Math.min(count,simpleTalk?2:4)} 种`);
-  if(count>1&&batch.filter(item=>/^小都说财税\s*(?:之|[:：·—-])/u.test(item.title)).length>1)issues.push('多条标题重复添加栏目名前缀，请直接写具体选题标题');
+  if(!ctx.workspace&&count>1&&batch.filter(item=>/^小都说财税\s*(?:之|[:：·—-])/u.test(item.title)).length>1)issues.push('多条标题重复添加栏目名前缀，请直接写具体选题标题');
   const frames=dramatic?batch.map(storyFrame):[];
   for(let i=0;i<batch.length;i++)for(let j=i+1;j<batch.length;j++){
     const a=batch[i],b=batch[j],title=similarity(a.title,b.title),angle=similarity(a.angle,b.angle),conflict=similarity(a.conflict,b.conflict),edges=edgeSimilarity(a.title,b.title);

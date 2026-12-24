@@ -1,3 +1,4 @@
+import { CloudDB } from './db.js';
 import { CloudAPI } from './api.js';
 
 // ChatGPT Sites enforces owner-private access before this Worker.
@@ -9,6 +10,8 @@ export default {
       let path;
       try { path = decodeURIComponent(url.pathname); } catch { return new Response('Invalid path', {status:400}); }
       if (path === '/index.html') path = '/';
+      if(env.XIAODU_USER?.role==='user'&&path.startsWith('/media/seed/')&&!CloudDB.companyMediaPaths.has(path))
+        return new Response('Not found',{status:404});
       const entry = CloudEmbedded[path];
       if (entry && ['GET','HEAD'].includes(request.method)) {
         const headers = new Headers({

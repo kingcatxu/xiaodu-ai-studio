@@ -7,6 +7,7 @@ import { CloudJobs } from './jobs.js';
 import { CloudSeries } from './series.js';
 import { CloudIndustryPlanning } from './topic-planning.js';
 import { CloudMarket } from './market.js';
+import { CloudWorkspaceWriting } from './workspace-writing.js';
 import { CloudPlainSpeech } from './plain-speech.js';
 
 // This is deliberately outside the persisted topic and production job flows.
@@ -76,11 +77,16 @@ export const CloudInspiration = (() => {
     if(!Array.isArray(previous_industries)||previous_industries.length>6||previous_industries.some(name=>!industries.some(item=>item.name===name)))
       throw CloudDB.error(400,'上一组行业无效。');
     const batch=CloudDB.uid('inspiration');
-    const schedule=selected?Array(6).fill(selected):CloudSeries.choose(6);
+    const workspace=CloudWorkspaceWriting.current(env);
     const plan=CloudIndustryPlanning.schedule(6,{industry_id,recent:avoid,previous:previous_industries});
-    if(practical_mode||comedy_mode){
-      const mode=comedy_mode?{name:'财税反转喜剧'}:CloudPractical.modes[practical_mode];
-      const reply=await CloudJobs.llmJSON(env,{task:comedy_mode?'duo_inspiration':'practical_inspiration',count:6,mode:mode.name,
+    if(workspace||practical_mode||comedy_mode){
+      const mode=comedy_mode?{name:workspace?'反转喜剧':'财税反转喜剧'}:CloudPractical.modes[practical_mode];
+      const companyTopic=workspace?.profile?.about&&!industry_id;
+      const reply=workspace?await CloudJobs.llmJSON(env,{
+        task:practical_mode?'practical_inspiration':'home_inspiration',count:6,kinds:mode?[mode.name]:kinds,
+        actors:CloudWorkspaceWriting.casting(await CloudDB.list(env,'actors')),avoid,variation:batch,
+        industries:plan.map(r=>companyTopic?'结合本公司实际情况':r.industry)
+      },CloudWorkspaceWriting.inspiration,{profile:'topics'}):await CloudJobs.llmJSON(env,{task:comedy_mode?'duo_inspiration':'practical_inspiration',count:6,mode:mode.name,
         industries:plan.map(r=>r.industry),avoid,variation:batch},
         cardVoice+'\n'+(comedy_mode?CloudDuo.inspire:'你是面向中小企业老板的实操编辑。按 industries 顺序，每个位置出一个不同的真实办事问题。'+mode.task+
         '每一条严格围绕子都可以承接的代理记账、对公收付款、财务交接、发票与账务、工商或报税资料。按位置分别围绕银行流水、发票、往来款、平台结算或客户结算、报销、代账交接出题。行业只是背景，禁用纯仓储、物流交接、物料清点、展位、运营管理。标题必须是老板会问的具体问题，举例“给同一家付了两笔，怎么挑对回单？”不可用名词清单。不能凭空编造官方要求、菜单、金额、时限。不要写短剧。仅返回 JSON {items:[{title,note,message}]}，严格六项，title 是20字内的具体问题，note 写看完能做什么，message 用80字内提出创作要求。不得重复或使用网址。'),{profile:'topics'});
@@ -89,12 +95,16 @@ export const CloudInspiration = (() => {
       return {items:reply.items.map((item,i)=>{
         const title=cardCopy(item?.title,80),note=cardCopy(item?.note,160),message=field(item?.message,600);
         if(!key(title)||seen.has(key(title))||/https?:|www\./i.test(title+note+message))throw CloudDB.error(502,'本组有重复选题或外链，请重新生成。');
-        if(!/对公|银行|流水|回单|发票|账|款|费用|工商|报销|税|结算|交接凭证|财务|凭证|进项|报表|工资|社保|开票|收入|收支/.test(title+note+message))throw CloudDB.error(502,'本组有选题偏离财税业务，请换一组。');
+        if(!workspace&&!/对公|银行|流水|回单|发票|账|款|费用|工商|报销|税|结算|交接凭证|财务|凭证|进项|报表|工资|社保|开票|收入|收支/.test(title+note+message))throw CloudDB.error(502,'本组有选题偏离财税业务，请换一组。');
         seen.add(key(title));
         const stop=/[？?!！。…]$/u.test(title)?'':'。';
-        return {id:batch+'_'+i,industry:plan[i].industry,kind:mode.name,title,note,message:plan[i].industry+' · '+title+stop+message};
+        const kind=mode?.name||field(item.kind,10);
+        if(!mode&&!kinds.includes(kind))throw CloudDB.error(502,'本组题材不在可选范围，请换一组。');
+        const industry=companyTopic?'':plan[i].industry;
+        return {id:batch+'_'+i,industry,kind,title,note,message:(industry?industry+' · ':'')+title+stop+message};
       })};
     }
+    const schedule=selected?Array(6).fill(selected):CloudSeries.choose(6);
     const slots=schedule.map(({id,title,premise,engine,dual},i)=>({
       id,title,premise,engine,cast:[clients[plan[i].industry]||'founderZhe','xiaodu'],dual:!!dual,...plan[i]
     }));

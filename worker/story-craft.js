@@ -195,7 +195,9 @@ export const CloudStoryCraft = (() => {
     }
     return sides.size===2&&new Set(sides.values()).size===2?sides:null;
   }
+  const companyProject=project=>project?.settings?.brand_profile_version==='company-v1';
   function directorPlan(project){
+    const company=companyProject(project);
     if(!modern(project)||!narrative(project)||!project.scenes?.length)return null;
     const beats=new Map((Array.isArray(project.script?.story_design?.beats)?project.script.story_design.beats:[])
       .filter(b=>b&&Number.isInteger(b.line)).map(b=>[b.line,b]));
@@ -215,10 +217,11 @@ export const CloudStoryCraft = (() => {
       return [s.action??d.action,d.story_beat?.action,s.interaction??d.interaction,s.continuity??d.continuity]
         .map(field=>physicalCue(field,spoken)).find(Boolean)||'';
     });
+    const cueText=company?value=>value.replace(/\b(?:xiaodu|owner|guestSong|guestZhou)\b/g,id=>scenes.find(s=>s.actor_id===id)?.actor_name||'演员'):plainNames;
     const parts=ranges.map(({first_line:first,last_line:last},i)=>{
       const start=scenes[first-1],end=scenes[last-1],cut=resetAt(start);
-      const entry=plainNames(cues[first-1])||(cut?'交代新时空和人物位置':i?'承接上一段的停顿':'让观众看清人物在什么地方遇上了什么事');
-      const exit=plainNames(cues[last-1])||(last===total?'核对结尾的动作和选择':'让动作停在下一镜能接住的位置');
+      const entry=cueText(cues[first-1])||(cut?'交代新时空和人物位置':i?'承接上一段的停顿':'让观众看清人物在什么地方遇上了什么事');
+      const exit=cueText(cues[last-1])||(last===total?'核对结尾的动作和选择':'让动作停在下一镜能接住的位置');
       const watch=cut?'确认换场后人物、道具和情绪按本场重新建立。':
         i&&shotHandoff(scenes,first-1)?'回看第 '+(first-1)+'、'+first+' 镜。核对说话人、视线、手上物件和动作末态。':
         visibleIds(start).length>1||visibleIds(end).length>1?'检查开口者与听者能否分清，反应是否晚于触发它的动作。':
@@ -229,7 +232,7 @@ export const CloudStoryCraft = (() => {
       '遮住片名和说明，只听前两句能察觉在谈哪件事吗？配上画面再看，人物有没有替观众背背景？',
       shared?'静音看转折，听者何时有了反应？他此刻已经知道触发这次反应的事情吗？':'静音看转折，关键动作能否解释人物为什么改主意？',
       '戴耳机核对人声、口型、金额与停顿，尤其留意拼接点。',
-      '看到结尾，能否说出子都具体办了什么？拿掉这一步，老板还能作出同一个决定吗？'
+      company?'看到结尾，能说出谁做了什么、事情有了什么变化吗？':'看到结尾，能否说出子都具体办了什么？拿掉这一步，老板还能作出同一个决定吗？'
     ];
     const summary={shots:total,shared,parts,manual,verified:false};
     const episode=project.settings?.series?.episode;
@@ -250,10 +253,10 @@ export const CloudStoryCraft = (() => {
       const adviser=visible.find(id=>['xiaodu','accountantChen'].includes(id));
       const duel=project.script?.client_duel===true;
       const customer=visible.find(id=>(duel?CloudClientDuel.clients:['owner','founderZhe','chefZhou','doctorTang','growerDu']).includes(id));
-      const meeting=atStart&&(duel||project.settings?.director_mode)&&adviser&&customer&&visible.length===2?
+      const meeting=!company&&atStart&&(duel||project.settings?.director_mode)&&adviser&&customer&&visible.length===2?
         adviser+'是受托的外部顾问，'+customer+'是来办事的客户，决定由客户做。'+(duel?'听者只对已听见或看到的事情作反应，别提前演出后文的情绪。':''):'';
       const attention=first?'首镜按原稿交代人物所在的环境和事情的起因，让人看清动作后再看反应。':
-        end&&!scene.direction.story_beat&&project.settings?.director_mode==='leads'?'停在老板看到处理结果后的反应，按原稿收尾。':'';
+        end&&!scene.direction.story_beat&&project.settings?.director_mode==='leads'?(company?'拍下当事人看到结果时的反应，按原稿收尾。':'停在老板看到处理结果后的反应，按原稿收尾。'):'';
       return phase+position+meeting+cut+pickup+attention+seam;
     }
     return {summary,scenes,cue};
@@ -454,12 +457,19 @@ export const CloudStoryCraft = (() => {
     if(!modern(project))return {version:1,checks,assessment:'legacy',forecast:false};
     const lines=String(project.script?.body||'').split(/[\r\n]+/).map(line=>line.trim()).filter(Boolean);
     const rows=spokenRows(lines,scenes);
-    reviewTrust(rows,add);
+    const company=companyProject(project);
+    const advice=company?{
+      CRAFT_TRUST_PRIVACY:'公开交流时，请对方省略单据、账号和联系方式。',
+      CRAFT_TRUST_ENDORSEMENT:'没法核实的话就删掉。可以拍下解决问题的过程。',
+      CRAFT_TRUST_PROMISE:'哪些事现在能做，哪些还得等结果，分开说清楚。',
+      CRAFT_TRUST_SLOGAN:'删掉自夸的话，拍下人物最后的决定。'
+    }:{};
+    reviewTrust(rows,(code,severity,message,extra)=>add(code,severity,message,advice[code]?{...extra,suggestion:advice[code]}:extra));
     const plan=directorPlan(project);
     if(!scenes.length)add('CRAFT_NO_SHOTS','warning','还没有可审阅的分镜。',{stage:'storyboard',field:'scenes',suggestion:'先完成剧本与分镜，再判断剧情是否成立。'});
     if(p.narrative){
       if(!project.script?.original_dialogue_restored)reviewOpening(rows,add);
-      if(!project.script?.original_dialogue_restored&&!dualEnding(project.settings?.series)&&project.settings?.series?.id!=='choice')reviewBusinessOutcome(rows,add);
+      if(!company&&!project.script?.original_dialogue_restored&&!dualEnding(project.settings?.series)&&project.settings?.series?.id!=='choice')reviewBusinessOutcome(rows,add);
       CloudClientDuel.review(project,rows,add);
       reviewMarket(rows,add);
       for(const [i,scene] of (plan?.scenes||[]).entries()){
@@ -498,7 +508,7 @@ export const CloudStoryCraft = (() => {
     const brief=object(project.settings?.editorial_brief)?project.settings.editorial_brief:{};
     const lineCount=lines.length||scenes.length;
     const hasDraft=Boolean(lines.length||scenes.length);
-    if(p.content_type==='business_story'&&hasDraft){
+    if(!company&&p.content_type==='business_story'&&hasDraft){
       // Inspect what the audience can hear. Casting and notes alone do not
       // establish that the consultant works for an outside agency.
       const spoken=flat.trim()||lines.map(line=>line.replace(/^[^：:]{1,24}[：:]/u,'')).join(' ');
@@ -530,7 +540,7 @@ export const CloudStoryCraft = (() => {
       }
       if(p.ending!=='soft_cta'){
         const promo=rows.slice(-2).findLast(row=>!row.reviewed&&row.claims.some(value=>/点赞关注|关注(?:我|小都|子都)|评论区(?:留言|打|扣)|私信(?:我|我们|小都|子都|领取)|扫码咨询/u.test(value)));
-        if(promo)add('CRAFT_PROMO_ENDING','warning','结尾的推广话术可能打断人物正在做的决定。',{...promo.location,evidence:`第 ${promo.location.line} 句对白`,suggestion:'让顾问把能办的事办到位，让老板亲自做出选择。咨询邀请可放到发布包的置顶评论。'});
+        if(promo)add('CRAFT_PROMO_ENDING','warning','结尾的推广话术可能打断人物正在做的决定。',{...promo.location,evidence:`第 ${promo.location.line} 句对白`,suggestion:company?'先让人物把事说完，推广的话可以放在置顶评论。':'让顾问把能办的事办到位，让老板亲自做出选择。咨询邀请可放到发布包的置顶评论。'});
       }
     }
     if(hasDraft&&!text(story.audience_situation)&&!text(brief.audience_situation))add('CRAFT_AUDIENCE_UNCLEAR','warning','还没有写清观众此刻的具体处境。',{stage:'topic',field:'settings.editorial_brief.audience_situation',suggestion:'说明谁正遇到这件小事、担心失去什么，以及他为什么会认出这个场景。'});

@@ -13,6 +13,9 @@
   <link rel="stylesheet" href="/director-entry.css?v=6.1.0">
   <link rel="stylesheet" href="/director-studio.css?v=6.6.0">
   <link rel="stylesheet" href="/production.css?v=8.3.0">
+  <link rel="stylesheet" href="/workbench.css?v=9.0.0">
+  <link rel="stylesheet" href="/spaces.css?v=9.0.0">
+  <link rel="stylesheet" href="/shot-preview.css?v=9.0.0">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -35,7 +38,7 @@
       <button class="nav-item active" data-view="home" aria-label="新的创作，返回创作首页" aria-current="page"><svg data-icon="plus"></svg><span>新的创作</span></button>
       <button type="button" class="nav-item" data-action="studio-library" aria-haspopup="dialog"><svg data-icon="layout"></svg><span>作品与复盘</span></button>
       <button type="button" class="nav-item" data-view="actors"><svg data-icon="users"></svg><span>演员与试音</span></button>
-      <div class="sidebar-recents"><div class="sidebar-section-title"><span>历史对话</span></div><div id="recentConversations"></div></div>
+      <div class="sidebar-recents"><div class="sidebar-section-title"><span>历史对话</span></div><label class="work-search" id="workSearchLabel" hidden><svg data-icon="search"></svg><input id="workSearch" type="search" placeholder="搜标题或台词" aria-label="搜索作品标题或台词" maxlength="80" autocomplete="off"></label><div id="recentConversations"></div><p class="history-empty" id="workSearchEmpty" role="status" hidden>没找到，换几个字试试。</p></div>
       <div class="sidebar-bottom">
         <button type="button" class="nav-item" data-view="settings"><svg data-icon="settings"></svg><span>模型设置</span></button>
         <button type="button" class="nav-item" id="privateAccount" data-action="account-open" aria-haspopup="dialog" aria-controls="accountDialog" hidden><svg data-icon="account"></svg><span>账号设置</span></button>
@@ -123,6 +126,9 @@
   <script src="/cloud-export.js?v=8.3.0" defer></script>
   <script src="/presentation-preview.js?v=20261212-blue-01" defer></script>
   <script type="module" src="/case-intent.js?v=8.4.0"></script>
-  <script src="/app.js?v=8.5.0" defer></script>
+  <script src="/shot-preview.js?v=9.0.0" defer></script>
+  <script src="/shooting-sheet.js?v=9.0.0" defer></script>
+  <script src="/spaces.js?v=9.0.0" defer></script>
+  <script src="/app.js?v=9.0.0" defer></script>
 </body>
 </html>

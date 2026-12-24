@@ -1,0 +1,226 @@
+/* The editor and the home page share the same ink, paper and accent colours. */
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) {
+  --bg-canvas:#0b1119;--rail:#101823;--bg-surface:#141e2a;--bg-elevated:#1b2836;
+  --bg-hover:#1e3040;--bg-input:#101923;--border-subtle:#293644;--border-strong:#3d5365;
+  --text-primary:#f1f6fa;--text-secondary:#c2cfdb;--text-tertiary:#98aabd;
+  --accent:#8aecd5;--accent-soft:#67e5c01c;--action:#0a796c;--action-hover:#086257;
+  --mint:#91f0d6;--ink:#102621;--hero:#15232b;--stroke:#30414f;
+  --sheet-shadow:0 7px 23px #01081217;--work-title:#f1f6fa;
+  background:var(--bg-canvas);color:var(--text-primary);
+}
+body[data-theme=light] .app:is([data-studio=home],[data-studio=create]) {
+  --bg-canvas:#f3f6f8;--rail:#fff;--bg-surface:#fff;--bg-elevated:#f2f8f8;--bg-hover:#e8f3f2;--bg-input:#fff;
+  --text-primary:#13252e;--text-secondary:#345363;--text-tertiary:#536b79;
+  --border-subtle:#d9e4e8;--border-strong:#bbccd3;--accent:#006a5d;--accent-soft:#dcf5ee;
+  --hero:#e2f0ee;--stroke:#ccdeda;--sheet-shadow:0 6px 24px #273e5010;--work-title:#11292e;
+}
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) :is(.topbar,.page-scroll) {background:var(--bg-canvas)}
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) .sidebar {background:var(--rail);border-right-color:var(--border-subtle)}
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) .sidebar .nav-item svg,
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) .sidebar .recent-conversation svg {color:currentColor}
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) .sidebar .nav-item[data-view=home] {
+  background:var(--mint);color:var(--ink);font-weight:680;justify-content:center;min-height:44px;border-radius:12px;
+}
+body[data-theme=light] .app:is([data-studio=home],[data-studio=create]) .sidebar .nav-item[data-view=home] {background:var(--action);color:white}
+body[data-theme] .app .sidebar .nav-item[data-view=home]:hover {filter:brightness(1.08)}
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) .history-row.selected {background:var(--accent-soft)}
+body[data-theme] .app:is([data-studio=home],[data-studio=create]) .recent-conversation.selected {color:var(--accent)}
+.work-search {display:flex;gap:8px;align-items:center;margin:0 4px 10px;padding:0 10px;border-radius:9px;border:1px solid var(--border-subtle);background:var(--bg-canvas);color:var(--text-tertiary)}
+.work-search svg {width:16px;height:16px;flex:none}
+body[data-theme] .work-search #workSearch {height:36px;min-height:0;border:0;outline:none;box-shadow:none;background:transparent;font:inherit;font-size:13px;min-width:0;padding:0;color:var(--text-primary);width:100%}
+.work-search:focus-within {border-color:var(--accent)}
+.work-search[hidden],.history-row[hidden],#workSearchEmpty[hidden] {display:none!important}
+body[data-theme] .app .sidebar-recents:has(.work-search:not([hidden])) {display:flex;min-height:0;flex-direction:column}
+body[data-theme] .app .sidebar-recents #recentConversations {min-height:0;overflow-y:auto}
+@media(max-width:760px) {
+  body[data-theme] .app .sidebar .sidebar-recents {flex:1;min-height:65px}
+  body[data-theme] .app .sidebar .nav-item {flex:0 0 auto;min-height:42px}
+}
+body[data-theme] .app .sidebar-recents .work-search {flex:none}
+body[data-theme] .app .sidebar-recents #workSearch::placeholder {color:var(--text-tertiary)}
+/* Compose first. The poster is an interactive, local example. */
+body[data-theme] .app .creative-workspace.is-welcome {max-width:1340px;margin:0 auto;width:100%;padding-top:12px}
+body[data-theme] .app .is-welcome .mise {
+  display:grid;grid-template-columns:minmax(0,1.44fr) minmax(0,1fr);grid-template-rows:auto 1fr;
+  align-items:stretch;gap:16px clamp(22px,2.7vw,42px);padding:clamp(22px,2.25vw,36px);
+  border-radius:24px;border:1px solid var(--stroke);background:linear-gradient(125deg,var(--hero),var(--bg-surface) 73%);
+  box-shadow:var(--sheet-shadow);overflow:visible;
+}
+body[data-theme] .app .creative-workspace.is-welcome .mise :is(.studio-intro,.creative-layout) {
+  width:100%;grid-column:1;min-width:0;margin:0;max-width:none;
+}
+body[data-theme] .app .mise .studio-intro {grid-row:1}
+body[data-theme] .app .mise .creative-layout {grid-row:2;align-self:end}
+body[data-theme] .app .mise .creative-home-heading {display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%}
+body[data-theme] .app .mise .creative-home-heading h1 {order:-2;margin:0;color:var(--work-title);text-shadow:none;font-size:clamp(27px,2.55vw,39px);letter-spacing:-.025em;line-height:1.24;font-weight:760}
+body[data-theme] .app .mise .creative-home-heading p {order:-1;color:var(--text-secondary);font-size:15px;line-height:1.65;margin:7px 0 18px;text-wrap:pretty}
+body[data-theme] .app .mise .practical-switch {display:flex;flex-wrap:wrap;gap:5px 6px;padding:0;margin:0;background:none;box-shadow:none;border:0}
+body[data-theme] .app .mise .practical-switch button {min-height:36px;padding:7px 12px;border-radius:10px;color:var(--text-secondary);font-size:14px;font-weight:550}
+body[data-theme] .app .mise .practical-switch button:hover {background:var(--bg-hover)}
+body[data-theme] .app .mise .practical-switch button[aria-pressed=true] {color:var(--ink);background:var(--mint);font-weight:680}
+body[data-theme=light] .app .mise .practical-switch button[aria-pressed=true] {color:#fff;background:var(--action)}
+body[data-theme] .app .mise .crisis-choices {margin:13px 0 0;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+body[data-theme] .app .mise .crisis-choices button {color:var(--text-secondary);border:1px solid var(--stroke);padding:5px 11px;min-height:32px;border-radius:18px;background:var(--bg-surface);font-size:13px;font-weight:450;gap:4px}
+body[data-theme] .app .mise .crisis-choices button[data-action=swap-examples] {border-color:transparent;background:none;padding-inline:4px;color:var(--accent)}
+body[data-theme] .app .mise .crisis-choices button:hover {color:var(--accent);border-color:var(--accent);background:var(--bg-input)}
+body[data-theme] .app .creative-workspace.is-welcome .mise .chat-composer {padding:18px 18px 14px;background:var(--bg-input);color:var(--text-primary);box-shadow:var(--sheet-shadow);border:1px solid var(--border-strong);border-radius:16px}
+body[data-theme] .app .creative-workspace.is-welcome .mise .chat-composer:focus-within {border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+body[data-theme] .app .mise #simpleChatInput {font-size:17px;line-height:1.65;min-height:80px;height:90px;resize:vertical;max-height:300px}
+body[data-theme] .app .mise .chat-composer-bottom {margin-top:11px;padding-top:12px;gap:7px;border-top:1px solid var(--border-subtle)}
+body[data-theme] .app .mise #polishChoice:not(:empty) .polish-option {padding:0 2px;display:flex;align-items:center;gap:6px;line-height:1.5;color:var(--text-secondary)}
+body[data-theme] .app .mise .polish-option strong {font-size:13px;white-space:nowrap}
+body[data-theme] .app .mise .polish-option span {font-size:12px;color:var(--text-tertiary)}
+body[data-theme] .app .mise .polish-option input {accent-color:var(--action)}
+body[data-theme] .app .mise #homeChatNotice:not(:empty) {color:var(--text-secondary);text-align:left}
+body[data-theme] .app .mise .btn.chat-send,body[data-theme] .app[data-studio=create] .creative-workspace .btn.primary {
+  color:var(--ink);background:var(--mint);border:0;border-radius:11px;box-shadow:none;font-weight:650;
+}
+body[data-theme=light] .app .mise .btn.chat-send,body[data-theme=light] .app[data-studio=create] .creative-workspace .btn.primary {color:white;background:var(--action)}
+body[data-theme] .app .mise .btn.chat-send:hover,body[data-theme] .app .has-session .btn.primary:hover {filter:brightness(1.08)}
+body[data-theme] .app .mise .sample-poster {
+  position:relative;isolation:isolate;overflow:hidden;display:block;width:100%;grid-column:2;grid-row:1/-1;
+  border:1px solid #ffffff18;border-radius:17px;background:#111f29;text-align:left;color:white;padding:0;box-shadow:0 10px 28px #00122324;
+}
+.sample-poster>img,.sample-poster:before {position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;object-position:96% 40%;transition:transform .45s ease}
+.sample-poster:before {content:"";z-index:-1;background:linear-gradient(180deg,#00091666,transparent 20%,transparent 48%,#081219e8 89%,#081219)}
+.sample-poster:hover img {transform:scale(1.035)}
+.sample-poster .sample-label,.sample-duration {position:absolute;top:18px;font-size:13px;line-height:25px;font-weight:580;backdrop-filter:blur(14px);border:1px solid #ffffff38;border-radius:7px;background:#04101588;padding:1px 9px}
+.sample-label {left:18px}
+.sample-duration {right:18px;font-family:ui-monospace,monospace;letter-spacing:.03em}
+.sample-caption {position:absolute;bottom:40px;left:6%;right:4%;display:flex;align-items:center;gap:14px}
+.sample-caption strong,.sample-caption small {display:block;color:white}
+.sample-caption strong {font-size:clamp(18px,1.5vw,23px);line-height:1.44;font-weight:680}
+.sample-caption small {font-size:13px;margin-top:3px;color:#d2dee3;line-height:1.65}
+.sample-play {display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;background:var(--mint);color:var(--ink)}
+.sample-play svg {width:22px;height:22px;fill:currentColor;stroke:currentColor}
+.sample-strip {position:absolute;inset:auto 6% 21px;display:flex;gap:4px;height:4px}
+.sample-strip i {border-radius:4px;background:#ffffff4d}
+.sample-strip i:first-child {background:var(--mint)}
+body[data-theme] .app .is-welcome .creative-discovery {margin-top:24px}
+body[data-theme] .app .is-welcome .creative-skills .creative-skill {
+  display:flex;isolation:isolate;position:relative;overflow:hidden;flex-direction:column;align-items:flex-start;justify-content:space-between;
+  padding:16px;gap:20px;min-height:148px;background:#1a2a34;color:white;border-radius:16px;border:1px solid #ffffff14;
+}
+.creative-skills .skill-photo,.creative-skills .creative-skill:after {position:absolute;inset:0;height:100%;width:100%;object-fit:cover;object-position:50% 35%;z-index:-2;transition:transform .3s ease}
+body[data-theme] .app .creative-skills .creative-skill:after {content:'';z-index:-1;background:linear-gradient(180deg,#0b121c14 10%,#0b121c30 32%,#07121ee8 100%),linear-gradient(90deg,#101a2682,transparent 90%)}
+body[data-theme] .app .creative-skills .skill-visual {display:block;position:relative;width:34px;height:34px;border-radius:11px;overflow:hidden}
+body[data-theme] .app .creative-skills .skill-symbol {background:#09132194;color:#fff;backdrop-filter:blur(14px);border:1px solid #ffffff42;border-radius:11px}
+body[data-theme] .app .creative-skills .skill-symbol svg {width:19px;height:19px}
+body[data-theme] .app .creative-skills .skill-copy {text-align:left}
+body[data-theme] .app .creative-skills .skill-copy strong {color:white;font-size:18px}
+body[data-theme] .app .creative-skills .skill-copy small {color:#e6f0f6;line-height:1.5}
+body[data-theme] .app .creative-skills .creative-skill:hover {border-color:var(--accent)}
+.creative-skills .creative-skill:hover .skill-photo {transform:scale(1.06)}
+/* Reading view keeps the script and the next useful action together. */
+body[data-theme] .app .has-session .creative-canvas-toolbar {display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between;padding:10px 13px;background:var(--bg-surface);height:auto;min-height:58px}
+body[data-theme] .app .has-session :is(.creative-canvas,.chat-conversation) {background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:18px;box-shadow:var(--sheet-shadow)}
+body[data-theme] .app .has-session :is(.creative-chat-heading,.creative-canvas-content) {background:var(--bg-surface)}
+body[data-theme] .app .has-session .creative-work-heading h1 {font-size:21px;color:var(--work-title)}
+body[data-theme] .app .has-session .chat-result-tabs button {color:var(--text-secondary);font-weight:540;border-radius:10px}
+body[data-theme] .app .has-session .chat-result-tabs button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent);font-weight:680}
+body[data-theme] .app .has-session .chat-result-tabs svg {color:currentColor}
+.board-tools {display:flex;align-items:center;gap:7px;margin-left:auto}
+body[data-theme] .app .board-tools button {display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;color:var(--text-primary);background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:10px;padding:6px 10px;font-size:13px;white-space:nowrap}
+body[data-theme] .app .board-tools button.board-play {background:var(--mint);color:var(--ink);font-weight:680;border-color:transparent}
+body[data-theme=light] .app .board-tools button.board-play {background:var(--action);color:white}
+body[data-theme] .app .board-tools button:hover {border-color:var(--accent);filter:brightness(1.06)}
+.board-tools svg {width:16px;height:16px;stroke:currentColor}
+body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue {grid-template-columns:20px 38px minmax(0,1fr) auto;align-items:center;gap:10px;padding:16px 2px}
+body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue>p {margin:0;grid-column:3;line-height:1.85;color:var(--text-primary)}
+body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue .paragraph-edit {grid-column:4}
+body[data-theme] .app .creative-copy-paragraph .shot-cue {grid-column:2;width:38px;height:42px;border-radius:12px;background:var(--accent-soft);border:1px solid var(--border-subtle);color:var(--accent);position:relative;overflow:hidden;padding:0;display:grid;place-items:center}
+.shot-cue img {position:absolute;inset:0;width:100%;height:100%;object-position:center 18%;object-fit:cover}
+.shot-cue svg {width:16px;height:16px;fill:currentColor}
+.shot-cue:focus-visible img,.shot-cue:hover img {opacity:.18}
+body[data-theme] .app .creative-copy-paragraph.has-cue:before {font-variant-numeric:tabular-nums;color:var(--text-tertiary)}
+body[data-theme] .app .has-session .creative-canvas {container-type:inline-size}
+body[data-theme] .app .has-session .creative-canvas:has(.board-tools) #simpleResultContent {grid-template-rows:auto minmax(0,1fr) auto}
+@container (max-width:710px) {
+  body[data-theme] .app .creative-canvas .creative-canvas-toolbar {padding:8px 10px;gap:7px}
+  .creative-canvas-toolbar .board-tools {order:3;width:100%;margin:0;gap:8px}
+  body[data-theme] .app .board-tools button {flex:1;min-height:34px}
+}
+@container (max-width:540px) {
+  body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue {grid-template-columns:30px minmax(0,1fr) 24px;gap:8px;padding:13px 0}
+  body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue:before {display:none}
+  body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue>p {grid-column:2;font-size:16px}
+  body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue .paragraph-edit {grid-column:3}
+  body[data-theme] .app .creative-document .creative-copy-paragraph.has-cue .shot-cue {grid-column:1;width:30px;height:36px;border-radius:9px}
+}
+@media(max-width:1180px) {
+  body[data-theme] .app .is-welcome .mise {grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);padding:20px;gap:16px}
+  body[data-theme] .app .mise .practical-switch button {padding-inline:8px}
+  .sample-caption {gap:9px}
+  .sample-play {width:39px;height:39px}
+}
+@media(max-width:1030px) {
+  body[data-theme] .app .is-welcome .mise {display:flex;flex-direction:column;gap:15px;padding:20px}
+  body[data-theme] .app .mise .sample-poster {order:3;min-height:100px;border-radius:13px}
+  .sample-poster>img {object-position:88% 32%}
+  .sample-poster:before {background:linear-gradient(90deg,#061720 3%,#071820a8 48%,transparent)}
+  .sample-caption {inset:0 auto 0 18px;max-width:70%;gap:10px}
+  .sample-poster .sample-label,.sample-duration,.sample-strip {display:none}
+  body[data-theme] .app .creative-workspace.is-welcome .creative-skill-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px) {
+  body[data-theme] .app .creative-workspace.is-welcome {padding:4px 3px 40px}
+  body[data-theme] .app .is-welcome .mise {padding:15px 12px 12px;border-radius:18px;gap:12px}
+  body[data-theme] .app .mise .creative-home-heading h1 {font-size:25px}
+  body[data-theme] .app .mise .creative-home-heading p {font-size:14px;margin:6px 0 12px;line-height:1.55}
+  body[data-theme] .app .mise .practical-switch {width:100%;gap:5px}
+  body[data-theme] .app .mise .practical-switch button {flex:1 0 28%;padding:6px 4px;min-height:34px;font-size:13px;border-radius:8px;background:var(--bg-surface)}
+  body[data-theme] .app .mise .practical-switch button:nth-child(-n+2) {flex-basis:45%}
+  body[data-theme] .app .mise .crisis-choices {gap:6px;margin-top:10px}
+  body[data-theme] .app .mise .crisis-choices button {padding:4px 7px;min-height:31px;font-size:12px}
+  body[data-theme] .app .mise .crisis-choices button[data-action=swap-examples] {padding:4px 2px}
+  body[data-theme] .app .creative-workspace.is-welcome .mise .chat-composer {padding:12px 10px 10px;border-radius:13px}
+  body[data-theme] .app .mise #simpleChatInput {font-size:16px;height:81px;min-height:74px}
+  body[data-theme] .app .mise .chat-composer-bottom {margin-top:8px;padding-top:9px;gap:4px}
+  body[data-theme] .app .mise .btn.chat-send {padding:8px 11px;font-size:14px;min-height:40px}
+  body[data-theme] .app .mise .btn.discuss-first {padding:8px 5px;font-size:13px}
+  body[data-theme] .app .mise .sample-poster {min-height:95px}
+  .sample-poster>img {width:66%;left:auto;object-position:96% 32%}
+  .sample-poster:before {background:linear-gradient(90deg,#091c25 38%,#091c25c4 54%,transparent 84%)}
+  .sample-caption {left:11px;gap:8px;max-width:85%}
+  .sample-caption strong {font-size:16px}
+  .sample-caption small {font-size:11px}
+  .sample-play {width:31px;height:31px}
+  .sample-play svg {width:15px;height:15px}
+  body[data-theme] .app .is-welcome .creative-skills .creative-skill {min-height:128px;padding:12px;gap:14px}
+  body[data-theme] .app .creative-skills .skill-copy strong {font-size:16px}
+  body[data-theme] .app .creative-skills .skill-copy small {font-size:12px}
+  body[data-theme] .app .has-session .creative-work-heading h1 {font-size:17px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .sample-poster>img,.creative-skills .skill-photo {transition:none}
+  .sample-poster:hover img,.creative-skills .creative-skill:hover .skill-photo {transform:none}
+}
+
+body[data-theme] .app .mise #homeChatNotice .writers-fee,body[data-theme] .app .mise #homeChatNotice .text-btn {color:var(--text-secondary)}
+body[data-theme] .app .mise #homeChatNotice .text-btn {text-decoration:underline}
+body[data-theme] .app .mise #polishChoice:not(:empty) .polish-option {border:0;margin-bottom:0}
+@media(min-width:1031px) {
+  .sample-poster>img {object-position:89% 40%}
+  .sample-poster>img[src$=".webp"] {object-position:center 40%}
+}
+#companyTools:empty {display:none}
+#companyTools {flex:none;margin:14px 0 0}
+.company-tools {display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+.company-tools button {display:flex;align-items:center;gap:6px;border:1px solid var(--border-subtle);color:var(--accent);background:var(--bg-surface);border-radius:10px;padding:8px 12px;min-height:40px}
+.company-tools button:hover {border-color:var(--accent)}
+.company-tools button svg {width:17px;height:17px}
+.company-tools span {font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere}
+.company-form {display:grid;gap:15px}
+.company-form > strong {overflow-wrap:anywhere}
+.company-form label {display:grid;gap:6px;color:var(--text-secondary);font-size:14px;min-width:0}
+.company-form :is(input,textarea,select) {width:100%;max-width:100%;min-width:0;font:inherit;color:var(--text-primary);border-radius:10px;padding:10px;border:1px solid var(--border-strong);background:var(--bg-input)}
+.company-form input[type=file] {min-height:49px}
+.company-form textarea {resize:vertical;line-height:1.55}
+@media(max-width:540px){
+  .company-form :is(input,textarea,select) {font-size:16px}
+  .company-tools {gap:6px}
+  .company-tools button {flex:1;justify-content:center;font-size:13px;padding:8px}
+  .company-tools span {width:100%}
+  .app .page-header:has([data-action=actor-new]) {flex-wrap:wrap}
+  .app .page-header:has([data-action=actor-new]) .row {flex-wrap:wrap;gap:6px}
+}

@@ -1,3 +1,4 @@
+import { CloudWorkspaceWriting } from './workspace-writing.js';
 import { CloudPlainSpeech } from './plain-speech.js';
 import { CloudNoirCast } from './noir-cast.js';
 import { CloudCrisisDrama } from './crisis-drama.js';
@@ -303,7 +304,7 @@ export const CloudCreative = (() => {
       const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
       const caseDrama=settings.creator_mode==='simple'&&['短剧','情景剧','漫剧'].includes(format||project.format)&&
         !settings.comedy_mode&&CloudCaseDrama.source(project,options);
-      const everyday=!caseDrama&&CloudPlainSpeech.everyday(project,{...options,user_message:question});
+      const everyday=!caseDrama&&(context.workspace||CloudPlainSpeech.everyday(project,{...options,user_message:question}));
       const direction=caseDrama||everyday?'':marketDirection(project,options,{format:format||project.format,original,rewriting});
       payload.task+=direction;
       if(direction&&!original&&!rewriting&&!scenes.length&&!project.script?.body&&!payload.read_only&&
@@ -317,7 +318,7 @@ export const CloudCreative = (() => {
       if(caseDrama){
         payload.task+=' '+CloudCaseDrama.guide+' 只讨论时保留讨论意图。明确创作或打磨整稿时用一句话承接，intent=script，operations=[]，next_action.type=script。由下一步从用户素材写对白和分镜。不要把案情小标题当说话人。';
       }else if(everyday){
-        payload.task+=' '+CloudPlainSpeech.openGuide+' 讨论时就回答问题。只要选题就用 topics。要写稿或改整篇，先用一句话接住要求，再交给下一步写，intent=script，operations=[]，next_action.type=script。没有明确要求不启动视频。';
+        payload.task+=' '+(context.workspace?CloudWorkspaceWriting.purpose(settings.content_type):CloudPlainSpeech.openGuide)+' 讨论时就回答问题。只要选题就用 topics。要写稿或改整篇，先用一句话接住要求，再交给下一步写，intent=script，operations=[]，next_action.type=script。没有明确要求不启动视频。';
       }else if(['短剧','情景剧','漫剧'].includes(format||project.format)){
         if(!original&&!rewriting&&!payload.read_only&&CloudCrisisDrama.classify(question))payload.task+='\n'+CloudCrisisDrama.guide(question);
         if(context.series_context?.series){
@@ -349,7 +350,7 @@ export const CloudCreative = (() => {
       }else if(project.format==='小故事'&&CloudStoryCraft.narrative(project,options)){
         payload.task+=' 仅新写经营故事时适用。'+CloudDramaWriting.businessFocus+(CloudClientDuel.applies({project,message:question,original})?CloudClientDuel.topic:'');
       }
-      if(settings.comedy_mode==='duo')payload.task+=' 只写店主与小都的一场财税反转轻喜剧。若是写稿或整篇修改，调用 script，operations=[]，保留店主和顾问，不改成口播，不新增演员。仅讨论时不预先写一整篇剧本。';
+      if(!context.workspace&&settings.comedy_mode==='duo')payload.task+=' 只写店主与小都的一场财税反转轻喜剧。若是写稿或整篇修改，调用 script，operations=[]，保留店主和顾问，不改成口播，不新增演员。仅讨论时不预先写一整篇剧本。';
       if(settings.content_type==='practical_guide')payload.task+=' 这是单人实操图文。保留当前形式和主题，整篇写作或修改交给 script，operations=[]，不用短剧人物或冲突。缺少页面依据就讲待核实项，不猜入口。';
       else if(!everyday)payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }
@@ -363,9 +364,9 @@ export const CloudCreative = (() => {
       schema.intent.enum=['script','discuss'];
       schema.operations={type:'array',maxItems:0,items:{type:'object'}};
       schema.next_action={anyOf:[{type:'null'},actionShape('script',{revision_note:short})]};
-      if(settings.comedy_mode==='duo')payload.task+=' 整稿改写交给 script，只传 revision_note。只改某句时遵守选中范围，保留前后动作及设定。';
+      if(!context.workspace&&settings.comedy_mode==='duo')payload.task+=' 整稿改写交给 script，只传 revision_note。只改某句时遵守选中范围，保留前后动作及设定。';
       if(settings.content_type==='practical_guide')payload.task+=' 本轮只改实用口播和图文步骤。intent=script，next_action 只传 script 和 revision_note，保留原来事实和步骤依赖，禁止分镜操作或虚构人物。';
-      else if(settings.creator_mode==='simple'&&!CloudDramaWriting.isDraft(question)){
+      else if(context.workspace||settings.creator_mode==='simple'&&!CloudDramaWriting.isDraft(question)){
         payload.task+=' 本轮只打磨整集剧本。把用户要求交给编剧，保留原来人物和业务事实，人物有充分理由才改口，允许增减轮次。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note。body 只说明这一轮打算怎么改，完整新稿在正式写稿阶段交付。';
       }else{
         payload.task+=' 本轮只打磨整集剧本。若用户要求改开场，把缺的前因接进日常对白，让初次见到老板的观众听懂委托，接顺原有后文，不改无关情节。完整新稿写在 body，人物名加冒号逐句换行。动作放在对应人物说话前，独立一段。保留客户委托子都的业务事实与动机，允许增减轮次。让老板的着急有具体原因，小都必须通过现场能接触到的材料才有新发现。先有动作后有反应，嘴上会打岔、犹豫或改口。结尾回应开头留下的事，不要轮流背数字或突然推销。禁止返回任何分镜操作，operations 必须是空数组。intent=script，next_action 只传 script 与 revision_note，分镜由下一步重新建立。';

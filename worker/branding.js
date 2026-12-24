@@ -35,7 +35,7 @@ export const CloudBranding = (() => {
     return {...input, hook:`小都：${intro}`, body:lines.join('\n'), cta:`小都：${outro}`, brand_bookends_version:1};
   }
   function snapshotVisuals(project, ctx, actorIds = []) {
-    const ids = new Set(['xiaodu', ...actorIds, ...(project.scenes || []).flatMap(scene => [scene.actor_id,...CloudStoryCraft.visibleIds(scene)]), ...(project.settings?.actor_ids || [])]);
+    const ids = new Set([...(project.settings?.brand_profile_version==='company-v1'?[]:['xiaodu']), ...actorIds, ...(project.scenes || []).flatMap(scene => [scene.actor_id,...CloudStoryCraft.visibleIds(scene)]), ...(project.settings?.actor_ids || [])]);
     const snapshots = {};
     for (const actor of ctx.actors || []) if (ids.has(actor.id)) snapshots[actor.id] = {portrait_asset_id:actor.portrait_asset_id || `portrait_${actor.id}`, visual_version_id:actor.active_visual_version_id || null, look:actor.look || ''};
     project.settings = {...project.settings, actor_visual_snapshots:snapshots};
@@ -44,7 +44,7 @@ export const CloudBranding = (() => {
   function retainVisuals(project, actorIds = []) {
     // Candidate snapshots belong to an in-flight planning draft. Only actors
     // actually used by the generated script/scenes enter the saved project.
-    const ids = [...new Set(['xiaodu', ...actorIds].filter(Boolean))];
+    const ids = [...new Set([...(project.settings?.brand_profile_version==='company-v1'?[]:['xiaodu']), ...actorIds].filter(Boolean))];
     const snapshots = Object.fromEntries(Object.entries(project.settings?.actor_visual_snapshots || {}).filter(([id]) => ids.includes(id)));
     project.settings = {...project.settings, cast_actor_ids:ids, actor_visual_snapshots:snapshots};
     return project;

@@ -199,7 +199,38 @@ export const CloudDB = (() => {
     statements.push(db.prepare('INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)').bind(guestMarker,now()));
     await db.batch(statements);
   }
+  // Copy only bundled, unbranded starter portraits. Never read the owner's
+  // database or apply XiaoDu-specific character migrations to a company.
+  const companyCast=[
+    ['hrNing','xiaodu','小禾','主讲人','像跟朋友聊天一样，把一件事讲清楚。'],
+    ['founderZhe','owner','阿远','搭档','遇到不明白的地方就问，别替别人下结论。'],
+    ['producerSong','guestSong','宋然','访谈嘉宾','先听完对方的话，再说自己亲身遇到的事。'],
+    ['chefZhou','guestZhou','老周','生活达人','边做边讲，手上的动作跟说的话对得上。']
+  ];
+  const companyMediaPaths=new Set(companyCast.flatMap(([ref])=>['preview','portrait'].map(field=>
+    decodeURIComponent(CloudSeed.assets.find(a=>a.id===field+'_'+ref).url))));
+  async function ensureCompanySeed(env){
+    const db=database(env);
+    if(await db.prepare("SELECT value FROM metadata WHERE key='company_seed_v1'").first())return;
+    const statements=[];
+    for(const [ref,id,name,role,performance] of companyCast){
+      const original=CloudSeed.actors.find(a=>a.id===ref);
+      const actor={id,name,role,performance,look:original.look,scenes:'按本片需要选角',company_actor:true,
+        asset_version:1,voice:{...original.voice,locked:false,audition_status:'pending'}};
+      for(const field of ['preview','portrait']){
+        const source=CloudSeed.assets.find(a=>a.id===field+'_'+ref);
+        const asset={...source,id:field+'_'+id,name:name+(field==='portrait'?'人物参考':'预览图')};
+        actor[field+'_asset_id']=asset.id;
+        actor[field+'_url']=asset.url;
+        statements.push(putStatement(env,'assets',stamp(asset),true));
+      }
+      statements.push(putStatement(env,'actors',stamp(actor),true));
+    }
+    statements.push(db.prepare("INSERT OR IGNORE INTO metadata(key,value) VALUES('company_seed_v1','1')"));
+    await db.batch(statements);
+  }
   async function ensureSeed(env) {
+    if(env.XIAODU_USER?.role==='user')return ensureCompanySeed(env);
     const db = database(env);
     if (await db.prepare("SELECT value FROM metadata WHERE key='seed_version'").first()) {
       await ensureGuestCast(env);
@@ -230,5 +261,5 @@ export const CloudDB = (() => {
     if (knowledge_id) statements.push(database(env).prepare("UPDATE records SET payload=json_set(json_remove(payload,'$.workflow.approvals'),'$.revision',CAST(json_extract(payload,'$.revision') AS INTEGER)+1,'$.review_status','pending','$.updated_at',?),updated_at=? WHERE collection='projects' AND EXISTS (SELECT 1 FROM json_each(records.payload,'$.script.source_ids') AS s WHERE s.value=?)").bind(stampTime, stampTime, knowledge_id));
     if (statements.length) await database(env).batch(statements);
   }
-  return { get, list, put, del, batchPut, updateProject, setProjectDeleted, conversationFields, updateConversation, ensureSeed, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
+  return { get, list, put, del, batchPut, updateProject, setProjectDeleted, conversationFields, updateConversation, ensureSeed, companyMediaPaths, createProject, now, uid, error, stamp, putStatement, invalidateAffected };
 })();
