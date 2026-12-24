@@ -7,6 +7,7 @@ import { CloudJobs } from './jobs.js';
 import { CloudSeries } from './series.js';
 import { CloudIndustryPlanning } from './topic-planning.js';
 import { CloudMarket } from './market.js';
+import { CloudPlainSpeech } from './plain-speech.js';
 
 // This is deliberately outside the persisted topic and production job flows.
 // Use only the owner's configured text provider, once per batch, with no fallback.
@@ -16,8 +17,10 @@ export const CloudInspiration = (() => {
   const kinds=['短剧','情景剧','小故事','口播'];
   const industries=CloudIndustryPlanning.industries;
   const clients={餐饮门店:'chefZhou',商超零售:'owner',农业种植:'growerDu',医疗诊所:'doctorTang'};
+  const cardVoice='灵感卡上的 title、note 和 message 都说大白话。标题像当事人脱口而出的一句，亮出一件具体的事。看点接着说谁动了手、看出了什么，别把标题再说一遍。比如“这桌只点了一份，怎么收了两份钱？”接“小都把点菜单和收款记录摆在一起，找那笔多收的钱。”只学说法，不照抄例子。别把“风险防范”“全面解析”“一站式服务”当看点。';
   const prompt=[
     '你是“小都说财税”的短视频策划，受众是企业老板、创业者和经营管理者。为首页即时创作六个切入点。',
+    cardVoice,
     CloudIndustryPlanning.brief,
     '口播与服务介绍跳过以下对手戏安排。'+CloudClientDuel.topic,
     '按 slots 顺序每个系列一个独立新创意，变换起因、得失和结尾，避开旧题。标题或看点能认出 industry 的生意。detail 是行业细节，decision 是受托方向。与系列冲突时保留行业和委托关系，调整具体业务。跨境要有境外平台、收款币种或海外仓等特点。',
@@ -36,6 +39,11 @@ export const CloudInspiration = (() => {
     if(!clean||value.length>limit)
       throw CloudDB.error(502,'模型返回的灵感不完整，请重新生成。');
     return clean;
+  }
+  function cardCopy(value,limit){
+    const original=field(value,limit);
+    const copy=CloudPlainSpeech.smooth(original);
+    return copy&&copy.length<=limit?copy:original;
   }
   // Keep complete model-written requests intact. Repair missing role/context
   // cues only, so selecting a card doesn't paste duplicate stage directions.
@@ -74,16 +82,17 @@ export const CloudInspiration = (() => {
       const mode=comedy_mode?{name:'财税反转喜剧'}:CloudPractical.modes[practical_mode];
       const reply=await CloudJobs.llmJSON(env,{task:comedy_mode?'duo_inspiration':'practical_inspiration',count:6,mode:mode.name,
         industries:plan.map(r=>r.industry),avoid,variation:batch},
-        comedy_mode?CloudDuo.inspire:'你是面向中小企业老板的实操编辑。按 industries 顺序，每个位置出一个不同的真实办事问题。'+mode.task+
-        '每一条严格围绕子都可以承接的代理记账、对公收付款、财务交接、发票与账务、工商或报税资料。按位置分别围绕银行流水、发票、往来款、平台结算或客户结算、报销、代账交接出题。行业只是背景，禁用纯仓储、物流交接、物料清点、展位、运营管理。标题必须是老板会问的具体问题，举例“给同一家付了两笔，怎么挑对回单？”不可用名词清单。不能凭空编造官方要求、菜单、金额、时限。不要写短剧。仅返回 JSON {items:[{title,note,message}]}，严格六项，title 是20字内的具体问题，note 写看完能做什么，message 用80字内提出创作要求。不得重复或使用网址。',{profile:'topics'});
+        cardVoice+'\n'+(comedy_mode?CloudDuo.inspire:'你是面向中小企业老板的实操编辑。按 industries 顺序，每个位置出一个不同的真实办事问题。'+mode.task+
+        '每一条严格围绕子都可以承接的代理记账、对公收付款、财务交接、发票与账务、工商或报税资料。按位置分别围绕银行流水、发票、往来款、平台结算或客户结算、报销、代账交接出题。行业只是背景，禁用纯仓储、物流交接、物料清点、展位、运营管理。标题必须是老板会问的具体问题，举例“给同一家付了两笔，怎么挑对回单？”不可用名词清单。不能凭空编造官方要求、菜单、金额、时限。不要写短剧。仅返回 JSON {items:[{title,note,message}]}，严格六项，title 是20字内的具体问题，note 写看完能做什么，message 用80字内提出创作要求。不得重复或使用网址。'),{profile:'topics'});
       const seen=new Set(avoid.map(key));
       if(!Array.isArray(reply?.items)||reply.items.length!==6)throw CloudDB.error(502,'这组选题不完整，请重新生成。');
       return {items:reply.items.map((item,i)=>{
-        const title=field(item?.title,80),note=field(item?.note,160),message=field(item?.message,600);
+        const title=cardCopy(item?.title,80),note=cardCopy(item?.note,160),message=field(item?.message,600);
         if(!key(title)||seen.has(key(title))||/https?:|www\./i.test(title+note+message))throw CloudDB.error(502,'本组有重复选题或外链，请重新生成。');
         if(!/对公|银行|流水|回单|发票|账|款|费用|工商|报销|税|结算|交接凭证|财务|凭证|进项|报表|工资|社保|开票|收入|收支/.test(title+note+message))throw CloudDB.error(502,'本组有选题偏离财税业务，请换一组。');
         seen.add(key(title));
-        return {id:batch+'_'+i,industry:plan[i].industry,kind:mode.name,title,note,message:plan[i].industry+' · '+title+'。'+message};
+        const stop=/[？?!！。…]$/u.test(title)?'':'。';
+        return {id:batch+'_'+i,industry:plan[i].industry,kind:mode.name,title,note,message:plan[i].industry+' · '+title+stop+message};
       })};
     }
     const slots=schedule.map(({id,title,premise,engine,dual},i)=>({
@@ -105,14 +114,14 @@ export const CloudInspiration = (() => {
     const seen=new Set(avoid.map(key));
     const situations=[];
     const items=reply.items.map((entry,index)=>{
-      const kind=field(entry?.kind,10),title=field(entry?.title,80);
+      const kind=field(entry?.kind,10),title=cardCopy(entry?.title,80);
       const normalized=key(title);
       if((!kinds.includes(kind)&&kind!=='服务介绍')||!normalized||seen.has(normalized))
         throw CloudDB.error(502,'本次灵感包含重复标题或未知类型，请重新生成。');
       seen.add(normalized);
       const {industry,cast}=slots[index];
       const client=characters.find(actor=>actor.id===cast[0]).name;
-      const original={note:field(entry.note,160),message:field(entry.message,600)};
+      const original={note:cardCopy(entry.note,160),message:field(entry.message,600)};
       if(kind!=='口播'&&kind!=='服务介绍'){
         if(situations.some(old=>CloudIndustryPlanning.sameInspiration(original,old)))
           throw CloudDB.error(502,'本次灵感有两条用了相同的委托和处理办法，请刷新换一组。');

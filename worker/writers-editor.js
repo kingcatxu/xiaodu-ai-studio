@@ -1,17 +1,20 @@
+import { CloudPlainSpeech } from './plain-speech.js';
+
 // A table read can suggest changes to a few lines of speech. It never owns
 // the cast, blocking, order, or business facts. Keep this pass free of I/O.
 export const CloudWritersEditor=(()=>{
   const concerns={
-    信息来历:'请核对人物在这句之前从哪里得知内情。',
-    改口原因:'请核对老板改变决定的理由和代价。',
-    经办动作:'请核对顾问替客户实际办了哪一步。',
-    人物口吻:'请试读这段对话，检查两人的说话习惯。',
-    事实依据:'剧中的业务结论仍需核实。'
+    信息来历:'说这句话的人，当时从哪里得知这件事？',
+    改口原因:'老板为什么改了主意？这么做要舍掉什么？',
+    经办动作:'顾问帮客户办了什么？镜头里看得出来吗？',
+    人物口吻:'遮住名字念一遍，还听得出谁是谁吗？',
+    事实依据:'戏里这么说，有什么能证明？没查清的地方先别说死。'
   };
   const prompt=[
     '你负责中文经营短剧的最后一次围读。按故事发生的顺序看戏，只修最出戏的一处及必要的接话。原稿成立就交空 edits。',
     '先看整场。老板的办法曾经为什么管用？他今天怕失去什么？什么事使他愿意付出代价改口？删掉顾问的经办动作，客户还能得到同样结果吗？若能，光改口气救不了这场戏，标注待复核。',
-    '逐句查知情范围。发言者只能使用当时亲历、听见或看见的事。后文揭晓的秘密不得提前说破。readings 仅是演员试读反馈，不是证据，不照抄他人的隐情。保留演员说得出口的回避、停顿、反击和行话。允许顾问追问或纠正自己。别把每场都改成抢话、反问、讲道理、认错。',
+    '逐句查知情范围。发言者只能使用当时亲历、听见或看见的事。后文揭晓的秘密不得提前说破。readings 仅是演员试读反馈，不是证据，不照抄他人的隐情。保留演员说得出口的回避、停顿和反击。允许顾问追问或纠正自己。别把每场都改成抢话、反问、讲道理、认错。',
+    '只听对白，挑出最像念文件、外行听不懂的地方，按这个人跟对方的关系换成大白话。比如「申请已提交，尚待审核」可以说「申请交了，还得等他们审。」别说成「办好了」。不要照搬例子。引用单据原话要准确，必要的行话用眼前的事说清。锁定的台词不改。',
     '只用已给事实。申请、受理、办结、到账分清楚。不得编造客户经历、凭据、税法、金额、处罚、机关答复或保证，疑点可留给人物求证。保留拒绝违规要求的立场。修改要和原动作、上下句一致。',
     '改完让对手按原话接下去。谁亲手做的、谁只听说、谁还得点头，前后必须一样。空白栏只说明此处没记，不能据此断定事情没发生。某项只核过一部分，别替其余部分下结论。能用半句接住的地方，不用重讲证据。',
     '只动最能改变观众判断的一句。试着让小都接住老板最有道理的反击，或让老板把原先不愿意做的事说出口。对手原话能接住就保留。只有接不住才连改相邻的那句。不要顺手改别处，整组改动有一处不符就全部退回。',
@@ -59,6 +62,9 @@ export const CloudWritersEditor=(()=>{
   function request(input){
     const {lines,cast=[],facts=[],commission='',service='',turn='',requirements=''}=input;
     const {editable,max}=limits(input);
+    // Keep the notes with the editor. An actor must never see future
+    // dialogue, even as an example of a phrase to change.
+    const speech_notes=max?CloudPlainSpeech.review(lines.map((r,i)=>editable.includes(i+1)?r.text:'')):[];
     const properties={
       line:{type:'integer',minimum:1,maximum:Math.max(1,lines.length),...(max?{enum:editable}:{})},
       original:{type:'string',minLength:1},text:{type:'string',minLength:1,maxLength:180},
@@ -75,6 +81,7 @@ export const CloudWritersEditor=(()=>{
       lines:lines.map(({speaker,text,action},i)=>({line:i+1,speaker,text,action,locked:!editable.includes(i+1),
         fixed_terms:quantities(text).split('|').filter(Boolean)})),
       readings:readingsFor(input),
+      ...(speech_notes.length?{speech_notes}:{}),
       output_schema
     }};
   }
@@ -123,7 +130,7 @@ export const CloudWritersEditor=(()=>{
     if(!prerequisite)return false;
     const stays={
       签字:/签|落笔/,签收:/签收|收货/,盖章:/盖章|用印|盖印/,确认:/确认|点头|认下|回话|回信|回复|说行/,
-      同意:/同意|点头|答应|说行/,批准:/批准|审批|批复|批下/,审核:/审核|审过|过审|审完/,
+      同意:/同意|点头|答应|说行/,批准:/批准|审批|批复|批下/,审核:/审核|审过|过审|审完|审好/,
       核实:/核实|查清|问清|核清/,核对:/核对|对清|核完|对完|对好|对上/,到账:/到账|到款|钱到|收到钱/,
       回款:/回款|到账|钱到|收款/,验收:/验收|验过|验完/
     };
@@ -138,13 +145,20 @@ export const CloudWritersEditor=(()=>{
     const result=/到账|入账|获批|办妥|办结|通过审批|通过审核|收到了?款|款.{0,4}收到了|已(?:经)?.{0,6}(?:支付|退回|转来|通过|交清|打款|签收|签字|确认|批准|受理|结清)|(?:对方|客户|税局|银行).{0,6}(?:同意了|答应了|签了|批了|打钱了)/u;
     const promise=/保证(?!金)|打包票|包过|稳赚|绝对|肯定|一定(?:会|能|没|不)|免罚|免税|逃税|偷税|坐牢|违法|犯罪|罚款|不用交税|不用补税|(?:税务局|监管局|工商局|法律|税法).{0,8}(?:说|规定|答复|确认|要求)/u;
     const settled=/(?:客户|对方|买家|卖家|银行|平台).{0,5}(?:认了|(?:认价|确认|同意|批准|签字|签收|结清|付清|打款|付款|退款)(?:了|过|完|啦))/u;
+    // Everyday wording still needs to distinguish a pending application
+    // or payment from one that went through.
+    const waitingForReview=/(?:待审|待批|(?:未|没|等).{0,6}(?:审核|审批|批准|审完|办结|办完|办好|获批|批下来))/u.test(original);
+    const waitingForMoney=/(?:待收款|(?:未|没|等).{0,6}(?:到账|回款|收款|收到钱|收齐|钱到)|钱还?没到)/u.test(original);
+    const newlyDone=c=>!/^\s*(?:先|得|要|还得)?等(?!了)/u.test(c)&&(
+      (waitingForReview&&/(?:办好|办完|批下来|批好|批过|通过|审完|审过|批)[了啦]/u.test(c))||
+      (waitingForMoney&&/钱(?:都|已经|总算)?(?:到|到齐|收齐|收着|打来|收到)[了啦]/u.test(c)));
     // Preserve questions and negations in the comparison. Only normalize
     // discourse particles, never the speaker, status or amount.
     const polish=c=>c.replace(/\s/g,'').replace(/已经/gu,'已').replace(/[了呀啊啦呢嘛]+$/u,'');
     const before=clauses(original).map(polish);
     return clauses(text).some(c=>!before.includes(polish(c))&&(
       promise.test(c.replace(/(?:不能|无法|不敢|没法|不作|不给|不做|不|谁敢)(?:保证|打包票)/gu,''))||
-      ((result.test(c)||settled.test(c))&&!question(c)&&!/(?:未|还没|没能|等到|何时|什么时候|如果|争取|要是|等.{0,8}再|尚待|还得等|等客户|等对方|待确认)/u.test(c))
+      ((result.test(c)||settled.test(c)||newlyDone(c))&&!question(c)&&!/(?:未|还没|没能|等到|何时|什么时候|如果|争取|要是|等.{0,8}再|尚待|还得等|等客户|等对方|待确认)/u.test(c))
     ));
   }
   const spoken=s=>s.replace(/[\s\p{P}]/gu,'');

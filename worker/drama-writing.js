@@ -49,7 +49,8 @@ export const CloudDramaWriting = (() => {
   ].join('');
   const sceneLogic='让老板的原判断有道理，写一个他急着这么办的生活细节。顾问先有疑问，查到线索才敢改口。谁何时知道什么、钱和物在谁手里，前后都对得上。';
   const clientPair='默认由客户老板与小都同框，小都代表子都，担任客户聘请的外部顾问。按用户选角可由陈姐饰演子都派来的会计，不能写成客户自己的员工。';
-  const discussionRule='仅在讨论新经营故事方案时采用以下方向，不改现稿，不安排制作。'+businessFocus+clientPair+sceneLogic;
+  const plainVoice='片名、简介、台词都用大白话。先想这人正跟谁说，急着让对方听懂什么。比如「双方尚未确定见面时间」当面可以说「几点见？我俩还没说定呢。」只学说法，不搬例子。行话非用不可，就让人听出它跟眼前这件事有什么关系。别拿语气词、网络梗凑口语。逐字原话、数字、谁做的、还差什么条件都得留住。';
+  const discussionRule='仅在讨论新经营故事方案时采用以下方向，不改现稿，不安排制作。'+plainVoice+businessFocus+clientPair+sceneLogic;
   // Apply to per-request snapshots only. The actor library, existing dialogue
   // and explicit cast choices keep their original roles and speaker IDs.
   function assignAgencyRoles(actors){
@@ -75,7 +76,7 @@ export const CloudDramaWriting = (() => {
   // The conversation draft may itself become the approved script. Give both
   // writing passes the same scene logic, without recasting a supplied draft.
   function storyRule({original=false,solo=false,series}={}){
-    const priority='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。';
+    const priority='人物、场次和结局以用户原稿、明确要求和已确认的系列设定为先。片名和公开思路只抛困境，不提前说破关键证据或结局。'+plainVoice;
     if(original)return priority+'沿用原有角色、场地、详略与分支。只在允许打磨处接顺上句动作、下句回应和前因后果，保留人物各自的说话习惯、停顿与改口，不加总结者。'+
       '仅在已有子都经办的戏里，在原有事实和选择范围内深化这份委托，不补造报价、进度、成果、资质或承诺。不借打磨增减角色、改结局或压缩原戏。'+
       '如允许修改开头，只从原稿已有事实和动作里找前因，自然地提前到第一轮对话。已锁定的原文逐句保留，前因不明时用原稿已有的现场细节建立情境，不补造事实。'+revisionCheck+
@@ -171,7 +172,7 @@ export const CloudDramaWriting = (() => {
       evidence_check:(original||payload.original_script?.body?'仅检查原有经营委托。锁定原文不改，疑点放入 notes。允许修改时，改正无依据的推断。':'')+'让观众跟老板一起看清经办人查的原始记录。道具提供线索，核查结果才影响选择。客户的业务安排和手续进度有无先后须有依据。结尾拍出眼前解决了什么、剩下谁跟进、交付什么。参考样本的编号和来源不进剧本、标题和发布文案。',
       payoff:series?.id==='choice'?'回扣本集困境，两种代价都已摆明，停在选择的一刻。':'用开场那个动作的变化拍出结果。未办完就演眼下能做的一步。收在人物反应上，别再念一遍道理。',
       acting:solo?'action 写一次具体动作。interaction 写视线落点与无声反应。动作从上镜的末态接起，保留情绪回落。':'action 只写一个动作。interaction 写听者何时才有无声反应。接着上镜手势、物件、视线演。机位先交代关系，关键处才推近，换人接话不切景。',
-      voice:solo?'按 acting 和 performance 写语气。motivation 写眼下要办成的事。允许改口、迟疑，别把解释说成报告。':'按 acting 和 performance 区分语气。motivation 写此刻想争取或掩饰什么。话和动作可相反，口头说不急，手却在看表。删去说给观众听的套话。'
+      voice:plainVoice+(solo?'按 acting 和 performance 写语气。motivation 写眼下要办成的事。允许改口、迟疑，别把解释说成报告。':'按 acting 和 performance 区分语气。motivation 写此刻想争取或掩饰什么。话和动作可相反，口头说不急，手却在看表。删去说给观众听的套话。')
     };
     if(proposal){
       payload.writing_guide.evidence_check=evidenceRule+'样本编号、来源、结构分析不进正文、标题或发布文案。';

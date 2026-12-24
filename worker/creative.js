@@ -1,3 +1,4 @@
+import { CloudPlainSpeech } from './plain-speech.js';
 import { CloudNoirCast } from './noir-cast.js';
 import { CloudCrisisDrama } from './crisis-drama.js';
 import { CloudClientDuel } from './client-duel.js';
@@ -302,7 +303,8 @@ export const CloudCreative = (() => {
       const original=!!CloudDramaWriting.adopt(null,{user_message:question,conversation_context:payload.conversation_context})||CloudDramaWriting.isDraft(project.script?.body)&&!/(?:另写|新写|下一集|换个故事|再写一集|新故事)/.test(question);
       const caseDrama=settings.creator_mode==='simple'&&['短剧','情景剧','漫剧'].includes(format||project.format)&&
         !settings.comedy_mode&&CloudCaseDrama.source(project,options);
-      const direction=caseDrama?'':marketDirection(project,options,{format:format||project.format,original,rewriting});
+      const everyday=!caseDrama&&CloudPlainSpeech.everyday(project,{...options,user_message:question});
+      const direction=caseDrama||everyday?'':marketDirection(project,options,{format:format||project.format,original,rewriting});
       payload.task+=direction;
       if(direction&&!original&&!rewriting&&!scenes.length&&!project.script?.body&&!payload.read_only&&
         CloudMarket.validMode(settings.director_mode)){
@@ -314,6 +316,8 @@ export const CloudCreative = (() => {
       }
       if(caseDrama){
         payload.task+=' '+CloudCaseDrama.guide+' 只讨论时保留讨论意图。明确创作或打磨整稿时用一句话承接，intent=script，operations=[]，next_action.type=script。由下一步从用户素材写对白和分镜。不要把案情小标题当说话人。';
+      }else if(everyday){
+        payload.task+=' '+CloudPlainSpeech.openGuide+' 讨论时就回答问题。只要选题就用 topics。要写稿或改整篇，先用一句话接住要求，再交给下一步写，intent=script，operations=[]，next_action.type=script。没有明确要求不启动视频。';
       }else if(['短剧','情景剧','漫剧'].includes(format||project.format)){
         if(!original&&!rewriting&&!payload.read_only&&CloudCrisisDrama.classify(question))payload.task+='\n'+CloudCrisisDrama.guide(question);
         if(context.series_context?.series){
@@ -347,7 +351,7 @@ export const CloudCreative = (() => {
       }
       if(settings.comedy_mode==='duo')payload.task+=' 只写店主与小都的一场财税反转轻喜剧。若是写稿或整篇修改，调用 script，operations=[]，保留店主和顾问，不改成口播，不新增演员。仅讨论时不预先写一整篇剧本。';
       if(settings.content_type==='practical_guide')payload.task+=' 这是单人实操图文。保留当前形式和主题，整篇写作或修改交给 script，operations=[]，不用短剧人物或冲突。缺少页面依据就讲待核实项，不猜入口。';
-      else payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
+      else if(!everyday)payload.task+=' 先讨论短剧思路时只回复方案。用户随后说“先做一集”等确认语时，沿用同一剧情、角色关系和内容形式，intent 为 script，next_action.options.revision_note 写明本集人物、矛盾与情节。多人对戏时每个主要角色须实际开口回应，不能变成单人讲解。';
     }
     if(rewriting){
       // Do not advertise clip IDs, writable timing or duplicate scene text

@@ -158,7 +158,7 @@ test('each content type sends consistent system and user directions on initial w
           for(const instructions of [system,userDirectives]){assert.match(instructions,/公司正式名称/);assert.match(instructions,/财税代理与工商代办/);assert.match(instructions,/不得编造经营冲突、客户案例/);}
           assert.match(payload.task,/场景与动作服务品牌介绍/);assert.deepEqual(payload.actors.map(actor=>actor.id),['xiaodu']);if(calls===2)assert.match(payload.repair_requirements,/保留原公司正式名称/);
         }else{
-          for(const instructions of [system,userDirectives]){assert.match(instructions,/先说明适用主体、地域、时间与必要条件，再依据/);assert.match(instructions,/待核对项写入 notes/);assert.match(instructions,/不用虚构剧情替代知识解释/);}
+          for(const instructions of [system,userDirectives]){assert.match(instructions,/从观众遇到的一件事讲起。依据已提供且有效的来源，讲答案时带上适用主体、地域、时间与必要条件/);assert.match(instructions,/待核对项写入 notes/);assert.match(instructions,/不用虚构剧情替代知识解释/);}
           assert.match(payload.task,/不另编戏剧情节/);assert.match(payload.casting_requirements,/小都固定主讲/);if(calls===2)assert.match(payload.repair_requirements,/保留适用主体、地区、时间、必要条件/);
         }
       }

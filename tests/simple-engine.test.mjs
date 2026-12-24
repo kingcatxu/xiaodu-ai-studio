@@ -59,6 +59,26 @@ test('simple voiceover has a dedicated single-host prompt, complete paragraphs, 
   const saved=await CloudDB.get(env,'projects',p.id);assert.equal(saved.name,answer().title);assert.equal(saved.scenes.length,3);assert.deepEqual(saved.scenes.map(scene=>scene.text),paragraphs);assert.deepEqual(saved.script.casting.actor_ids,['xiaodu']);assert.deepEqual(saved.settings.editorial_brief,answer().editorial_brief);assert.equal(saved.settings.production_brief,p.settings.production_brief);assert.equal(saved.script.generation.model,'simple-engine-model');assert.equal(seen.output_schema.properties.editorial_brief.required.length,6);
 });
 
+test('everyday host copy is polished once before the script and spoken shots are saved',async t=>{
+  const env=await fixture(t),p=await project(env,{settings:{production_brief:'拍个口播，教爸爸在手机里把旧照片存好。'}});
+  let calls=0;
+  const lines=['在此提醒大家，手机快满了，先别急着删照片。','请将这张老照片存到电脑上。点开它，看看能不能看到爸爸的脸。','先进行检查。照片能打开，再去手机里找下一张。'];
+  stub(t,CloudProviders,'chatJSON',async(config,system,payload)=>{
+    calls++;
+    assert.match(system,/默认全程说大白话/);
+    assert.match(payload.task,/题材跟用户走/);
+    assert.doesNotMatch(JSON.stringify(payload.brand_context),/委托子都/);
+    assert.doesNotMatch(payload.business_goal,/客户咨询/);
+    return response(answer({title:'爸爸的旧照片怎么存？',body:lines.map(line=>'小都：'+line).join('\n')}));
+  });
+  const job=await drive(env,await call(env,'/api/jobs',{kind:'script',project_id:p.id}));
+  assert.equal(job.status,'completed',job.error);
+  const saved=await CloudDB.get(env,'projects',p.id);
+  assert.equal(calls,1);
+  assert.deepEqual(saved.scenes.map(s=>s.text),['手机快满了，先别急着删照片。','请把这张老照片存到电脑上。点开它，看看能不能看到爸爸的脸。','先检查。照片能打开，再去手机里找下一张。']);
+  assert.equal(saved.script.body,saved.scenes.map(s=>'小都：'+s.text).join('\n'));
+});
+
 test('a missing internal proposal is derived from the returned content without a questionnaire',async t=>{
   const env=await fixture(t),p=await project(env,{name:'我的具体标题'});
   stub(t,CloudProviders,'chatJSON',async()=>{const raw=answer();delete raw.editorial_brief;return response(raw);});

@@ -27,7 +27,7 @@ export const CloudWritersRoom=(()=>{
     writer_second:'正在换位试读对手戏',
     writer_retake_first:'正在调整动机并复演关键一句',
     writer_retake_second:'正在复演对方听后的回应',
-    writer_edit:'正在核对前因和人物改口的理由',
+    writer_edit:'正在听哪句不像平常说话，核对人物为什么改口',
     writer_stage:'正在按定稿安排表演和分镜'
   };
   const freshDirection='新写经营短剧时，先想一件这个老板愿意付费请子都办理的事。让他有本事也有顾忌。小都从自己实际能接触的情况里找到一条出路。两个人不必同时知道真相，也不必谁先动手、谁先反问。';
@@ -88,6 +88,7 @@ export const CloudWritersRoom=(()=>{
       '先让第一次刷到的人看见和听懂这门生意眼下的难处。熟人不会互报履历。称呼、半句话、改口和行业里顺手做的一件事能交代关系。别在观众还不知道缘由时扔出金额或一句命令。',
       '先按 output_order 交付可给导演看的委托、证据、转折和实际经办结果，然后写对白。场记里的发现必须演出来。老板的办法得有诱惑力，他能反驳小都，也能纠正她。让顾问通过当面经办扳回局面，删掉她以后这事就办不成。别把她写成全知的老师。她不知道的事要等对方漏口风或有依据后才能接住。若对方要办违规事，拒绝后做出合规替代动作。',
       '同一个问题可以被回避、听岔、拿玩笑挡回去。让上一句真的影响下一句。能通过一个动作让人看明白的就别解释。保留有滋味的长短句、失言和停顿。不要写成咨询问答、教学、步骤复述或轮流喊口号。结尾让选择在眼前发生，不总结道理，不硬卖服务。',
+      '拿掉人名听听，还分得出是谁说的吗？怕丢老客的人会念叨下回谁还找他，手里翻着单子的人会指给他看哪儿少了个签名。只学人物各说各的心事，不照搬情节。遇到「按规定」「存在风险」这类话，再想想他到底在担心哪件事。原文引语和必要的条件留全。',
       '先在不同动机和解决办法间挑最可信又最出乎意料的一种。recent_stories 仅供排除，不照抄人物、道具、事实和解决办法。用户明确要求续写或沿用时按原约定。',
       conflict?'危机感来自老板知道自己刚才说了什么。夸张只放在抢话、声音落差和停顿里，拒绝把事情演成闹剧。':client?'按指定的客户与顾问关系写，强势和喜感可以夸张，金额、程序和后果不夸张。':'用户的风格与人物关系优先，勿强塞霸总或喜剧。',
       replay?'依照 rehearsal 重排一处对手戏，先写出两个人可以直接试演的 exchange，把这段交锋放回全剧。所有建议都服从原稿及用户明确的修改范围。':'',
@@ -157,7 +158,7 @@ export const CloudWritersRoom=(()=>{
         'scene_directions 逐句对应，从1开始，不能漏行。visible_actor_ids 含说话人，按站位从左到右排列。同场沿用机位方向、视线和道具状态。换人说话不等于换机位。先演关系，观众需要证据时再给近景。让听者在听到关键字后才反应，避免人人同步点头皱眉。长句可以在动作中说完。',
         '只在换场、跳时或重置分支才标 scene_cut=true。表演可有喜感，克制处给人时间听见迟疑，按角色声音和经历区分语气。beats 仅标出确有变化的行，line 不重复，action 写可见行动，because 写前因，change 写后果。',
         CloudStoryCraft.dualEnding(series)?'共同起点后依次标注 payoff、bridge、payoff，bridge 所在镜头填 scene_cut=true。':'',
-        'summary 是面向抖音观众的一句简介，展现困境，悬念留在人物的决定。不要复述台词、透露结局、写编号、人名ID、话题、广告或编造真实案例。'
+        'summary 是面向抖音观众的一句简介。用跟朋友聊这事的大白话，说清是谁碰到了什么难处，悬念留在人物的决定。不要复述台词、透露结局、写编号、人名ID、话题、广告或编造真实案例。'
       ].join('\n'),numbered_lines:lines.map(({speaker,text,action},i)=>({line:i+1,speaker,text,action})),
       actors:base.actors.filter(a=>input.cast.some(c=>c.id===a.id)),performance:base.performance,
       drama_production:base.drama_production,output_schema:object({story_design:defs.story_design,scene_directions:shots,summary:defs.summary})}},input,series),input);
@@ -304,6 +305,7 @@ export const CloudWritersRoom=(()=>{
     const read=CloudDialogueCraft.notes(lines,locked);
     if(locked.length<lines.length){
       edit.payload.task+=' '+CloudDialogueCraft.edit;
+      if(edit.payload.speech_notes)edit.payload.task+=' speech_notes 标出了几句念起来费劲的台词。结合上下句，挑最妨碍听懂的地方换成大白话。示例只教说法，不加事实。已有的证据、数字、原话、否定和前提都得留。';
       if(read.length){
         edit.payload.table_read=read;
         edit.payload.task+=' '+CloudDialogueCraft.read;
