@@ -6,11 +6,44 @@ window.XiaoduPaperCut=(()=>{
   const text=value=>typeof value==='string'?value.trim():'';
   const num=n=>Number.isFinite(Number(n))&&Number(n)>=0?Number(n):0;
   const sec=n=>Math.round(n*1000)/1000;
-  const pretty=n=>Number(n.toFixed(2))+' 秒';
+  const pretty=n=>sec(n)+' 秒';
   const pad=n=>String(n).padStart(2,'0');
   function clock(value){
-    const ticks=Math.round(value*10);
-    return pad(Math.floor(ticks/600))+':'+pad(Math.floor(ticks/10)%60)+'.'+ticks%10;
+    const ms=Math.round(value*1000);
+    const fraction=String(ms%1000).padStart(3,'0').replace(/0{1,2}$/,'');
+    return pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60)+'.'+fraction;
+  }
+  // Keep matches in edit order. An excluded row is still a valid starting
+  // point for a new extract. Finding it must not silently re-enable it.
+  const normalize=value=>text(value).normalize('NFKC').toLowerCase();
+  function matches(rows,query){
+    const words=normalize(query).split(/\s+/u).filter(Boolean);
+    if(!words.length)return [];
+    return rows.filter(row=>{
+      const full=normalize(row.speaker+' '+row.line);
+      return words.every(word=>{
+        const marker=/^(?:#|第)(\d+)(?:镜|句)?$/u.exec(word);
+        return marker?Number(marker[1])===row.index+1:full.includes(word);
+      });
+    });
+  }
+  // A duration is a ceiling measured on the trimmed shots, not on source
+  // timestamps (a real timeline can have gaps). Always keep the anchor whole.
+  function timedEnd(rows,start,limit){
+    const first=rows.findIndex(r=>r.index===start);
+    if(first<0||!Number.isFinite(limit)||limit<=0)return null;
+    let used=0,last=start;
+    for(let i=first;i<rows.length;i++){
+      used+=Math.round(rows[i].duration*1000);
+      if(used>Math.round(limit*1000))break;
+      last=rows[i].index;
+    }
+    return last;
+  }
+  function span(rows,start,end){
+    const a=rows.findIndex(r=>r.index===start),b=rows.findIndex(r=>r.index===end);
+    if(a<0||b<a)return null;
+    return rows.slice(a,b+1);
   }
   function local(url){
     if(typeof url!=='string'||!url.startsWith('/media/'))return '';
@@ -143,7 +176,7 @@ window.XiaoduPaperCut=(()=>{
         }
       }catch{try{window.sessionStorage.removeItem(key);}catch{}}
     }
-    function change(action,index){
+    function change(action,index,end){
       if(action==='undo'||action==='redo'){
         const [from,to]=action==='undo'?[history,future]:[future,history];
         if(!from.length)return false;
@@ -151,7 +184,13 @@ window.XiaoduPaperCut=(()=>{
       }
       const next=action==='reset'?initial():items.map(item=>({...item}));
       const pos=next.findIndex(x=>x.index===index),row=next[pos];
-      if(action==='all'||action==='none')next.forEach(x=>x.keep=action==='all');
+      if(action==='extract'||action==='include'){
+        const group=span(next,index,end);
+        if(!group)return false;
+        if(action==='extract')next.forEach(x=>x.keep=false);
+        group.forEach(x=>x.keep=true);
+      }
+      else if(action==='all'||action==='none')next.forEach(x=>x.keep=action==='all');
       else if(action!=='reset'){
         if(!row)return false;
         if(action==='keep')row.keep=!row.keep;
@@ -199,7 +238,8 @@ window.XiaoduPaperCut=(()=>{
     up:'M6 11l6-6 6 6M12 5v14',down:'M6 13l6 6 6-6M12 19V5',close:'M5 5l14 14M5 19 19 5',play:'M6 4l13 8-13 8Z',
     pause:'M7 5h3v14H7zM14 5h3v14h-3z',sound:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 6q5 6 0 12',
     silent:'M3 9h4l5-4v14l-5-4H3zM17 10l5 5m0-5-5 5',undo:'M8 5 3 10l5 5M3 10h11a6 6 0 0 1 6 6v2',redo:'M16 5l5 5-5 5M21 10H10a6 6 0 0 0-6 6v2',
-    check:'M4 12l5 5L20 6',download:'M12 4v11M7 10l5 5 5-5M4 16v4h16v-4'};
+    check:'M4 12l5 5L20 6',download:'M12 4v11M7 10l5 5 5-5M4 16v4h16v-4',
+    prev:'M16 4l-8 8 8 8',next:'M8 4l8 8-8 8',search:'M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z'};
   const icon=id=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[id]+'"/></svg>';
   function button(id,label,content=icon(id)){
     return '<button type="button" data-pc="'+id+'" title="'+label+'" aria-label="'+label+'">'+content+'</button>';
@@ -241,8 +281,24 @@ window.XiaoduPaperCut=(()=>{
         </section>
         <section class="pc-transcript" aria-label="时间线">
           <div class="pc-toolbar"><strong></strong>${button('all','全选镜头','全选')}${button('none','取消全选','清空选择')}</div>
+          <div class="pc-find">
+            <label>${icon('search')}<input type="search" aria-label="查台词、角色或镜号" placeholder="搜台词、角色或 #15" autocomplete="off" maxlength="100"></label>
+            <small aria-live="polite"></small>${button('prev','上一处')}${button('next','下一处')}
+            ${button('pick','截取连续片段','截片段')}
+          </div>
           <div class="pc-rows"></div>
-          <p class="pc-tips">勾选要保留的台词，点箭头换顺序。空格播放，左右键切镜。</p>
+          <p class="pc-tips">点台词定位。搜索后按回车找下一处，按 Shift + 回车找上一处。</p>
+        </section>
+        <section class="pc-picker" aria-label="截取连续片段" hidden>
+          <div class="pc-toolbar">${button('back','返回台词列表',icon('prev')+'返回')}<strong>截取连续片段</strong></div>
+          <div class="pc-fields">
+            <label>从这一镜开始<select class="pc-first" aria-label="起始镜头"></select></label>
+            <div class="pc-lengths"><span>往后选</span>${[15,30,60].map(s=>button('time'+s,'从起点开始，选到 '+s+' 秒以内',s+' 秒')).join('')}</div>
+            <label>到这一镜结束<select class="pc-last" aria-label="结束镜头"></select></label>
+            <div class="pc-summary" role="status"><strong></strong><p></p></div>
+            <ol aria-label="这段的台词"></ol>
+          </div>
+          <div class="pc-commit">${button('include','追加到已选镜头','加入已选')}${button('extract','只保留这一段','只留这段')}</div>
         </section>
       </main>
       <footer><p role="status" aria-live="polite"></p>
@@ -252,11 +308,13 @@ window.XiaoduPaperCut=(()=>{
     const $=selector=>dialog.querySelector(selector),btn=id=>$('[data-pc="'+id+'"]');
     const rail=$('.pc-rows'),stage=$('.pc-stage'),visual=$('.pc-visual'),time=$('.pc-playbar time');
     const range=$('.pc-playbar input'),info=$('.pc-note'),status=$('footer p');
+    const search=$('.pc-find input'),picker=$('.pc-picker'),first=$('.pc-first'),last=$('.pc-last');
     const scope=new AbortController();
     const listen=(el,event,listener)=>el.addEventListener(event,listener,{signal:scope.signal});
     let view=edit.snapshot(),index=0,position=0,playing=false,muted=true,request=0,media=null;
     let waiting=0,lastTick=0,exporting=null,closed=false,token=0;
-    let lastPage='';
+    let lastPage='',hits=[],hit=0,limit=0;
+    const choosing=()=>!picker.hidden;
     const selected=()=>view.kept[index];
     const notice=message=>{status.textContent=message;};
     const name=(id,label)=>{btn(id).title=label;btn(id).setAttribute('aria-label',label);};
@@ -431,7 +489,7 @@ window.XiaoduPaperCut=(()=>{
         (target.disabled?item.querySelector('button'):target).focus({preventScroll:true});
       }
       $('.pc-stats b').textContent=view.kept.length+' / '+data.rows.length+' 镜';
-      $('.pc-stats span').textContent=pretty(data.total)+' → '+pretty(view.duration);
+      $('.pc-stats span').textContent=clock(data.total)+' → '+clock(view.duration);
       $('.pc-toolbar strong').textContent=data.fromScript?'按行选台词':'勾选保留的镜头';
       range.max=String(view.duration);
       const note=(!hasMedia?'暂无可用视频，按台词卡预演。':data.legacyOutput?
@@ -440,6 +498,7 @@ window.XiaoduPaperCut=(()=>{
       info.textContent=(data.old?'已忽略旧版成片。':'')+note+'点 ＋ 剪掉 0.2 秒，点 − 恢复。';
       notice(hasMedia&&!view.exportable&&view.duration?'还有镜头缺画面。取消勾选后可导出视频。':view.saved?'这次剪法已记在当前标签页。原稿不动。':view.canUndo?'原稿不动。想留底，点「剪辑清单」。':'原稿不动，可以放心试剪。');
       show(!focus||selected()?.index===focus.row);
+      refreshHits(false);
     }
     function change(action,row,focus){
       if(exporting)return;
@@ -450,6 +509,117 @@ window.XiaoduPaperCut=(()=>{
       const original=view.kept.findIndex(r=>r.index===current);
       index=target>=0?target:original>=0?original:Math.max(0,Math.min(view.kept.length-1,index));
       render(focus);
+    }
+    function focusMatch(step=0){
+      const count=hits.length;
+      const counter=$('.pc-find small');
+      counter.textContent=count?(hit+1)+' / '+count:search.value.trim()?'没找到':'';
+      btn('prev').disabled=btn('next').disabled=count<2;
+      btn('pick').disabled=!!search.value.trim()&&!count;
+      if(!count)return;
+      hit=(hit+step+count)%count;
+      counter.textContent=(hit+1)+' / '+count;
+      const row=hits[hit];
+      rail.querySelector('.pc-hit-now')?.classList.remove('pc-hit-now');
+      const target=rail.querySelector('[data-row="'+row.index+'"]');
+      target.classList.add('pc-hit-now');
+      centerCurrent();
+    }
+    function centerCurrent(){
+      if(closed||choosing())return;
+      const target=rail.querySelector('.pc-hit-now')||rail.querySelector('[aria-current]');
+      if(!target)return;
+      const dy=target.getBoundingClientRect().top-rail.getBoundingClientRect().top;
+      rail.scrollTop+=dy-Math.max(4,(rail.clientHeight-target.offsetHeight)/2);
+    }
+    function locate(step=0){
+      if(!hits.length)return;
+      halt();focusMatch(step);
+      const row=hits[hit];
+      if(row.keep){
+        index=view.kept.findIndex(r=>r.index===row.index);position=0;show(false);
+      }
+      notice('第 '+(row.index+1)+' 镜 · '+(data.estimated?'估计':'原片 ')+clock(row.start)+
+        (row.keep?' · 点「截片段」从这里开始。':' · 已跳过，仍可从这里截片段。'));
+    }
+    function refreshHits(jump){
+      const before=hits[hit]?.index;
+      hits=matches(view.rows,search.value);
+      hit=jump?0:Math.max(0,hits.findIndex(r=>r.index===before));
+      const found=new Set(hits.map(r=>r.index));
+      for(const item of rail.children){
+        item.classList.toggle('pc-hit',found.has(Number(item.dataset.row)));
+        item.classList.remove('pc-hit-now');
+      }
+      if(jump&&hits.length)locate();
+      else{
+        focusMatch();
+        if(jump)notice(search.value.trim()?'没有匹配的台词或角色，试试 # 加镜号。':'已清除搜索，保留原来的剪法。');
+      }
+    }
+    function choose(open){
+      picker.hidden=!open;
+      dialog.classList.toggle('pc-choosing',open);
+      $('.pc-transcript').hidden=open;
+      $('.pc-screen').inert=open;
+      $('footer').hidden=open;
+      if(open){
+        halt();
+        for(const id of ['undo','redo','reset'])btn(id).disabled=true;
+        const anchor=hits[hit]||selected()||view.rows[0];
+        first.replaceChildren();last.replaceChildren();
+        for(const row of view.rows){
+          const option=document.createElement('option');
+          option.value=String(row.index);
+          const label=Array.from(row.line||'无台词镜头').slice(0,32).join('');
+          option.textContent=pad(row.index+1)+' · '+row.speaker+' · '+label;
+          first.append(option);last.append(option.cloneNode(true));
+        }
+        first.value=last.value=String(anchor.index);
+        limit=0;rangeChanged();$('.pc-fields').scrollTop=0;
+        btn('back').focus({preventScroll:true});
+      }else{
+        controls();
+        btn('pick').focus({preventScroll:true});
+        requestAnimationFrame(centerCurrent);
+      }
+    }
+    function rangeChanged(){
+      // Selects hold immutable source indices. Comparisons use current edit
+      // positions so a moved scene can be chosen before a lower-numbered one.
+      const start=Number(first.value);
+      for(const [i,option] of Array.from(last.options).entries())option.disabled=i<first.selectedIndex;
+      if(limit)last.value=String(timedEnd(view.rows,start,limit));
+      else if(last.selectedIndex<first.selectedIndex)last.value=first.value;
+      const group=span(view.rows,start,Number(last.value));
+      if(!group)return;
+      const duration=sec(group.reduce((n,row)=>n+row.duration,0));
+      const skipped=group.filter(row=>!row.keep).length;
+      const total=sec(view.duration+group.reduce((n,r)=>n+(r.keep?0:r.duration),0));
+      for(const s of [15,30,60])btn('time'+s).setAttribute('aria-pressed',String(s===limit));
+      $('.pc-summary strong').textContent=group.length+' 镜 · '+(data.estimated?'约 ':'')+clock(duration)+
+        (skipped?'　加入后共 '+clock(total):'');
+      $('.pc-summary p').textContent=(limit&&duration>limit?'首镜超过目标时长，保留整镜。':'按列表顺序，沿用已剪的头尾。')+
+        (skipped?'含 '+skipped+' 镜之前跳过的内容。':'');
+      btn('include').disabled=!skipped;
+      const list=$('.pc-picker ol');list.replaceChildren();
+      for(const row of group){
+        const li=document.createElement('li'),b=document.createElement('b'),p=document.createElement('p');
+        b.textContent=pad(row.index+1)+' · '+row.speaker+'　'+(data.estimated?'估计 ':'原片 ')+clock(row.start)+' · '+pretty(row.duration);
+        p.textContent=row.line||'无台词镜头';
+        li.append(b,p);list.append(li);
+      }
+    }
+    function commit(action){
+      const start=Number(first.value),end=Number(last.value);
+      if(!span(view.rows,start,end))return;
+      const changed=edit.change(action,start,end);
+      choose(false);
+      view=edit.snapshot();
+      index=view.kept.findIndex(r=>r.index===start);
+      position=0;search.value='';render();
+      notice('已选 '+view.kept.length+' 镜 · '+(data.estimated?'约 ':'')+clock(view.duration)+
+        (changed?'。可撤销，原稿不变。':'。选择没有变化。'));
     }
     function download(type){
       const cap=type==='captions',filename=data.name.replace(/[<>:"/\\|?*\x00-\x1f]/gu,'_').slice(0,90)+'-粗剪';
@@ -490,8 +660,18 @@ window.XiaoduPaperCut=(()=>{
       if(origin?.isConnected)origin.focus({preventScroll:true});
     }
     listen(dialog,'close',dispose);
-    listen(dialog,'cancel',e=>{e.preventDefault();dispose();});
-    listen(window,'resize',draw);
+    listen(dialog,'cancel',e=>{e.preventDefault();if(choosing())choose(false);else dispose();});
+    listen(first,'change',rangeChanged);
+    listen(last,'change',()=>{limit=0;rangeChanged();});
+    listen(search,'input',e=>{
+      e.stopPropagation();
+      if(!e.isComposing&&!exporting)refreshHits(true);
+    });
+    listen(search,'compositionend',()=>{if(!exporting)refreshHits(true);});
+    listen($('.pc-find'),'pointerdown',e=>{
+      if(e.target.closest('button')&&document.activeElement===search)e.preventDefault();
+    });
+    listen(window,'resize',()=>{draw();centerCurrent();});
     listen(window,'pagehide',dispose);
     listen(document,'visibilitychange',()=>{if(document.hidden)halt();});
     listen(range,'input',()=>{
@@ -508,6 +688,14 @@ window.XiaoduPaperCut=(()=>{
       if(action==='cancel'){exporting?.abort();controls();notice('正在取消…');return;}
       if(exporting)return;
       const parent=b.closest('[data-row]'),row=parent?Number(parent.dataset.row):undefined;
+      if(choosing()){
+        if(action==='back')choose(false);
+        if(action==='extract'||action==='include')commit(action);
+        if(/^time(15|30|60)$/.test(action)){limit=Number(action.slice(4));rangeChanged();}
+        return;
+      }
+      if(action==='pick'){choose(true);return;}
+      if(action==='next'||action==='prev'){locate(action==='next'?1:-1);return;}
       if(action==='export'){void exportCut();return;}
       if(action==='captions'||action==='sheet'){download(action);return;}
       if(action==='play'){toggle();return;}
@@ -518,7 +706,10 @@ window.XiaoduPaperCut=(()=>{
       }
       if(action==='jump'){
         const target=view.kept.findIndex(r=>r.index===row);
-        if(target>=0){index=target;position=0;show(false);}
+        if(target>=0){
+          if(search.value){search.value='';refreshHits(true);}
+          index=target;position=0;show(false);
+        }
         return;
       }
       if(/^(head|tail)-/.test(action)){change(action,selected()?.index);return;}
@@ -526,7 +717,19 @@ window.XiaoduPaperCut=(()=>{
     });
     listen(dialog,'keydown',e=>{
       e.stopPropagation();
-      if(e.isComposing||exporting)return;
+      if(e.isComposing||e.keyCode===229||exporting)return;
+      if(choosing()){
+        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)choose(false);}
+        return;
+      }
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){
+        e.preventDefault();search.focus();search.select();return;
+      }
+      if(e.target===search){
+        if(e.key==='Enter'){e.preventDefault();locate(e.shiftKey?-1:1);}
+        if(e.key==='Escape'&&search.value){e.preventDefault();search.value='';refreshHits(true);}
+        return;
+      }
       if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='y'){e.preventDefault();change('redo');return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
         e.preventDefault();change(e.shiftKey?'redo':'undo');return;
@@ -543,9 +746,9 @@ window.XiaoduPaperCut=(()=>{
       }
     });
     active={dialog,close:dispose};
-    try{document.body.append(dialog);render();dialog.showModal();draw();btn('play').focus();}
+    try{document.body.append(dialog);render();dialog.showModal();draw();centerCurrent();btn('play').focus();}
     catch(e){dispose();throw e;}
     return active;
   }
-  return {open,close,source,editor,sheet,subtitles};
+  return {open,close,source,editor,sheet,subtitles,matches,span,timedEnd,clock};
 })();

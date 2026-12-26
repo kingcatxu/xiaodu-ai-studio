@@ -101,6 +101,7 @@ window.PostStudio=(()=>{
     let doc=null,at=0,tab='write',list=[],trash=false,find='',brief='',sourceTitle='',mode='guide',count=5,view='start',busy=false,rev=0;
     let saved='',savedBrief='',usesBrief=false,loading=true,listError='',undo=[],redo=[],paintId=0,saveFailed=false;
     let libraryAnchor=null,pageSearch='',pageIssues=false;
+    let formatView=null,chosenRatios=new Set(ratios);
     const cache=new Map(),art=window.PostArt;
     const live=()=>root===dialog&&dialog.open&&ctx.valid();
     const briefChanged=()=>!!brief.trim()&&brief!==savedBrief;
@@ -114,7 +115,7 @@ window.PostStudio=(()=>{
       rev++;
       $('#psVideo')?.pause();
       dialog.dataset.view=view;
-      dialog.innerHTML='<header class="ps-top">'+tool(doc?'back':'exit',doc?'返回图文库':'返回工作台','chevron-right','data-back')+
+      dialog.innerHTML='<header class="ps-top">'+tool(doc?'back':'exit',view==='formats'?'回到编辑':doc?'返回图文库':'返回工作台','chevron-right','data-back')+
         '<h1 id="psName">'+esc(title)+'</h1>'+side+'</header><div id="psNotice" role="status" hidden><span></span>'+tool('dismiss','关闭提示','close')+'</div>'+body+
         '<div class="ps-wait" hidden role="status"><span></span></div>';
       $('#psName').tabIndex=-1;$('#psName').focus({preventScroll:true});
@@ -218,6 +219,7 @@ window.PostStudio=(()=>{
     }
     function begin(item,fromBrief=false,origin=''){
       libraryAnchor=origin?{id:origin,top:$('.ps-home')?.scrollTop||0}:null;
+      chosenRatios=new Set(ratios);
       pageSearch='';pageIssues=false;
       usesBrief=fromBrief;
       observer?.disconnect();view='edit';doc=copy(item);at=0;tab='write';undo=[];redo=[];saveFailed=false;
@@ -330,6 +332,7 @@ window.PostStudio=(()=>{
       if(tab==='style')html='<b>整组配色</b><div class="ps-themes">'+themesList.map(t=>choice('theme',t,'<i class="ps-'+t+'">Aa</i>'+themes[t],doc.theme)).join('')+'</div><b>整组比例</b><div class="ps-choice">'+ratios.map(r=>choice('ratio',r,r,doc.ratio)).join('')+'</div><small>竖版 3:4、方形 1:1、全屏 9:16。每页导出宽度为 1080 像素。</small>';
       if(tab==='publish')html=field('headline','发布标题',doc.title,80)+field('caption','发布文案',doc.caption,1800,6)+field('tags','话题 · 空格分隔',doc.tags.join(' '),260,2)+
         btn('copy','复制标题、文案和话题','copy')+'<small>整组下载含所有 PNG 图片和发布文案。平台公开发布前请核对事实与配图。</small>';
+      if(tab==='style'||tab==='publish')html=btn('formats','多尺寸导出','layout','ps-size-open')+html;
       box.innerHTML=html;box.scrollTop=0;
       if(tab==='pages')filterPages();
       const select=$('#psMovie');
@@ -345,6 +348,115 @@ window.PostStudio=(()=>{
         player.onerror=()=>notify('这段视频暂时无法播放，请换一段试试。',true);
         player.src=movie.url;
       };
+    }
+    // A separate proof sheet. Previewing or downloading alternate sizes
+    // must never dirty the document, its ratio, current page or undo stack.
+    function formats(){
+      const snapshot=fields(doc),pages=snapshot.pages;
+      view='formats';
+      layout('<main class="ps-surface ps-sizes">'+
+        '<div class="ps-row ps-format-nav">'+tool('prev','上一页','chevron-right','data-back')+
+        '<select id="psFormatPage" aria-label="预览页码">'+pages.map((_,i)=>'<option value="'+i+'">第 '+(i+1)+' / '+pages.length+' 页</option>').join('')+'</select>'+
+        tool('next','下一页','chevron-right')+'</div>'+
+        '<div class="ps-formats">'+ratios.map((r,i)=>
+          '<article data-size="'+r+'"><label><input type="checkbox" data-size-pick="'+r+'" aria-label="下载 '+r+' 尺寸"'+(chosenRatios.has(r)?' checked':'')+'>'+
+          '<span><strong>'+['竖版','方形','全屏'][i]+' '+r+'</strong><small>1080 × '+art.heights[r]+'</small></span></label>'+
+          btn('format-zoom','<canvas aria-hidden="true"></canvas>','','ps-format-canvas','data-id="'+r+'" aria-label="放大 '+r+' 预览"')+
+          '<div class="ps-format-report"><small></small>'+btn('format-fix','去修改','','ps-plain','data-id="'+r+'" hidden')+'</div></article>'
+        ).join('')+'</div>'+
+        '<footer><div id="psFormatStatus" role="status"></div>'+btn('format-zip','打包下载','download','ps-primary','disabled')+'</footer></main>',
+        '多尺寸导出','<small class="ps-right">原稿保持 '+snapshot.ratio+'</small>');
+      const grid=$('.ps-formats'),cards=$$('[data-size]'),picker=$('#psFormatPage');
+      const results=ratios.map(()=>Array(pages.length).fill(null));
+      const current=()=>live()&&grid.isConnected;
+      let index=at,zoom='',paint=0;
+      const sync=()=>{
+        const checked=results[0].filter(x=>x!==null).length;
+        for(const [i,option] of [...picker.options].entries()){
+          const note=results.some(list=>list[i])?' · 待改':'';
+          const label='第 '+(i+1)+' / '+pages.length+' 页'+note;
+          if(option.textContent!==label)option.textContent=label;
+        }
+        let blocked=false;
+        for(const [n,card] of cards.entries()){
+          const issues=results[n],first=issues.findIndex(Boolean),issue=issues[index]?index:first;
+          const message=card.querySelector('.ps-format-report small');
+          const edit=card.querySelector('[data-ps=format-fix]');
+          edit.hidden=issue<0;
+          card.classList.toggle('ps-bad-size',issue>=0);
+          if(issue>=0){
+            const count=issues.filter(Boolean).length;
+            message.textContent=count>1?count+' 页待处理':/可用的图片|图片读取失败/.test(issues[issue])?'缺图':/文字或换行/.test(issues[issue])?'文字放不下':'待处理';
+            edit.textContent='改第 '+(issue+1)+' 页';
+            edit.dataset.page=String(issue);
+            if(chosenRatios.has(ratios[n]))blocked=true;
+          }else message.textContent=checked<pages.length?'检查中…':pages.length+' 页都能放下';
+        }
+        const status=!chosenRatios.size?'请选择下载尺寸。':blocked?(zoom?'返回三种尺寸，查看问题页。':'请修改问题页，或取消勾选对应尺寸。'):
+          checked<pages.length?'已检查 '+checked+' / '+pages.length+' 页':
+          (zoom?'已选 '+chosenRatios.size+' 种尺寸，':'')+'共 '+chosenRatios.size*pages.length+' 张 PNG 和 1 份发布文案';
+        $('#psFormatStatus').textContent=status;
+        $('[data-ps=format-zip]').disabled=blocked||!chosenRatios.size||checked<pages.length;
+      };
+      async function inspect(i,show){
+        const p=pages[i],ticket=show?++paint:0;
+        if(show)for(const c of cards){
+          c.querySelector('canvas').width=1;
+          c.querySelector('.ps-format-canvas').scrollTop=0;
+        }
+        let image,error='';
+        if(p.image&&p.layout!=='text'){
+          try{image=await loadImage(p.image);}
+          catch{error='图片读取失败，请重新选图。';}
+        }
+        if(!current()||(show&&ticket!==paint))return;
+        for(const [n,card] of cards.entries()){
+          const canvas=show?card.querySelector('canvas'):scratch;
+          try{
+            results[n][i]=art.draw(canvas,{...snapshot,ratio:ratios[n]},i,{image,checkOnly:!show}).warning||error;
+          }catch{results[n][i]='预览失败，请检查这页内容。';}
+        }
+        sync();
+      }
+      const scratch=document.createElement('canvas');scratch.width=scratch.height=1;
+      const show=i=>{
+        if(!pages[i])return;
+        index=i;picker.value=String(index);
+        $('[data-ps=prev]').disabled=!index;$('[data-ps=next]').disabled=index===pages.length-1;
+        void inspect(i,true);
+      };
+      const zoomTo=id=>{
+        zoom=zoom===id?'':id;
+        grid.classList.toggle('ps-zoom',!!zoom);
+        const back=$('[data-ps=back]');
+        back.title=zoom?'返回三种尺寸':'回到编辑';
+        back.setAttribute('aria-label',back.title);
+        for(const card of cards){
+          card.hidden=!!zoom&&zoom!==card.dataset.size;
+          card.querySelector('[data-ps=format-zoom]').setAttribute('aria-label',zoom?'返回三种尺寸':'放大 '+card.dataset.size+' 预览');
+        }
+        grid.scrollTop=0;sync();
+      };
+      formatView={sync,zoomTo,show,step:step=>show(index+step),
+        back:()=>{if(zoom)zoomTo('');else{view='edit';formatView=null;renderEditor();}},
+        fix:(id,i)=>{
+          const issue=results[ratios.indexOf(id)]?.[i];if(!issue)return;
+          view='edit';formatView=null;at=i;tab=/可用的图片|图片读取失败/.test(issue)?'photo':'write';
+          renderEditor();notify(id+' 第 '+(i+1)+' 页，'+issue,true);
+        }};
+      sync();
+      void (async()=>{
+        await document.fonts?.ready;
+        if(!current())return;
+        show(index);
+        for(let i=0;i<pages.length;i++){
+          if(!current())return;
+          if(results[0][i]!==null)continue;
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          if(!current())return;
+          if(results[0][i]===null)await inspect(i,false);
+        }
+      })();
     }
     function renderEditor(){
       const wide=view==='proof';
@@ -433,6 +545,7 @@ window.PostStudio=(()=>{
       const a=b.dataset.ps,id=b.dataset.id,which=list.find(item=>item.id===id);
       notify('');
       if(a==='dismiss')return;
+      if(a==='back'&&formatView)return formatView.back();
       if(a==='back'||a==='exit')return leave(a==='exit');
       if(a==='reload')return reload();
       if(a==='settings'){
@@ -474,6 +587,10 @@ window.PostStudio=(()=>{
       }
       if(!doc)return;
       const p=doc.pages[at];
+      if(a==='formats')return formats();
+      if(a==='format-zoom')return formatView.zoomTo(id);
+      if(a==='format-fix')return formatView.fix(id,Number(b.dataset.page));
+      if(formatView&&(a==='prev'||a==='next'))return formatView.step(a==='next'?1:-1);
       if(a==='save')return save();
       if(a==='undo')return travel(undo,redo);
       if(a==='redo')return travel(redo,undo);
@@ -500,17 +617,22 @@ window.PostStudio=(()=>{
           await attachImage(new File([file],'画面-'+Math.round(player.currentTime*1000)+'.jpg',{type:'image/jpeg'}));
         });
       }
-      if(a==='png'||a==='zip'){
-        const error=validText(doc);if(error)throw Error(error);
+      if(a==='png'||a==='zip'||a==='format-zip'){
+        const error=validText(doc);
+        if(error){
+          if(formatView){view='edit';formatView=null;tab='publish';renderEditor();}
+          throw Error(error);
+        }
         return run('正在导出图片…',async()=>{
           let out;
           try{
-            out=await art.export(fields(doc),{index:a==='png'?at:undefined,loadImage,progress:(n,total)=>{$('.ps-wait span').textContent='正在导出 '+n+' / '+total;}});
+            const selected=a==='format-zip'?ratios.filter(r=>chosenRatios.has(r)):undefined;
+            out=await art.export(fields(doc),{index:a==='png'?at:undefined,ratios:selected,loadImage,progress:(n,total)=>{$('.ps-wait span').textContent='正在导出 '+n+' / '+total;}});
           }catch(e){
             const n=Number(e.message?.match(/^第 (\d+) 页/)?.[1])-1;
             if(live()&&doc.pages[n]){
               tab=/可用的图片|图片读取失败/.test(e.message)?'photo':'write';
-              view='edit';at=n;renderEditor();
+              view='edit';formatView=null;at=n;renderEditor();
             }
             throw e;
           }
@@ -556,6 +678,12 @@ window.PostStudio=(()=>{
     }
     async function change(t){
       if(!live()||busy)return;
+      if(t.dataset.sizePick){
+        if(t.checked)chosenRatios.add(t.dataset.sizePick);
+        else chosenRatios.delete(t.dataset.sizePick);
+        formatView.sync();return;
+      }
+      if(t.id==='psFormatPage')return formatView.show(Number(t.value));
       if(t.id==='psIssues'){pageIssues=t.checked;filterPages();return;}
       if(t.dataset.movePage!==undefined&&t.value!==''){
         const dest=Number(t.value),next=movePage(doc.pages,Number(t.dataset.movePage),dest);
@@ -622,12 +750,19 @@ window.PostStudio=(()=>{
     });
     dialog.addEventListener('change',e=>{e.stopPropagation();void change(e.target).catch(fail);});
     dialog.addEventListener('input',e=>{e.stopPropagation();input(e.target);});
-    const escape=()=>{if(view==='proof'&&!busy){view='edit';renderEditor();}else void leave(false);};
+    const escape=()=>{if(formatView&&!busy)return formatView.back();if(view==='proof'&&!busy){view='edit';renderEditor();}else void leave(false);};
     dialog.addEventListener('cancel',e=>{e.preventDefault();escape();});
     dialog.addEventListener('keydown',e=>{
       e.stopPropagation();if(e.isComposing)return;
       if(e.key==='Escape'){e.preventDefault();if(!e.repeat)escape();return;}
       if(busy)return;
+      if(formatView){
+        if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s')e.preventDefault();
+        if(!e.target.matches('input,select')&&['ArrowRight','ArrowLeft'].includes(e.key)){
+          e.preventDefault();formatView.step(e.key==='ArrowRight'?1:-1);
+        }
+        return;
+      }
       if(e.key==='Enter'&&e.target.id==='psPageFind'){
         e.preventDefault();$('[data-page-row]:not([hidden]) [data-jump]')?.click();return;
       }
@@ -642,6 +777,10 @@ window.PostStudio=(()=>{
     });
     window.addEventListener('beforeunload',guard);
     if(ctx.source){brief=ctx.source.text;sourceTitle=ctx.source.title;}
+    else if(ctx.planBrief){
+      brief=String(ctx.planBrief.text||ctx.planBrief.title||'');
+      sourceTitle=String(ctx.planBrief.title||'');savedBrief=brief;
+    }
     dialog.showModal();home();
     if(ctx.postId){
       return run('正在打开图文…',async()=>{
@@ -658,6 +797,8 @@ window.PostStudio=(()=>{
     if(ctx.source){
       try{begin(local(brief,sourceTitle),true);notify('已按原剧本排版，未调用模型。返回图文库可以继续调整原文。');}
       catch(e){fail(e);}
+    }else if(ctx.planBrief){
+      notify(brief.length>4000?'计划原文超过 4000 字，已完整保留。请先精简。':'已带入计划，确认内容后可直接排版或让 AI 写稿。',brief.length>4000);
     }
     await reload();
     if(ctx.libraryOnly&&live()&&!doc&&document.activeElement===$('#psName')){

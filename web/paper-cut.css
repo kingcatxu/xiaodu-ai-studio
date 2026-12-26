@@ -156,3 +156,95 @@ dialog.xd-paper .pc-row button[data-pc=jump] {flex:1;min-width:0;display:grid;te
   dialog.xd-paper header{gap:5px;padding-block:6px}
   .xd-paper main{padding:6px;gap:6px;grid-template-rows:clamp(254px,37dvh,410px) minmax(164px,1fr)}
 }
+
+/* Find a line in context. The transcript remains in the user's edit order. */
+.xd-paper .pc-find,.xd-paper .pc-commit,.xd-paper .pc-lengths,.xd-paper .pc-find label{
+  display:flex;align-items:center;gap:7px;min-width:0
+}
+.xd-paper .pc-find{padding:8px 12px;flex:none}
+.xd-paper .pc-find label{flex:1;background:var(--pc-base);border:1px solid var(--pc-line);border-radius:10px;padding-inline:10px 4px}
+.xd-paper .pc-find label:focus-within{outline:2px solid var(--pc-mint);outline-offset:-1px}
+dialog.xd-paper .pc-find input[type=search]:focus{border:0;box-shadow:none;outline:none!important}
+.xd-paper .pc-find svg{width:16px;height:16px}
+dialog.xd-paper .pc-find input{
+  padding:0;flex:1;width:100%;min-width:0;background:none;border:0;outline:none;
+  color:var(--pc-ink);font:inherit;height:36px;box-shadow:none
+}
+.xd-paper .pc-find input::placeholder{color:var(--pc-dim)}
+.xd-paper .pc-find small{font-size:12px;color:var(--pc-mint);white-space:nowrap}
+.xd-paper .pc-find small:empty,.xd-paper .pc-find :is([data-pc=next],[data-pc=prev]):disabled{display:none}
+dialog.xd-paper .pc-find button{padding:6px;min-height:36px}
+dialog.xd-paper [data-pc=pick]{background:var(--pc-glass);color:var(--pc-mint);font-weight:640;padding-inline:12px}
+.xd-paper .pc-hit .pc-line{color:#ffd389}
+.xd-paper .pc-hit-now{box-shadow:inset 3px 0 0 #ffd389}
+dialog.xd-paper .pc-hit-now.skipped [data-pc=jump]{opacity:.8}
+.xd-paper .pc-picker{
+  display:flex;flex-direction:column;min-height:0;background:var(--pc-surface);border:1px solid var(--pc-line);
+  border-radius:16px;overflow:hidden
+}
+.xd-paper .pc-picker .pc-toolbar{gap:12px}
+.xd-paper .pc-fields{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px}
+.xd-paper .pc-fields label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;font-size:14px}
+dialog.xd-paper .pc-fields select{
+  width:100%;min-width:0;height:42px;padding:8px;background:var(--pc-base);color:var(--pc-ink);
+  border:1px solid var(--pc-line);border-radius:10px;font:inherit;text-overflow:ellipsis
+}
+.xd-paper .pc-fields select:focus-visible{outline:2px solid var(--pc-mint)}
+.xd-paper .pc-lengths{margin-block:12px;font-size:13px;color:var(--pc-dim)}
+dialog.xd-paper .pc-lengths button{flex:1;min-width:0}
+dialog.xd-paper .pc-lengths button[aria-pressed=true]{background:var(--pc-glass);border-color:var(--pc-mint);color:var(--pc-mint)}
+.xd-paper .pc-summary{margin-top:14px;line-height:1.65;color:var(--pc-mint)}
+.xd-paper .pc-summary p{color:var(--pc-dim);font-size:13px}
+.xd-paper .pc-picker ol{margin:14px 0 0;padding:0;list-style:none;overflow-wrap:anywhere;line-height:1.55}
+.xd-paper .pc-picker li{border-top:1px solid var(--pc-line);padding:10px 0}
+.xd-paper .pc-picker li b{font-size:12px;color:var(--pc-dim);font-weight:510}
+.xd-paper .pc-picker li p{font-size:15px}
+.xd-paper .pc-commit{padding:12px;border-top:1px solid var(--pc-line)}
+.xd-paper .pc-commit button{flex:1;min-height:42px}
+dialog.xd-paper [data-pc=extract]{background:var(--pc-mint);border-color:transparent;color:#0c241d;font-weight:680}
+dialog.xd-paper [data-pc=extract]:hover:not(:disabled){background:#b2ffe8;color:#0d3124}
+@media(max-width:970px),(max-height:560px){
+  .xd-paper .pc-find{padding:5px 8px;gap:4px}
+  .xd-paper .pc-find label{padding-inline:7px 3px}
+  .xd-paper .pc-find label svg{display:none}
+  dialog.xd-paper .pc-find input{height:34px;font-size:16px}
+  dialog.xd-paper .pc-find button{padding:5px;min-width:31px;min-height:33px;font-size:13px}
+  .xd-paper .pc-fields{padding:12px}
+  .xd-paper .pc-lengths{gap:5px}
+  .xd-paper .pc-commit{padding:8px}
+  .xd-paper .pc-stats{font-size:12px;white-space:nowrap;gap:4px}
+  .xd-paper .pc-stats span{font-size:13px}
+}
+@media(max-width:800px) and (orientation:portrait),(max-width:610px),(max-height:540px){
+  .xd-paper.pc-choosing main{display:flex;overflow:hidden}
+  .xd-paper.pc-choosing .pc-screen{display:none}
+  .xd-paper.pc-choosing .pc-picker{flex:1}
+  .xd-paper.pc-choosing .pc-fields{padding:10px}
+  dialog.xd-paper .pc-fields select{font-size:16px}
+}
+@media(max-height:610px) and (max-width:500px){
+  .xd-paper main{grid-template-rows:minmax(216px,49%) minmax(202px,1fr)}
+  .xd-paper .pc-screen{gap:3px}
+  .xd-paper .pc-note{max-height:32px;overflow:auto}
+  .xd-paper .pc-stage .pc-caption p{font-size:14px;line-height:1.35}
+  .xd-paper .pc-toolbar{padding:4px 6px}
+}
+@media(max-height:540px) and (min-width:500px){
+  .xd-paper .pc-picker .pc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;align-content:start}
+  .xd-paper .pc-fields label{grid-row:1;gap:2px;font-size:12px}
+  dialog.xd-paper .pc-fields select{font-size:14px;height:35px;padding:5px}
+  .xd-paper .pc-fields ol{grid-column:1/-1;margin-top:3px}
+  .xd-paper .pc-lengths,.xd-paper .pc-summary{margin:4px 0;font-size:12px}
+  .xd-paper .pc-summary p{font-size:12px}
+  .xd-paper .pc-commit{padding:5px}
+  .xd-paper .pc-commit button{min-height:34px}
+  .xd-paper .pc-find{padding:4px;gap:3px}
+  .xd-paper .pc-stats span{font-size:12px}
+}
+html[data-typing] dialog.xd-paper[open]{top:var(--typing-top);bottom:auto;height:var(--typing-height);margin:0 auto}
+@media(max-width:760px){
+  html[data-typing] .xd-paper:has(.pc-find input:focus) main{display:flex}
+  html[data-typing] .xd-paper:has(.pc-find input:focus) .pc-screen,
+  html[data-typing] .xd-paper:has(.pc-find input:focus) footer{display:none}
+  html[data-typing] .xd-paper .pc-transcript{flex:1}
+}

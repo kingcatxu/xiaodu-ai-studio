@@ -67,7 +67,7 @@ test('all post buttons, including the navigation and recycled-card variants, hav
   for(const [,a,b] of source.matchAll(/(?:tool\(doc|trash)\?'([a-z-]+)':'([a-z-]+)'/g)){
     if(a==='trash'||a==='back'||a==='recover'){names.add(a);names.add(b);}
   }
-  const expected='add auto back blank capture clear clear-image clone copy delete dismiss duplicate exit goto image import-home layout left local mode next open png prev proof ratio recover redo reload remove right sample save settings split tab theme trash undo zip';
+  const expected='add auto back blank capture clear clear-image clone copy delete dismiss duplicate exit format-fix format-zip format-zoom formats goto image import-home layout left local mode next open png prev proof ratio recover redo reload remove right sample save settings split tab theme trash undo zip';
   assert.equal([...names].sort().join(' '),expected);
   const body=source.slice(source.indexOf('async function act('),source.indexOf('async function attachImage'));
   for(const name of names)assert.ok(body.includes("a==='"+name+"'")||

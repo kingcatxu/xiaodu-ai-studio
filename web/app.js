@@ -7,6 +7,7 @@ const clone = value=>JSON.parse(JSON.stringify(value));
 const uid = prefix=>`${prefix}_${crypto.randomUUID().replace(/-/g,'').slice(0,12)}`;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,Number(n)||0));
 const icons={
+ calendar:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4m10-4v4M3 10h18m-14 4h2m3 0h1m3 0h1m-10 3h2m3 0h1',
  cinema:'M3 5h18v14H3zM7 5v14M17 5v14M3 10h4M17 10h4M3 14h4M17 14h4',
  sunlight:'M12 3V1m0 22v-2M3 12H1m22 0h-2M5.6 5.6 4 4m16 16-1.6-1.6M18.4 5.6 20 4M4 20l1.6-1.6M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0Z',
  moonlight:'M20.5 14.5A9 9 0 0 1 9.5 3.4 9 9 0 1 0 20.5 14.5Z',
@@ -3387,7 +3388,7 @@ function openJump(initialScope='all'){
   const input=$('#jumpText'),box=$('#jumpRows'),rows=studioShelfEntries(),actors=state.actors;
   const space=workspaceIdentity();
   let pos=0,posts=[],loadingPosts=true,failed=false;
-  const actions=[['home','新的创作','plus'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
+  const actions=[['home','新的创作','plus'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
   if(state.view==='home')actions.push(['delivery-style','节奏与情绪 · 语速','clock'],['outline','填几句，搭个故事','script'],['shoot-collection','我的拍法','book'],['studio-sample','分镜示范','play']);
   if(state.view==='create'&&state.project?.script?.body){
     for(const [key,name]of [['delivery-style','节奏与情绪 · 语速'],['paper-cut','按台词粗剪'],['read-lines','读稿排练'],['delivery-kit','发布资料'],['shot-preview','分镜试映']]){
@@ -3641,6 +3642,35 @@ async function handleSimpleAction(action,button){
     }
     return true;
   }
+  if(action==='content-calendar'){
+    if(state.historyOpen)toggleHistory(false);
+    if(state.dialogView==='studio-library')await closeDialog(true);
+    if(state.dialogView||state.browserExport||state.homeSending||state.chatUploadBusy)throw Error('请先完成当前操作，再打开内容日历。');
+    const identity=workspaceIdentity();
+    const valid=()=>identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
+    pause();
+    window.ContentCalendar.open({
+      esc,icon,api,ask:confirmAction,fail:toast,valid,ready:()=>providerReady('llm'),
+      homeText:state.homeDraft||'',
+      videoTitle:p=>cutRoomTitle(p)||conversationTitle(p),
+      openSource:s=>s.kind==='video'?selectProject(s.id):handleSimpleAction('post-studio',{dataset:{postId:s.id}}),
+      post:planBrief=>handleSimpleAction('post-studio',{dataset:{},planBrief}),
+      video:async message=>{
+        await goHome();if(!valid()||state.view!=='home'||state.homeSending)return;
+        const before=state.homeDraft;
+        const oldSetup=state.homeReferences.length||state.shootPlan||state.homeCreateRequest||state.homePresenter||state.homeSeriesId;
+        if((oldSetup||before?.trim()&&before!==message)&&!await confirmAction('用这条计划另起一稿？',
+          oldSetup?'将替换首页输入，取消上次选的附件、演员和拍摄方案。保存过的素材和作品都还在。':'将替换首页还没发送的文字。新稿需要你确认后再发送。','另起一稿'))return;
+        if(!valid()||before!==state.homeDraft||state.view!=='home'||state.homeSending||state.chatUploadBusy)return;
+        state.homeCreateRequest=null;state.shootPlan=null;state.homePresenter='';state.homeReferences=[];
+        state.homeDraft=message;state.homeIdeaKind='';state.homeDirectorMode='';state.homeSeriesId='';state.homeError='';
+        refreshHomeFragments();
+        const field=$('#simpleChatInput');
+        if(field){field.value=message;refreshWritingHint();window.StudioLayout?.meter();field.focus();field.scrollIntoView({block:'center'});}
+        toast('已放到首页，确认后再发送。');
+      }
+    });return true;
+  }
   if(action==='media-library'){
     if(state.historyOpen)toggleHistory(false);
     if(state.dialogView==='studio-library')await closeDialog(true);
@@ -3657,7 +3687,7 @@ async function handleSimpleAction(action,button){
     const textOf=row=>simpleScriptLines(row).map(line=>[line.speaker,line.text].filter(Boolean).join('：')).join('\n');
     pause();
     await window.PostStudio.open({
-      postId:button?.dataset?.postId,imageId:button?.dataset?.imageId,libraryOnly:button?.dataset?.collection==='posts',
+      planBrief:button?.planBrief,postId:button?.dataset?.postId,imageId:button?.dataset?.imageId,libraryOnly:button?.dataset?.collection==='posts',
       api,esc,icon,confirm:confirmAction,valid:()=>prior===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed'),
       ready:()=>providerReady('llm'),
       scripts:()=>state.projects.filter(row=>!row.deleted_at&&!state.deletedProjectIds.has(row.id)&&row.script?.body).map(row=>({id:row.id,title:cutRoomTitle(row),text:textOf(row)})),
@@ -5280,7 +5310,7 @@ async function openStudioLibrary(){
   let entries=studioShelfEntries(),reports=new Map(),reportState=entries.length?'loading':'ready';
   const options=items=>items.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
   const body=`<div id="studioShelf" class="studio-library${entries.length?'':' no-works'}">
-    <div class="ms-links"><button type="button" data-action="post-studio" data-collection="posts">${icon('image')}我的图文</button><button type="button" data-action="media-library">${icon('folder')}素材库</button></div>
+    <div class="ms-links"><button type="button" data-action="content-calendar">${icon('calendar')}内容日历</button><button type="button" data-action="post-studio" data-collection="posts">${icon('image')}我的图文</button><button type="button" data-action="media-library">${icon('folder')}素材库</button></div>
     <div class="shelf-filters">
       <label class="shelf-search">${icon('search')}<input id="studioSearch" type="search" maxlength="100" autocomplete="off" placeholder="搜标题、台词、演员或系列" aria-label="搜标题、台词、演员或系列"></label>
       <select id="studioMode" aria-label="按创作方向筛选"><option value="">全部方向</option>${options([...new Set(entries.map(r=>r.mode))])}</select>
@@ -5835,6 +5865,7 @@ function homeNav(){
     '<button type="button" class="workspace-mode" data-action="focus-story">'+icon('plus')+'新建一条</button>'+
     '<button type="button" class="workspace-mode post-launch" aria-haspopup="dialog" data-action="post-studio">'+icon('image')+'做图文</button>'+
     '<button type="button" class="workspace-mode" data-action="studio-library">'+icon('layout')+'接着做<span>'+projects.length+'</span></button></div>'+
+    '<button type="button" class="pl-home-link" data-action="content-calendar" aria-haspopup="dialog">'+icon('calendar')+'内容日历</button>'+
     (tasks.length?'<button type="button" data-action="open-project" class="work-busy" data-id="'+esc(tasks[0].id)+'"><i></i>'+tasks.length+' 个作品制作中 '+icon('forward')+'</button>':
       '<button type="button" class="work-starter" data-action="outline"'+(state.homeSending?' disabled':'')+'>'+icon('spark')+'不会写？填几句'+icon('forward')+'</button>')+'</div>';
 }

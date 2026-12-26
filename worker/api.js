@@ -17,6 +17,7 @@ import { CloudJobEvents } from './job-events.js';
 import { DouyinReference } from './douyin-reference.js';
 import { CloudInspiration } from './inspiration.js';
 import { CloudPosts } from './posts.js';
+import { CloudPlans } from './plans.js';
 import { cleanDouyinSummary } from '../web/douyin-data.js';
 
 export const CloudAPI = (() => {
@@ -699,6 +700,24 @@ export const CloudAPI = (() => {
     if(account?.role==='user'&&(method!=='GET'||path==='/api/bootstrap')){
       env={...env,XIAODU_USER:{...account,profile:await companyProfile(env)}};
     }
+    if(path==='/api/plans'){
+      if(method==='GET')return json(await CloudPlans.list(env));
+      if(method==='POST')return json(await CloudPlans.save(env,'create',null,await body(request)),201);
+      return json({detail:'请从内容日历操作。'},405,{Allow:'GET, POST'});
+    }
+    if(path==='/api/plans/ideas'){
+      if(method!=='POST')return json({detail:'请确认后再生成选题。'},405,{Allow:'POST'});
+      return json(await CloudPlans.ideas(env,await body(request)));
+    }
+    const planRoute=/^\/api\/plans\/(plan_[a-f0-9]{16})(\/restore)?$/.exec(path);
+    if(planRoute){
+      const restore=Boolean(planRoute[2]);
+      if(restore?method!=='POST':!['PATCH','DELETE'].includes(method))
+        return json({detail:'不支持这个日历操作。'},405,{Allow:restore?'POST':'PATCH, DELETE'});
+      const operation=restore?'restore':method==='PATCH'?'edit':'trash';
+      return json(await CloudPlans.save(env,operation,planRoute[1],await body(request)));
+    }
+    if(path.startsWith('/api/plans/'))fail(404,'计划地址不存在。');
     if(path==='/api/posts'){
       if(method==='GET')return json(await CloudPosts.list(env));
       if(method==='POST')return json(await CloudPosts.save(env,'create',null,await body(request)),201);
@@ -747,7 +766,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'17.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'18.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

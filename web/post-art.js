@@ -239,7 +239,7 @@ window.PostArt=(()=>{
     c.globalAlpha=1;
   }
   const clean=value=>String(value??'').replace(/\r\n?/g,'\n').trim();
-  function draw(canvas,post,index,{image}={}){
+  function draw(canvas,post,index,{image,checkOnly=false}={}){
     const page=post?.pages?.[index];
     if(!page)throw Error('这一页已移除，请重新选择。');
     const theme=Object.hasOwn(tones,post.theme)?post.theme:'ink';
@@ -252,15 +252,20 @@ window.PostArt=(()=>{
     const title=clean(page.title),body=clean(page.body);
     const missing=!source&&!textOnly&&(page.image||page.layout==='photo');
     const warning=missing?'请添加可用的图片，或切换到文字排版。':!title&&!body&&!source?'请添加标题、正文或图片。':'';
-    canvas.width=width;canvas.height=h;
+    // Check other pages with a 1px scratch canvas. Font metrics and fit
+    // are the same as export, but no bitmap or illustration is required.
+    if(!checkOnly){canvas.width=width;canvas.height=h;}
     const c=canvas.getContext('2d');
     if(!c)throw Error('浏览器暂时无法绘制图片。');
-    c.fillStyle=gradient(c,0,0,0,h,[t.top,t.base]);c.fillRect(0,0,width,h);
-    if(theme==='paper'){
-      c.fillStyle='#A8763110';
-      for(let i=0;i<1300;i++)c.fillRect((i*139)%width,(i*i*29+i*31)%h,3,2);
+    if(!checkOnly){
+      c.fillStyle=gradient(c,0,0,0,h,[t.top,t.base]);c.fillRect(0,0,width,h);
+      if(theme==='paper'){
+        c.fillStyle='#A8763110';
+        for(let i=0;i<1300;i++)c.fillRect((i*139)%width,(i*i*29+i*31)%h,3,2);
+      }
     }
     if(source&&!title&&!body){
+      if(checkOnly)return {warning:''};
       picture(c,image,0,0,width,h,page.focus);
       folio(c,t,index,post.pages.length,true);
       return {warning:''};
@@ -268,9 +273,10 @@ window.PostArt=(()=>{
     if(title.length>36||body.length>180)return {warning:'每页标题最多 36 字，正文最多 180 字，请拆成多页。'};
     const plan=fit(c,title,body,theme,cover,mode,h,top,margin);
     if(!plan){
-      draft(c,title,body,t,width-2*margin,h);
+      if(!checkOnly)draft(c,title,body,t,width-2*margin,h);
       return {warning:'当前仅为缩略预览。文字或换行太多，请拆成两页或改用更长的画幅。'};
     }
+    if(checkOnly)return {warning};
     let start=top;
     if(photo){
       const photoHeight=Math.floor(plan.extra);
@@ -302,13 +308,17 @@ window.PostArt=(()=>{
       blob=>blob?resolve(blob):reject(Error('无法生成图片，请稍后重试。')),'image/png'
     ));
   }
-  async function exportPost(value,{index,loadImage,progress}={}){
+  async function exportPost(value,{index,loadImage,progress,ratios}={}){
     // Copy now, before decoding any pictures. A later edit must not change
     // the order, heading or caption midway through the archive.
     const post=structuredClone(value),pages=post.pages;
     if(!Array.isArray(pages)||!pages.length||pages.length>12)throw Error('请保留 1 到 12 页图文。');
     const single=index!==undefined;
     if(single&&(!Number.isInteger(index)||!pages[index]))throw Error('请重新选择要导出的页面。');
+    const pack=ratios!==undefined;
+    if(pack&&(single||!Array.isArray(ratios)||!ratios.length||
+        ratios.some(r=>typeof r!=='string'||!Object.hasOwn(heights,r))))throw Error('请重新选择导出尺寸。');
+    const sizes=pack?[...new Set(ratios)]:[post.ratio];
     const indices=single?[index]:pages.map((_,i)=>i);
     const canvas=document.createElement('canvas'),files=[],name=filename(post.title);
     if(document.fonts?.ready)await document.fonts.ready;
@@ -320,18 +330,21 @@ window.PostArt=(()=>{
           try{image=await loadImage(page.image);}
           catch{throw Error(number+'的图片读取失败，请重新选择图片。');}
         }
-        const {warning}=draw(canvas,post,i,{image});
-        if(warning)throw Error(number+'，'+warning);
-        const blob=await png(canvas);
-        const file=digits(i+1)+'.png';
-        if(!single)files.push([file,new Uint8Array(await blob.arrayBuffer())]);
-        progress?.(single?1:files.length,indices.length);
-        if(single)return {blob,filename:name+'_'+file};
+        // Page-major traversal decodes each source once, even for three sizes.
+        for(const ratio of sizes){
+          const {warning}=draw(canvas,{...post,ratio},i,{image});
+          if(warning)throw Error(number+'，'+(pack?ratio+' ':'')+warning);
+          const blob=await png(canvas);
+          const file=(pack?width+'x'+heights[ratio]+'/':'')+digits(i+1)+'.png';
+          if(!single)files.push([file,new Uint8Array(await blob.arrayBuffer())]);
+          progress?.(single?1:files.length,indices.length*sizes.length);
+          if(single)return {blob,filename:name+'_'+file};
+        }
       }
       files.push(['发布文案.txt',publication(post)]);
       const {makeZip}=await import('./douyin-data.js');
-      return {blob:makeZip(files,{asBlob:true}),filename:name+'_图文.zip'};
+      return {blob:makeZip(files,{asBlob:true}),filename:name+(pack?'_多尺寸图文.zip':'_图文.zip')};
     }finally{canvas.width=canvas.height=1;}
   }
-  return {draw,export:exportPost};
+  return {draw,export:exportPost,heights:Object.freeze(heights)};
 })();
