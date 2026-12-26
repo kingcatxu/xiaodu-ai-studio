@@ -17,3 +17,32 @@
 #refPanel :is(#refStatus,.ref-file,a){font-size:13px;color:var(--accent)}
 #refPanel :is(#refCount,a){flex:none}
 @media(max-width:600px){#refPanel{gap:11px}#refPanel .ref-info{padding:10px}#refPanel textarea{height:145px}#refPanel strong{font-size:16px}}
+#refPanel{grid-template-columns:minmax(0,1fr)}
+#refPanel .ref-settings{grid-template-columns:repeat(2,minmax(0,1fr))}
+#refPanel .ref-info div{flex-wrap:wrap}
+#refPanel #refStatus{flex:1 1 115px;font-weight:600}
+#refPanel strong:empty,#refPanel [hidden]{display:none}
+#refPanel .ref-edit:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-5px 0 3px}
+#refPanel .ref-edit button,#refPanel .ref-file,#refManual{
+  border:1px solid var(--border-subtle);background:var(--accent-soft);color:var(--accent);
+  font:inherit;font-weight:600;font-size:13px;border-radius:9px;padding:6px 9px;min-height:36px;cursor:pointer;
+}
+#refPanel .ref-file{display:inline-flex;align-items:center}
+#refPanel #refNotice{font-size:13px;overflow-wrap:anywhere;color:var(--text-secondary)}
+#refPanel #refCount{font-variant-numeric:tabular-nums}
+#refPanel #refCount.over{color:var(--danger);font-weight:600}
+#refPanel .ref-details{align-items:baseline}
+#workspaceDialog #dialogFooter:has(#refWrite){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px}
+#workspaceDialog .ref-price{font-size:13px;color:var(--text-secondary);line-height:1.5}
+@media(max-width:600px){
+  #refPanel :is(select,input,textarea){font-size:16px;line-height:1.4}
+  #refPanel .ref-info,#refPanel :is(p,.ref-details){font-size:13px}
+  #refPanel .ref-edit button,#refPanel .ref-file,#refManual{min-height:40px}
+  #workspaceDialog #dialogFooter:has(#refWrite){grid-template-columns:1fr 1.8fr;gap:6px;padding:9px 14px max(10px,env(safe-area-inset-bottom))}
+  #workspaceDialog .ref-price{grid-column:1/-1;text-align:center}
+  #workspaceDialog #dialogFooter:has(#refWrite) button{min-height:42px;justify-content:center;padding:7px}
+}
+@media(max-height:420px){
+  #workspaceDialog:has(#refWrite) .dialog-head,#workspaceDialog #dialogFooter:has(#refWrite){padding-block:6px}
+  #refPanel textarea{min-height:90px;height:105px}
+}

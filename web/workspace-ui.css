@@ -156,3 +156,104 @@ body[data-theme] .app[data-studio=settings] .model-settings .provider-meta span+
   body[data-theme] .app .mise #shootControls .shoot-controls button{padding-inline:4px;font-size:12px}
   body[data-theme] .app .mise #shootControls .shoot-controls button[data-action=shoot-plan] span{max-width:89px}
 }
+/* Work and shot search */
+body[data-theme] .app .has-session .creative-canvas-toolbar>.row:has(.locate-open){gap:4px;flex-wrap:nowrap}
+body[data-theme] .app .has-session .creative-canvas-toolbar .locate-open{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:5px 8px;
+  min-height:35px;border:1px solid transparent;border-radius:9px;background:var(--accent-soft);
+  color:var(--accent);font-weight:600;font-size:13px;white-space:nowrap
+}
+body[data-theme] .app .has-session .creative-canvas-toolbar .locate-open:hover{border-color:var(--accent)}
+.locate-open svg{width:15px;height:15px;stroke:currentColor}
+body[data-theme] .app .has-session .creative-canvas-content .is-located{
+  outline:2px solid var(--accent);outline-offset:-3px;border-radius:13px;background:var(--accent-soft)
+}
+body[data-theme] .app .has-session .creative-canvas-content .is-located.creative-copy-paragraph{padding-inline:10px}
+body[data-theme] .jump-box .locate-mode{display:flex;gap:4px;background:var(--bg-canvas);padding:4px;border-radius:12px;margin-bottom:10px}
+body[data-theme] .jump-box .locate-mode button{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;font-size:14px;min-height:38px;white-space:nowrap;padding:4px;color:var(--text-secondary);border:0;border-radius:9px;background:transparent}
+body[data-theme] .jump-box .locate-mode [aria-pressed=true]{color:var(--accent);background:var(--bg-surface);font-weight:650;box-shadow:0 1px 5px #0001}
+body[data-theme] #jumpRows button[data-jump=within]{padding:11px 12px;min-width:0}
+body[data-theme] #jumpRows button[data-jump=within]>span{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;line-height:1.5}
+#jumpRows [data-jump=within] b{overflow:hidden;text-overflow:ellipsis;font-size:14px}
+body[data-theme] #jumpRows [data-jump=within] small{font-size:12px;color:var(--text-secondary)}
+body[data-theme] #jumpRows [data-jump=within]>span>span{grid-column:1/-1;white-space:normal;font-size:14px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--text-secondary)}
+body[data-theme] #workspaceDialog:has(.jump-box) .dialog-body{display:flex;flex-direction:column;overflow:hidden}
+body[data-theme] #workspaceDialog .jump-box{min-height:0;display:flex;flex-direction:column}
+body[data-theme] #workspaceDialog .jump-box :is(.locate-mode,label){flex:none}
+body[data-theme] #workspaceDialog .jump-box label input{min-width:0}
+body[data-theme] #workspaceDialog #jumpRows{min-height:0;overflow:auto}
+@media(max-width:760px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .locate-open{padding-inline:7px;font-size:12px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar>.row:has(.locate-open) .cut-versions-label{display:none}
+  body[data-theme] .app .has-session .creative-canvas-toolbar>.row:has(.locate-open) [data-action=creative-versions] svg{display:block}
+  body[data-theme] .jump-box label input{font-size:16px}
+  body[data-theme] #workspaceDialog:has(.jump-box){max-height:calc(var(--typing-height,100dvh) - 16px)}
+  body[data-theme] #workspaceDialog:has(.jump-box) .dialog-body{padding:10px 12px}
+  body[data-theme] #workspaceDialog:has(.jump-box) .dialog-footer{display:none}
+  html[data-typing] body[data-theme] .app{position:fixed;inset:var(--typing-top) 0 auto;height:var(--typing-height);min-height:0}
+  html[data-typing] body[data-theme] dialog[open]{margin-block:calc(var(--typing-top) + 6px) auto;max-height:calc(var(--typing-height) - 12px)}
+  html[data-typing] body[data-theme] .app .has-session[data-panel=chat] .creative-page-heading{display:none}
+  html[data-typing] body[data-theme] .app .has-session[data-panel=chat] #workChat .chat-composer{max-height:85%}
+}
+@media(max-width:360px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .locate-open svg{display:none}
+  body[data-theme] .app .has-session .creative-canvas-toolbar>.row:has(.locate-open){gap:0}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .locate-open{padding:4px}
+  body[data-theme] .jump-box .locate-mode button{font-size:13px}
+}
+@media(max-height:550px) and (max-width:760px){
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-composer textarea#simpleChatInput{height:60px;line-height:1.5}
+  body[data-theme] #workspaceDialog:has(.jump-box) .dialog-head{padding:5px 12px;min-height:38px}
+  body[data-theme] #workspaceDialog:has(.jump-box) .dialog-body{padding-block:6px}
+  body[data-theme] #workspaceDialog .jump-box .locate-mode{margin-bottom:4px}
+  body[data-theme] #workspaceDialog .jump-box .locate-mode button{min-height:30px}
+  body[data-theme] #workspaceDialog .jump-box #jumpRows{margin-top:5px}
+}
+@media(max-height:550px) and (min-width:480px) and (max-width:760px){
+  body[data-theme] .app .has-session[data-panel=canvas] .creative-scene-card{display:grid;grid-template-columns:38% minmax(0,1fr);gap:0}
+  body[data-theme] .app .has-session[data-panel=canvas] .creative-scene-grid{grid-template-columns:1fr}
+  body[data-theme] .app .has-session[data-panel=canvas] .creative-scene-card .creative-scene-preview{min-height:125px;height:100%;aspect-ratio:auto}
+  body[data-theme] .app .has-session .creative-scene-card .creative-scene-copy{padding:8px 12px;gap:6px}
+}
+
+body[data-theme] .scene-strip .strip-rail{display:flex;align-items:center;gap:5px;margin-top:6px}
+body[data-theme] .scene-strip .strip-rail nav{min-width:0;flex:1;margin:0;overscroll-behavior-inline:contain}
+body[data-theme] .scene-strip .strip-rail>button{display:none}
+body[data-theme] .scene-strip .strip-rail.has-pages>button{display:grid;flex:none;place-items:center;padding:0;width:32px;min-width:32px;min-height:49px;color:var(--accent);border:1px solid var(--border-subtle);border-radius:9px;background:var(--bg-surface)}
+body[data-theme] .scene-strip .strip-rail>button svg{width:18px;height:18px;stroke:currentColor}
+body[data-theme] .scene-strip .strip-rail>button[data-move=prev] svg{transform:rotate(180deg)}
+body[data-theme] .scene-strip .strip-rail>button:disabled{opacity:.4}
+body[data-theme] .scene-strip .strip-rail>button:hover:not(:disabled){background:var(--accent-soft)}
+@media(max-width:420px){
+  body[data-theme] .app .topbar:has(#settingsBack:not([hidden])) .top-project{display:none}
+  body[data-theme] .app .topbar:has(#settingsBack:not([hidden])) #settingsBack{margin-right:auto}
+}
+@media(max-width:760px) and (min-height:550px){
+  html:not([data-typing]) body[data-theme] #workspaceDialog:has(.jump-box){margin-top:9dvh;max-height:84dvh}
+}
+
+/* Leave room for navigation and submission. Explicit dismiss prevents tapping through a notice. */
+body[data-theme] .toast-stack{pointer-events:none}
+body[data-theme] .toast-stack .toast{pointer-events:auto;max-height:min(210px,30dvh);overflow:auto;align-items:flex-start;gap:8px;padding:12px;overscroll-behavior:contain}
+body[data-theme] .toast-stack .toast span{flex:1;min-width:0}
+body[data-theme] .toast-stack .toast button{display:grid;place-items:center;width:34px;height:34px;flex:none;position:sticky;top:0;margin:-4px 0;padding:0;background:transparent;color:inherit;border:0;border-radius:8px}
+body[data-theme] .toast-stack .toast button:hover{background:var(--bg-hover)}
+body[data-theme] .toast-stack .toast button svg{width:17px;height:17px;stroke:currentColor}
+body[data-theme] .toast-stack.dialog-notices{position:absolute;inset:8px 8px auto auto;max-width:min(440px,calc(100% - 16px))}
+@media(max-width:760px){
+  body[data-theme] .toast-stack:not(.dialog-notices){bottom:auto;top:calc(env(safe-area-inset-top) + 10px)}
+  body[data-theme] .toast-stack .toast:nth-last-child(n+3){display:none}
+}
+
+#workspaceDialog .version-find{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 8px}
+#workspaceDialog .version-find input[type=search]{flex:1 1 165px;min-width:0;font-size:16px}
+#workspaceDialog .version-find label{display:flex;align-items:center;gap:5px;font-size:14px;color:var(--text-primary);min-height:36px}
+#workspaceDialog .version-find input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+#workspaceDialog .creative-version-list>div{gap:8px}
+#workspaceDialog .creative-version-list>div>span{flex:1;min-width:0;overflow-wrap:anywhere}
+#workspaceDialog .creative-version-list>div>button{min-height:38px;white-space:nowrap}
+@media(max-width:580px){
+  #workspaceDialog .creative-version-list>div{flex-wrap:wrap}
+  #workspaceDialog .creative-version-list>div>span{flex-basis:100%}
+  #workspaceDialog .creative-version-list>div>button{flex:1}
+}

@@ -108,6 +108,16 @@ body[data-theme="light"] .model-settings {
 .model-settings .model-save {display: flex;justify-content: flex-end;margin: 18px 0 8px;}
 .model-settings .model-save .btn.primary {min-width: 128px;background: #316ad9;border-color: #316ad9;color: white;box-shadow: none;}
 .model-settings .model-save .btn.primary:hover:not(:disabled) {background:#285cbc;}
+.model-settings .model-save {align-items:center;gap:12px}
+.model-settings #settingsChanges {margin-right:auto;font-weight:500;color:var(--settings-blue);font-size:14px;line-height:1.4}
+.model-settings .provider-control .provider-notice,
+.model-settings .provider-control .model-search-result {display:block;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.model-settings .provider-control .model-search-result {color:var(--settings-blue)}
+.model-settings .provider-control .model-search-result[hidden],
+.model-settings .btn.provider-revert[hidden] {display:none}
+.model-settings .btn.provider-revert {justify-self:end;padding-inline:14px;font-size:14px}
+.model-settings :is(input,select,button,summary) {scroll-margin-block:18px 94px}
+.model-settings .provider-block[data-dirty=true] .connection-summary {background:color-mix(in srgb,var(--settings-blue) 6%,var(--settings-surface))}
 @container (max-width: 650px) {
   .model-settings .connection-summary {padding: 15px;gap: 10px;}
   .model-settings .connection-details {padding: 16px;gap: 15px;}
@@ -124,6 +134,9 @@ body[data-theme="light"] .model-settings {
   .model-settings .provider-row {grid-template-columns: minmax(0,1fr);}
   .model-settings .btn, .model-settings input:not([type="checkbox"]), .model-settings select {height: 44px;}
   .model-settings .model-save .btn {width: 100%;}
+  .model-settings #settingsChanges:not([hidden]) + .btn {width:auto;min-width:112px}
+  .model-settings .btn.provider-revert {width:100%}
+  .model-settings input:not([type="checkbox"]), .model-settings select {font-size:16px}
 }
 @container (max-width: 300px) {
   .model-settings .reasoning-heading {row-gap: 0;}
