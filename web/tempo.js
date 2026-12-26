@@ -64,10 +64,26 @@
     const stop=()=>{
       if(signal.aborted)return;
       controller.abort();exporting?.abort();
-      if(video){video.pause();video.removeAttribute('src');video.load();}
+      root.onclick=cancel.onclick=apply.onclick=null;
+      if(video){video.onloadedmetadata=video.onerror=null;video.pause();video.removeAttribute('src');video.load();}
       dlg.removeEventListener('close',stop);dispose=null;
     };
     dispose=stop;dlg.addEventListener('close',stop,{once:true});
+    window.addEventListener('pagehide',stop,{signal});
+    if(video){
+      video.setAttribute('aria-label','试听当前成片');
+      video.controlsList?.add('noplaybackrate');
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)video.pause();},{signal});
+      video.addEventListener('ratechange',()=>{
+        if(!alive()||!video.videoWidth||video.playbackRate===rate)return;
+        if(!exporting&&[1,...rates].includes(video.playbackRate)){
+          rate=video.playbackRate;refresh();
+        }else{
+          video.playbackRate=rate;
+          status.textContent='请用下方倍速按钮调整，试听和下载会用同一速度。';
+        }
+      },{signal});
+    }
     function refresh(){
       if(!alive())return;
       query('#tempoStage').hidden=cut;
@@ -93,13 +109,15 @@
       if(!project.scenes?.length){box.textContent='做好分镜后，这里能看每句怎么说。';return;}
       if(!plans){box.textContent=warning||'正在读取每句台词…';return;}
       const byId=new Map(plans[style].map(row=>[row.scene_id,row]));
-      box.innerHTML='<h4>逐句看怎么演 <small>倍数相对演员原速</small></h4><ol>'+project.scenes.map(s=>{
+      const scrollTop=box.querySelector('ol')?.scrollTop||0;
+      box.innerHTML='<h4>逐句看怎么演 <small>倍数相对演员原速</small></h4><ol tabindex="0" aria-label="逐句演法">'+project.scenes.map(s=>{
         const row=byId.get(s.id),d=row?.delivery;
         if(!d)return '';
         const role=actorDisplayName(state.actors.find(a=>a.id===s.actor_id))||'主讲';
         return '<li><div><b>'+esc(role)+'</b><em>'+esc(d.label)+'</em><strong>'+(d.fixed_speed?'固定语速':Number(row.tts.speed).toFixed(2)+'×')+
           '</strong></div><p>'+esc(s.text||'')+'</p><small>'+esc(row.tone||'按导演要求表演')+'</small></li>';
       }).join('')+'</ol>';
+      box.querySelector('ol').scrollTop=scrollTop;
     }
     const sameMovie=()=>valid()&&currentOutput()?.id===output.id&&!currentOutput().result.stale;
     async function download(){
@@ -120,10 +138,12 @@
       finally{exporting=null;refresh();}
     }
     const requestId=uid('delivery');
+    function accepted(){if(suggested)window.onTempoAccepted?.(home?null:project.id,suggested);}
     async function choose(){
-      if(!valid()||apply.disabled)return;
+      if(!valid()){status.textContent='作品已有变化，请关闭后重新打开。';refresh();return;}
+      if(apply.disabled)return;
       if(cut)return download();
-      if(home){state.homeDelivery=style;await closeDialog(true);refreshHomeFragments();return;}
+      if(home){state.homeDelivery=style;accepted();await closeDialog(true);refreshHomeFragments();return;}
       if(activeProduction()||state.browserExport||state.chatSending||state.projectActionBusy)return;
       saving=true;refresh();
       try{
@@ -132,14 +152,14 @@
             data:{request_id:requestId+'_'+style,expected_revision:revision,name:project.name.slice(0,175)+' · '+deliveryLabels[style]+'版',delivery_style:style}});
           if(!valid())return;
           if(!state.projects.some(row=>row.id===next.id))state.projects.unshift(next);
-          await closeDialog(true);state.chatResultView=null;await selectProject(next.id);
+          accepted();await closeDialog(true);state.chatResultView=null;await selectProject(next.id);
           toast('已另存一版，原作还在。');
         }else if(canEditCurrent()){
           recordEdit(p=>{p.settings.delivery_style=style;});
           await saveNow();
           if(!alive()||state.project?.id!==project.id)return;
           if(state.conflict||state.dirty)throw Error('请先处理作品的保存冲突。');
-          await closeDialog(true);renderEditor();toast('已换成「'+deliveryLabels[style]+'」，保留原有台词。');
+          accepted();await closeDialog(true);renderEditor();toast('已换成「'+deliveryLabels[style]+'」，保留原有台词。');
         }
       }finally{saving=false;refresh();}
     }
@@ -147,7 +167,8 @@
     apply.onclick=()=>choose().catch(e=>{if(alive())status.textContent=e.message;});
     root.onclick=e=>{
       const b=e.target.closest('button');
-      if(!b||saving||exporting||!valid())return;
+      if(!b||saving||exporting)return;
+      if(!valid()){status.textContent='作品已有变化，请关闭后重新打开。';refresh();return;}
       status.textContent='';
       if(b.dataset.style)style=b.dataset.style;
       if(b.id==='tempoCut'||b.id==='tempoPlan'){cut=b.id==='tempoCut';video.pause();}

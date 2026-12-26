@@ -1,0 +1,63 @@
+/* Actor editor and auditions. The directory and the editable form scroll independently. */
+#workspaceDialog .actor-manager-layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
+#workspaceDialog .actor-manager-layout [hidden]{display:none!important}
+#workspaceDialog .actor-rail{position:sticky;top:0;min-width:0}
+#actorManageList{display:grid;position:relative;overflow:auto;max-height:min(52dvh,510px);overscroll-behavior:contain;gap:5px;margin-top:8px;scroll-padding-block:3px}
+#actorManageList .scene-card{width:100%;min-width:0;margin:0;padding:8px;overflow:hidden;border-radius:10px}
+#actorManageList .scene-card img{width:38px;height:44px;flex:none;object-fit:cover;object-position:center 15%;border-radius:6px}
+#actorManageList .scene-card .grow{min-width:0}
+#actorManageList .scene-card .hint{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#actorManageList .scene-card.selected{border-color:var(--accent);background:var(--accent-soft)}
+.actor-details,.person-overview>div,.person-upload>.field{min-width:0}
+.actor-nav{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:4px;padding:4px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:13px;margin-bottom:18px}
+.actor-nav button{color:var(--text-secondary);font:inherit;font-size:14px;border-radius:9px;border:1px solid transparent;background:none;min-height:39px;font-weight:550;padding:5px}
+.actor-nav button[aria-pressed=true]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent)}
+#actorForm .person-overview{display:grid;grid-template-columns:clamp(75px,13vw,132px) minmax(0,1fr);gap:14px;align-items:start}
+#actorForm .portrait{display:block;width:100%;max-width:220px;aspect-ratio:4/5;object-fit:cover;object-position:center 14%;border-radius:13px;border:1px solid var(--border-subtle)}
+#actorForm .person-upload{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px}
+#actorForm .person-upload>.field{flex:1 0 min(100%,240px);margin-bottom:0}
+#actorForm .person-upload .btn{min-height:42px}
+#actorForm .person-upload+.hint{margin:10px 0 16px}
+#actorForm .cast-audition{margin-bottom:16px}
+#person-voice>.row{gap:8px;flex-wrap:wrap;margin:14px 0}
+#actorForm .appearance-grid{grid-template-columns:repeat(auto-fill,minmax(min(176px,45%),1fr));gap:12px}
+#actorForm .appearance-grid img{height:clamp(108px,19dvh,184px)}
+#actorForm .appearance-caption{flex-wrap:wrap}
+#actorForm .appearance-panel{margin-top:18px}
+#workspaceDialog:has(#actorForm) #dialogTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#workspaceDialog:has(#actorForm) #dialogFooter{display:flex;align-items:center;gap:10px}
+.actor-change-note{padding:12px 0 0;margin:16px 0 0;border-top:1px solid var(--border-subtle)}
+body[data-theme] .app[data-studio=actors] .actor-grid .actor-info{overflow-wrap:anywhere;gap:8px}
+body[data-theme] .app[data-studio=actors] .actor-grid .actor-info .btn{width:100%;margin:0;min-height:38px}
+body[data-theme] .app[data-studio=actors] .actor-grid .cast-audition{margin-top:2px}
+body[data-theme] .app[data-studio=actors] .actor-grid .actor-info h3{line-height:1.4}
+body[data-theme] .app[data-studio=actors] .actor-grid .actor-info .asset-voice{color:var(--text-secondary)}
+#accountDialog .dialog-body{overscroll-behavior:contain}
+#accountDialog #accountError{border:1px solid currentColor;border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+@media(max-width:800px){
+  #workspaceDialog .actor-manager-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  #workspaceDialog .actor-rail{position:static}
+  #actorManageList{grid-template-columns:minmax(0,1fr);max-height:145px}
+  .actor-rail:has(#actorManageSearch:placeholder-shown):not(:focus-within) #actorManageList{display:none}
+  #workspaceDialog .actor-nav{grid-template-columns:1fr 1fr 1.5fr;gap:2px;margin-bottom:12px}
+  #workspaceDialog:has(#actorForm) #dialogFooter .btn{flex:1;min-height:44px;width:auto}
+  #workspaceDialog:has(#actorForm) #dialogFooter{flex-direction:row;flex-wrap:nowrap;padding:12px 16px}
+  #actorForm :is(select,input,textarea),#accountDialog input{font-size:16px}
+  #actorForm .person-overview{gap:10px}
+  #actorForm .appearance-caption .btn{width:100%;min-height:38px}
+}
+@media(max-width:510px){
+  body[data-theme] .app[data-studio=actors] .works-toolbar{margin:16px 0 14px}
+  body[data-theme] .app[data-studio=actors] .creative-actor-grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+  body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-card{position:relative;display:block}
+  body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-cover{position:absolute;top:12px;left:12px;width:84px;height:112px;border-radius:10px;overflow:hidden}
+  body[data-theme] .app[data-studio=actors] .creative-actor-grid .actor-info{display:grid;grid-template-columns:1fr 1fr;padding:12px;gap:6px 8px}
+  body[data-theme] .app[data-studio=actors] .actor-info :is(.row,.asset-voice,p,.cast-audition){grid-column:1/-1;min-width:0;margin:0}
+  body[data-theme] .app[data-studio=actors] .actor-info :is(.row,.asset-voice,p){padding-left:96px}
+  body[data-theme] .app[data-studio=actors] .actor-info h3{font-size:16px;min-width:0}
+  body[data-theme] .app[data-studio=actors] .actor-info .icon-btn{flex:none}
+  body[data-theme] .app[data-studio=actors] .actor-info .asset-voice{padding-bottom:12px;min-height:42px;align-items:start}
+  body[data-theme] .app[data-studio=actors] .actor-info .cast-audition{gap:5px;margin-bottom:3px}
+  body[data-theme] .app[data-studio=actors] .actor-info .cast-audition audio{height:40px}
+  body[data-theme] .app[data-studio=actors] .actor-info .btn:only-of-type{grid-column:1/-1}
+}

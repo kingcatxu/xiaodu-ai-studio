@@ -52,6 +52,7 @@ window.XiaoduSpaces = (() => {
       if (!res.ok) return;
       const {user} = await res.json();
       if (!user || !user.enabled || user.id !== previous.id || user.role !== previous.role) switchSession();
+      else if (!switching && current === previous) sync(user);
     } catch {
       // A temporary network error must not discard an unsent draft.
     } finally {
@@ -111,7 +112,7 @@ window.XiaoduSpaces = (() => {
     const heading = element('h2','','用户管理');
     heading.id = 'spaceManagerHeading';
     const frame = element('header');
-    const close = button('×','space-close',dispose);
+    const close = button('×','space-close',()=>leave(true));
     close.setAttribute('aria-label','关闭用户管理');
     frame.append(heading,close);
     const pane = element('div','space-pane');
@@ -123,8 +124,28 @@ window.XiaoduSpaces = (() => {
     pane.append(message,error,content);
     dialog.append(frame,pane);
     const controller = new AbortController();
-    let users = [], sending = false, filter = '';
+    let users = [], sending = false, filter = '', status = '', editing = null;
     const alive = () => !controller.signal.aborted;
+    function leave(exit) {
+      if (sending || !alive()) return;
+      const next = exit ? dispose : ()=>list('',editing?.targetId,editing?.action);
+      if (!editing?.changed()) return next();
+      if (editing.warning) return editing.warning.focus();
+      const warning = element('div','space-unsaved');
+      warning.setAttribute('role','group');
+      warning.setAttribute('aria-label','关闭前确认');
+      const keep = button('继续填写','space-btn space-primary',()=>{
+        warning.remove();
+        editing.warning = null;
+        editing.form.inert = false;
+        editing.first.focus();
+      });
+      warning.append(element('strong','','还有内容没保存。'),keep,button('放弃修改','space-btn',next));
+      editing.warning=keep;
+      editing.form.inert=true;
+      content.insertBefore(warning,editing.form);
+      keep.focus();
+    }
     function dispose() {
       if (!alive()) return;
       controller.abort();
@@ -134,6 +155,7 @@ window.XiaoduSpaces = (() => {
       dialog.remove();
     }
     function screen(title, note = '') {
+      editing = null;
       heading.textContent = title;
       message.textContent = note;
       error.textContent = '';
@@ -184,7 +206,7 @@ window.XiaoduSpaces = (() => {
       if (!error.textContent) error.textContent = '暂时读不到用户列表，请检查网络。';
       content.append(button('重新加载','space-btn',load));
     }
-    function list(note = '') {
+    function list(note = '',targetId,returnAction) {
       screen('用户管理',note);
       const toolbar = element('div','space-toolbar');
       const search = element('input','space-search');
@@ -196,13 +218,32 @@ window.XiaoduSpaces = (() => {
       const create = button('＋ 创建用户','space-btn space-primary',()=>edit('create'));
       toolbar.append(search,create);
       const summary = element('p','space-hint');
+      summary.setAttribute('role','status');
+      const filters = element('div','space-filters');
+      filters.setAttribute('role','group');
+      filters.setAttribute('aria-label','筛选账号状态');
+      for (const [key,title] of [['','全部'],['on','已启用'],['off','已停用']]) {
+        const count=users.filter(u=>!key||u.enabled===(key==='on')).length;
+        const toggle=button(title+' '+count,'space-btn',()=>{status=key;render();});
+        toggle.dataset.filter=key;
+        filters.append(toggle);
+      }
       const rows = element('ul','space-rows');
+      let returnFocus;
       function render() {
+        for(const b of filters.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.filter===status));
         filter = search.value;
         const query = filter.trim().toLowerCase();
-        const shown = users.filter(u=>[u.username,u.company].some(v=>v.toLowerCase().includes(query)));
-        summary.textContent = query ? '找到 '+shown.length+' 个账号' : '共 '+users.length+' 个账号。每个账号有自己的演员、剧本、作品和模型设置。';
+        const shown = users.filter(u=>(!status||u.enabled===(status==='on'))&&[u.username,u.company].some(v=>v.toLowerCase().includes(query)));
+        summary.textContent = query||status ? '找到 '+shown.length+' 个账号' : '每个账号的演员、剧本、作品和模型设置互相独立。';
         rows.replaceChildren();
+        if(!shown.length) {
+          const empty=element('li','space-empty');
+          empty.append(element('span','','没找到匹配的账号。'),button('清除筛选','space-btn',()=>{
+            search.value='';status='';render();search.focus();
+          }));
+          rows.append(empty);
+        }
         for (const u of shown) {
           const line = element('li','space-user');
           const identity = element('div','space-person');
@@ -218,6 +259,7 @@ window.XiaoduSpaces = (() => {
               const btn = button(label,'space-btn',()=>edit(action,u));
               btn.setAttribute('aria-label',label+'，账号 '+u.username);
               btn.dataset.kind = action;
+              if (u.id===targetId&&action===returnAction) returnFocus=btn;
               controls.append(btn);
             }
             line.append(controls);
@@ -226,9 +268,10 @@ window.XiaoduSpaces = (() => {
         }
       }
       search.addEventListener('input',render);
-      content.append(toolbar,summary,rows);
+      content.append(toolbar,filters,summary,rows);
       render();
-      create.focus({preventScroll:true});
+      if(returnFocus)returnFocus.focus();
+      else create.focus({preventScroll:true});
     }
     function edit(action,target) {
       if (sending || target?.role === 'admin' || target?.id === current.id) return;
@@ -268,20 +311,24 @@ window.XiaoduSpaces = (() => {
         add('confirm','再输一次密码',128,password);
       }
       const footer = element('div','space-footer');
-      const back = button('取消','space-btn',()=>list());
+      const back = button('取消','space-btn',()=>leave(false));
       const save = element('button','space-btn '+(action==='disable'?'space-danger':'space-primary'),action==='rename'?'保存公司名':title);
       save.type = 'submit';
       footer.append(back,save);
       form.append(footer);
       content.append(form);
+      const initial = new Map([...controls].map(([key,field])=>[key,field.value]));
+      editing = {form,targetId:target?.id,action,first:controls.values().next().value||back,
+        changed:()=>[...controls].some(([key,field])=>initial.get(key)!==field.value)};
       function invalid(name,text) {
         error.textContent = text;
         controls.get(name).focus();
+        error.scrollIntoView?.({block:'nearest'});
       }
       form.addEventListener('submit',async event=>{
         event.preventDefault();
         event.stopPropagation();
-        if (!alive() || sending || current?.role !== 'admin') return;
+        if (!alive() || sending || form.inert || current?.role !== 'admin') return;
         error.textContent = '';
         const body = new URLSearchParams({action});
         if (target) body.set('id',target.id);
@@ -301,7 +348,7 @@ window.XiaoduSpaces = (() => {
           if (!result.ok || !result.user?.id) throw Error();
           const u = result.user;
           users = [u,...users.filter(x=>x.id!==u.id)];
-          filter = '';
+          filter = '';status = '';
           const done = {create:'已创建，可以登录了。',reset:'的密码已重置。',enable:'已启用。',disable:'已停用，作品已保留。',rename:'的公司名已更新。'};
           list('账号 '+u.username+' '+done[action]);
         } catch {
@@ -319,7 +366,12 @@ window.XiaoduSpaces = (() => {
       (controls.values().next().value||back).focus();
     }
     manager = {dispose};
-    dialog.addEventListener('cancel', event=>{ if (sending) event.preventDefault(); });
+    dialog.addEventListener('cancel', event=>{
+      event.preventDefault();
+      if (sending) return;
+      if(editing?.warning)return editing.warning.click();
+      leave(!editing);
+    });
     dialog.addEventListener('close',dispose);
     for (const type of ['click','keydown','change','input']) dialog.addEventListener(type,event=>event.stopPropagation());
     document.body.append(dialog);

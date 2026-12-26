@@ -1,0 +1,158 @@
+/* Shared workspace controls. Keep the user's light, dark and creator palettes. */
+body[data-theme] :is(button,a,summary,select,input,textarea,[tabindex]):focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;scroll-margin-block:14px
+}
+body[data-theme] .app #workspaceSidebar .nav-item:hover{background-color:var(--bg-hover);color:var(--text-primary)}
+body[data-theme] .app #workspaceSidebar .nav-item[data-view=home]:hover{background:var(--action-hover);color:#fff}
+body[data-theme] .app .topbar .compact-settings{color:var(--text-secondary)}
+body[data-theme] .app .topbar .history-toggle{align-items:center;justify-content:center;padding:0}
+body[data-theme] .app .has-session .chat-composer textarea::placeholder,body[data-theme] .app .mise textarea::placeholder{color:var(--text-secondary);opacity:.9}
+body[data-theme] .app[data-studio] .has-session .chat-result-tabs button[aria-pressed=true]{font-weight:680;box-shadow:inset 0 -2px var(--accent)}
+body[data-theme] .app .has-session .chat-result-tabs button{gap:6px;padding-inline:10px}
+body[data-theme] .app .has-session .creative-canvas-content{scroll-padding-block:16px;overscroll-behavior:contain}
+body[data-theme] .app .has-session .creative-canvas-content :is(p,h1,h2,h3,blockquote){overflow-wrap:anywhere}
+body[data-theme] .app .has-session .creative-canvas-content p{line-height:1.8}
+body[data-theme] .app .has-session .chat-conversation .chat-composer{margin:0 12px 12px}
+body[data-theme] .app .has-session .chat-conversation #simpleChatInput{font-size:15px;line-height:1.6}
+body[data-theme] .app .chat-composer #draftMeter:not([hidden]){display:block;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;line-height:18px;color:var(--text-tertiary)}
+body[data-theme] .app .chat-composer #draftMeter.near-limit{font-weight:bold;color:var(--cue)}
+body[data-theme] .app .work-switch,body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .more-tools{display:none}
+body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .paper-open{font-weight:500;color:var(--text-secondary);border-color:var(--border-subtle);background:var(--bg-elevated);order:initial}
+body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .board-play{color:white;background:var(--action);border-color:transparent}
+body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button:hover{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .board-play:hover{background:var(--action-hover);color:white}
+body[data-theme] .app .has-session .creative-chat-heading button{width:34px;height:34px}
+body[data-theme] .app[data-studio] .has-session .creative-work-title :is(h1,.creative-work-eyebrow){line-height:1.45}
+body[data-theme] .app[data-studio] .has-session .creative-work-title h1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
+@media(min-width:761px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{flex:1 0 auto;padding-inline:6px}
+  @container(max-width:590px){
+    body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{flex-basis:30%;padding-inline:3px}
+  }
+  @container(min-width:591px) and (max-width:755px){
+    body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{font-size:13px;padding-inline:4px}
+    body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button svg{display:none}
+  }
+}
+#workspaceDialog .dialog-head>h2{overflow-wrap:anywhere}
+#workspaceDialog .dialog-head>.icon-btn{min-width:36px;min-height:36px}
+#workspaceDialog .dialog-body{overscroll-behavior:contain;scroll-padding-block:12px}
+#workspaceDialog .dialog-footer:has([data-action=works-section]){display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:nowrap}
+#workspaceDialog .dialog-footer:has([data-action=works-section]) [data-action=close-dialog]{margin-left:auto}
+#workspaceDialog:has(.no-works){height:auto;max-height:calc(100dvh - 32px);max-width:min(560px,calc(100vw - 28px))}
+#workspaceDialog .no-works :is(.shelf-filters,.shelf-controls){display:none}
+#workspaceDialog .no-works .first-work{border:0;display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center;padding:28px 8px}
+#workspaceDialog .first-work strong{font-size:20px;color:var(--text-primary)}
+#workspaceDialog .first-work p{line-height:1.65;margin:0 0 12px;color:var(--text-secondary)}
+body[data-theme] #workspaceDialog .first-work button{padding:10px 22px;color:white;background:var(--action);border-radius:10px}
+body[data-theme] .app[data-studio=works] #pageContent{max-width:1440px;margin:auto;padding:24px clamp(16px,2.5vw,38px) 40px}
+body[data-theme] .app[data-studio=works] .works-toolbar{flex-wrap:wrap;gap:12px;margin-block:12px 20px}
+body[data-theme] .app[data-studio=works] :is(.works-toolbar,.job-card,.project-card) :is(p,h3,strong,span){overflow-wrap:anywhere}
+body[data-theme] .app[data-studio=works] :is(.segmented,.job-card .row){flex-wrap:wrap}
+body[data-theme] .app[data-studio=works] .works-scopes button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);font-weight:650}
+body[data-theme] .app[data-studio=settings] .provider-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+body[data-theme] .app[data-studio=settings] .provider-meta span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+body[data-theme] .app[data-studio=settings] .provider-meta span:empty{display:none}
+body[data-theme] .app[data-studio=settings] .model-save{position:sticky;bottom:0;z-index:2;padding:12px;background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:13px;box-shadow:0 -6px 18px #0c19200c}
+body[data-theme] .app[data-studio=settings] #settingsForm :is(input,select,button,summary){scroll-margin-block:16px 90px}
+@media(max-width:760px){
+  body[data-theme] .app .work-switch{display:flex;flex:none;gap:4px;padding:4px;margin-top:8px;margin-bottom:env(safe-area-inset-bottom);background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:14px}
+  body[data-theme] .app .work-switch button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;border:0;border-radius:10px;color:var(--text-secondary);font-size:14px;font-weight:580;background:transparent}
+  body[data-theme] .app .work-switch button[aria-pressed=true]{color:var(--accent);background:var(--bg-surface);box-shadow:0 1px 6px #07132215}
+  body[data-theme] .app .work-switch svg{width:17px;height:17px;stroke:currentColor}
+  body[data-theme] .app [data-reply=true] .work-switch i{width:7px;height:7px;background:var(--accent);border-radius:50%}
+  body[data-theme] .app .has-session[data-panel=chat] .creative-layout .creative-canvas,
+  body[data-theme] .app .has-session[data-panel=canvas] .creative-layout #workChat,
+  body[data-theme] .app .has-session .creative-canvas-toolbar .creative-canvas-toggle{display:none}
+  body[data-theme] .app .has-session[data-panel] .creative-layout :is(#workCanvas,#workChat){flex:1 1 auto;height:100%;min-height:0;max-height:none}
+  body[data-theme] .app .has-session[data-panel] .creative-layout{flex:1 1 auto;min-height:0;gap:0;overflow:hidden}
+  body[data-theme] .app .has-session[data-panel] #workChat #simpleChatMessages{max-height:none;min-height:0;padding:14px;overflow:auto}
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-composer{margin:0 9px 9px;padding:11px 12px;max-height:65%;overflow-y:auto;flex-shrink:1}
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-composer textarea#simpleChatInput{height:78px;font-size:16px}
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-quick-actions{display:flex;flex-wrap:wrap}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow:visible}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .more-tools{display:flex;align-items:center;justify-content:center;gap:4px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .more-tools svg{display:block;transform:rotate(90deg);width:14px;height:14px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .more-tools[aria-expanded=true] svg{transform:rotate(-90deg)}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools:has(.more-tools):not(.show-tools) button:not(.board-play,.tempo-start,.more-tools){display:none}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{justify-content:center;padding:4px 0;min-height:37px;font-size:13px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .chat-result-tabs button{min-height:38px;font-size:14px;padding-inline:8px}
+  body[data-theme] .app .has-session .creative-video-stage{height:clamp(205px,44dvh,460px)}
+  body[data-theme] .app .has-session .creative-canvas-content{padding-bottom:10px}
+  body[data-theme] .app .has-session .creative-canvas-content .creative-document{padding:16px 14px}
+  body[data-theme] .app .has-session .creative-work-heading #seriesWorkActions{gap:4px}
+  body[data-theme] .app .has-session .creative-work-heading #seriesWorkActions button{padding:5px 7px}
+  body[data-theme] .app[data-studio=works] .works-toolbar{align-items:stretch}
+  body[data-theme] .app[data-studio=works] .works-scopes{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+  body[data-theme] .app[data-studio=works] .works-scopes button{font-size:13px;min-height:40px;padding:6px 2px}
+  body[data-theme] .app[data-studio=works] .works-scopes button svg{display:none}
+  body[data-theme] .app[data-studio=works] #projectGrid{grid-template-columns:minmax(0,1fr)}
+  body[data-theme] #workspaceDialog .dialog-footer:has([data-action=works-section]){gap:5px;display:grid;grid-template-columns:1fr 1fr .8fr}
+  body[data-theme] #workspaceDialog .dialog-footer:has([data-action=works-section]) button{min-height:40px;font-size:13px;padding:6px 4px;width:100%;gap:4px}
+  body[data-theme] .app .mise #shootControls .shoot-controls button{padding:6px 8px;font-size:13px;min-height:36px}
+  body[data-theme] .app .mise #shootControls .shoot-controls button svg{display:none}
+  body[data-theme] .app .mise #shootControls .shoot-controls button[data-action=shoot-clear] svg{display:block}
+  body[data-theme] .app .mise #shootControls [data-action=shoot-collection]{margin-left:0}
+  body[data-theme] .app .mise #shootControls .shoot-controls{gap:5px}
+}
+@media(max-width:390px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .chat-result-tabs button{padding-inline:6px;font-size:13px}
+  body[data-theme] .app .mise #shootControls .shoot-controls button{font-size:12px;padding-inline:6px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{font-size:12px}
+  body[data-theme] #workspaceDialog .dialog-footer:has([data-action=works-section]) svg{display:none}
+}
+@media(max-width:350px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .chat-result-tabs button{padding-inline:4px;font-size:12px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools .more-tools svg{display:none}
+  body[data-theme] .app .has-session .creative-work-heading #seriesWorkActions button{font-size:12px;padding-inline:4px}
+}
+@media(max-height:550px) and (max-width:760px){
+  body[data-theme] .app .has-session[data-panel] .creative-page-heading{display:none}
+  body[data-theme] .app .has-session .work-switch{margin-top:4px;padding:2px}
+  body[data-theme] .app .has-session .work-switch button{min-height:32px}
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-composer textarea#simpleChatInput{height:44px}
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-quick-actions{display:none}
+  body[data-theme] .app .has-session[data-panel] #workChat .chat-composer{max-height:80%}
+}
+@media(prefers-reduced-motion:reduce){
+  body[data-theme] *,body[data-theme] *::before,body[data-theme] *::after{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:.001ms!important;animation-iteration-count:1!important}
+}
+
+body[data-theme] .app .has-session .creative-canvas-toolbar [data-action=creative-versions]{display:flex;align-items:center;justify-content:center}
+@media(min-width:761px) and (max-width:1099px){
+  body[data-theme] .app .has-session .creative-layout #workChat{height:100%;min-height:0;max-height:none}
+}
+#workspaceDialog:has(#studioShelf){height:fit-content;max-height:calc(100dvh - 38px)}
+#workspaceDialog:has(#studioShelf) #studioShelf{min-height:0}
+#workspaceDialog:has(#studioShelf.no-works) #studioShelf .first-work button{color:white}
+#workspaceDialog:has(#studioShelf.no-works) .first-work button:hover{background:var(--action-hover)}
+#studioShelf .shelf-stages:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#studioShelf .shelf-stages button{border:1px solid var(--border-subtle);border-radius:9px;padding:6px 10px;gap:8px;font-size:13px;color:var(--text-secondary)}
+#studioShelf .shelf-stages b{font-variant-numeric:tabular-nums}
+#studioShelf .shelf-stages button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+body[data-theme] #workspaceDialog:has(#studioShelf) .dialog-body{flex:0 1 auto;min-height:0}
+body[data-theme] #workspaceDialog:has(#studioShelf.no-works) #studioShelf .shelf-filters,
+body[data-theme] #workspaceDialog:has(#studioShelf.no-works) #studioShelf .shelf-controls{display:none}
+body[data-theme] .app .has-session .creative-work-title #creativeWorkTitle{text-wrap:balance}
+body[data-theme] .app[data-studio=works] .works-toolbar .searchbox{max-width:none}
+body[data-theme] .app[data-studio=settings] .model-settings .provider-meta span+span:before{content:none}
+@media(max-width:760px){
+  body[data-theme] .app .has-session[data-panel] .creative-document-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));justify-items:stretch;margin-top:12px;gap:8px;padding:12px 0 0}
+  body[data-theme] .app .has-session .creative-document-actions>:is(.primary,small,span,p,.hint,div){grid-column:1/-1}
+  body[data-theme] .app .has-session .creative-document-actions .btn{justify-content:center;margin-inline:0;width:100%;min-height:42px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools.show-tools{grid-template-columns:repeat(6,1fr)}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .show-tools button{grid-column:span 2}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .show-tools button:is(.paper-open,[data-action=delivery-kit],[data-action=read-lines],[data-action=shooting-sheet]){grid-column:span 3}
+  #workspaceDialog:has(#studioShelf){max-height:calc(100dvh - 20px)}
+  #studioShelf .shelf-stages:not([hidden]){gap:5px}
+  #studioShelf .shelf-stages button{padding:5px 8px;min-height:36px;font-size:12px;gap:5px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .chat-result-tabs button span{display:none}
+  body[data-theme] .app[data-studio=works] #pageContent{padding:12px 14px}
+}
+@media(max-width:350px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .cut-versions-label{font-size:11px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .chat-result-tabs{gap:2px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .chat-result-tabs button{padding-inline:3px}
+  body[data-theme] .app .mise #shootControls .shoot-controls button{padding-inline:4px;font-size:12px}
+  body[data-theme] .app .mise #shootControls .shoot-controls button[data-action=shoot-plan] span{max-width:89px}
+}

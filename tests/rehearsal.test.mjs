@@ -170,3 +170,16 @@ test('the dialog treats project values as text, discards previous content and re
   assert.equal($('.xd-rehearsal'),null);
   check();
 });
+
+test('the rehearsal clock follows matched delivery plans and ignores stale line speeds',()=>{
+  const project={script:{body:'a：这是我们今天要交付给客户的一项内容。'},scenes:[
+    {id:'s',actor_id:'a',text:'这是我们今天要交付给客户的一项内容。'}
+  ]};
+  const duration=value=>Number(screen(value).$('.rh-seek').max);
+  const base=duration(project);
+  project.settings={delivery_style:'punchy'};
+  project.workflow={performance_plan:[{scene_id:'s',tts:{speed:1.25}}]};
+  assert.equal(duration(project),base/1.25);
+  project.scenes[0].text='旧分镜里的词。';
+  assert.equal(duration(project),base);
+});

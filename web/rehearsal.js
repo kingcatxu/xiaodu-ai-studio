@@ -45,11 +45,19 @@ window.XiaoduRehearsal=(()=>{
     const matches=draft.length===board.length&&draft.every((row,i)=>row.text===board[i].text);
     const host=project?.format==='口播'&&names.get(project.settings?.presenter_actor_id);
     const rows=body.length||!board.length?draft:board;
+    const rates=new Map((project?.workflow?.performance_plan||[]).map(beat=>[beat.scene_id,Number(beat.tts?.speed)]));
     return rows.map((row,i)=>{
       const speaker=row.speaker||(matches&&board[i].speaker)||host||'旁白';
       const chars=letters(row.text);
       const pauses=chars.filter(c=>/[，,、：:；;。！？!?…]/u.test(c)).length;
-      const duration=Math.max(1.5,chars.length/4.5+pauses*.13+.3);
+      // Match the chosen performance only when the script and shot still
+      // agree. Respect a fixed actor speed and the reader's local multiplier.
+      const scene=(matches||rows===board)&&scenes[i];
+      const override=scene&&project?.settings?.actor_voice_overrides?.[scene.actor_id]?.speed;
+      const planned=project?.settings?.delivery_style&&scene&&(!row.speaker||row.speaker===board[i].speaker)
+        ?Number(override??rates.get(scene.id)):1;
+      const rate=planned>=.5&&planned<=2?planned:1;
+      const duration=Math.max(1.5,(chars.length/4.5+pauses*.13+.3)/rate);
       return {speaker,chars,duration};
     });
   }
@@ -255,6 +263,7 @@ window.XiaoduRehearsal=(()=>{
     listen(control('smaller'),'click',()=>resize(-1));
     listen(control('larger'),'click',()=>resize(1));
     listen(control('close'),'click',dispose);
+    stop.title='每句结束后，停在下一句开头';
     listen(stop,'click',()=>{
       byLine=!byLine;
       stop.setAttribute('aria-pressed',String(byLine));

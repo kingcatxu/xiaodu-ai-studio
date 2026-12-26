@@ -50,12 +50,25 @@ window.XiaoduShotPreview=(()=>{
       const speaker=role||name||'旁白';
       const line=trim(scene.text)||trim(scene.caption);
       const stale=scene.media_stale===true;
-      const source=stale?null:byId(scene.video_asset_id||scene.asset_id,'video');
+      let source=stale?null:byId(scene.video_asset_id||scene.asset_id,'video');
+      // An imported cut has one complete film plus a matching range for
+      // each storyboard line. Do not guess positions from ordinary edits.
+      let edited;
+      if(!stale&&!source&&scene.id&&!scene.video_asset_id&&!scene.audio_asset_id){
+        const spans=project.clips?.filter(c=>c.track==='video'&&c.scene_id===scene.id);
+        const span=spans?.length===1&&spans[0],asset=span&&byId(span.asset_id,'video');
+        const skip=Number(span?.in??span?.trim_start??0);
+        if(asset?.origin==='local-edit'&&!asset.deleted_at&&!span.stale&&span.enabled!==false&&
+          positive(span.duration)&&Math.abs(span.duration-scene.duration)<.001&&
+          skip>=0&&skip+Number(span.duration)<=positive(asset.duration)+.001){
+          source=asset;edited=skip;
+        }
+      }
       const take=source&&scene.takes?.find(t=>t.id===scene.active_take_id&&t.asset_id===source.id);
       const start=cursor;
       // A linked take can contain several lines. Older complete-story uploads
       // instead reference one shared file and have no individual take records.
-      const offset=feature&&source?.id===feature?start:positive(take?.slice_start);
+      const offset=edited??(feature&&source?.id===feature?start:positive(take?.slice_start));
       const duration=Math.max(.04,ms(positive(scene.duration)||positive(take?.duration)||positive(scene.audio_duration)||Math.max(2,Array.from(line).length/4)));
       cursor=ms(start+duration);
       const image=(!stale&&byId(scene.asset_id,'image')?.url)||byId(own(faces,id)?.portrait_asset_id,'image')?.url||
@@ -89,7 +102,7 @@ window.XiaoduShotPreview=(()=>{
   function open(input={}){
     if(!Array.isArray(input.project?.scenes)||!input.project.scenes.length)return null;
     close();
-    const {project}=input,shots=storyboard(input),total=shots.at(-1).end;
+    const origin=document.activeElement,{project}=input,shots=storyboard(input),total=shots.at(-1).end;
     const dialog=document.createElement('dialog');
     dialog.className='xd-shot-preview';
     dialog.setAttribute('aria-labelledby','xd-shot-title');
@@ -129,6 +142,14 @@ window.XiaoduShotPreview=(()=>{
     const controller=new AbortController(),options={signal:controller.signal};
     const listen=(element,type,handler)=>element.addEventListener(type,handler,options);
     const totalLabel=clock(Math.ceil(total));
+    const ratio=positive(project.width)/positive(project.height);
+    if(Number.isFinite(ratio)&&ratio>0){
+      const frame=$('.sp-frame');
+      frame.style.aspectRatio=String(ratio);
+      frame.style.width='min(100%, '+ratio*100+'cqh)';
+      frame.style.height='auto';
+      frame.classList.toggle('sp-wide',ratio>1);
+    }
     $('.sp-title').textContent=trim(project.script?.title)||trim(project.name)||'我的短视频';
     $('.sp-time span').textContent=totalLabel;
     $('.sp-meta strong').textContent=shots.length+' 个镜头';
@@ -299,6 +320,7 @@ window.XiaoduShotPreview=(()=>{
       if(dialog.open)dialog.close();
       dialog.remove();
       current=null;
+      if(origin?.isConnected)origin.focus({preventScroll:true});
     }
     const move=step=>{const next=shots[shot.index+step];if(next)jump(next.start);};
     listen(control('close'),'click',dispose);
@@ -310,12 +332,12 @@ window.XiaoduShotPreview=(()=>{
       if(media)media.muted=muted||!!shot.video&&!shot.sound;
       label(volume,muted?'muted':'volume',muted?'打开声音':'静音');
     });
-    listen(seek,'input',()=>jump(Number(seek.value)));
+    listen(seek,'input',()=>{jump(Number(seek.value));if(position===total)pause();});
     listen(dialog,'keydown',event=>{
       event.stopPropagation();
       if(event.altKey||event.metaKey||event.ctrlKey||event.isComposing)return;
       if(event.key==='Escape'){event.preventDefault();dispose();}
-      if(event.key===' '){event.preventDefault();if(!event.repeat)toggle();}
+      if(event.key===' '&&(!event.target.closest('button')||event.target===play)){event.preventDefault();if(!event.repeat)toggle();}
       if(['ArrowLeft','ArrowRight'].includes(event.key)&&event.target!==seek){
         event.preventDefault();move(event.key==='ArrowLeft'?-1:1);
       }

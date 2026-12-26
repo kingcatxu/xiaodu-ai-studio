@@ -25,7 +25,7 @@ window.XiaoduReference=(()=>{
     '【已核对参考内容】','拍成'+kind+'，时长约'+seconds+'秒。用大白话，写完整台词，逐段配分镜。按材料保留事实和限制条件。',
     clean(request),'【原文开始】',String(body||'').trim(),'【原文结束】'
   ].filter(Boolean).join('\n');
-  function open({message,initialKind,lookup,valid,ready,submit}){
+  function open({message,initialKind,lookup,valid,ready,submit,resume=null}){
     const urls=links(message);
     const url=urls.length===1?(/^https?:/i.test(urls[0])?urls[0]:'https://'+urls[0]):'';
     const initial=clean(message);
@@ -56,6 +56,12 @@ window.XiaoduReference=(()=>{
       button.disabled=Boolean(problem||reading);
     }
     ask.value=initial.replace(/(?:时长约?)?(?:120|90|60|30)\s*秒/g,'').replace(/[：:,，。\s]+$/gu,'');
+    if(resume){
+      kind.value=resume.kind;seconds.value=String(resume.seconds);
+      ask.value=resume.request||'';story.value=resume.body;edited=true;
+      status.textContent='已恢复上次核对的内容';
+      detail.textContent='上次没收到写稿回执。原样重试会先检查上次的任务。改动内容后会另建作品。';
+    }
     panel.oninput=e=>{if(e.target===story)edited=true;state.dialogDirty=true;enable();};
     $('#refFile').onchange=async e=>{
       const file=e.target.files[0];if(!file)return;
@@ -77,6 +83,7 @@ window.XiaoduReference=(()=>{
       try{const v=value();await submit({...v,message:brief(v)});}
       catch(err){if(visible()){enable();help.textContent=err.message;}else toast(err.message);}
     };
+    if(resume){reading=false;enable();return;}
     enable();
     (async()=>{
       let item;

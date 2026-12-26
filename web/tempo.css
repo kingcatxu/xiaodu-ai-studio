@@ -62,3 +62,13 @@ body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools button{
   body[data-theme] .app .shoot-controls button[data-action=shoot-plan] span{max-width:35vw}
   .tempo-tabs button,.tempo-rates button{font-size:13px;padding:4px}
 }
+
+.tempo-room :is(button,ol):focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.tempo-room #tempoRows li div>b{min-width:0;overflow-wrap:anywhere}
+.tempo-room #tempoRows li :is(em,strong){flex:none}
+@media(max-height:500px) and (orientation:landscape){
+  .tempo-room #tempoPlayer:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,1fr);column-gap:10px}
+  #tempoPlayer video{grid-row:1/4;height:39dvh}
+  .tempo-rates{margin-block:0 6px;gap:3px}
+  .tempo-room #tempoPlayer p{margin-top:5px;font-size:12px}
+}

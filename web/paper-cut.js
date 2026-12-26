@@ -212,7 +212,7 @@ window.XiaoduPaperCut=(()=>{
     close();
     const key=input.space&&input.project?.id&&data.revision!=null?
       'xd-cut-1:'+JSON.stringify([input.space,input.project.id]):null;
-    const edit=editor(data,key),dialog=document.createElement('dialog');
+    const origin=document.activeElement,edit=editor(data,key),dialog=document.createElement('dialog');
     const hasMedia=data.rows.some(r=>r.url);
     dialog.className='xd-paper';
     dialog.setAttribute('aria-labelledby','pcTitle');
@@ -281,11 +281,18 @@ window.XiaoduPaperCut=(()=>{
       btn('undo').disabled=!!exporting||!view.canUndo;
       btn('redo').disabled=!!exporting||!view.canRedo;
       btn('play').disabled=range.disabled=!!exporting||!view.duration;
-      btn('captions').disabled=!view.kept.some(r=>r.line);
-      btn('sheet').disabled=!view.duration;
-      btn('export').disabled=!view.exportable;
+      const busy=Boolean(exporting);
+      $('main').inert=busy;
+      btn('sound').disabled=busy||!view.kept.some(r=>r.sound);
+      btn('all').disabled=busy||view.kept.length===view.rows.length;
+      btn('none').disabled=busy||!view.kept.length;
+      btn('reset').disabled=busy||view.rows.every((r,i)=>r.index===i&&r.keep&&!r.head&&!r.tail);
+      btn('captions').disabled=busy||!view.kept.some(r=>r.line);
+      btn('sheet').disabled=busy||!view.duration;
+      btn('export').disabled=busy||!view.exportable;
       btn('export').hidden=!!exporting||!hasMedia||typeof input.onExport!=='function';
       btn('cancel').hidden=!exporting;
+      btn('cancel').disabled=Boolean(exporting?.signal.aborted);
     }
     function release(){
       token++;
@@ -479,9 +486,11 @@ window.XiaoduPaperCut=(()=>{
       if(active?.dialog===dialog)active=null;
       if(dialog.open)dialog.close();
       dialog.remove();
+      if(origin?.isConnected)origin.focus({preventScroll:true});
     }
     listen(dialog,'close',dispose);
     listen(dialog,'cancel',e=>{e.preventDefault();dispose();});
+    listen(window,'pagehide',dispose);
     listen(document,'visibilitychange',()=>{if(document.hidden)halt();});
     listen(range,'input',()=>{
       if(exporting||!view.kept.length)return;
@@ -494,7 +503,7 @@ window.XiaoduPaperCut=(()=>{
       const b=e.target.closest('button[data-pc]');if(!b||b.disabled)return;
       const action=b.dataset.pc;
       if(action==='close'){dispose();return;}
-      if(action==='cancel'){exporting?.abort();notice('正在取消…');return;}
+      if(action==='cancel'){exporting?.abort();controls();notice('正在取消…');return;}
       if(exporting)return;
       const parent=b.closest('[data-row]'),row=parent?Number(parent.dataset.row):undefined;
       if(action==='export'){void exportCut();return;}
@@ -514,14 +523,16 @@ window.XiaoduPaperCut=(()=>{
       change(action,row,parent?{row,action}:null);
     });
     listen(dialog,'keydown',e=>{
+      e.stopPropagation();
       if(e.isComposing||exporting)return;
+      if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='y'){e.preventDefault();change('redo');return;}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
         e.preventDefault();change(e.shiftKey?'redo':'undo');return;
       }
       if(e.altKey||e.ctrlKey||e.metaKey||e.target===range)return;
       if(e.key===' '){
         if(e.target.closest('button')&&e.target!==btn('play'))return;
-        e.preventDefault();toggle();
+        e.preventDefault();if(!e.repeat)toggle();
       }
       if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&view.kept.length){
         e.preventDefault();

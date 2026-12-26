@@ -114,3 +114,14 @@ test('large imports are paged and next change targets the correct page',()=>{
   assert.equal($('.vc-results').querySelectorAll('.vc-pair').length,32);
   click('[data-vc-move="1"]');assert.match($('.vc-active').textContent,/变更在后面/);
 });
+
+test('a blocked clipboard offers the complete previous script as selected plain text',async()=>{
+  const {api,$,h,click}=init();
+  h.box.navigator={clipboard:{writeText:async()=>{throw Error('blocked');}}};
+  api.open({project:script('小梅：新台词'),actors,versions:[record(script('店主：去看看。\n小梅：就来。'),1)]});
+  await click('#vc-whole');
+  assert.equal($('#vc-fallback').value,'老板：去看看。\n小梅：就来。');
+  assert.equal($('#vc-fallback').selectionEnd,$('#vc-fallback').value.length);
+  click('[data-vc-view="shots"]');
+  assert.equal($('#vc-fallback'),null);
+});

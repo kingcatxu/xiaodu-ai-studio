@@ -205,3 +205,15 @@ dialog.xd-shot-preview {
   .xd-shot-preview .sp-time { font-size: 0; }
   .xd-shot-preview .sp-time b { font-size: 11px; }
 }
+
+/* Fit the saved portrait, square or landscape canvas inside the player. */
+.xd-shot-preview .sp-stage {container-type:size}
+.xd-shot-preview .sp-frame.sp-wide .sp-subtitles p{font-size:clamp(13px,4.2cqw,21px)}
+.xd-shot-preview .sp-frame.sp-wide .sp-subtitles{bottom:13%}
+.xd-shot-preview .sp-frame.sp-wide .sp-stamp b{top:6%;left:4%}
+@media(max-width:710px) and (orientation:portrait){
+  .xd-shot-preview .sp-body:has(.sp-wide){grid-template-rows:minmax(0,1.12fr) minmax(0,1fr)}
+}
+@media(max-height:540px) and (orientation:landscape){
+  .xd-shot-preview .sp-frame.sp-wide .sp-subtitles{bottom:5%}
+}

@@ -133,3 +133,53 @@ body[data-space-changed] .space-changed {visibility:visible;width:min(390px,calc
   .space-manager .space-actions .space-btn {flex:1;padding-inline:4px;min-height:40px}
   .space-manager .space-footer .space-btn {flex:1}
 }
+
+.space-manager .space-filters {
+  display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:14px;
+}
+.space-manager .space-filters .space-btn {
+  font-size:13px;border-radius:9px;color:var(--space-muted);padding:6px 12px;font-weight:500;
+}
+.space-manager .space-filters .space-btn[aria-pressed=true] {
+  border-color:var(--space-accent);background:var(--space-soft);color:var(--space-accent);font-weight:650;
+}
+.space-manager .space-empty,.space-manager .space-unsaved {
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;background:var(--space-raised);
+  padding:15px;margin-top:16px;border-radius:12px;line-height:1.6;
+}
+.space-manager .space-unsaved strong {width:100%;text-align:center}
+.space-manager .space-form[inert] {opacity:.5}
+.space-manager .space-footer {
+  position:sticky;bottom:-24px;padding-block:10px;background:var(--space-base);border-top:1px solid var(--space-border);
+}
+.space-manager .space-pane {scroll-padding-bottom:80px}
+.space-manager .space-field input {scroll-margin-top:8px}
+@media(max-width:675px){
+  .space-manager .space-filters .space-btn {flex:1;padding:6px 3px;min-height:40px}
+  .space-manager .space-footer {bottom:-20px}
+  .space-manager .space-person {display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:start}
+  .space-person .space-initial {width:36px;height:36px}
+  .space-person .space-details {grid-column:2/-1;grid-row:1}
+  .space-person .space-details span {overflow-wrap:anywhere}
+  .space-manager .space-user .space-person small {grid-column:2/-1;margin-left:0;justify-self:start}
+}
+@media(max-height:635px){
+  .space-manager .space-pane{padding-block:10px 8px}
+  .space-manager .space-form{gap:8px;margin-top:10px}
+  .space-manager .space-field{gap:3px}
+  .space-manager .space-footer{bottom:-8px;padding-block:6px 3px;margin-top:0}
+  .space-manager .space-hint{font-size:13px;line-height:1.45}
+  .space-manager .space-form input{padding-block:7px;min-height:40px}
+  .space-manager header{padding-block:8px}
+  #accountDialog .dialog-footer,#accountDialog .dialog-head{padding-block:10px}
+  #accountDialog .dialog-body{padding-block:10px}
+  #accountDialog .account-row{margin-top:3px;padding-bottom:5px}
+  #accountDialog .space-identity{padding-block:7px}
+  #accountDialog #accountForm{gap:4px}
+  #accountDialog #accountForm label{margin-top:4px}
+  #accountDialog #accountForm h3{margin:8px 0 0}
+  #accountDialog #accountForm input{min-height:40px;padding-block:7px}
+}
+@media(max-height:440px){
+  .space-manager .space-footer{position:static}
+}

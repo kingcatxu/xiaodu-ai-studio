@@ -60,7 +60,7 @@ window.XiaoduDeliveryKit=(()=>{
   const transcript=(rows,includeNames=false,filter='')=>rows.filter(row=>!filter||row.speaker===filter)
     .map(row=>(includeNames?row.speaker+'：':'')+row.text).join('\r\n');
 
-  function timed(form,scenes,parse,ready){
+  function timed(form,scenes,parse,ready,hasSidecar){
     const clips=list(form.clips).filter(Boolean);
     const byId=new Map(scenes.filter(s=>s.id).map(s=>[s.id,s]));
     const videos=clips.filter(c=>c.track==='video'&&c.enabled!==false);
@@ -72,7 +72,10 @@ window.XiaoduDeliveryKit=(()=>{
     // switched off by default so that the film has no burned-in subtitles.
     const textClips=clips.filter(c=>c.track==='text'&&!c.stale&&oneLine(c.text||c.title));
     const active=textClips.filter(c=>c.enabled!==false);
-    const source=active.length?active:textClips.filter(c=>c.timing_source==='script_estimate'&&!disabled.has(c.scene_id));
+    // A finished edit can have a separate, manually timed SRT and no
+    // burned-in captions. Prefer its calibrated cues only for that revision.
+    const separate=!active.length&&hasSidecar&&textClips.every(c=>c.timing_source==='manual');
+    const source=active.length?active:textClips.filter(c=>(separate||c.timing_source==='script_estimate')&&!disabled.has(c.scene_id));
     const fromClips=(items,read)=>items.map(c=>({
       start:ms(c.start),end:ms(c.start)+ms(c.duration),text:oneLine(read(c))
     })).filter(c=>c.text).sort((a,b)=>a.start-b.start);
@@ -81,7 +84,7 @@ window.XiaoduDeliveryKit=(()=>{
     if(!stale&&source.length&&source.every(c=>!c.scene_id||!scenes.length||byId.has(c.scene_id))){
       const cues=fromClips(source,c=>parse(c.text||c.title,byId.get(c.scene_id)?.actor_id).text);
       if(complete(cues)){
-        const estimated=!active.length||form.settings?.caption_timing==='estimated'||source.some(c=>c.timing_source==='script_estimate');
+        const estimated=!separate&&(!active.length||form.settings?.caption_timing==='estimated'||source.some(c=>c.timing_source==='script_estimate'));
         return {cues,estimated,source:estimated?'字幕轨估时':'字幕轨时间'};
       }
     }
@@ -119,7 +122,8 @@ window.XiaoduDeliveryKit=(()=>{
     let rows=scenes.map(s=>parse(s.text||s.caption,s.actor_id||s.direction?.actor_id)).filter(r=>r.text);
     const fromScript=!rows.length;
     if(fromScript)rows=scriptLines(project,parse);
-    const timing=timed(project,scenes,parse,timelineReady);
+    const hasSidecar=current&&list(output.result.downloads).some(row=>/\.srt$/i.test(row?.name||''));
+    const timing=timed(project,scenes,parse,timelineReady,hasSidecar);
     const outdated=!!output&&!current;
     const estimated=!!timing.estimated||!current;
     const revision=Number.isSafeInteger(project.revision)?' v'+project.revision:'';
@@ -158,6 +162,9 @@ window.XiaoduDeliveryKit=(()=>{
     pencil:'M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5'
   };
   const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
+  // Keep edits through an accidental close only for this in-memory project
+  // and revision. Never write a private manuscript to persistent storage.
+  const drafts=new WeakMap();
   let live;
   function close(){live?.close();}
   function open(input={}){
@@ -217,7 +224,14 @@ window.XiaoduDeliveryKit=(()=>{
       row.append(time,line);roll.append(row);
     }
 
-    let publication=data.publication,active,disposed=false,busy=false;
+    const project=input.project,backup=drafts.get(project);
+    const resume=backup&&project.revision===backup.revision&&data.publication===backup.original;
+    let publication=resume?backup.value:data.publication,active,disposed=false,busy=false;
+    function keepDraft(){
+      if(!project)return;
+      if(publication===data.publication)drafts.delete(project);
+      else drafts.set(project,{revision:project.revision,original:data.publication,value:publication});
+    }
     const selected=()=>active===0?srt(data.cues):active===1?transcript(data.rows,names.checked,speakers.value):publication.trim();
     function update(){
       const value=selected();
@@ -246,7 +260,7 @@ window.XiaoduDeliveryKit=(()=>{
         text.setAttribute('aria-label','台词预览');text.placeholder='等写好剧本，再来这里下载。';text.value=selected();
       }else{
         meta.textContent='标题和简介';
-        help.textContent='可以直接改。关掉窗口后改动会清空，记得先复制或下载。';
+        help.textContent='改动暂时留在当前页面。切换作品或刷新前，请先复制或下载。';
         text.setAttribute('aria-label','编辑发布文案');text.placeholder='写下标题和简介，想带的话题也可以写在这里。';text.value=publication;
       }
       panel.scrollTop=roll.scrollTop=text.scrollTop=0;
@@ -274,7 +288,7 @@ window.XiaoduDeliveryKit=(()=>{
     dialog.addEventListener('cancel',dispose);
     window.addEventListener('pagehide',dispose);
     text.addEventListener('input',()=>{
-      if(active===2){publication=text.value;update();}
+      if(active===2){publication=text.value;keepDraft();update();}
     });
     for(const el of [names,speakers])el.addEventListener('change',()=>show(1));
     save.addEventListener('click',()=>{
@@ -293,9 +307,9 @@ window.XiaoduDeliveryKit=(()=>{
       if(!content)return;
       try{
         await navigator.clipboard.writeText(content);
-        if(!disposed&&index===active)status.textContent='已复制';
+        if(!disposed&&index===active&&content===selected())status.textContent='已复制';
       }catch{
-        if(disposed||index!==active)return;
+        if(disposed||index!==active||content!==selected())return;
         if(active===0){
           roll.hidden=true;text.hidden=false;text.value=content;text.setAttribute('aria-label','字幕文本');
         }
@@ -319,7 +333,8 @@ window.XiaoduDeliveryKit=(()=>{
     document.body.append(dialog);
     live={close:dispose};
     try{
-      show(data.cues.length?0:data.rows.length?1:2);
+      show(resume?2:data.cues.length?0:data.rows.length?1:2);
+      if(resume)status.textContent='已找回刚才编辑的文案。';
       dialog.showModal();tabs[active].focus({preventScroll:true});
     }catch(error){dispose();throw error;}
     return live;

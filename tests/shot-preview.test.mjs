@@ -160,3 +160,18 @@ test('a video that ignored its slice offset must not show the opening of the fil
   assert.match($('.sp-stamp span').textContent,/静态预演/);
   verify();
 });
+
+test('landscape edits preview their own current clip offset and leave Space to focused buttons',()=>{
+  const clip={track:'video',asset_id:'v',scene_id:'two',native_audio:true,enabled:true,duration:1.5,trim_start:3.25};
+  const options={assets:[{...video,origin:'local-edit',duration:5}],startIndex:1};
+  const {$,dialog,emit,verify}=screen(shots,{clips:[clip],width:1280,height:720},options);
+  assert.equal($('.sp-frame').style.aspectRatio,String(1280/720));
+  assert.equal($('video').currentTime,3.25);
+  emit(dialog,'keydown',{key:' ',target:$('[data-sp="previous"]')});
+  assert.equal($('video').paused,true);
+  for(const extra of [{stale:true},{enabled:false},{duration:1.1},{trim_start:4}]){
+    const invalid=screen(shots,{clips:[{...clip,...extra}]},options);
+    assert.equal(invalid.$('video'),null);
+  }
+  verify();
+});

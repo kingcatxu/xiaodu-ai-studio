@@ -225,6 +225,7 @@ window.XiaoduCompare=(()=>{
       for(const btn of dialog.querySelectorAll('[data-vc-move]'))btn.disabled=!changes.length;
     }
     function render(){
+      $('#vc-fallback')?.remove();
       const filtered=data[mode].filter(row=>!person.value||row.a?.speaker===person.value||row.b?.speaker===person.value);
       rows=filtered.filter(r=>!only.checked||r.status!=='same');
       const n={add:0,remove:0,edit:0,same:0};
@@ -260,12 +261,21 @@ window.XiaoduCompare=(()=>{
     }
     async function copy(value){
       if(!value)return;
+      $('#vc-fallback')?.remove();
+      const original=rows;
       try{
         await navigator.clipboard.writeText(value);
-        if(!abort.signal.aborted)notice.textContent='已复制旧台词';
+        if(!abort.signal.aborted&&original===rows)notice.textContent='已复制旧台词';
       }catch{
-        if(abort.signal.aborted)return;
-        notice.textContent='请选中文字复制';
+        if(abort.signal.aborted||original!==rows)return;
+        $('#vc-fallback')?.remove();
+        // The selection may span multiple pages. Offer the exact text
+        // chosen by the user, even if clipboard access was declined.
+        const field=document.createElement('textarea');
+        field.id='vc-fallback';field.readOnly=true;field.rows=2;
+        field.setAttribute('aria-label','手动复制旧台词');field.value=value;
+        board.prepend(field);field.focus();field.select();
+        notice.textContent='已选中文字，请手动复制';
       }
     }
     listen($('.vc-close'),'click',dispose);

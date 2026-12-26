@@ -132,3 +132,33 @@ test('empty drafts disable transfers and a blocked clipboard falls back to selec
   ui.close();
   assert.equal(h.requests.length,0);
 });
+
+test('calibrated sidecar subtitles keep their original split cues when the film has no overlay',()=>{
+  const manual={timing_source:'manual',enabled:false,scene_id:'first'};
+  const clips=[video('first',0,3),subtitle('前半句',.25,1,manual),subtitle('后半句',1.25,1.45,manual)];
+  const current={...output,result:{...output.result,downloads:[{name:'校准.srt'}]}};
+  const data=build({clips},{output:current});
+  assert.equal(data.estimated,false);
+  assert.deepEqual(Array.from(data.cues,c=>[c.start,c.end]),[[250,1250],[1250,2700]]);
+  assert.equal(build({clips},{output}).estimated,true);
+  current.result.stale=true;
+  assert.equal(build({clips},{output:current}).estimated,true);
+});
+
+test('publication copy survives reopening only in the same live project and revision',()=>{
+  const h=harness();h.box.window.removeEventListener=()=>{};h.run(source);
+  const ui=h.box.window.XiaoduDeliveryKit;
+  const project=structuredClone(base);
+  const $=s=>h.box.document.body.querySelector(s);
+  ui.open({project,actors});
+  h.events.get($('#dk-copy').key+':click')();
+  $('.dk-text').value='刚刚改的文案';
+  h.events.get($('.dk-text').key+':input')();
+  ui.close();ui.open({project,actors});
+  assert.equal($('.dk-text').value,'刚刚改的文案');
+  ui.close();ui.open({project:structuredClone(project),actors});
+  assert.equal($('#dk-captions').getAttribute('aria-selected'),'true');
+  ui.close();project.revision++;ui.open({project,actors});
+  assert.equal($('#dk-captions').getAttribute('aria-selected'),'true');
+  ui.close();
+});

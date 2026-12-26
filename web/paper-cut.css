@@ -129,3 +129,24 @@ dialog.xd-paper .pc-row button[data-pc=jump] {flex:1;min-width:0;display:grid;te
   dialog.xd-paper .pc-trims button {min-width:24px}
   .xd-paper .pc-caption p,.xd-paper .pc-stage.has-film .pc-caption p {font-size:15px}
 }
+
+@media(min-width:500px) and (max-height:540px){
+  dialog.xd-paper{width:100vw;height:100dvh;border:0;border-radius:0}
+  .xd-paper :is(header,footer){display:flex;gap:5px;padding:5px 9px}
+  .xd-paper :is(.pc-logo,.pc-tips,header p,.pc-files svg){display:none}
+  .xd-paper main{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:minmax(198px,1fr);padding:5px;gap:6px}
+  .xd-paper .pc-screen{gap:3px}
+  .xd-paper .pc-rows{padding:3px}
+  .xd-paper .pc-toolbar{padding:4px}
+  .xd-paper .pc-toolbar strong{font-size:12px}
+  .xd-paper .pc-trims{padding:0;gap:2px}
+  .xd-paper .pc-trims>div{gap:1px;font-size:11px}
+  .xd-paper .pc-trims>div span{min-width:36px}
+  .xd-paper .pc-note{max-height:30px;overflow:auto;line-height:15px;font-size:11px}
+  dialog.xd-paper .pc-trims button{min-width:25px;min-height:28px}
+  .xd-paper .pc-stamp{top:4px;left:4px;padding:2px 5px;font-size:10px}
+  .xd-paper .pc-stage .pc-caption{bottom:36%}
+  .xd-paper .pc-caption b{font-size:12px}
+  .xd-paper .pc-stage .pc-caption p,.xd-paper .pc-stage.has-film .pc-caption p{font-size:13px;margin:0;line-height:1.35}
+  .xd-paper .pc-playbar time{font-size:11px}
+}
