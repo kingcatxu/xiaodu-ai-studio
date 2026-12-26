@@ -19,6 +19,7 @@ import { CloudInspiration } from './inspiration.js';
 import { CloudPosts } from './posts.js';
 import { CloudPlans } from './plans.js';
 import { CloudDesks } from './desks.js';
+import { CloudOpenings } from './openings.js';
 import { CloudRework } from './rework.js';
 import { CloudScriptBoard } from './script-board.js';
 import { cleanDouyinSummary } from '../web/douyin-data.js';
@@ -713,6 +714,10 @@ export const CloudAPI = (() => {
         fail(409,'这个请求已创建过作品且内容有变化，请先去作品库查看。');
       return json({id:project.id,count:project.scenes.length},201);
     }
+    if(path==='/api/openings'){
+      if(method!=='POST')return json({detail:'请从开头对比确认改稿。'},405,{Allow:'POST'});
+      return json(await CloudOpenings.write(env,await body(request)));
+    }
     if(path==='/api/rework'){
       if(method!=='POST')return json({detail:'请从一稿多用确认写稿。'},405,{Allow:'POST'});
       return json(await CloudRework.write(env,await body(request)));
@@ -783,7 +788,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'20.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'21.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

@@ -59,7 +59,13 @@
 #msPreview :is(img,video){width:100%;height:100%;object-fit:contain}
 #msPreview audio{width:min(90%,540px)}
 #msPreview .ms-meta{display:grid;gap:6px;overflow-wrap:anywhere}
-#msPreview .ms-toolbar:last-child{justify-content:flex-end}
+#msPreview .ms-toolbar:last-child{justify-content:flex-end;flex-wrap:wrap}
+#mediaShelf [data-media=voice-lab]{background:var(--ms-tint);color:var(--accent);font-weight:630}
+@media(max-width:420px),(max-height:480px){
+ #mediaShelf #msPreview .ms-toolbar:last-child{gap:5px}
+ #mediaShelf #msPreview .ms-toolbar:last-child button{padding-inline:7px;font-size:13px;gap:4px}
+ #mediaShelf #msPreview .ms-toolbar:last-child button svg{display:none}
+}
 #msPreview [data-media=select]{border:1px solid var(--ms-rule)}
 body[data-theme] #workspaceDialog .ms-links{display:flex;gap:8px;margin-bottom:12px}
 body[data-theme] #workspaceDialog .ms-links button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;background:var(--bg-canvas);color:var(--accent);border:1px solid var(--border-subtle);font-size:14px;border-radius:10px}

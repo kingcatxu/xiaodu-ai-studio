@@ -60,6 +60,17 @@ body[data-theme] .app .work-head .post-launch{color:var(--accent);font-weight:65
 #postStudio .ps-mode{margin:20px 0;gap:7px}
 #postStudio .ps-mode select{width:92px;margin-left:auto;font-size:14px;padding:5px 9px}
 #postStudio .ps-actions button{min-height:49px;font-size:16px;flex:1}
+#postStudio .ps-actions .ps-table{color:var(--ps-pop);background:var(--ps-mist);border-color:transparent}
+#postStudio .ps-actions .ps-table:hover{border-color:var(--ps-pop)}
+#postStudio #psFields .ps-table{color:var(--ps-pop);background:var(--ps-mist);padding:4px 9px;font-size:13px;min-height:34px;border-color:transparent}
+#postStudio #psFields .ps-table:hover{border-color:var(--ps-pop)}
+@media (max-width:1060px){
+  #postStudio .ps-actions .ps-btn{min-height:44px;font-size:14px;padding:7px 6px;gap:5px}
+}
+@media (max-width:420px){
+  #postStudio .ps-actions{gap:6px}
+  #postStudio .ps-actions .ps-btn svg{display:none}
+}
 #postStudio .ps-note{font-size:13px;color:var(--ps-muted);margin-top:12px}
 #postStudio .ps-demo{display:flex;flex-direction:column;align-items:center;gap:16px}
 #postStudio .ps-stack{display:grid;place-items:center;width:100%;padding:15px 0 26px}

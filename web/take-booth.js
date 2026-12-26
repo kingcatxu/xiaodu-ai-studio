@@ -54,7 +54,7 @@ window.XiaoduTakeBooth=(()=>{
       '</section>'+
       '<div class="tb-steps">'+button('prev','上一屏')+button('play','开始提词')+button('next','下一屏')+'</div>'+
       '<div class="tb-out" hidden><select class="tb-takes" aria-label="选择录制版本"></select>'+
-        button('download','下载到本机')+button('retake','再录一条')+'</div>'+
+        button('download','下载到本机')+button('voice-lab','人声精修')+button('retake','再录一条')+'</div>'+
       '<footer><span></span><div class="tb-control">'+button('list','查看已录')+button('end','关闭设备')+button('go','打开设备')+'</div></footer>'+
       '<div class="tb-confirm" hidden role="alertdialog" aria-labelledby="tbQuestion"><div><b id="tbQuestion">关闭后将清空本次所有录制</b>'+
         '<p>请先下载需要保留的版本。录制文件没有上传，也不会保存在作品里。</p>'+
@@ -327,6 +327,13 @@ window.XiaoduTakeBooth=(()=>{
       if(key==='text')return showPrompt(prompt.hidden);
       if(key==='list')return review(takes.at(-1));
       if(key==='retake'&&takes.length<maxTakes){clearPlayer();notice();render('ready');paint(0);play(false);return;}
+      if(key==='voice-lab'&&phase==='review'&&currentTake){
+        if(!window.VoiceLab)return notice('精修工具没有加载。请先下载这条录制，再刷新页面。');
+        player.firstChild?.pause();
+        const take=currentTake;
+        return window.VoiceLab.open({blob:take.blob,name:filename(title,take),
+          valid:()=>validSpace()&&phase==='review'&&currentTake===take});
+      }
       if(key==='download'&&currentTake&&playerURL){
         const link=document.createElement('a');link.href=playerURL;
         link.download=filename(title,currentTake);d.append(link);link.click();link.remove();return;

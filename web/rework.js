@@ -126,6 +126,13 @@ window.ReworkStudio=(()=>{
       if(!ctx.valid())return;
       memory=unpack(space,ctx.restore);
     }
+    if(ctx.fromOpening){
+      if(hasContent(memory)&&memory.lastSaved!==fingerprint(memory)&&
+        !await ask('用选好的版本分镜？','会替换创作台里还没保存的内容。点取消保留原稿，开头对比仍在本页。','继续分镜'))return;
+      if(!ctx.valid())return;
+      memory=fresh(space,ctx.seed);
+      memory.board=boardDraft(ctx.seed.text,ctx.seed.title,ctx.seed.format);
+    }
     if(ctx.seed&&hasContent(memory)&&ctx.seed.text!==memory.text){
       if(!await ask('换成这份材料？','将替换一稿多用里暂存的内容。已建的作品和计划会保留。','换材料'))return;
       if(!ctx.valid())return;
@@ -257,7 +264,7 @@ window.ReworkStudio=(()=>{
         '<small id="rwOld"'+(m.generatedFrom===fields()?' hidden':'')+'>材料已改动。下面仍是上次的稿子。</small>'+
         '<label class="rw-field">标题<input id="rwHeading" value="'+esc(r.title)+'"></label>'+
         '<label class="rw-field">正文<textarea rows="11" id="rwBody">'+esc(r.body)+'</textarea></label>'+
-        '<div class="rw-row"><small id="rwCount"></small>'+btn('copy','复制','copy')+'</div><div class="rw-run">'+btn('plan','存入日历','calendar')+
+        '<div class="rw-row"><small id="rwCount"></small>'+btn('openings','开头对比','spark')+btn('copy','复制','copy')+'</div><div class="rw-run">'+btn('plan','存入日历','calendar')+
         btn('next',k==='post'?'排成图文':'选角分镜',k==='post'?'image':'slate','class="rw-main"')+'</div><small>请核对稿件里的数字、出处和事实，再使用。</small>';
       count();
     }
@@ -340,6 +347,12 @@ window.ReworkStudio=(()=>{
     async function act(action,id){
       if(busy)return;if(!live())return close();
       notify('');
+      if(action==='openings'){
+        const row=m.result[m.active];
+        if(!row.body.trim())throw Error('先写几句正文。');
+        close();
+        return ctx.openings({title:row.title,text:row.body,format:{video:'口播',post:'图文',follow:'短剧'}[m.active]});
+      }
       if(action==='cloud')return offerSave();
       if(action==='dismiss'){q('#rwSaveBar').hidden=true;return q('[data-rw=cloud]').focus();}
       if(action==='sync'||action==='fork')return syncDraft(action==='fork');

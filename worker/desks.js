@@ -13,7 +13,25 @@ export const CloudDesks=(()=>{
     if(typeof s!=='string'||s.length>limit||s.includes('\0'))fail(400,key+'最多 '+limit+' 字。');
     return s;
   }
+  // Persist the actual three candidates and their original source together.
+  // This is work in progress, so a half-written line is allowed here.
+  function openingDraft(input){
+    only(input,['mode','text','sourceTitle','audience','format','selected','items']);
+    const {format,selected,items}=input;
+    if(!['口播','短剧','图文'].includes(format)||!Number.isInteger(selected)||selected<0||selected>3||
+      !Array.isArray(items)||items.length!==3)fail(400,'请检查开头对比的格式和三份备选稿。');
+    const result={mode:'openings',format,selected,text:text(input.text,6000,'原稿'),
+      sourceTitle:text(input.sourceTitle,80,'标题'),audience:text(input.audience,100,'受众'),
+      items:items.map(row=>{
+        only(row,['angle','title','opening','visual','reason']);
+        return {angle:text(row.angle,32,'角度'),title:text(row.title,80,'备选标题'),opening:text(row.opening,300,'开头'),
+          visual:text(row.visual,200,'画面'),reason:text(row.reason,200,'说明')};
+      })};
+    if(!result.text.trim())fail(400,'先放入原稿，再存草稿。');
+    return result;
+  }
   function draft(input){
+    if(input?.mode==='openings')return openingDraft(input);
     only(input,['text','sourceTitle','audience','purpose','result','active','mode','stale','board']);
     const {board:b,result,mode,active,stale}=input;
     if(!['write','board'].includes(mode)||!variants.includes(active)||typeof stale!=='boolean')fail(400,'请检查草稿的创作模式。');
@@ -40,8 +58,9 @@ export const CloudDesks=(()=>{
   }
   function summary(record){
     const {id,title,revision,created_at,updated_at,deleted_at,content:c}=record;
-    return {id,title,revision,created_at,updated_at,deleted_at,mode:c.mode,format:c.board.format,
-      preview:(c.mode==='board'?c.board.text:c.result?.[c.active]?.body||c.text).slice(0,140),has_result:!!c.result,
+    const focus=c.mode==='openings'?c.items[c.selected-1]?.opening:c.mode==='board'?c.board.text:c.result?.[c.active]?.body;
+    return {id,title,revision,created_at,updated_at,deleted_at,mode:c.mode,format:c.format||c.board.format,
+      preview:(focus||c.text).slice(0,140),has_result:!!c.result,
       versions:record.history.map(v=>({revision:v.revision,title:v.title,updated_at:v.updated_at}))};
   }
   const snapshot=({title,content,revision,updated_at})=>({title,content,revision,updated_at});

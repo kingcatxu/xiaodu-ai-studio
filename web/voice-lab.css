@@ -1,0 +1,122 @@
+dialog#voiceLab{
+ --vl-panel:var(--bg-surface,#fff);--vl-ink:var(--text-primary,#132d33);--vl-dim:var(--text-secondary,#465a65);
+ --vl-line:var(--border-subtle,#d7e2e6);--vl-green:var(--accent,#08786b);--vl-tint:var(--accent-soft,#e1f6ed);
+ --vl-inset:clamp(14px,2.1vw,25px);
+ width:min(94vw,880px);height:auto;max-height:94dvh;max-width:100vw;margin:auto;padding:0;overflow:hidden;
+ border:1px solid var(--vl-line);border-radius:22px;box-shadow:0 24px 100px #04142660;
+ font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;color:var(--vl-ink);background:var(--vl-panel)
+}
+#voiceLab[open]{display:flex;flex-direction:column}
+#voiceLab::backdrop{background:#061322ad;backdrop-filter:blur(5px)}
+#voiceLab [hidden]{display:none!important}
+#voiceLab *{box-sizing:border-box;min-width:0}
+#voiceLab :is(h2,h3,p,label){color:inherit;margin:0}
+#voiceLab :is(header,footer,.vl-meta,.vl-top,.vl-switch,.vl-clock,.vl-controls,.vl-range,.vl-range label){display:flex;align-items:center;gap:10px}
+#voiceLab :is(header,footer){flex:none;padding:14px var(--vl-inset)}
+#voiceLab header{border-bottom:1px solid var(--vl-line)}
+#voiceLab header h2{font-weight:720;font-size:21px}
+#voiceLab header small{margin-right:auto;background:var(--vl-tint);color:var(--vl-green);font-weight:600;padding:4px 10px;border-radius:10px}
+#voiceLab button{padding:8px 15px;min-height:40px;min-width:40px;border:1px solid var(--vl-line);background:transparent;color:inherit;
+ display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:inherit;font-size:14px;font-weight:620;
+ white-space:nowrap;border-radius:11px;box-shadow:none;touch-action:manipulation}
+#voiceLab button:enabled:hover{border-color:currentColor}
+#voiceLab button:disabled{opacity:.5;cursor:default}
+#voiceLab :is(button,input):focus-visible{outline:3px solid #50aea4;outline-offset:2px}
+#voiceLab [data-vl=close]{font-size:22px;line-height:1;padding:4px;border-color:transparent}
+#voiceLab .vl-main{font-size:15px;padding-inline:20px;background:var(--vl-green);color:var(--vl-panel);border-color:transparent;min-height:44px}
+#voiceLab .vl-main:hover{filter:brightness(1.1)}
+#voiceLab .vl-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px var(--vl-inset)}
+#voiceLab.vl-drop{outline:3px solid var(--vl-green);outline-offset:-4px}
+#voiceLab .vl-note{font-size:14px;padding:10px 14px;border-radius:11px;background:var(--vl-tint);color:var(--vl-green);margin:0 0 14px}
+#voiceLab .vl-note.vl-warn{color:#8b3512;background:#ffebdf}
+#voiceLab .vl-scroll:has(.vl-empty:not([hidden])){display:grid;align-content:safe center}
+#voiceLab .vl-empty{display:grid;justify-items:center;align-content:center;gap:17px;margin-block:30px;text-align:center}
+#voiceLab .vl-icon{display:flex;align-items:center;gap:4px;height:74px;padding:0 22px;border-radius:18px;color:#84f1d1;background:#112836}
+#voiceLab .vl-icon i{width:4px;border-radius:3px;background:currentColor}
+#voiceLab .vl-icon i:nth-child(3n){opacity:.55}
+#voiceLab h3{font-size:clamp(20px,2vw,26px);font-weight:710}
+#voiceLab :is(.vl-empty p,small,.vl-levels,footer span){color:var(--vl-dim)}
+#voiceLab .vl-empty p{line-height:1.9}
+#voiceLab small,#voiceLab .vl-levels{font-size:13px}
+#voiceLab .vl-meta{justify-content:space-between;margin:0 0 13px}
+#voiceLab .vl-meta strong{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#voiceLab .vl-meta small{flex:none}
+#voiceLab .vl-monitor{background:#101e2c;color:#f4fbff;border-radius:17px;padding:16px 20px}
+#voiceLab .vl-monitor button{background:#1e3344;border-color:#435a6d}
+#voiceLab .vl-top{justify-content:space-between}
+#voiceLab .vl-switch{background:#263947;border-radius:11px;padding:4px;gap:3px}
+#voiceLab .vl-switch button{border-radius:8px;border:none;min-height:34px;padding:4px 16px;background:transparent;color:#c5d3e3}
+#voiceLab .vl-switch button[aria-pressed=true],#voiceLab .vl-monitor [data-vl=play]{background:#95f2d8;color:#102e2d;border-color:transparent}
+#voiceLab .vl-switch [data-vl=raw][aria-pressed=true]{background:#a5ccff}
+#voiceLab .vl-clock{font-variant-numeric:tabular-nums;color:#b3c7d7;gap:6px;font-size:13px}
+#voiceLab .vl-clock b{color:white;font-size:20px;font-weight:630}
+#voiceLab .vl-wave{height:clamp(90px,17dvh,158px);position:relative;margin-block:14px;overflow:hidden;background:
+ linear-gradient(#385362 0 0) center/100% 1px no-repeat,repeating-linear-gradient(90deg,#253645 0 1px,transparent 1px 10%)}
+#voiceLab .vl-wave canvas{width:100%;height:100%;display:block}
+#voiceLab .vl-wave .vl-area{position:absolute;top:0;bottom:0;box-shadow:0 0 0 100vw #050d17b3;border-inline:2px solid #8edbcb;background:#66d9cd10}
+#voiceLab .vl-wave i{position:absolute;top:0;bottom:0;transform:translateX(-1px);width:2px;background:#ffd886}
+#voiceLab .vl-wave i:before{content:"";position:absolute;width:12px;height:11px;left:-5px;top:0;background:inherit;clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}
+#voiceLab .vl-position{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:crosshair;margin:0;touch-action:pan-y}
+#voiceLab .vl-wave:focus-within{outline:2px solid #fff;outline-offset:3px}
+#voiceLab [data-vl=play]{margin-right:auto;min-width:104px}
+#voiceLab .vl-monitor p{font-size:13px;color:#bbcedb;margin-top:12px}
+#voiceLab .vl-range{margin-block:16px;gap:20px;flex-wrap:wrap}
+#voiceLab .vl-range label{font-size:14px;font-weight:520;gap:7px}
+#voiceLab .vl-range input{width:100px;padding:6px 9px;height:40px;border-radius:9px;box-shadow:none;border:1px solid var(--vl-line);background:transparent;font:inherit;font-size:16px;font-variant-numeric:tabular-nums;color:inherit}
+#voiceLab .vl-range b{margin-left:auto;font-weight:630;color:var(--vl-green);font-size:14px;font-variant-numeric:tabular-nums}
+#voiceLab .vl-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#voiceLab .vl-options label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 8px;cursor:pointer;border-radius:13px;padding:13px;border:1px solid var(--vl-line)}
+#voiceLab .vl-options label:has(:checked){background:var(--vl-tint);border-color:transparent}
+#voiceLab .vl-options input{accent-color:#08776a;width:18px;height:18px;margin:0}
+#voiceLab .vl-options b{font-weight:650}
+#voiceLab .vl-options small{grid-column:1/-1}
+#voiceLab .vl-levels{margin-top:13px;font-variant-numeric:tabular-nums}
+#voiceLab footer{border-top:1px solid var(--vl-line);justify-content:space-between;font-size:13px}
+@media(max-width:715px),(max-height:585px){
+ dialog#voiceLab{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0;--vl-inset:13px;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+ #voiceLab :is(header,footer){padding-block:9px;gap:6px}
+ #voiceLab header h2{font-size:18px}
+ #voiceLab header small{font-size:12px;padding:4px 7px}
+ #voiceLab .vl-scroll{padding-block:11px}
+ #voiceLab button{padding-inline:10px;font-size:13px}
+ #voiceLab .vl-main{font-size:14px;padding-inline:13px}
+ #voiceLab .vl-monitor{padding:12px}
+ #voiceLab .vl-options{gap:7px}
+ #voiceLab .vl-options label{padding:10px}
+ #voiceLab .vl-range{gap:8px;margin-block:13px}
+ #voiceLab .vl-range input{width:83px;padding:5px}
+ #voiceLab .vl-range label{gap:4px}
+ #voiceLab .vl-empty{margin-block:12px;gap:14px}
+}
+@media(max-width:535px){
+ #voiceLab .vl-monitor{padding:11px}
+ #voiceLab .vl-monitor :is(.vl-top,.vl-switch,.vl-controls){gap:4px}
+ #voiceLab .vl-clock{display:grid;text-align:right;line-height:1.15;font-size:12px;gap:2px}
+ #voiceLab .vl-clock b{font-size:16px}
+ #voiceLab .vl-switch button{padding-inline:13px}
+ #voiceLab .vl-wave{height:clamp(85px,15dvh,140px);margin-block:12px}
+ #voiceLab .vl-controls button{flex:1;min-width:0;padding-inline:2px;font-size:13px}
+ #voiceLab .vl-monitor p{font-size:12px}
+ #voiceLab .vl-range b{margin:0;width:100%;font-size:13px}
+ #voiceLab .vl-range label{flex:1;font-size:13px}
+ #voiceLab .vl-range input{flex:1}
+ #voiceLab .vl-options{display:flex;flex-direction:column}
+ #voiceLab .vl-options label{display:flex;align-items:center;font-size:14px;padding:10px 12px}
+ #voiceLab .vl-options small{margin-left:auto;font-size:12px}
+ #voiceLab footer span{font-size:12px;max-width:11em}
+ #voiceLab .vl-levels{font-size:12px}
+}
+@media(max-width:356px){
+ #voiceLab .vl-controls button{font-size:12px}
+ #voiceLab .vl-options label{padding-inline:9px}
+ #voiceLab .vl-range input{width:66px}
+ #voiceLab .vl-meta small{font-size:11px}
+}
+@media(max-height:495px){
+ #voiceLab :is(header,footer){padding-block:4px}
+ #voiceLab .vl-monitor,#voiceLab .vl-options label{padding-block:8px}
+ #voiceLab .vl-wave{height:clamp(48px,15dvh,75px);margin-block:7px}
+ #voiceLab .vl-meta{margin-bottom:6px}
+ #voiceLab .vl-monitor button,#voiceLab .vl-main{min-height:32px}
+ #voiceLab .vl-monitor p{margin-top:7px}
+}

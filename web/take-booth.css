@@ -92,7 +92,8 @@ dialog.xd-booth::backdrop{background:#030918c9;backdrop-filter:blur(5px)}
  .xd-booth .tb-steps{gap:8px}
  .xd-booth .tb-steps button{flex:1}
  .xd-booth .tb-out select{flex-basis:100%}
- .xd-booth .tb-out button{flex:1}
+ .xd-booth .tb-out{gap:6px}
+ .xd-booth .tb-out button[data-tb]{flex:1;padding-inline:5px;font-size:13px;min-height:42px}
  .xd-booth footer{flex-direction:column;justify-content:center;gap:6px}
  .xd-booth footer span,.xd-booth .tb-next{font-size:13px}
  .xd-booth .tb-control{width:100%;justify-content:center}
@@ -102,6 +103,9 @@ dialog.xd-booth::backdrop{background:#030918c9;backdrop-filter:blur(5px)}
 @media(max-height:490px){
  .xd-booth :is(header,.tb-options,.tb-steps,.tb-out,footer){padding-block:4px}
  .xd-booth .tb-stage{min-height:105px}
+ .xd-booth .tb-out{gap:5px}
+ .xd-booth .tb-out button[data-tb]{font-size:13px;padding-inline:8px;min-height:36px}
+ .xd-booth .tb-out select{max-width:190px}
  .xd-booth:not([data-phase=review]) header :is(.tb-title,h2){display:none}
  .xd-booth:not([data-phase=review]) header{position:absolute;inset:0 auto auto 0;border:none;padding-inline:5px}
  .xd-booth .tb-options{padding-left:56px}

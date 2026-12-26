@@ -1,0 +1,102 @@
+/* A separate preview keeps file imports reversible and the canvas untouched. */
+#postTable{
+  --panel:var(--bg-surface,#fff);--base:var(--bg-canvas,#f5f7fb);
+  --ink:var(--text-primary,#172d3b);--sub:var(--text-secondary,#566377);
+  --edge:var(--border-subtle,#d9e2eb);--mint:var(--accent-soft,#e1f7f1);--teal:var(--accent,#087468);
+  padding:0;margin:auto;width:min(1040px,95vw);height:min(755px,94dvh);max-width:100vw;max-height:100dvh;
+  background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:22px;
+  text-align:left;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;box-shadow:0 18px 60px #010e2255;overflow:hidden
+}
+#postTable::backdrop{background:#07112090}
+#postTable[open]{display:flex;flex-direction:column}
+#postTable *{box-sizing:border-box;min-width:0}
+#postTable [hidden]{display:none!important}
+#postTable :is(h1,h2,p){margin:0;color:inherit}
+#postTable :is(button,textarea,select){border-radius:10px;font:inherit;color:inherit;border:1px solid var(--edge);background:var(--panel)}
+#postTable button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 13px;font-size:14px;font-weight:600;cursor:pointer}
+#postTable button:not(:disabled):is(:hover,[aria-pressed=true]),#postTable [data-pt=load]{border-color:var(--teal);color:var(--teal);background:var(--mint)}
+#postTable :is(button,textarea,select):focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+#postTable button:disabled{cursor:default;opacity:.57}
+#postTable svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#postTable :is(h1,h2,header,footer,.pt-options,.pt-modes,.pt-buttons){display:flex;align-items:center;gap:10px}
+#postTable header,#postTable footer{padding:16px 24px;flex:none}
+#postTable header{border-bottom:1px solid var(--edge)}
+#postTable header span,#postTable small,#postTable p,#ptCheck,#ptCount{color:var(--sub);font-size:13px;font-weight:450}
+#postTable h1{font-size:21px;outline:0;margin-right:auto}
+#postTable h1 svg{width:22px;height:22px;color:var(--teal)}
+#postTable h2{font-size:17px}
+#postTable #ptCount{margin-left:auto}
+#postTable [data-pt=close]{width:40px;padding:4px}
+#postTable .pt-wrap{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
+#postTable section{padding:22px 24px;display:flex;flex-direction:column;gap:13px;min-height:0;overflow:auto;overscroll-behavior:contain}
+#postTable .pt-review{background:var(--base);border-left:1px solid var(--edge)}
+#postTable h2 i,#postTable .pt-row i{font:700 14px/1 system-ui;display:grid;place-items:center;min-width:27px;height:27px;border-radius:9px;background:var(--mint);color:var(--teal)}
+#postTable .pt-buttons{gap:7px;flex-wrap:wrap}
+#postTable .pt-buttons+small{margin-top:-6px}
+#postTable .pt-label,#postTable .pt-options label{font-size:14px;font-weight:600}
+#postTable .pt-options label{flex:1;display:grid;gap:5px}
+#postTable select{width:100%;min-height:40px;padding:8px 10px;font-size:14px;font-weight:450}
+#postTable #ptInput{width:100%;padding:13px;background:var(--base);flex:1;min-height:140px;resize:none;tab-size:4;font-size:16px;line-height:1.65;margin-top:-6px;white-space:pre-wrap}
+#postTable #ptInput::placeholder{color:var(--sub)}
+#postTable .pt-local{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+#postTable .pt-local small{flex:1;min-width:min(185px,100%)}
+#postTable .pt-modes button{flex:auto}
+#ptModeHelp{min-height:40px}
+#ptRows{display:flex;flex-direction:column;gap:10px;flex:1;min-height:120px;overflow:auto;padding:5px}
+#ptRows>*{flex:none}
+#postTable .pt-intro{display:grid;place-items:center;gap:12px;text-align:center;width:min(280px,96%);margin:auto;padding:14px}
+#postTable .pt-intro svg{width:30px;height:30px;color:var(--teal)}
+#postTable .pt-row{align-items:start;text-align:left;justify-content:space-between;gap:11px;padding:14px;line-height:1.6;overflow-wrap:anywhere;border-radius:14px}
+#postTable .pt-row>span{display:grid;flex:1;gap:5px;white-space:pre-wrap}
+#postTable .pt-row b{font-size:15px;line-height:1.5}
+#postTable .pt-row span span{font-weight:450;color:var(--sub)}
+#postTable .pt-row svg{width:16px;color:var(--sub)}
+#postTable .pt-row.pt-bad{border-color:#d17e40}
+#postTable .pt-bad strong,#postTable #ptCheck.pt-error{color:#f8c994;font-weight:600}
+body[data-theme=light] #postTable :is(.pt-bad strong,#ptCheck.pt-error){color:#974200}
+#postTable footer{border-top:1px solid var(--edge);padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+#postTable #ptCheck{flex:1;overflow-wrap:anywhere}
+#postTable footer [data-pt=apply]{background:#087468;color:#fff;border-color:transparent;min-width:120px}
+#postTable footer [data-pt=apply]:not(:disabled):hover{background:#02584f;color:white;border-color:transparent}
+#postTable [data-pt=review]{display:none}
+@media(max-width:850px){
+  #postTable{width:100vw;height:100dvh;border:0;border-radius:0}
+  #postTable section{padding:15px;gap:10px}
+  #postTable .pt-modes{gap:6px}
+  #postTable button{font-size:13px;padding:8px}
+  #postTable header,#postTable footer{padding:10px 14px}
+}
+@media(max-width:700px),(max-height:540px){
+  #postTable [data-pt=review]{display:inline-flex;color:var(--teal);background:var(--mint)}
+  #postTable .pt-wrap{display:block;overflow:auto;overscroll-behavior:contain}
+  #postTable section,#ptRows{overflow:visible;min-height:0}
+  #postTable .pt-review{border-left:0;border-top:1px solid var(--edge)}
+  #postTable #ptInput{height:146px;min-height:128px;flex:none}
+  #postTable #ptModeHelp{min-height:0}
+  #postTable .pt-intro{gap:6px;padding:6px}
+  #postTable h1{font-size:18px}
+  #postTable h2{font-size:16px}
+  #postTable header span{font-size:12px}
+  #postTable .pt-local small{min-width:134px}
+  #postTable .pt-row{gap:7px;padding:10px}
+  #postTable .pt-row svg{display:none}
+}
+@media(max-width:480px){
+  #postTable[open] footer{display:grid;grid-template-columns:1fr 2fr;gap:6px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+  #postTable[open] footer:has([data-pt=review]:not([hidden])){grid-template-columns:1fr 1fr 1.5fr}
+  #postTable footer [data-pt=apply]{min-width:0}
+  #postTable #ptCheck{grid-column:1/-1;max-height:64px;overflow:auto}
+  #postTable .pt-options select{font-size:16px}
+  #postTable .pt-buttons button{flex:auto}
+  #postTable .pt-buttons{gap:4px}
+  #postTable .pt-options{gap:8px}
+}
+@media(max-width:350px){
+  #postTable section{padding:12px}
+  #postTable .pt-buttons button,#postTable .pt-modes button{padding:7px;gap:4px}
+  #postTable .pt-buttons svg,#postTable header span{display:none}
+}
+@media(max-height:430px){
+  #postTable header,#postTable footer{padding:5px 12px}
+}
+html[data-typing] #postTable[open]{height:var(--typing-height);max-height:var(--typing-height);top:var(--typing-top);bottom:auto}

@@ -98,6 +98,7 @@ window.PostStudio=(()=>{
     const themesList=Object.keys(themes);
     const btn=(act,text,img='',cls='',attrs='')=>'<button type="button" class="ps-btn '+cls+'" data-ps="'+act+'" '+attrs+'>'+(img?icon(img):'')+text+'</button>';
     const tool=(act,label,img,attr='')=>btn(act,'',img,'ps-tool','title="'+label+'" aria-label="'+label+'" '+attr);
+    const tableButton='<button type="button" class="ps-btn ps-table" data-pt="open" aria-haspopup="dialog">'+icon('layout')+'批量排版</button>';
     let doc=null,at=0,tab='write',list=[],trash=false,find='',brief='',sourceTitle='',mode='guide',count=5,view='start',busy=false,rev=0;
     let saved='',savedBrief='',usesBrief=false,loading=true,listError='',undo=[],redo=[],paintId=0,saveFailed=false;
     let libraryAnchor=null,pageSearch='',pageIssues=false;
@@ -205,7 +206,7 @@ window.PostStudio=(()=>{
         (ctx.homeText?btn('import-home','用首页文字','','ps-plain'):'')+'<small id="psChars">'+brief.length+' / 4000</small></div></div>'+
         '<div class="ps-mode">'+[['guide','实用清单'],['story','讲个故事'],['opinion','聊个观点']].map(([id,name])=>btn('mode',name,'','','data-id="'+id+'" aria-pressed="'+(id===mode)+'"')).join('')+
         '<select aria-label="AI 生成页数" id="psCount">'+Array.from({length:9},(_,i)=>'<option value="'+(i+2)+'"'+(count===i+2?' selected':'')+'>'+(i+2)+' 页</option>').join('')+'</select></div>'+
-        '<div class="ps-actions">'+btn('auto','AI 写图文','spark','ps-primary')+btn('local','原文排版','layout')+'</div>'+
+        '<div class="ps-actions">'+btn('auto','AI 写图文','spark','ps-primary')+btn('local','原文排版','file')+tableButton+'</div>'+
         '<p class="ps-note">'+(ctx.ready()?'AI 写稿按模型用量计费，原文排版免费。':'原文排版免费。用 AI 写稿前，先连接文案模型。'+btn('settings','去设置','','ps-link'))+'</p></section>'+
         '<aside class="ps-demo"><div class="ps-stack"><canvas data-demo="2"></canvas><canvas data-demo="1"></canvas><canvas data-demo="0"></canvas></div>'+
         btn('sample','打开示例，试着改一改','edit','ps-plain')+'</aside></div>'+
@@ -317,7 +318,7 @@ window.PostStudio=(()=>{
       $$('[data-ps=tab]').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.id)));
       let html='';
       if(tab==='pages')html=pageOverview();
-      if(tab==='write')html='<div class="ps-row ps-between"><b>'+(at===0?'封面':'第 '+(at+1)+' 页')+'</b><small>修改后即时预览</small></div>'+
+      if(tab==='write')html='<div class="ps-row ps-between"><b>'+(at===0?'封面':'第 '+(at+1)+' 页')+'</b>'+tableButton+'</div>'+
         field('title','页标题',p.title,36,2)+field('body','正文',p.body,180,5)+
         '<div class="ps-row ps-split">'+btn('split','在光标处分成两页','scissors','ps-plain')+'</div>'+
         '<div class="ps-row ps-step">'+btn('left','前移','','','aria-label="前移一页"'+(!at?' disabled':''))+btn('right','后移','','','aria-label="后移一页"'+(at===doc.pages.length-1?' disabled':''))+
@@ -332,6 +333,7 @@ window.PostStudio=(()=>{
       if(tab==='style')html='<b>整组配色</b><div class="ps-themes">'+themesList.map(t=>choice('theme',t,'<i class="ps-'+t+'">Aa</i>'+themes[t],doc.theme)).join('')+'</div><b>整组比例</b><div class="ps-choice">'+ratios.map(r=>choice('ratio',r,r,doc.ratio)).join('')+'</div><small>竖版 3:4、方形 1:1、全屏 9:16。每页导出宽度为 1080 像素。</small>';
       if(tab==='publish')html=field('headline','发布标题',doc.title,80)+field('caption','发布文案',doc.caption,1800,6)+field('tags','话题 · 空格分隔',doc.tags.join(' '),260,2)+
         btn('copy','复制标题、文案和话题','copy')+'<small>整组下载含所有 PNG 图片和发布文案。平台公开发布前请核对事实与配图。</small>';
+      if(tab==='publish')html+='<button type="button" class="ps-btn" data-pt="export">'+icon('download')+'导出各页文字表格</button>';
       if(tab==='style'||tab==='publish')html=btn('formats','多尺寸导出','layout','ps-size-open')+html;
       box.innerHTML=html;box.scrollTop=0;
       if(tab==='pages')filterPages();
@@ -538,6 +540,28 @@ window.PostStudio=(()=>{
     function saveFile({blob,filename}){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;
       dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    function openTable(action='open'){
+      if(!live()||busy)return;
+      if(action==='export'&&doc)return saveFile(window.PostTable.file(doc.pages));
+      const snapshot=doc?fields(doc):null;
+      const revision=rev;
+      window.PostTable.open({
+        esc,icon,current:snapshot,valid:()=>live()&&rev===revision,confirm:ask,
+        apply:(pages,append)=>{
+          assertSpace();
+          if(!doc){
+            begin({...blank(),title:window.PostTable.heading(pages),pages});
+          }else{
+            record();
+            at=append?doc.pages.length:0;
+            if(!doc.id&&doc.title==='未命名图文')doc.title=window.PostTable.heading(pages);
+            doc.pages=pages;
+            tab='write';pageSearch='';pageIssues=false;renderEditor();
+          }
+          notify('已排好 '+pages.length+' 页。'+(snapshot?'可以撤销。':'')+'点「保存」后才会存到当前空间。');
+        }
+      });
     }
     async function act(b){
       if(!ctx.valid())return close();
@@ -747,6 +771,8 @@ window.PostStudio=(()=>{
     dialog.addEventListener('click',e=>{
       e.stopPropagation();const b=e.target.closest('button[data-ps]');
       if(b&&!b.disabled)void act(b).catch(fail);
+      const table=e.target.closest('button[data-pt]');
+      if(table&&!table.disabled)openTable(table.dataset.pt);
     });
     dialog.addEventListener('change',e=>{e.stopPropagation();void change(e.target).catch(fail);});
     dialog.addEventListener('input',e=>{e.stopPropagation();input(e.target);});
@@ -782,6 +808,7 @@ window.PostStudio=(()=>{
       sourceTitle=String(ctx.planBrief.title||'');savedBrief=brief;
     }
     dialog.showModal();home();
+    if(ctx.table){openTable();return reload();}
     if(ctx.postId){
       return run('正在打开图文…',async()=>{
         await reload();assertSpace();

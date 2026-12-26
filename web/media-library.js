@@ -114,7 +114,7 @@ window.MediaShelf=(()=>{
       box.innerHTML='<div class="ms-toolbar">'+btn('back','返回列表','chevron-right')+star(a)+
         '<a href="'+url+'" download="'+name+'">'+icon('download')+'下载</a></div><div class="ms-frame">'+el+'</div>'+
         '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small></div>'+
-        '<div class="ms-toolbar">'+(a.kind==='image'?btn('post','用这张做图文','image'):a.kind==='video'?finder(a):'')+select(a)+'</div>';
+        '<div class="ms-toolbar">'+(a.kind==='image'?btn('post','用这张做图文','image'):(a.kind==='video'?finder(a):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
       box.querySelector('.ms-frame>*').onerror=()=>{if(active===a.id&&live())note('浏览器未能预览，可以下载原文件查看。',true);};
       update();q('[data-media=back]').focus({preventScroll:true});
     }
@@ -182,6 +182,18 @@ window.MediaShelf=(()=>{
       if(action==='close'||!live())return close();
       check();note();
       if(action==='back')return back();
+      if(action==='voice-lab'){
+        const asset=assetById(active);
+        if(!asset||!['audio','video'].includes(asset.kind))throw Error('这份声音已不可用。');
+        if(!window.VoiceLab)throw Error('人声精修没有加载，请刷新后重试。');
+        q('#msPreview :is(audio,video)')?.pause();
+        const valid=()=>live()&&asset.id===active&&assetById(active)?.url===asset.url;
+        return window.VoiceLab.open({valid,name:asset.name,read:async signal=>{
+          const result=await fetch(asset.url,{signal,redirect:'error',cache:'no-store',headers:identity?{'X-Xiaodu-Space':identity}:{}});
+          if(!result.ok||!valid())throw Error('无法读取这份素材，请重新打开素材库。');
+          return result.blob();
+        }});
+      }
       if(action==='find-frame')return findFrame(assetById(id));
       if(action==='local-video'){q('#msMovie').click();return;}
       if(action==='upload'){if(refreshing)return note('正在同步素材，稍后就能上传。');q('#msInput').click();return;}
