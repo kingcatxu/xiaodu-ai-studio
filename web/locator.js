@@ -12,25 +12,40 @@ window.StudioLocator=(()=>{
   }
   function query(raw,scope){
     const text=norm(raw);
-    const at=/^(\d{1,3}):([0-5]?\d)(?:\.(\d{1,3}))?$/.exec(text);
-    const seconds=/^(\d+(?:\.\d+)?)\s*秒$/.exec(text);
-    if(at||seconds)return {time:seconds?Number(seconds[1]):Number(at[1])*60+Number(at[2])+Number('0.'+(at[3]||0))};
+    const at=/^(?:(\d{1,2}):)?(\d{1,3}):([0-5]?\d)(?:[.,](\d{1,3}))?$/.exec(text);
+    if(at&&(!at[1]||Number(at[2])<60))return {time:Number(at[1]||0)*3600+Number(at[2])*60+Number(at[3])+Number('0.'+(at[4]||0))};
+    const seconds=/^(?:(\d+)\s*分\s*)?(\d+(?:\.\d{1,3})?)\s*秒$/.exec(text);
+    if(seconds)return {time:(Number(seconds[1]||0)*60000+Math.round(Number(seconds[2])*1000))/1000};
     const num=/^(?:第\s*|#)?([0-9]{1,4}|[零〇一二两三四五六七八九十]{1,3})\s*(镜头?|句(?:台词)?)$/.exec(text);
     if(num)return {type:num[2].startsWith('镜')?'scenes':'script',index:numeral(num[1])};
     if(/^#\d{1,4}$/.test(text)||(scope!=='all'&&/^\d{1,3}$/.test(text)))
       return {type:scope==='script'?'script':'scenes',index:Number(text.replace('#',''))};
     return {words:text?text.split(' '):[]};
   }
+  function scopeOf(term){
+    if(/^#\d{1,4}$/.test(norm(term)))return;
+    const q=query(term,'all');
+    return q.time!==undefined?'scenes':q.type;
+  }
   function find(data,raw,scope='all'){
     const q=query(raw,scope);
     return data.filter(r=>{
       if(scope!=='all'&&scope!==r.type)return false;
       if(q.type)return r.type===q.type&&r.index===q.index;
-      if(q.time!==undefined)return r.type==='scenes'&&r.start<=q.time&&q.time<r.end;
+      if(q.time!==undefined){
+        const ms=Math.round(q.time*1000);
+        return r.type==='scenes'&&Math.round(r.start*1000)<=ms&&ms<Math.round(r.end*1000);
+      }
       return q.words.every(w=>r.search.includes(w));
     });
   }
-  const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+  // A displayed start must select the same shot when pasted back into search.
+  function clock(t){
+    const ms=Math.max(0,Math.round(Number(t)*1000)||0);
+    const hh=ms>=3600000?String(Math.floor(ms/3600000)).padStart(2,'0')+':':'';
+    const fraction=String(ms%1000).padStart(3,'0').replace(/0+$/,'');
+    return hh+String(Math.floor(ms/60000)%60).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+(fraction?'.'+fraction:'');
+  }
   function entries(p){
     const lines=simpleScriptLines(p),read=writersRoom(p)?authoredReading(p,lines).lines:lines;
     let elapsed=0;
@@ -62,12 +77,14 @@ window.StudioLocator=(()=>{
   function reveal(node){
     const view=document.querySelector('.creative-canvas-content');
     if(!node||!view)return;
+    window.StudioLayout?.closeTools?.();
     for(const row of view.querySelectorAll('.is-located'))row.classList.remove('is-located');
     node.classList.add('is-located');
     const rect=node.getBoundingClientRect(),box=view.getBoundingClientRect();
     view.scrollTop+=rect.top-box.top-Math.max(8,(box.height-rect.height)/2);
     if(!node.hasAttribute('tabindex'))node.tabIndex=-1;
     node.focus({preventScroll:true});
+    window.StudioLayout?.trackRow?.(view,node);
   }
   function open(row,pid){
     if(!row||state.view!=='create'||state.project?.id!==pid||state.advancedEditor)return toast('作品已切换，请在当前作品里重新查找。');
@@ -79,5 +96,5 @@ window.StudioLocator=(()=>{
     const node=document.querySelector('.creative-document [data-reading-row="'+row.index+'"]');
     if(node)reveal(node);else toast('当前正在显示另一版草稿，请等稿件同步后再查找。');
   }
-  return {entries,find,label,markup,open,reveal};
+  return {entries,find,label,markup,open,reveal,clock,scopeOf};
 })();

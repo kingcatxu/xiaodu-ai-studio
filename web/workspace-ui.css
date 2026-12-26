@@ -257,3 +257,40 @@ body[data-theme] .toast-stack.dialog-notices{position:absolute;inset:8px 8px aut
   #workspaceDialog .creative-version-list>div>span{flex-basis:100%}
   #workspaceDialog .creative-version-list>div>button{flex:1}
 }
+
+/* A wide canvas is useful for reviewing a longer script or a grid of shots.
+   The normal two-pane layout stays available via the same button or Esc. */
+@media(min-width:981px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .creative-canvas-toggle{
+    display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:35px;
+    min-width:34px;min-height:35px;border-radius:9px
+  }
+  body[data-theme] .app .has-session .creative-canvas-toolbar .creative-canvas-toggle[aria-pressed=true]{
+    color:var(--accent);background:var(--accent-soft)
+  }
+  body[data-theme] .app .has-session.canvas-expanded .creative-layout{grid-template-columns:minmax(0,1fr)}
+  body[data-theme] .app .has-session.canvas-expanded .creative-layout #workChat{display:none}
+  body[data-theme] .app .has-session.canvas-expanded .creative-canvas-content :is(.creative-document,.creative-video-stage){margin-inline:auto}
+  body[data-theme] .app .has-session.canvas-expanded .scene-cast-preview>img{object-position:50% 4%;max-width:min(70%,300px)}
+}
+@media(min-width:981px) and (max-width:1140px){
+  body[data-theme] .app[data-studio] .sidebar .nav-item[data-view=home]{gap:6px;padding-inline:9px;white-space:nowrap}
+}
+@media(min-width:761px) and (max-width:1170px){
+  body[data-theme] .app .has-session:not(.canvas-expanded) .creative-canvas-toolbar{gap:6px;padding-inline:8px}
+  body[data-theme] .app .has-session:not(.canvas-expanded) .chat-result-tabs button{padding-inline:6px;font-size:13px}
+  body[data-theme] .app .has-session:not(.canvas-expanded) .creative-canvas-toolbar:has(.locate-open) :is(.cut-versions-label,.locate-open svg){display:none}
+  body[data-theme] .app .has-session:not(.canvas-expanded) .creative-canvas-toolbar [data-action=creative-versions] svg{display:block}
+}
+/* In a short landscape viewport keep the tool rack to a single row. */
+@media(min-width:540px) and (max-width:760px) and (max-height:460px){
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools.show-tools{
+    grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:3px
+  }
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools.show-tools button[data-action]{
+    grid-column:auto;min-width:0;padding-inline:0;font-size:12px;min-height:35px;white-space:nowrap
+  }
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools.show-tools button.more-tools svg{display:none}
+  body[data-theme] .app .has-session .creative-canvas-toolbar .board-tools{padding-block:4px}
+  body[data-theme] .app .has-session .creative-canvas-toolbar{padding-block:4px}
+}

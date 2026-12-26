@@ -7,6 +7,7 @@
     const room=q('.creative-workspace.has-session');
     if(!room)return;
     if(boardOwner!==room.dataset.projectId){
+      if(state.chatCanvasExpanded)expand(false);
       boardOwner=room.dataset.projectId;openTools=false;lastPanel=hasWork?'canvas':'chat';lastJob='';lastResult='';
     }
     panel(lastPanel||'canvas');sync();
@@ -15,6 +16,7 @@
     const room=q('.creative-workspace.has-session');
     if(!room)return;
     const chat=name==='chat';
+    if(chat&&state.chatCanvasExpanded)expand(false);
     if(chat&&narrow.matches)for(const el of room.querySelectorAll('.creative-canvas video,.creative-canvas audio'))el.pause();
     const previous=room.dataset.panel;
     if(chat&&previous==='canvas'&&narrow.matches)remember();
@@ -34,6 +36,36 @@
   // Per-stage reading position. Keep anchors as IDs, never store draft text
   // in browser storage or let a redraw of a hidden panel erase the position.
   const positions=new Map();
+  // Scrolling by hand releases the selected row. Otherwise keep its own
+  // position across changes in column count, orientation or canvas size.
+  let anchor=null;
+  function releaseRow(){
+    anchorObserver?.disconnect();
+    anchor?.view.removeEventListener('scroll',releaseIfMoved);
+    anchor=null;
+  }
+  function releaseIfMoved(){
+    if(!anchor)return;
+    const {view,w,h,y}=anchor;
+    if(view.clientWidth===w&&view.clientHeight===h&&Math.abs(view.scrollTop-y)>1)releaseRow();
+  }
+  function refocusRow(){
+    if(!anchor)return;
+    const {view,node,w,h}=anchor;
+    if(!node.isConnected||!view.contains(node))return releaseRow();
+    if(!view.clientHeight||!view.clientWidth||w===view.clientWidth&&h===view.clientHeight)return;
+    const rect=node.getBoundingClientRect(),box=view.getBoundingClientRect();
+    view.scrollTop+=rect.top-box.top-Math.max(8,(box.height-rect.height)/2);
+    Object.assign(anchor,{w:view.clientWidth,h:view.clientHeight,y:view.scrollTop});
+  }
+  const anchorObserver=typeof ResizeObserver==='function'?new ResizeObserver(refocusRow):null;
+  function trackRow(view,node,previous){
+    releaseRow();
+    anchor={view,node,w:previous?.w||view.clientWidth,h:previous?.h||view.clientHeight,y:view.scrollTop};
+    if(previous)refocusRow();
+    view.addEventListener('scroll',releaseIfMoved,{passive:true});
+    anchorObserver?.observe(view);
+  }
   function current(view){
     const room=view.closest('[data-project-id]');
     const key=room?.querySelector('.chat-result-tabs [aria-pressed=true]')?.dataset.id;
@@ -45,19 +77,23 @@
     const key=current(view);if(!key)return;
     const strip=view.querySelector('.scene-strip nav'),located=view.querySelector('.is-located');
     positions.delete(key);
-    positions.set(key,{y:view.scrollTop,x:strip?.scrollLeft||0,shot:located?.dataset.creativeScene,line:located?.dataset.readingRow});
+    releaseIfMoved();
+    const tracked=anchor&&anchor.node===located?{w:anchor.w,h:anchor.h}:null;
+    positions.set(key,{y:view.scrollTop,x:strip?.scrollLeft||0,shot:located?.dataset.creativeScene,line:located?.dataset.readingRow,tracked});
     if(positions.size>16)positions.delete(positions.keys().next().value);
   }
   function restore(){
     const view=q('.creative-canvas-content');
     if(!view||!view.clientHeight)return;
     const saved=positions.get(current(view));if(!saved)return;
+    if(anchor&&anchor.view!==view)releaseRow();
     view.scrollTop=saved.y;
     const strip=view.querySelector('.scene-strip nav');if(strip)strip.scrollLeft=saved.x;
     if(saved.shot||saved.line){
       const row=[...view.querySelectorAll('[data-creative-scene],[data-reading-row]')].find(el=>
         (saved.shot&&el.dataset.creativeScene===saved.shot)||(saved.line&&el.dataset.readingRow===saved.line));
       row?.classList.add('is-located');
+      if(row&&saved.tracked)trackRow(view,row,saved.tracked);
     }
   }
   // On phones which resize only the visual viewport, leave the composer above
@@ -65,8 +101,10 @@
   function viewport(){
     const vv=window.visualViewport;
     const editing=document.activeElement?.matches('textarea,input:not([type=checkbox],[type=radio],[type=file])');
-    const small=editing&&narrow.matches&&vv&&vv.scale===1&&innerHeight-vv.height>100;
     const root=document.documentElement;
+    // Keep the post editor still while a tap leaves the keyboard and hits a button.
+    const leavingField=root.hasAttribute('data-typing')&&q('#postStudio[open]');
+    const small=(editing||leavingField)&&narrow.matches&&vv&&vv.scale===1&&innerHeight-vv.height>100;
     if(small){
       root.style.setProperty('--typing-height',Math.floor(vv.height)+'px');
       root.style.setProperty('--typing-top',Math.floor(vv.offsetTop)+'px');
@@ -132,12 +170,29 @@
     b.firstChild.nodeValue=openTools?'收起工具':'更多工具';
   }
   function tools(){openTools=!openTools;toolState();}
+  function closeTools(){
+    if(!openTools)return;
+    openTools=false;toolState();
+  }
+  function expand(value=!state.chatCanvasExpanded,focus=false){
+    const room=q('.creative-workspace.has-session');
+    const button=room?.querySelector('.creative-canvas-toggle');
+    const enabled=Boolean(value&&button&&!drawer.matches);
+    state.chatCanvasExpanded=enabled;
+    room?.classList.toggle('canvas-expanded',enabled);
+    if(!button)return;
+    button.setAttribute('aria-pressed',String(enabled));
+    button.title=enabled?'收起画布':'展开画布';
+    button.setAttribute('aria-label',button.title);
+    button.innerHTML=icon(enabled?'panel':'expand');
+    if(focus)button.focus({preventScroll:true});
+  }
   function sync(){
     const room=q('.creative-workspace.has-session');
     if(!room)return;
-    toolState();observeStrip();
     const sel=q('.chat-result-tabs [aria-pressed=true]')?.dataset.id;
-    if(sel&&lastResult&&sel!==lastResult)panel('canvas');
+    if(sel&&lastResult&&sel!==lastResult){closeTools();panel('canvas');}
+    toolState();observeStrip();
     lastResult=sel;
     const last=q('#simpleChatMessages')?.lastElementChild?.dataset?.chatMessageKey;
     if(last&&lastJob&&last!==lastJob&&lastPanel==='canvas')room.dataset.reply='true';
@@ -167,6 +222,7 @@
     for(const el of document.querySelectorAll('.app>.topbar,.app>#pageScroll'))el.inert=Boolean(open&&drawer.matches);
   }
   drawer.addEventListener('change',()=>{
+    if(drawer.matches&&state.chatCanvasExpanded)expand(false);
     if(!drawer.matches&&state.historyOpen)toggleHistory(false);
     history(state.historyOpen);
   });
@@ -191,7 +247,7 @@
     }
   });
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.isComposing||q('dialog[open]')||state.historyOpen)return;
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||q('dialog[open]')||state.historyOpen)return;
     const key=e.key,tab=e.target.closest?.('.chat-result-tabs button');
     if(tab&&['ArrowRight','ArrowLeft','Home','End'].includes(key)){
       const buttons=[...tab.parentElement.querySelectorAll('button')],i=buttons.indexOf(tab);
@@ -199,10 +255,12 @@
       const next=key==='Home'?0:key==='End'?buttons.length-1:(i+(key==='ArrowLeft'?-1:1)+buttons.length)%buttons.length;
       buttons[next].click();
     }
-    if(key==='Escape'&&narrow.matches&&q('.has-session')&&!state.chatQuoteMenu){
+    if(key==='Escape'&&state.chatCanvasExpanded&&q('.has-session')&&!state.chatQuoteMenu){
+      expand(false,true);e.preventDefault();
+    }else if(key==='Escape'&&narrow.matches&&q('.has-session')&&!state.chatQuoteMenu){
       if(lastPanel==='chat'){panel('canvas',true);e.preventDefault();}
       else if(openTools){tools();q('.more-tools')?.focus();e.preventDefault();}
     }
   });
-  window.StudioLayout={mount,panel,tools,step,history,focusStage,dialog,sync,meter,remember,restore};
+  window.StudioLayout={mount,panel,tools,step,history,focusStage,dialog,sync,meter,remember,restore,trackRow,closeTools,expand};
 })();
