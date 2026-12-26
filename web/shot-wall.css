@@ -1,0 +1,191 @@
+/* Reordering and blocking use a snapshot. Keep the inspector beside the wall
+   on wide screens and one tap away on compact screens. */
+#shotWall{
+ --wall-bg:var(--bg-canvas,#f2f5fa);--wall-paper:var(--bg-surface,#fff);--wall-ink:var(--text-primary,#1a243a);
+ --wall-soft:var(--text-secondary,#525e76);--wall-edge:var(--border-subtle,#dce1ef);--wall-wash:var(--accent-soft,#eceafe);
+ --wall-accent:var(--accent,#5447da);--wall-blue:#604fde;--wall-lens:#c9d7ff;
+ margin:auto;width:min(1370px,96vw);height:min(905px,94dvh);max-width:100vw;max-height:100dvh;
+ background:var(--wall-bg);color:var(--wall-ink);border:1px solid var(--wall-edge);border-radius:22px;
+ box-shadow:0 25px 100px #09112b44;padding:0;overflow:hidden;line-height:1.5;font-size:14px
+}
+#shotWall::backdrop{background:#050c209a}
+#shotWall *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#shotWall [hidden]{display:none}
+#shotWall :is(.sw-inner,#swBody){display:flex;flex-direction:column;height:100%;min-height:0}
+#shotWall #swBody{flex:1}
+#shotWall :is(header,footer,.sw-controls,.sw-switch,.sw-between,.sw-bar,.sw-meta,.sw-overlay,button,.sw-player>div,h1){display:flex;align-items:center;gap:9px}
+#shotWall :is(h1,h2,p){margin:0}
+#shotWall h1{font-size:20px;letter-spacing:.02em}
+#shotWall h2{font-size:17px}
+#shotWall small{font-size:13px;color:var(--wall-soft)}
+#shotWall :is(header,footer){flex:none;padding:12px 20px;background:var(--wall-paper)}
+#shotWall header{border-bottom:1px solid var(--wall-edge)}
+#shotWall footer{border-top:1px solid var(--wall-edge)}
+#shotWall :is(.sw-between,.sw-meta,.sw-overlay){justify-content:space-between}
+#shotWall #swTotal{margin-right:auto;font-variant-numeric:tabular-nums}
+#shotWall button{
+ border-radius:10px;min-height:38px;border:1px solid var(--wall-edge);background:var(--wall-paper);color:var(--wall-ink);
+ font:inherit;font-weight:650;padding:7px 13px;justify-content:center;box-shadow:none;white-space:normal
+}
+#shotWall header button,#shotWall :is([data-sw=prev],[data-sw=next]){padding:7px;width:38px}
+#shotWall button:disabled{opacity:.44;cursor:default}
+#shotWall button:hover:not(:disabled){border-color:var(--wall-accent)}
+#shotWall button.sw-main{color:white;background:var(--wall-blue);border-color:transparent}
+#shotWall button.sw-main:not(:disabled):hover{background:#4a3bc3}
+#shotWall svg:not(.sw-drawing){width:17px;height:17px;flex:none;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#shotWall h1 svg:not(.sw-drawing){width:23px;height:23px;color:var(--wall-accent)}
+#shotWall :is(input,textarea,select){border:1px solid var(--wall-edge);border-radius:10px;font:inherit;font-weight:400;color:var(--wall-ink);padding:8px 12px;line-height:1.6;background:var(--wall-paper);box-shadow:none}
+#shotWall :is(button,input,textarea,select):focus-visible{outline:2px solid var(--wall-accent);outline-offset:2px}
+#shotWall label{display:grid;gap:6px;font-size:14px;font-weight:620}
+#shotWall footer label{display:flex;align-items:center;white-space:nowrap;gap:12px;margin-right:auto;flex:1}
+#shotWall footer input{width:min(375px,100%);height:38px}
+#shotWall .sw-tile .sw-meta,#shotWall .sw-tile .sw-line{flex:none}
+#shotWall #swNotice{background:var(--wall-wash);color:var(--wall-accent);padding:8px 20px;max-height:20dvh;overflow:auto;flex:none}
+#shotWall #swNotice.sw-error,#shotWall #swCount.sw-error{color:#932916;background:#ffe7d9}
+#shotWall #swWait{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--wall-paper) 88%,transparent);font-weight:650}
+#shotWall .sw-bar{padding:12px 20px;gap:16px}
+#shotWall .sw-switch{gap:3px;background:var(--wall-paper);border-radius:12px;padding:3px}
+#shotWall .sw-switch button{font-size:13px;min-height:33px;padding:5px 12px;border:1px solid transparent}
+#shotWall button[aria-pressed=true]{color:var(--wall-accent);background:var(--wall-wash);border-color:transparent}
+#shotWall button[data-sw=play]{margin-left:auto;color:var(--wall-accent)}
+#shotWall .sw-board-wrap{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,25vw,355px);flex:1;min-height:0;gap:12px;padding:0 20px}
+#shotWall #swBoard{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));grid-auto-rows:max-content;align-content:start;gap:14px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 8px 14px 5px;margin:-5px 0 0 -5px}
+#shotWall #swBoard .sw-tile{
+ height:max-content;display:flex;flex-direction:column;gap:0;align-items:stretch;justify-content:flex-start;text-align:left;overflow:hidden;
+ border:1px solid var(--wall-edge);padding:0;border-radius:15px;font-weight:400;cursor:grab;scroll-margin:5px;
+ box-shadow:0 3px 7px #07183407
+}
+#shotWall #swBoard .sw-tile[aria-pressed=true]{border-color:var(--wall-accent);box-shadow:0 0 0 2px var(--wall-accent);background:var(--wall-paper)}
+#shotWall .sw-tile.sw-drag{opacity:.6}
+#shotWall #swBoard .sw-tile.sw-drop{background:var(--wall-wash);box-shadow:0 0 0 3px var(--wall-accent);border-color:var(--wall-accent)}
+#shotWall .sw-art{display:block;position:relative;isolation:isolate;aspect-ratio:16/9;overflow:hidden;width:100%;flex:none;background:#0a172a;color:white;pointer-events:none}
+#shotWall .sw-art :is(img,.sw-drawing){display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 5%;stroke:none}
+#shotWall .sw-art img{background:#161d2b}
+#shotWall .sw-art:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#05122854,transparent 40%,transparent 60%,#05122873)}
+#shotWall .sw-overlay{position:absolute;inset:9px 10px auto;font-weight:730;z-index:1;font-size:13px}
+#shotWall .sw-overlay :is(small,span){color:white;padding:3px 7px;background:#07112cac;border-radius:7px;line-height:1.36;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#shotWall .sw-overlay small{font-size:12px}
+#shotWall .sw-lens{position:absolute;bottom:8px;left:10px;z-index:1;padding:2px 7px;font-size:12px;font-weight:580;border-radius:6px;background:#081329a6;color:white}
+#shotWall .sw-meta{padding:10px 13px 5px}
+#shotWall .sw-meta b{font-size:14px;color:var(--wall-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shotWall .sw-meta small{color:var(--wall-accent);font-weight:600;font-size:12px;flex:none}
+#shotWall .sw-line{color:var(--wall-soft);line-height:1.6;font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:3.2em;padding-inline:13px;margin-bottom:12px}
+#shotWall #swInspector{background:var(--wall-paper);border:1px solid var(--wall-edge);border-radius:16px;padding:18px;display:grid;gap:15px;align-content:start;min-height:0;overflow:auto;scrollbar-width:thin}
+#shotWall #swInspector :is(select,textarea){width:100%}
+#shotWall #swLine{min-height:86px;resize:vertical}
+#shotWall #swInspector [data-sw=back]{display:none}
+#shotWall #swCount{font-size:12px;margin-top:-6px}
+#shotWall .sw-cues{padding:14px;border-radius:12px;line-height:1.7;background:color-mix(in srgb,var(--wall-wash) 70%,var(--wall-paper))}
+#shotWall .sw-cues b{color:var(--wall-accent)}
+#shotWall .sw-cues p{margin-top:6px}
+#shotWall .sw-controls{justify-content:center;padding:12px;gap:8px}
+#shotWall #swIndex{color:var(--wall-soft);font-size:13px;letter-spacing:.06em;font-variant-numeric:tabular-nums;margin-right:6px}
+#shotWall [data-sw=remove]{color:var(--text-secondary)}
+#shotWall[data-page=play] header :is([data-sw=undo],[data-sw=redo]){display:none}
+#shotWall #swStage{display:grid;grid-template-columns:minmax(0,1fr) minmax(285px,.52fr);gap:16px;min-height:0;flex:1;padding:16px}
+#shotWall #swScreen{display:flex;flex-direction:column;gap:12px;background:#0b1021;color:white;align-items:center;justify-content:center;border-radius:17px;min-height:0;overflow:auto;padding:15px}
+#shotWall #swScreen .sw-art{flex:1;min-height:100px;aspect-ratio:auto;border-radius:12px}
+#shotWall #swScreen .sw-art img{object-fit:contain}
+#shotWall #swScreen>strong{font-size:15px;color:var(--wall-lens);text-align:center}
+#shotWall #swScreen>div:last-child{font-size:clamp(20px,2vw,31px);font-weight:680;line-height:1.55;text-align:center;min-height:3.1em}
+#shotWall .sw-reel{display:flex;flex-direction:column;gap:10px;min-height:0}
+#shotWall .sw-shots{display:grid;overflow:auto;position:relative;overscroll-behavior:contain;scrollbar-width:thin;gap:7px}
+#shotWall .sw-shots button{display:grid;grid-template-columns:auto 1fr;text-align:left;padding:10px 12px;gap:3px 9px}
+#shotWall .sw-shots span{grid-row:1/3;align-self:start;font-size:13px}
+#shotWall .sw-shots small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#shotWall .sw-player{gap:15px}
+#shotWall .sw-player>div:first-child{flex:1}
+#shotWall .sw-player output{font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+#shotWall .sw-player input{background:transparent;accent-color:var(--wall-accent);flex:1;box-shadow:none;border:0;padding:0}
+#shotWall .sw-player select{padding:6px 8px}
+#shotWall .sw-player [data-sw=back]{display:none}
+@media(max-width:1080px){
+ #shotWall #swBoard{gap:11px;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}
+ #shotWall #swInspector{padding:13px;gap:12px}
+}
+@media(max-width:835px),(max-height:560px){
+ #shotWall{width:100vw;height:100dvh;border:0;border-radius:0}
+ #shotWall :is(header,footer,.sw-bar,.sw-controls){padding:9px 13px;gap:7px}
+ #shotWall footer{padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+ #shotWall .sw-board-wrap{display:flex;padding:0 12px}
+ #shotWall #swBoard{flex:1;padding-right:5px;margin-right:-5px}
+ #shotWall #swInspector{display:none;flex:1}
+ #shotWall[data-page=edit] #swInspector{display:grid}
+ #shotWall[data-page=edit] #swBoard,#shotWall[data-page=edit] :is(.sw-bar,.sw-controls){display:none}
+ #shotWall[data-page=edit] .sw-board-wrap{padding-block:9px}
+ #shotWall #swInspector [data-sw=back]{display:inline-flex;background:var(--wall-wash);color:var(--wall-accent)}
+ #shotWall #swInspector :is(input,textarea,select){font-size:16px}
+ #shotWall :is(button,.sw-switch button){font-size:13px;padding:7px 10px;gap:6px}
+ #shotWall .sw-line{font-size:13px;padding-inline:10px;margin-bottom:9px}
+ #shotWall .sw-meta{padding:8px 10px 4px}
+ #shotWall .sw-player{gap:6px}
+ #shotWall #swStage{gap:10px;padding:10px}
+}
+@media(max-width:720px){
+ #shotWall .sw-bar>small{display:none}
+ #shotWall #swStage{display:flex;flex-direction:column}
+ #shotWall #swScreen{flex:1;gap:8px;padding:10px;justify-content:flex-start}
+ #shotWall .sw-reel{max-height:30%;gap:6px}
+ #shotWall .sw-reel>.sw-between{display:none}
+ #shotWall .sw-player [data-sw=back]{display:inline-flex}
+ #shotWall footer.sw-player{display:grid;grid-template-columns:1fr auto}
+ #shotWall .sw-player>div:first-child{grid-column:1/-1}
+ #shotWall .sw-player>div:nth-child(2){gap:5px}
+ #shotWall .sw-shots button{display:flex;padding:7px 9px;justify-content:flex-start}
+ #shotWall .sw-shots :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72%}
+ #shotWall .sw-shots strong{max-width:30%}
+ #shotWall #swBoard{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #shotWall .sw-controls svg:not(.sw-drawing),#shotWall footer:not(.sw-player) svg:not(.sw-drawing){display:none}
+ #shotWall .sw-player select{padding-inline:5px}
+ #shotWall footer label{gap:7px}
+ #shotWall .sw-overlay{inset:6px 7px auto}
+ #shotWall .sw-lens{bottom:6px;left:7px}
+}
+@media(max-width:540px){
+ #shotWall h1{font-size:17px;gap:5px}
+ #shotWall h1 svg:not(.sw-drawing){display:none}
+ #shotWall #swTotal{font-size:12px}
+ #shotWall .sw-tile{border-radius:11px}
+ #shotWall .sw-meta{gap:5px}
+ #shotWall .sw-overlay{font-size:12px}
+ #shotWall #swIndex{margin:0;font-size:12px}
+ #shotWall .sw-controls{gap:5px;padding-inline:7px}
+ #shotWall .sw-controls button{padding-inline:8px}
+ #shotWall footer:not(.sw-player){display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--wall-edge);gap:7px}
+ #shotWall footer label{grid-column:1/-1}
+ #shotWall footer input{height:35px;font-size:16px;flex:1}
+ #shotWall .sw-player [data-sw=toggle] svg:not(.sw-drawing){display:none}
+ #shotWall #swBoard{gap:10px}
+ #shotWall header button,#shotWall :is([data-sw=prev],[data-sw=next]){width:32px;min-height:34px;padding:5px}
+ #shotWall #swNotice{font-size:12px;padding:8px 12px}
+}
+@media(max-width:374px){
+ #shotWall header{padding:8px;gap:5px}
+ #shotWall .sw-player{padding-inline:8px}
+ #shotWall .sw-controls button{padding:6px}
+ #shotWall .sw-switch button{padding:6px 8px}
+ #shotWall .sw-meta{padding-inline:8px}
+ #shotWall .sw-line{padding-inline:8px}
+}
+@media(max-height:480px){
+ #shotWall :is(header,.sw-controls,.sw-bar,footer){padding-block:5px}
+ #shotWall .sw-reel{display:none}
+ #shotWall #swStage{display:flex}
+ #shotWall #swScreen{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;align-items:center;flex:1;padding:8px}
+ #shotWall #swScreen .sw-art{grid-row:1/3;min-height:0;height:100%;align-self:center}
+ #shotWall #swScreen>strong{align-self:end}
+ #shotWall #swScreen>div:last-child{align-self:start;font-size:16px}
+ #shotWall footer.sw-player{display:flex}
+ #shotWall .sw-player>div{gap:5px}
+ #shotWall .sw-player [data-sw=back]{display:inline-flex}
+ #shotWall #swBoard{grid-template-columns:repeat(auto-fill,minmax(min(100%,158px),1fr))}
+ #shotWall .sw-tile .sw-art{aspect-ratio:2.3}
+ #shotWall .sw-line{min-height:1.6em;-webkit-line-clamp:1}
+ #shotWall .sw-meta{padding-block:5px 1px}
+ #shotWall #swNotice{padding-block:4px;font-size:12px}
+}
+@media(max-height:480px) and (max-width:620px){
+ #shotWall .sw-player [data-sw=toggle] svg:not(.sw-drawing){display:none}
+ #shotWall .sw-player :is(button,select){padding-inline:6px}
+ #shotWall .sw-player output{font-size:12px}
+}

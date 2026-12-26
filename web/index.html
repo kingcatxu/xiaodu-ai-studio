@@ -32,13 +32,17 @@
   <link rel="stylesheet" href="/people14.css?v=14.0.0">
   <link rel="stylesheet" href="/workspace-ui.css?v=16.0.0">
   <link rel="stylesheet" href="/post-table.css?v=21.0.0">
-  <link rel="stylesheet" href="/post-studio.css?v=21.0.0">
+  <link rel="stylesheet" href="/brand-colors.css?v=22.0.0">
+  <link rel="stylesheet" href="/post-studio.css?v=22.0.0">
   <link rel="stylesheet" href="/frame-finder.css?v=20.0.0">
-  <link rel="stylesheet" href="/media-library.css?v=21.0.0">
+  <link rel="stylesheet" href="/media-library.css?v=22.0.0">
+  <link rel="stylesheet" href="/media-sets.css?v=22.0.0">
   <link rel="stylesheet" href="/content-calendar.css?v=18.0.0">
   <link rel="stylesheet" href="/rework.css?v=20.0.0">
   <link rel="stylesheet" href="/today.css?v=20.0.0">
   <link rel="stylesheet" href="/openings.css?v=21.0.0">
+  <link rel="stylesheet" href="/shot-wall.css?v=22.0.0">
+  <link rel="stylesheet" href="/studio-look.css?v=22.0.0">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -52,6 +56,7 @@
       <span id="connectionError" class="danger" role="alert" hidden>连接中断</span>
       <div id="saveState" class="save-state" role="status" hidden><span class="dot"></span><span id="saveText"></span></div>
       <button type="button" data-action="quick-jump" class="top-find" aria-label="快速查找作品、演员和功能" aria-haspopup="dialog"><svg data-icon="search"></svg><span>快速查找</span><kbd>Ctrl K</kbd></button>
+      <button type="button" class="icon-btn" data-action="studio-look" id="studioLook" title="工作台外观和常用工具" aria-label="工作台外观和常用工具" aria-haspopup="dialog"><svg data-icon="pigment"></svg></button>
       <button type="button" class="icon-btn" id="studioTheme" data-action="theme-studio" aria-label="切换主题"></button>
       <button type="button" class="compact-settings" data-view="settings"><svg data-icon="settings"></svg>模型设置</button>
     </header>
@@ -171,17 +176,21 @@
   <script src="/people14.js?v=14.0.0" defer></script>
   <script src="/locator.js?v=16.0.0" defer></script>
   <script src="/workspace-ui.js?v=16.0.0" defer></script>
-  <script src="/post-art.js?v=18.0.0" defer></script>
+  <script src="/brand-colors.js?v=22.0.0" defer></script>
+  <script src="/post-art.js?v=22.0.0" defer></script>
   <script src="/post-table.js?v=21.0.0" defer></script>
-  <script src="/post-studio.js?v=21.0.0" defer></script>
+  <script src="/post-studio.js?v=22.0.0" defer></script>
   <script src="/frame-finder.js?v=20.0.0" defer></script>
-  <script src="/media-library.js?v=21.0.0" defer></script>
+  <script src="/media-sets.js?v=22.0.0" defer></script>
+  <script src="/media-library.js?v=22.0.0" defer></script>
   <script src="/content-calendar.js?v=20.0.0" defer></script>
   <script type="module" src="/shot-rhythm.js?v=19.0.0"></script>
-  <script src="/rework.js?v=21.0.0" defer></script>
-  <script src="/today.js?v=21.0.0" defer></script>
+  <script src="/rework.js?v=22.0.0" defer></script>
+  <script src="/today.js?v=22.0.0" defer></script>
   <script type="module" src="/opening-tools.js?v=21.0.0"></script>
   <script src="/openings.js?v=21.0.0" defer></script>
-  <script src="/app.js?v=21.0.0" defer></script>
+  <script src="/shot-wall.js?v=22.0.0" defer></script>
+  <script src="/studio-look.js?v=22.0.0" defer></script>
+  <script src="/app.js?v=22.0.0" defer></script>
 </body>
 </html>

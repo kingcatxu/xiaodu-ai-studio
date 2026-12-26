@@ -1,0 +1,108 @@
+/* Brand color sampling stays in this dialog. The preview uses the full
+   post renderer, including image placement, line breaks and page number. */
+#brandColors{
+  --paper:var(--bg-surface,#fff);--wash:var(--bg-canvas,#eff2fc);--edge:var(--border-subtle,#d6dcec);
+  --fg:var(--text-primary,#18203b);--dim:var(--text-secondary,#51617c);--accent-ink:var(--accent,#5442c5);
+  --tint:var(--accent-soft,#edebff);--button:#5646c9;
+  margin:auto;overflow:hidden;border:1px solid var(--edge);border-radius:22px;
+  padding:0;width:min(940px,95vw);height:min(734px,93dvh);max-height:100dvh;max-width:100vw;
+  color:var(--fg);background:var(--paper);box-shadow:0 24px 84px #08143650;
+  font:14px/1.56 system-ui,"Microsoft YaHei",sans-serif
+}
+#brandColors::backdrop{background:#090f29a3}
+#brandColors[open]{display:flex;flex-direction:column}
+#brandColors *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#brandColors [hidden]{display:none}
+#brandColors :is(header,h2,.bc-row,button,footer,.bc-pager,#bcTones,#bcTones span){display:flex;gap:9px;align-items:center}
+#brandColors header,#brandColors footer{padding:15px 23px;flex:none;justify-content:space-between}
+#brandColors header{border-bottom:1px solid var(--edge)}
+#brandColors footer{border-top:1px solid var(--edge)}
+#brandColors h2,#brandColors h3{margin:0;line-height:1.5;color:var(--fg);font-weight:700}
+#brandColors h2{font-size:20px;outline:none}
+#brandColors h3{font-size:15px;margin-right:auto}
+#brandColors .bc-icon,#postStudio .ps-brand i{display:block;flex:none;width:21px;height:21px;border-radius:50%;background:var(--picked,conic-gradient(from -50deg,#785ad3 20%,#359fe1 35%,#24be96 50%,#d8c84c 65%,#ff8854 80%,#d856ac 91%,#785ad3));box-shadow:inset 0 0 0 1px #6f7b9780}
+#brandColors svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;width:17px;height:17px;flex:none}
+#brandColors :is(input,button){border-radius:11px;padding:8px 13px;color:var(--fg);background:var(--paper);border:1px solid var(--edge);font:inherit;line-height:1.4;min-height:38px;box-shadow:none}
+#brandColors button{justify-content:center;white-space:normal;font-weight:600;cursor:pointer}
+#brandColors button:disabled{opacity:.45;cursor:default}
+#brandColors button:is(:hover:not(:disabled),[aria-pressed=true]){border-color:var(--accent-ink);background:var(--tint);color:var(--accent-ink)}
+#brandColors :is(button,input):focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+#brandColors :is(header button,[data-bc=color]){padding:4px;width:38px}
+#brandColors footer .bc-primary{flex:none;padding:11px 20px;background:var(--button);border-color:transparent;color:#fff}
+#brandColors footer .bc-primary:hover{background:#4634ae;color:#fff}
+#brandColors small{font-size:13px;color:var(--dim);line-height:1.55}
+#brandColors #bcStatus{flex:none;max-height:18dvh;overflow:auto;padding:8px 18px;background:var(--tint);color:var(--accent-ink)}
+#brandColors #bcStatus.bc-error{color:#8d281d;background:#ffeadf}
+#brandColors main{padding:0;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,.97fr) minmax(428px,1.03fr)}
+#brandColors .bc-canvas{display:flex;flex-direction:column;gap:17px;min-height:0;padding:24px;background:radial-gradient(circle at 70% 20%,var(--tint),transparent 72%),var(--wash);border-right:1px solid var(--edge)}
+#brandColors .bc-frame{min-height:0;flex:1;display:flex;justify-content:center;align-items:center}
+#brandColors #bcPage{display:block;max-width:100%;max-height:100%;box-shadow:0 11px 35px #182b5026;border-radius:9px}
+#brandColors .bc-pager{justify-content:center;flex:none}
+#brandColors #bcCounter{font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;min-width:52px;text-align:center}
+#brandColors .bc-controls{display:flex;flex-direction:column;gap:13px;padding:21px 23px;overflow:auto;overscroll-behavior:contain;background:var(--paper)}
+#brandColors .bc-controls>*{flex-shrink:0}
+#brandColors #bcHint{margin-top:-6px;padding-bottom:15px;border-bottom:1px solid var(--edge)}
+#brandColors #bcReference{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:15px;border-radius:13px;background:var(--wash);padding:10px 13px}
+#brandColors #bcImage{display:block;justify-self:center;width:auto;height:auto;max-width:100%;max-height:112px;cursor:crosshair}
+#brandColors #bcSamples{display:grid;grid-template-columns:repeat(3,38px);gap:6px}
+#brandColors :is([data-bc=color],#bcTones) i{background:var(--sample);display:block;width:25px;height:25px;border-radius:7px;box-shadow:inset 0 0 0 1px #717fa345}
+#brandColors #bcColor{flex:none;width:46px;padding:2px 4px;cursor:pointer}
+#brandColors #bcColor::-webkit-color-swatch-wrapper{padding:2px}
+#brandColors #bcColor::-webkit-color-swatch{border-radius:6px;border:1px solid var(--edge)}
+#brandColors #bcHex{width:114px;text-transform:uppercase;font-family:ui-monospace,monospace;letter-spacing:.03em}
+#brandColors #bcHex[aria-invalid=true]{border-color:#d84c2a}
+#brandColors #bcMoods,#brandColors .bc-palette,#brandColors #bcTones{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#brandColors #bcTones{background:var(--wash);padding:10px 8px;border-radius:10px;margin-bottom:5px}
+#brandColors #bcTones span{justify-content:center;gap:5px;font-size:12px;color:var(--dim)}
+#brandColors #bcTones b{font-weight:500;line-height:1.2;font-family:ui-monospace,monospace}
+#brandColors #bcTones i{width:13px;height:13px;border-radius:4px}
+#brandColors .bc-palette{grid-template-columns:repeat(6,minmax(0,1fr))}
+#brandColors :is(.bc-palette,#bcMoods) button{padding:5px;gap:7px;font-size:13px}
+#brandColors .bc-palette button{flex-direction:column;gap:3px;font-size:12px}
+#brandColors :is(.bc-palette,#bcMoods) i{position:relative;font:bold 17px/1.45 Georgia,serif;color:var(--fg);background:var(--bg);border-radius:7px;border:1px solid #8a94a728;padding:4px;display:grid;place-items:center}
+#brandColors #bcMoods i{width:42px}
+#brandColors .bc-palette i{width:100%;padding:6px 0 12px}
+#brandColors .bc-palette i:after{content:'';position:absolute;bottom:6px;width:21px;height:2px;background:var(--dot)}
+#brandColors #bcPinned h3{margin-bottom:10px}
+@media(max-width:840px){
+ #brandColors .bc-canvas{padding:14px 10px;gap:10px}
+ #brandColors .bc-controls{padding:14px;gap:11px}
+ #brandColors main{grid-template-columns:minmax(0,1fr) minmax(365px,1.4fr)}
+ #brandColors .bc-pager button{font-size:13px;padding:6px 8px}
+ #brandColors .bc-pager{gap:4px}
+}
+@media(max-width:650px),(max-height:500px){
+ #brandColors{width:100vw;height:100dvh;border:0;border-radius:0}
+ #brandColors :is(header,footer){padding:8px 12px}
+ #brandColors header button{min-height:33px}
+ #brandColors h2{font-size:17px}
+ #brandColors :is(input,button){font-size:13px;min-height:36px;padding:6px 9px;gap:6px}
+ #brandColors #bcHex{width:100px;font-size:16px}
+ #brandColors .bc-controls{padding:12px;gap:10px}
+ #brandColors footer .bc-primary{padding:9px 12px}
+ #brandColors small{font-size:12px}
+ #brandColors .bc-palette{gap:4px}
+ #brandColors #bcMoods button{font-size:12px;gap:5px;padding:4px}
+ #brandColors #bcMoods i{width:35px}
+ #brandColors #bcTones{padding:9px 5px;gap:4px}
+ #brandColors #bcTones span{font-size:11px;gap:3px}
+}
+@media(max-width:650px) and (min-height:501px),(max-width:543px){
+ #brandColors main{grid-template-columns:1fr;grid-template-rows:minmax(0,34%) minmax(0,1fr)}
+ #brandColors .bc-canvas{flex-direction:row;align-items:center;justify-content:center;padding:10px;border:0;border-bottom:1px solid var(--edge)}
+ #brandColors .bc-frame{height:100%;flex:0 1 56%}
+ #brandColors .bc-pager{flex-direction:column}
+ #brandColors footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+@media(max-height:390px) and (max-width:543px){
+ #brandColors main{display:block;overflow:auto}
+ #brandColors .bc-canvas{height:170px}
+ #brandColors .bc-controls{overflow:visible}
+}
+@media(max-width:364px){
+ #brandColors #bcTones b{display:none}
+ #brandColors #bcReference{padding:8px 10px;gap:8px}
+ #brandColors .bc-palette button{padding:4px 2px;font-size:11px}
+ #brandColors #bcColor{width:38px}
+ #brandColors #bcHex{width:87px;font-size:15px}
+}

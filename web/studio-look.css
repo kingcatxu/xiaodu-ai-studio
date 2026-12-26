@@ -1,0 +1,299 @@
+/* Visual system shared by the navigation, editors and native tools. */
+body[data-theme][data-hue],body[data-theme][data-hue] .app[data-studio]{
+ --bg-canvas:#10121d;--rail:#151827;--bg-input:#121624;--bg-surface:#1b1e2e;--bg-elevated:#242839;--bg-hover:#292d40;
+ --text-primary:#f4f5fe;--text-secondary:#c4c9db;--text-tertiary:#a5adc5;--border-subtle:#30354b;--border-strong:#474e6b;
+ --action:#614ad8;--action-hover:#4e38ba;--accent:#b7adff;--accent-soft:#322f53;--accent-hover:#d4ceff;
+ --cue:#ffd29c;--accent-ink:#fff;--work-title:var(--text-primary);--paper:var(--bg-surface);--stroke:var(--border-subtle);
+ --well:var(--bg-input);--mint:var(--accent);--ink:#141728;--card-shadow:0 6px 24px #0808171e;
+ --spot:color-mix(in srgb,var(--accent) 7%,var(--bg-surface));--glow:#5245cc;
+}
+body[data-theme=light][data-hue],body[data-theme=light][data-hue] .app[data-studio]{
+ --bg-canvas:#f5f6fb;--rail:#fff;--bg-input:#f8f9fd;--bg-surface:white;--bg-elevated:#f2f3f9;--bg-hover:#eef0f8;
+ --text-primary:#181c33;--text-secondary:#48526c;--text-tertiary:#626b86;--border-subtle:#e2e5ef;--border-strong:#c6ccdf;
+ --accent:#5540c8;--accent-soft:#eeebff;--accent-hover:#39239f;--cue:#87510d;--card-shadow:0 5px 18px #24256808;
+}
+body[data-theme][data-hue=lake],body[data-theme][data-hue=lake] .app[data-studio]{
+ --action:#08746b;--action-hover:#05584d;--accent:#7ee7d6;--accent-soft:#173e41;--accent-hover:#adf5e9;--glow:#218b81
+}
+body[data-theme=light][data-hue=lake],body[data-theme=light][data-hue=lake] .app[data-studio]{
+ --accent:#00685c;--accent-soft:#d9f5f0;--accent-hover:#004b44;--bg-canvas:#f2f7f6
+}
+body[data-theme][data-hue=coral],body[data-theme][data-hue=coral] .app[data-studio]{
+ --action:#ae3566;--action-hover:#922357;--accent:#ffacd0;--accent-soft:#4d243d;--accent-hover:#fbc4df;--glow:#ca4e8d
+}
+body[data-theme=light][data-hue=coral],body[data-theme=light][data-hue=coral] .app[data-studio]{
+ --accent:#a5275a;--accent-soft:#fce7f1;--accent-hover:#852549;--bg-canvas:#fbf6f9
+}
+body[data-theme][data-hue]{background:var(--bg-canvas);font-feature-settings:"kern"}
+body[data-theme][data-hue] .app[data-studio] .sidebar{border-right:1px solid var(--border-subtle);background:var(--rail)}
+body[data-theme][data-hue] .app[data-studio] .sidebar .brand{padding-inline:4px;gap:12px}
+body[data-theme][data-hue] .app[data-studio] .sidebar .brand-tile{border-radius:14px;background:var(--bg-input);border:1px solid var(--border-subtle);box-shadow:none}
+body[data-theme][data-hue] .app[data-studio] .sidebar .brand-subtitle{color:var(--text-tertiary)}
+body[data-theme][data-hue] .app[data-studio] .sidebar .nav-item{font-weight:540;border:0;min-height:43px;font-size:14px;border-radius:12px;color:var(--text-secondary)}
+body[data-theme][data-hue] .app[data-studio] .sidebar .nav-item:is(:hover,.active){background:var(--accent-soft);color:var(--accent)}
+body[data-theme][data-hue] .app[data-studio] .sidebar .nav-item[data-view=home]{
+ color:white;background:linear-gradient(115deg,var(--action),color-mix(in srgb,var(--action) 80%,var(--glow) 20%));
+ border:0;font-weight:700;box-shadow:0 5px 12px color-mix(in srgb,var(--action) 17%,transparent);margin-bottom:7px
+}
+body[data-theme][data-hue] .app[data-studio] .sidebar .nav-item[data-view=home]:after{display:none}
+body[data-theme][data-hue] .app[data-studio] .sidebar .nav-item[data-view=home]:hover{background:var(--action-hover)}
+body[data-theme][data-hue] .app[data-studio] .topbar{background:var(--bg-canvas);gap:12px;border:none}
+body[data-theme][data-hue] .app[data-studio] .topbar #workspaceTitle{font-weight:650;color:var(--text-primary);font-size:15px}
+body[data-theme][data-hue] .app[data-studio] .topbar :is(.top-find,#studioLook,#studioTheme){border-radius:11px;border:1px solid var(--border-subtle);box-shadow:none;color:var(--text-secondary);background:var(--bg-surface);height:38px}
+body[data-theme][data-hue] .app[data-studio] .topbar :is(.top-find,#studioLook,#studioTheme):hover{color:var(--accent);background:var(--accent-soft)}
+body[data-theme][data-hue] .app .has-session :is(.creative-canvas,.chat-conversation){border-radius:18px;border-color:var(--border-subtle);box-shadow:var(--card-shadow)}
+body[data-theme][data-hue] .app .has-session :is(.creative-canvas-toolbar,.chat-conversation-head){background:linear-gradient(135deg,var(--spot),var(--bg-surface) 62%)}
+body[data-theme][data-hue] .app .has-session .creative-canvas-toolbar .board-tools button[data-action=shot-wall]{color:var(--accent);background:var(--accent-soft);font-weight:650}
+body[data-theme][data-hue] .app .has-session .chat-result-tabs button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);box-shadow:none}
+body[data-theme][data-hue] .app .has-session .chat-composer{background:var(--bg-input);border-color:var(--border-strong)}
+body[data-theme][data-hue] .app .has-session .chat-composer:focus-within{box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent)}
+@media(min-width:1000px){
+ body[data-theme][data-hue] .app[data-studio] .topbar{padding-inline:30px}
+ body[data-theme][data-hue] .app[data-studio] .topbar .top-find{min-width:195px;justify-content:flex-start}
+ body[data-theme][data-hue] .app[data-studio] .topbar .top-find kbd{margin-left:auto}
+}
+@media(max-width:760px){
+ body[data-theme][data-hue] .app[data-studio] .topbar{gap:7px}
+ body[data-theme][data-hue] .app[data-studio] .topbar :is(.top-find,#studioLook,#studioTheme){padding:6px;flex:none;width:35px;height:35px}
+ body[data-theme][data-hue] .app[data-studio] .topbar .compact-settings{font-size:0;width:36px;gap:0;padding:6px}
+}
+@media(max-width:380px){body[data-theme][data-hue] .app[data-studio] .topbar{gap:5px;padding-inline:8px}}
+/* The reel is part of the project flow. No video is played until requested. */
+body[data-theme][data-hue] .app .creative-workspace.is-welcome{width:100%;max-width:1470px;margin:auto;padding-top:4px}
+body[data-theme] .app .reel{isolation:isolate;position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+ border-radius:23px;min-height:clamp(198px,16vw,250px);background:#101a32;color:white;overflow:hidden;margin:0 0 21px;
+ padding:30px 3.4% 86px;box-shadow:0 8px 18px #17215a0a}
+#sampleScreen{position:absolute;inset:0;isolation:isolate}
+#sampleScreen:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#101a32 0%,#101a32 29%,#101a32ad 41%,#101a320d 64%),linear-gradient(0deg,#071126ae,transparent 48%);pointer-events:none;z-index:-1}
+#sampleScreen .reel-image{position:absolute;top:0;right:0;width:71%;height:100%;object-fit:cover;object-position:50% 33%;z-index:-2}
+#studioOverview{position:relative;width:53%;min-width:0;overflow-wrap:anywhere;pointer-events:none}
+body[data-theme] .app #studioOverview h1{margin:0;font-size:clamp(31px,2.7vw,46px);font-weight:760;line-height:1.25;color:white;letter-spacing:-.032em}
+body[data-theme] .app #studioOverview p{margin:10px 0 0;line-height:1.65;font-size:14px;color:#e2e7f9;max-width:44ch}
+#sampleScreen :is(button,.reel-choices){display:inline-flex;align-items:center;gap:9px}
+#sampleScreen button{border:1px solid #ffffff62;box-shadow:none;color:#fff;background:#13203cc4;justify-content:center;margin:0;font-size:13px}
+#sampleScreen .reel-choices{position:absolute;left:3.4%;bottom:25px}
+#sampleScreen .reel-choices button{padding:0;border:2px solid transparent;width:59px;height:37px;overflow:hidden;border-radius:8px;opacity:.72}
+#sampleScreen .reel-choices button:is(:hover,[aria-pressed=true]){opacity:1;border-color:white}
+#sampleScreen .reel-choices button img{width:100%;height:100%;object-fit:cover;display:block}
+#sampleScreen .reel-copy{position:absolute;bottom:25px;left:calc(3.4% + 281px);border-radius:10px;height:37px;padding:0 13px;gap:7px}
+#sampleScreen .reel-copy:hover{background:#f7f8ff;color:#1b2141}
+#sampleScreen svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#sampleScreen .reel-play{position:absolute;right:2.4%;bottom:21px;border-radius:30px;gap:10px;padding:6px 17px 6px 7px;background:#0a0b1dbc;backdrop-filter:blur(14px);text-align:left}
+#sampleScreen .reel-play i{display:grid;place-items:center;width:37px;height:37px;border-radius:50%;background:white;color:#15172e}
+#sampleScreen .reel-play svg{fill:currentColor}
+#sampleScreen .reel-play :is(strong,small){display:block;line-height:1.4;color:white}
+#sampleScreen .reel-play small{font-size:11px;font-weight:450;opacity:.9}
+#sampleScreen .reel-play:hover i{background:#fbe1a9}
+#sampleScreen button:focus-visible{outline:2px solid white;outline-offset:3px}
+/* Writing canvas and tool rail */
+body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise{
+ display:grid;grid-template-columns:minmax(0,1.67fr) minmax(310px,1fr);grid-template-rows:auto;gap:20px;align-items:stretch
+}
+.writing-desk,.launcher{background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:20px;box-shadow:var(--card-shadow);min-width:0}
+.writing-desk{padding:18px 20px;display:flex;flex-direction:column}
+body[data-theme] .app .creative-workspace.is-welcome .mise .writing-desk .creative-layout{display:block;align-self:stretch;max-width:100%;width:100%;margin-top:auto}
+body[data-theme][data-hue] .app .writing-desk .work-head{margin:0 0 15px;gap:10px;flex-wrap:wrap}
+body[data-theme][data-hue] .app .writing-desk .work-head button{min-height:36px;font-size:13px;border-radius:10px;gap:6px;padding:7px 10px}
+body[data-theme][data-hue] .app .writing-desk .work-head .work-starter{color:var(--accent);padding-inline:0}
+body[data-theme][data-hue] .app .writing-desk .entry-choice{background:var(--bg-elevated);border-radius:12px;padding:3px;gap:1px}
+body[data-theme][data-hue] .app .writing-desk .entry-choice .workspace-mode{font-weight:610;color:var(--text-secondary)}
+body[data-theme][data-hue] .app .writing-desk .entry-choice .workspace-mode:first-child{color:var(--accent);background:var(--bg-surface);box-shadow:0 1px 5px #19244912}
+body[data-theme][data-hue] .app .writing-desk .entry-choice .workspace-mode:hover{background:var(--accent-soft);color:var(--accent)}
+body[data-theme][data-hue] .app .writing-desk .work-starter svg:last-child{display:none}
+body[data-theme][data-hue] .app .writing-desk .day-saved{border:0;background:transparent}
+body[data-theme][data-hue] .app .writing-desk .day-saved:hover{background:var(--accent-soft)}
+body[data-theme][data-hue] .app .writing-desk .practical-switch{border-color:var(--border-subtle);gap:4px 22px;border-radius:0}
+body[data-theme][data-hue] .app .writing-desk .practical-switch button{font-weight:520;font-size:14px;padding-block:7px 11px}
+body[data-theme][data-hue] .app .writing-desk .practical-switch button[aria-pressed=true]{font-weight:720;color:var(--accent);border-color:var(--accent)}
+body[data-theme][data-hue] .app .writing-desk .crisis-choices{gap:8px;margin:14px 0}
+body[data-theme][data-hue] .app .writing-desk .crisis-choices button{border-radius:22px;font-size:13px;padding:6px 12px;color:var(--text-secondary);border:1px solid var(--border-subtle);background:var(--bg-surface)}
+body[data-theme][data-hue] .app .writing-desk .crisis-choices button[data-action=swap-examples]{border-color:transparent;color:var(--accent)}
+body[data-theme][data-hue] .app .writing-desk .crisis-choices button:hover{background:var(--accent-soft);color:var(--accent)}
+body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise .writing-desk #simpleChatForm{
+ border:1px solid var(--border-strong);box-shadow:none;border-radius:15px;background:linear-gradient(155deg,var(--bg-input),var(--bg-surface) 75%);
+ padding:15px 15px 12px
+}
+body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise .writing-desk #simpleChatForm:focus-within{box-shadow:0 0 0 3px var(--accent-soft);border-color:var(--accent)}
+body[data-theme][data-hue] .app .creative-workspace.is-welcome #simpleChatForm textarea#simpleChatInput{font-size:16px;line-height:1.75;min-height:103px;padding:0 2px}
+body[data-theme][data-hue] .app #simpleChatForm textarea::placeholder{color:var(--text-tertiary)}
+body[data-theme][data-hue] .app .writing-desk .chat-composer-bottom{margin-top:11px;padding-top:12px;border-color:var(--border-subtle)}
+body[data-theme][data-hue] .app #simpleChatForm button[type=submit]:not(.discuss-first),body[data-theme][data-hue] .app .btn.primary:not(:disabled){
+ background:var(--action);color:white;box-shadow:0 3px 8px #16133613;border-color:transparent
+}
+body[data-theme][data-hue] .app #simpleChatForm button[type=submit]:not(.discuss-first):hover{background:var(--action-hover)}
+#homeChatNotice:empty{display:none}
+.home-rail{min-width:0;display:grid;gap:13px;grid-template-rows:auto 1fr}
+body[data-theme][data-hue] .home-rail #dayGlance button{background:linear-gradient(105deg,var(--spot),var(--bg-surface));border-radius:17px;box-shadow:var(--card-shadow);min-height:74px}
+body[data-theme][data-hue] .home-rail #dayGlance i{color:white;background:var(--action);min-width:49px}
+#launchTools,.launcher{min-width:0;display:flex;flex-direction:column}
+.launcher{padding:16px 15px 12px;flex:1;gap:11px}
+.launcher .launch-title{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:0 4px}
+.launcher h2{font-weight:720;font-size:17px;line-height:1.5;margin:0;color:var(--text-primary)}
+.launcher nav{display:grid;flex:1;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+body[data-theme] .app .launcher button{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--text-secondary);background:none;border:0;border-radius:11px;font-size:13px;box-shadow:none;padding:6px;min-width:0;min-height:33px;line-height:1.5;white-space:normal}
+body[data-theme] .app .launcher nav button{flex-direction:column;gap:5px;min-height:56px;padding:4px 1px}
+body[data-theme] .app .launcher button:hover{background:var(--bg-input);color:var(--accent)}
+body[data-theme] .app .launcher nav button strong{font-weight:540;color:var(--text-primary)}
+.launcher i{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
+.launcher svg,#lookDesk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.launcher .launch-title svg{width:16px;height:16px}
+.launcher :is([data-tool=script-board],[data-tool=record],[data-tool=quiet],[data-tool=wall]) i{color:#82bcff;background:#1b3355}
+.launcher :is([data-tool=finder],[data-tool=media-sets],[data-tool=package],[data-tool=post-table]) i{color:#70e2c7;background:#173f41}
+.launcher :is([data-tool=cover],[data-tool=brand-colors],[data-tool=content-calendar]) i{color:#ffbb8d;background:#482e26}
+.launcher :is([data-tool=voice-lab],[data-tool=notes]) i{color:#ffa8c8;background:#4c253c}
+body[data-theme=light] .launcher :is([data-tool=script-board],[data-tool=record],[data-tool=quiet],[data-tool=wall]) i{color:#2459c0;background:#e6efff}
+body[data-theme=light] .launcher :is([data-tool=finder],[data-tool=media-sets],[data-tool=package],[data-tool=post-table]) i{color:#007a65;background:#d9f6ef}
+body[data-theme=light] .launcher :is([data-tool=cover],[data-tool=brand-colors],[data-tool=content-calendar]) i{color:#af5015;background:#ffedda}
+body[data-theme=light] .launcher :is([data-tool=voice-lab],[data-tool=notes]) i{color:#ac326b;background:#fce7f3}
+body[data-theme][data-hue] .app .cut-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+body[data-theme][data-hue] .app .cut-list button{width:100%;padding:11px;border-radius:16px;min-width:0;background:var(--bg-surface);border:1px solid var(--border-subtle);box-shadow:var(--card-shadow)}
+body[data-theme][data-hue] .app .cut-list button:hover{border-color:var(--accent)}
+body[data-theme][data-hue] .app .cut-list img{width:64px;height:69px;object-fit:cover;border-radius:11px}
+body[data-theme][data-hue] .app .cut-list button strong{font-size:14px}
+body[data-theme][data-hue] .app .cut-list button small{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+body[data-theme][data-hue] .app .cut-list button>svg{display:none}
+body[data-theme][data-hue] .app .cut-recent{margin-top:25px}
+body[data-theme][data-hue] .app .cut-recent .section-row h2{font-size:18px}
+/* The glance sits above the shortcuts, including when the work area folds. */
+body[data-theme] .app .home-rail #dayGlance{grid-column:auto;grid-row:auto;order:0;min-height:74px}
+body[data-theme] .app .home-rail{grid-template-columns:minmax(0,1fr)}
+body[data-theme] .app #studioOverview p{max-width:48ch;text-wrap:pretty}
+body[data-theme] .app .creative-workspace.is-welcome .mise .writing-desk{min-width:0}
+body[data-theme] .app .creative-workspace.is-welcome .mise .writing-desk .creative-layout{flex:1;display:flex;margin-top:0;align-items:stretch}
+body[data-theme] .app .creative-workspace.is-welcome .mise .writing-desk .chat-conversation{display:flex;width:100%;flex-direction:column;flex:1}
+body[data-theme] .app .creative-workspace.is-welcome .mise .writing-desk #simpleChatForm{display:flex;flex:1;flex-direction:column;width:100%}
+body[data-theme] .app .writing-desk #simpleChatInput{flex:1}
+body[data-theme] .app .creative-workspace .home-rail .launch-title h2{font-size:16px;letter-spacing:0}
+body[data-cinema=small] .app .creative-workspace.is-welcome .reel{min-height:90px;padding-block:17px}
+body[data-cinema=small] .app .reel #studioOverview h1{font-size:24px}
+body[data-cinema=small] .app .reel #studioOverview p{font-size:13px;margin-top:4px}
+body[data-cinema=small] .app #sampleScreen :is(.reel-choices,.reel-copy){display:none}
+body[data-cinema=small] .app #sampleScreen .reel-play{bottom:50%;transform:translateY(50%)}
+@media(min-width:1440px){
+ body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise{grid-template-columns:minmax(0,1.52fr) minmax(380px,1fr);gap:22px}
+ body[data-theme][data-hue] .app .launcher nav button{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding-inline:4px}
+ body[data-theme][data-hue] .app .launcher nav button i{flex:none}
+}
+@media(max-width:1240px){
+ body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise{gap:14px;grid-template-columns:minmax(0,1.58fr) minmax(279px,1fr)}
+ body[data-theme] .app .reel{padding-left:24px;margin-bottom:16px}
+ #sampleScreen .reel-choices{left:24px}
+ #sampleScreen .reel-copy{left:302px}
+ .writing-desk{padding:14px}
+ body[data-theme][data-hue] .app .writing-desk .work-head{gap:6px}
+ body[data-theme][data-hue] .app .writing-desk .work-head button{padding-inline:7px;gap:4px}
+ body[data-theme][data-hue] .app .writing-desk .work-head :is(.entry-choice,.work-starter) svg{display:none}
+ body[data-theme][data-hue] .app .writing-desk .practical-switch{gap:4px 15px}
+ .launcher{padding-inline:10px}
+}
+@media(max-width:1090px) and (min-width:921px){
+ body[data-theme][data-hue] .app .writing-desk .work-head .entry-choice{width:100%;justify-content:space-between}
+ body[data-theme][data-hue] .app .writing-desk .day-saved{margin-left:0}
+ body[data-theme][data-hue] .app .writing-desk .work-head{justify-content:space-between}
+ body[data-theme][data-hue] .app .writing-desk .practical-switch{gap:5px 10px}
+ body[data-theme][data-hue] .app .writing-desk .practical-switch button{font-size:13px}
+ body[data-theme][data-hue] .app .writing-desk .crisis-choices{gap:5px}
+ body[data-theme][data-hue] .app .writing-desk .crisis-choices button{padding:5px 8px}
+}
+@media(max-width:920px){
+ body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise{display:flex;flex-direction:column;align-items:stretch}
+ body[data-theme] .app .reel{min-height:192px;padding:23px 23px 82px}
+ body[data-theme] .app #studioOverview h1{font-size:30px}
+ body[data-theme] .app #studioOverview p{font-size:13px}
+ #sampleScreen .reel-choices button{width:48px;height:32px}
+ #sampleScreen .reel-copy{left:259px;height:33px;padding-inline:10px;font-size:12px}
+ .launcher nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 5px}
+ body[data-theme][data-hue] .app .cut-list{grid-template-columns:1fr;gap:8px}
+ body[data-theme][data-hue] .app .cut-list img{width:54px;height:56px}
+ .home-rail{gap:10px}
+}
+@media(max-width:660px){
+ body[data-theme][data-hue] .app .creative-workspace.is-welcome{padding-top:0}
+ body[data-theme][data-hue] .app .reel{min-height:155px;margin-bottom:12px;border-radius:17px;padding:18px 16px 69px;justify-content:flex-start}
+ body[data-theme] .app #studioOverview{width:64%}
+ body[data-theme] .app #studioOverview h1{font-size:clamp(22px,5vw,27px);line-height:1.34}
+ body[data-theme] .app #studioOverview p{font-size:12px;line-height:1.5;margin-top:6px;max-width:22ch}
+ #sampleScreen .reel-image{width:83%;object-position:43% 30%}
+ #sampleScreen:after{background:linear-gradient(90deg,#101a32fa,#101a32bd 42%,#101a3205 82%),linear-gradient(0deg,#0a132cd9,transparent 50%)}
+ #sampleScreen .reel-choices{left:14px;gap:5px;bottom:15px}
+ #sampleScreen .reel-choices button{width:42px;height:30px;border-radius:7px}
+ #sampleScreen .reel-copy{height:30px;font-size:12px;gap:4px;padding:0 6px;left:208px;bottom:15px;border-radius:8px}
+ #sampleScreen .reel-copy svg{display:none}
+ #sampleScreen .reel-play{bottom:12px;right:13px;padding:0;border:0}
+ #sampleScreen .reel-play span{display:none}
+ #sampleScreen .reel-play i{width:36px;height:36px}
+ body[data-theme][data-hue] .app .writing-desk .work-head{margin:0 0 5px;flex-wrap:wrap}
+ body[data-theme][data-hue] .app .writing-desk .work-head .entry-choice{width:100%;justify-content:space-between}
+ body[data-theme][data-hue] .app .writing-desk .work-head .workspace-mode{flex:1;white-space:nowrap;text-align:center;justify-content:center}
+ body[data-theme][data-hue] .app .writing-desk .day-saved{margin-left:0;padding-left:2px}
+ body[data-theme][data-hue] .app .writing-desk .practical-switch{justify-content:space-between;gap:0 5px;flex-wrap:wrap}
+ body[data-theme][data-hue] .app .writing-desk .practical-switch button{font-size:clamp(11px,3.35vw,13px);padding:6px 0 8px}
+ body[data-theme][data-hue] .app .writing-desk .crisis-choices{gap:4px;margin:10px 0}
+ body[data-theme][data-hue] .app .writing-desk .crisis-choices button{font-size:12px;line-height:1.35;padding:5px 7px}
+ body[data-theme][data-hue] .app .writing-desk .crisis-choices button[data-action=swap-examples]{padding-inline:3px}
+ body[data-theme][data-hue] .app .writing-desk{padding:11px;border-radius:17px}
+ body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise .writing-desk #simpleChatForm{padding:10px;border-radius:13px}
+ body[data-theme][data-hue] .app .creative-workspace.is-welcome #simpleChatForm textarea#simpleChatInput{min-height:78px;font-size:15px}
+ body[data-theme][data-hue] .app .launcher{gap:9px;padding:11px 7px 14px}
+ .launcher nav{gap:6px 3px}
+ body[data-theme][data-hue] .app .launcher nav button{font-size:12px;gap:4px}
+ body[data-theme][data-hue] .app .launcher nav button strong{font-size:clamp(11px,2.7vw,12px)}
+ body[data-theme][data-hue] .app .home-rail #dayGlance button{min-height:60px}
+ body[data-theme][data-hue] .app .home-rail #dayGlance i{min-width:43px}
+ body[data-theme][data-cinema=small] .app .creative-workspace.is-welcome .reel{min-height:68px;padding:12px 15px}
+ body[data-cinema=small] .app .reel #studioOverview h1{font-size:20px}
+ body[data-cinema=small] .app .reel #studioOverview p{display:none}
+}
+@media(max-width:380px){
+ #sampleScreen .reel-choices button{width:33px;height:29px}
+ #sampleScreen .reel-copy{left:170px}
+ body[data-theme][data-hue] .app .writing-desk{padding:9px}
+ body[data-theme][data-hue] .app .writing-desk .work-head .workspace-mode{padding-inline:3px}
+ .launcher nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes reel-still{from{opacity:.4;transform:scale(1.016)}to{opacity:1;transform:none}}
+ #sampleScreen .reel-image{animation:reel-still .45s ease-out both}
+ #sampleScreen button,.launcher button,.launcher i{transition:background-color .2s,opacity .2s,transform .2s}
+ #sampleScreen .reel-choices button:hover,.launcher button:hover i{transform:translateY(-2px)}
+}
+/* Local display and ordering controls */
+#lookDesk{width:min(640px,94vw);max-width:100vw;max-height:92dvh;padding:0;border:1px solid var(--border-subtle);border-radius:21px;color:var(--text-primary);background:var(--bg-surface);box-shadow:0 30px 90px #0709244d;margin:auto}
+#lookDesk[open]{display:flex;flex-direction:column}
+#lookDesk::backdrop{background:#05082291}
+#lookDesk *{min-width:0;box-sizing:border-box}
+#lookDesk :is(header,h2,button,footer,.look-options,.look-size){display:flex;align-items:center;gap:9px}
+#lookDesk h2{margin:0;font-size:20px;margin-right:auto;color:var(--text-primary)}
+#lookDesk h2 svg{color:var(--accent);width:22px;height:22px}
+#lookDesk :is(header,footer){flex:none;padding:14px 21px}
+#lookDesk header{border-bottom:1px solid var(--border-subtle)}
+#lookDesk header button{padding:8px 10px}
+#lookDesk footer{border-top:1px solid var(--border-subtle)}
+#lookDesk section{overflow:auto;padding:21px;overscroll-behavior:contain;scrollbar-width:thin}
+#lookDesk :is(h3,p,small){margin:0;font-size:15px}
+#lookDesk :is(p,small,#lookCount){display:block;color:var(--text-secondary);line-height:1.65;font-size:13px}
+#lookDesk button{font-size:14px;line-height:1.5;font-weight:550;color:var(--text-primary);background:var(--bg-surface);border:1px solid var(--border-subtle);border-radius:11px;padding:9px 14px;min-height:39px;justify-content:center}
+#lookDesk button:hover{border-color:var(--accent)}
+#lookDesk button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#lookDesk button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+#lookDesk [data-look=reset]{margin-right:auto;border-color:transparent}
+#lookDesk [data-look=save]{color:white;background:var(--action)}
+#lookDesk h3+.look-options:not(.look-size .look-options){margin-top:11px}
+#lookDesk .look-options button{flex:1}
+#lookDesk .look-options i{display:inline-block;flex:none;width:17px;height:17px;border-radius:50%;background:#614ad8}
+#lookDesk [data-id=lake] i{background:#08746b}
+#lookDesk [data-id=coral] i{background:#ae3566}
+#lookDesk .look-size{justify-content:space-between;margin:16px 0 5px}
+#lookGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:13px 0}
+#lookDesk #lookGrid button{justify-content:flex-start;padding:10px;gap:8px;font-size:14px}
+#lookDesk button b{margin-left:auto;font-size:12px}
+@media(max-width:580px),(max-height:520px){
+ #lookDesk{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+ #lookDesk :is(header,footer,section){padding:12px}
+ #lookDesk section{flex:1}
+ #lookDesk footer{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+ #lookDesk button,#lookDesk #lookGrid button{padding:8px;gap:6px;font-size:13px}
+ #lookDesk .look-options{gap:5px}
+}
+@media(max-width:470px){#lookGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-height:430px){#lookDesk :is(header,footer){padding-block:6px}}

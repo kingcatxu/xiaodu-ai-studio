@@ -8,11 +8,13 @@ window.MediaShelf=(()=>{
     return a?.origin==='upload'&&Object.hasOwn(labels,a.kind)&&/^asset_[\da-f]{16}$/.test(a.id)&&
       /^\/media\/uploads\/[\w.-]+$/.test(a.url);
   }
-  function filter(rows,query,kind,stars,order){
-    const terms=normalize(query).split(/\s+/u);
+  function filter(rows,query,kind,stars,order,metadata=null){
+    const terms=normalize(query).split(/\s+/u).filter(Boolean);
     const matches=rows.filter(a=>eligible(a)&&(kind==='all'||(kind==='star'?stars.has(a.id):kind===a.kind))&&
-      terms.every(t=>normalize(a.name+' '+labels[a.kind]).includes(t)));
+      terms.every(t=>normalize(a.name+' '+labels[a.kind]+(metadata?' '+metadata(a):'')).includes(t)));
     return matches.sort((a,b)=>order==='name'?a.name.localeCompare(b.name,'zh'):
+      order==='oldest'?String(a.created_at||'').localeCompare(b.created_at||''):
+      order==='duration'?(b.duration||0)-(a.duration||0):
       order==='size'?b.size_bytes-a.size_bytes:String(b.created_at||'').localeCompare(a.created_at||''));
   }
   function size(n){
@@ -37,9 +39,11 @@ window.MediaShelf=(()=>{
     if(!file.name.includes('.')||!accept.split(',').includes('.'+file.name.split('.').pop().toLowerCase()))return '请用常见的图片、视频或音频格式';
     return '';
   }
-  function open(initial='',{videos=false}={}){
+  function open(initial='',{videos=false,sets=false}={}){
     if(document.querySelector('dialog[open]'))return;
-    const key=scopedKey('xiaodu-media-stars'),identity=workspaceIdentity();
+    const identity=workspaceIdentity(),user=state.current_user?.id;
+    const key=!user||user===identity?scopedKey('xiaodu-media-stars'):scopedKey('xiaodu-media-stars:'+user);
+    const ui=window.MediaSets,tool=ui.button;
     const fromActor=state.view==='actors'&&state.actorsFromCreate;
     const pid=(state.view==='create'||fromActor)&&!state.advancedEditor?state.project?.id:null;
     const attached=()=>pid?state.chatReferences[pid]||[]:state.homeReferences||[];
@@ -47,33 +51,37 @@ window.MediaShelf=(()=>{
     try{const ids=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(ids))ids.forEach(id=>stars.add(id));}catch{}
     let type=videos?'video':'all',page=0,active=null,pending=false,originButton=null,refreshing=true;
     const dialog=document.createElement('dialog');
-    const live=()=>dialog.open&&identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
+    const live=()=>dialog.open&&identity===workspaceIdentity()&&state.current_user?.id===user&&!document.body.hasAttribute('data-space-changed');
     const q=s=>dialog.querySelector(s),all=s=>[...dialog.querySelectorAll(s)];
     const btn=(action,label,symbol='',attrs='')=>'<button type="button" data-media="'+action+'" '+attrs+'>'+(symbol?icon(symbol):'')+label+'</button>';
     const arrow=(action,name)=>btn(action,'','chevron-right','title="'+name+'" aria-label="'+name+'"');
     dialog.id='mediaShelf';dialog.setAttribute('aria-labelledby','msTitle');
-    dialog.innerHTML='<header><h1 id="msTitle">'+icon('folder')+'素材库</h1><small>本空间上传</small>'+
+    dialog.innerHTML='<header><h1 id="msTitle">'+icon('folder')+'素材库</h1><small id="msTotal"></small>'+tool('organize','整理')+
       btn('upload','上传','plus')+btn('close','','close','aria-label="关闭素材库"')+
       '<input id="msInput" hidden multiple type="file" aria-label="上传本地文件" accept="'+accept+'"></header>'+
       '<div id="msNote" role="status" hidden></div>'+
-      '<section id="msList"><div class="ms-filter"><label>'+icon('search')+'<input type="search" id="msSearch" aria-label="搜索素材" placeholder="搜文件名或格式" maxlength="120"></label>'+
-      '<select aria-label="素材排序" id="msOrder"><option value="recent">最近上传</option><option value="name">文件名称</option><option value="size">文件大小</option></select></div>'+
-      '<nav aria-label="素材分类">'+[['all','全部'],['image','图片'],['video','视频'],['audio','音频'],['star','收藏']].map(([v,t])=>btn('kind',t,'','data-kind="'+v+'"')).join('')+'</nav>'+
+      '<div id="msWorkspace"><aside id="msCatalog" aria-label="素材分组"></aside><section id="msList" aria-label="素材列表"><div class="ms-filter"><label>'+icon('search')+'<input type="search" id="msSearch" aria-label="搜索素材" placeholder="搜名称、分组或尺寸" maxlength="120"></label>'+
+      '<select aria-label="素材排序" id="msOrder"><option value="recent">最近上传</option><option value="name">文件名称</option><option value="size">文件大小</option><option value="oldest">最早上传</option><option value="duration">时长优先</option></select>'+tool('view','','aria-label="切换到列表"')+'</div>'+
+      '<div class="ms-scope">'+tool('folders','分组','aria-haspopup="dialog"')+'<nav aria-label="素材分类">'+[['all','全部'],['image','图片'],['video','视频'],['audio','音频'],['star','收藏']].map(([v,t])=>btn('kind',t,'','data-kind="'+v+'"')).join('')+'</nav></div>'+
       '<div id="msLocal" hidden>'+btn('local-video','本机视频找画面','video')+'<small><span>也可拖入一个视频。</span>不上传原片</small><input id="msMovie" type="file" aria-label="选择本机视频" accept="video/mp4,video/webm,video/quicktime,.mov" hidden></div>'+
-      '<div id="msGrid"></div><div class="ms-count"><small id="msSummary" aria-live="polite"></small>'+arrow('prev','上一页')+arrow('next','下一页')+'</div></section>'+
+      '<div id="msGrid"></div><div class="ms-count"><small id="msSummary" aria-live="polite"></small>'+arrow('prev','上一页')+arrow('next','下一页')+'</div></section></div>'+
       '<section id="msPreview" hidden></section>'+
-      '<footer>'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+btn('attach',pid?'加入本片':'带到首页','plus')+'</footer>';
+      '<footer id="msPick">'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+btn('attach',pid?'加入本片':'带到首页','plus')+'</footer>'+
+      '<footer id="msOrganize" hidden>'+tool('page','全选本页')+tool('clear','清空')+'<span id="msMarked" role="status"></span>'+tool('remove','移出')+tool('assign','加入分组')+'</footer>';
     document.body.append(dialog);dialog.showModal();
     const note=(msg='',error=false)=>{const box=q('#msNote');box.textContent=msg;box.hidden=!msg;box.classList.toggle('warn',error);};
+    const catalog=ui.create({q,all,esc,icon,space:identity,user,picked,live,eligible,rows:()=>state.assets,render,note});
+    if(sets)catalog.begin();
     const assetById=id=>state.assets.find(a=>a.id===id&&eligible(a));
-    function update(){
+    function update(visible){
+      catalog.update(visible);
       const remaining=4-attached().length;
       q('#msSelection').textContent='已选 '+picked.size+' / '+remaining+' 份'+(attached().length?' · 已带 '+attached().length+' 份':'');
       q('[data-media=clear]').disabled=!picked.size||pending;
       q('[data-media=attach]').disabled=!picked.size||pending||refreshing;
       for(const el of all('[data-media=select]')){
-        const id=el.dataset.id,on=picked.has(id),used=attached().includes(id);
-        el.disabled=used||(!on&&picked.size>=remaining);
+        const id=el.dataset.id,on=catalog.selection().has(id),used=!catalog.mark()&&attached().includes(id);
+        el.disabled=used||(!catalog.mark()&&!on&&picked.size>=remaining);
         el.setAttribute('aria-pressed',String(on||used));
         el.innerHTML=used?'已加入':on?icon('check')+'已选':'选择';
       }
@@ -81,28 +89,38 @@ window.MediaShelf=(()=>{
     const select=a=>btn('select','选择','','data-id="'+esc(a.id)+'" aria-label="选择 '+esc(a.name)+'"');
     const star=a=>btn('star','', 'pin','data-id="'+esc(a.id)+'" aria-pressed="'+stars.has(a.id)+'" title="本机收藏" aria-label="收藏 '+esc(a.name)+'"');
     const finder=a=>btn('find-frame','找画面','image','data-id="'+esc(a.id)+'" aria-label="从 '+esc(a.name)+' 找画面"');
-    function render(reset=false){
+    function render(reset=false,allTypes=false){
+      if(allTypes)type='all';
       if(!live())return;
       const term=q('#msSearch').value,grid=q('#msGrid');
-      const items=filter(state.assets,term,type,stars,q('#msOrder').value);
+      const counted=state.assets.filter(eligible);
+      const items=filter(catalog.narrow(counted),term,type,stars,q('#msOrder').value,catalog.metadata);
+      q('#msTotal').textContent='本空间 · '+counted.length+' 份';
       const perPage=24,last=Math.max(0,Math.ceil(items.length/perPage)-1);
       page=reset?0:Math.min(page,last);
       q('#msLocal').hidden=type!=='video';
       const visible=items.slice(page*perPage,page*perPage+perPage);
       for(const b of all('[data-media=kind]'))b.setAttribute('aria-pressed',String(b.dataset.kind===type));
       grid.innerHTML=visible.map(a=>{
+        const tags=catalog.groupsOf(a),when=String(a.created_at||'').slice(0,10);
+        const card=tags.length?tags[0]+(tags.length>1?' +'+(tags.length-1):''):when;
         const image=a.kind==='image'?'<img alt="" src="'+esc(a.url)+'" loading="lazy">':icon(a.kind);
-        return '<article><button class="ms-thumb" data-media="preview" data-id="'+esc(a.id)+'" title="'+esc(a.name)+'" aria-label="预览 '+esc(a.name)+'"><span>'+image+'</span>'+
-          '<b>'+esc(a.name)+'</b><small>'+esc([labels[a.kind],size(a.size_bytes)].filter(Boolean).join(' · '))+'</small></button><div>'+star(a)+select(a)+'</div>'+(a.kind==='video'?finder(a):'')+'</article>';
+        return '<article data-kind="'+a.kind+'"><button class="ms-thumb" data-media="preview" data-id="'+esc(a.id)+'" title="'+esc(a.name)+'" aria-label="预览 '+esc(a.name)+'"><span>'+image+'</span>'+
+          '<b>'+esc(a.name)+'</b><small>'+esc(info(a))+'</small><em title="'+esc(tags.join('、')||when)+'">'+esc(card)+'</em></button><div>'+star(a)+select(a)+'</div>'+(a.kind==='video'?finder(a):'')+'</article>';
       }).join('')||'<div class="ms-empty">'+icon('folder')+
         (refreshing?'正在读取素材…':term?'没有找到匹配的素材。'+btn('reset','清空筛选'):
+        catalog.scoped()?'这个分组里还没有这样的素材。'+btn('reset','看全部素材'):
         type==='star'?'在素材下方点图钉，收藏到这台设备。':
         type==='video'?'素材库里还没有视频。<br>用上方的本机视频找画面，最大 512 MB。<br>支持浏览器能播放的 MP4、MOV 或 WebM。'+btn('upload','上传到素材库（限 40 MB）','plus'):
         '把常用的图片、视频或音频拖到这里<br>每个文件最多 40 MB'+btn('upload','选择文件','plus'))+'</div>';
       if(reset)grid.scrollTop=0;
       q('#msSummary').textContent=items.length+' 份'+(last?' · 第 '+(page+1)+' / '+(last+1)+' 页':'')+(type==='star'?' · 仅本机':'');
       q('[data-media=prev]').disabled=!page;q('[data-media=next]').disabled=page===last;
-      update();
+      if(active){
+        const a=assetById(active),details=q('#msGroups');
+        if(details&&a)details.textContent=catalog.groupsOf(a).join('、');
+      }
+      update(visible);
     }
     function stop(){for(const p of all('audio,video')){p.pause();p.removeAttribute('src');p.load();}}
     function preview(a){
@@ -110,20 +128,21 @@ window.MediaShelf=(()=>{
       stop();active=a.id;
       const url=esc(a.url),name=esc(a.name),box=q('#msPreview');
       const el=a.kind==='image'?'<img src="'+url+'" alt="'+name+'">':'<'+a.kind+' controls playsinline preload="metadata" aria-label="'+name+'" src="'+url+'"></'+a.kind+'>';
-      q('#msList').hidden=true;box.hidden=false;
+      q('#msWorkspace').hidden=true;box.hidden=false;
+      q('[data-ms=organize]').hidden=true;
       box.innerHTML='<div class="ms-toolbar">'+btn('back','返回列表','chevron-right')+star(a)+
         '<a href="'+url+'" download="'+name+'">'+icon('download')+'下载</a></div><div class="ms-frame">'+el+'</div>'+
-        '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small></div>'+
-        '<div class="ms-toolbar">'+(a.kind==='image'?btn('post','用这张做图文','image'):(a.kind==='video'?finder(a):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
+        '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small><small id="msGroups">'+esc(catalog.groupsOf(a).join('、'))+'</small></div>'+
+        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','用这张做图文','image'):(a.kind==='video'?finder(a):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
       box.querySelector('.ms-frame>*').onerror=()=>{if(active===a.id&&live())note('浏览器未能预览，可以下载原文件查看。',true);};
       update();q('[data-media=back]').focus({preventScroll:true});
     }
     function back(){
-      active=null;stop();q('#msPreview').hidden=true;q('#msPreview').innerHTML='';q('#msList').hidden=false;
+      active=null;stop();q('#msPreview').hidden=true;q('#msPreview').innerHTML='';q('#msWorkspace').hidden=false;q('[data-ms=organize]').hidden=false;
       if(originButton?.isConnected)originButton.focus({preventScroll:true});else q('#msSearch').focus({preventScroll:true});
     }
     function close(){
-      window.removeEventListener('beforeunload',leaving);stop();dialog.close();dialog.remove();
+      observer.disconnect();catalog.close();window.removeEventListener('beforeunload',leaving);stop();dialog.close();dialog.remove();
     }
     function check(){
       if(!live())throw Error('空间已切换，请重新打开素材库。');
@@ -154,7 +173,7 @@ window.MediaShelf=(()=>{
       if(files.length>12)return note('一次最多上传 12 份，请分批选择。',true);
       check();if(active)back();
       pending=true;dialog.setAttribute('aria-busy','true');
-      const lock=all('header button,section,footer');for(const el of lock)el.inert=true;
+      const lock=all('header button,section,footer,#msCatalog');for(const el of lock)el.inert=true;
       const failures=[];let saved=0;
       try{
         for(const file of files){
@@ -165,7 +184,7 @@ window.MediaShelf=(()=>{
           }catch(e){failures.push(file.name+' · '+(e.name==='TimeoutError'?'等待超时，重新打开核对后再试':e.message));}
         }
         if(saved){
-          q('#msSearch').value='';q('#msOrder').value='recent';
+          q('#msSearch').value='';q('#msOrder').value='recent';catalog.reset();
           if(type!=='video'||!files.every(f=>f.type.startsWith('video/')))type='all';
           render(true);
         }
@@ -198,7 +217,7 @@ window.MediaShelf=(()=>{
       if(action==='local-video'){q('#msMovie').click();return;}
       if(action==='upload'){if(refreshing)return note('正在同步素材，稍后就能上传。');q('#msInput').click();return;}
       if(action==='kind'||action==='reset'){
-        type=kind||'all';if(!kind)q('#msSearch').value='';return render(true);
+        type=kind||'all';if(!kind){q('#msSearch').value='';catalog.reset();}return render(true);
       }
       if(action==='prev'||action==='next'){
         page+=action==='prev'?-1:1;render();q('#msGrid').scrollTop=0;
@@ -215,6 +234,11 @@ window.MediaShelf=(()=>{
         note(before?'已取消收藏。':'已收藏到这台设备。');return;
       }
       if(action==='select'){
+        if(catalog.mark()){
+          const marked=catalog.selection();
+          if(marked.has(id))marked.delete(id);else marked.add(id);
+          update();return;
+        }
         if(picked.has(id))picked.delete(id);
         else{add(attached(),[...picked,id],state.assets);picked.add(id);}
         update();return;
@@ -240,14 +264,26 @@ window.MediaShelf=(()=>{
         toast('已加入 '+ids.length+' 份参考，还没有发送。');
       }
     }
-    const fail=e=>{if(live())note(e.message,true);else if(identity===workspaceIdentity())toast(e.message);};
+    const fail=e=>{if(live())note(e.message,true);else if(identity===workspaceIdentity()&&state.current_user?.id===user)toast(e.message);};
     const leaving=e=>{if(pending){e.preventDefault();e.returnValue='';}};
+    const observer=new MutationObserver(()=>{if(!live())close();});
+    observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     window.addEventListener('beforeunload',leaving);
     dialog.addEventListener('close',()=>window.removeEventListener('beforeunload',leaving),{once:true});
     dialog.addEventListener('click',e=>{
-      e.stopPropagation();const b=e.target.closest('button[data-media]');if(b&&!b.disabled)void act(b).catch(fail);
+      e.stopPropagation();const tool=e.target.closest('button[data-ms]');
+      if(tool&&!tool.disabled&&!pending){
+        try{
+          check();note();
+          if(active&&catalog.mark())back();
+          catalog.perform(tool);
+        }catch(error){fail(error);}
+        return;
+      }
+      const b=e.target.closest('button[data-media]');if(b&&!b.disabled)void act(b).catch(fail);
     });
-    const escape=()=>{if(!pending){if(active){note();back();}else close();}};
+    const escape=()=>{if(!pending){if(active){note();back();}else if(catalog.mark())catalog.perform(q('[data-ms=organize]'));else close();}};
     dialog.addEventListener('keydown',e=>{
       e.stopPropagation();
       if(e.key==='Escape'&&!e.isComposing){e.preventDefault();if(!e.repeat)escape();}

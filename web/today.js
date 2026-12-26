@@ -2,7 +2,7 @@
 // never requests a model, starts playback, or asks for camera access.
 window.StudioToday=(()=>{
   'use strict';
-  const tools={record:'提词录制',notes:'审片笔记',cover:'封面工坊',quiet:'剪空白',package:'发布资料'};
+  const tools={wall:'分镜墙',record:'提词录制',notes:'审片笔记',cover:'封面工坊',quiet:'剪空白',package:'发布资料'};
   const tabNames={agenda:'安排',drafts:'草稿箱',tools:'拍摄与交付'};
   const stages={idea:'想法',draft:'制作中',ready:'待发布',published:'已发布'};
   const matches=(fields,q)=>q.normalize('NFKC').toLowerCase().trim().split(/\s+/).every(word=>fields.join(' ').normalize('NFKC').toLowerCase().includes(word));
@@ -138,8 +138,8 @@ window.StudioToday=(()=>{
         none=trash?empty('没有已删除的草稿。'):empty('在一稿多用或原稿分镜点「存草稿」，下次从这里继续。','start','打开创作台');
       }else{
         filter.innerHTML='<div class="dy-pills">'+Object.entries(tools).map(([k,v])=>tabBtn('tool',v,k,tool)).join('')+'</div><small>'+
-        ({record:'挑一份剧本当提词稿。由你开启设备，只在本机录制。',notes:'按时间码写下意见。笔记只留在当前设备上。',cover:'用成片画面或本机文件做封面，可下载高清 PNG。',package:'选一份作品，导出字幕、台词或发布文案。',quiet:'选择有分镜的作品，打开粗剪后点「剪空白」试听效果。'})[tool]+'</small>';
-        rows=ctx.works.filter(r=>(tool!=='quiet'||r.count)&&matches([r.title,r.search],query));render=videoCard;
+        ({wall:'选一部有分镜的作品。排好镜头另存一份，原片保持不变。',record:'挑一份剧本当提词稿。由你开启设备，只在本机录制。',notes:'按时间码写下意见。笔记只留在当前设备上。',cover:'用成片画面或本机文件做封面，可下载高清 PNG。',package:'选一份作品，导出字幕、台词或发布文案。',quiet:'选择有分镜的作品，打开粗剪后点「剪空白」试听效果。'})[tool]+'</small>';
+        rows=ctx.works.filter(r=>(!['wall','quiet'].includes(tool)||r.count)&&matches([r.title,r.search],query));render=videoCard;
         none=empty('还没有适合的作品。先用台词建立分镜。','board','用原稿分镜');
       }
       const max=Math.max(0,Math.ceil(rows.length/12)-1);page=Math.min(max,page);

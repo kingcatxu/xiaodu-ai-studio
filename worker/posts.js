@@ -31,7 +31,8 @@ export const CloudPosts=(()=>{
   }
   function content(input){
     const {title,caption='',tags:topics=[],theme='ink',ratio='3:4',pages}=input;
-    if(!['ink','mint','sunset','paper'].includes(theme)||!['3:4','1:1','9:16'].includes(ratio))
+    const brand=typeof theme==='string'&&/^brand:[A-Fa-f0-9]{6}:(mist|night|pop)$/.test(theme);
+    if((!brand&&!['ink','mint','sunset','paper'].includes(theme))||!['3:4','1:1','9:16'].includes(ratio))
       fail(400,'请检查图文配色和画幅。');
     if(!Array.isArray(pages)||!pages.length||pages.length>12)fail(400,'每篇图文需要 1 到 12 页。');
     return {title:text(title,80,'作品名称',true),caption:text(caption,1800,'发布文案'),

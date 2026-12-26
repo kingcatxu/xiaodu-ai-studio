@@ -272,3 +272,26 @@ html[data-typing] #postStudio[open]{top:var(--typing-top);bottom:auto;margin:0;m
   #postStudio .ps-formats article{padding:4px;gap:0}
   #postStudio .ps-sizes footer{padding-block:5px}
 }
+
+/* Keep the artwork dominant, with one quiet accent around the controls. */
+#postStudio{--ps-main:#5846cd}
+#postStudio .ps-btn.ps-primary:hover,#postStudio [data-ps=save]:hover{background:#4436a6}
+#postStudio .ps-home{background:radial-gradient(ellipse at 80% 23%,var(--ps-mist),transparent 47%),var(--ps-base)}
+#postStudio .ps-palette-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#postStudio .ps-kicker{margin-right:auto}
+#postStudio .ps-brand{gap:9px;padding:7px 12px}
+#postStudio .ps-brand i{height:18px;width:18px}
+#postStudio .ps-brand small{font:500 12px/1.45 ui-monospace,monospace}
+#postStudio .ps-brand:has([style]){background:var(--ps-mist);color:var(--ps-pop)}
+#postStudio .ps-card{box-shadow:0 4px 13px #1a223607}
+#postStudio .ps-card:focus-within,#postStudio .ps-card:hover{border-color:var(--ps-pop)}
+#postStudio .ps-main{background:radial-gradient(circle,#8290ac36 1px,transparent 1px) center/18px 18px,linear-gradient(162deg,color-mix(in srgb,var(--ps-mist) 54%,var(--ps-base)),var(--ps-base) 55%)}
+#postStudio .ps-preview,#postStudio #psPreview{border-radius:5px;box-shadow:0 15px 44px #14234428}
+#postStudio .ps-strip [data-idx]{border-radius:10px}
+#postStudio .ps-config nav button[aria-pressed=true]{border-color:transparent}
+@media(max-width:580px){
+ #postStudio .ps-kicker{font-size:13px;gap:6px}
+ #postStudio .ps-kicker:before{width:16px}
+ #postStudio .ps-brand{padding-inline:9px;font-size:13px}
+ #postStudio .ps-palette-row .ps-kicker:has(+.ps-brand small){display:none}
+}

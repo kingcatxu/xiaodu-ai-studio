@@ -205,6 +205,33 @@ window.PostArt=(()=>{
       c.beginPath();c.moveTo(x-s,y-s/3);c.quadraticCurveTo(x-s/4,y-s/4,x,y+s/3);c.quadraticCurveTo(x+s*0.5,y-s/4,x+s*1.2,y-s/5);stroke(c,'#272724',3);
     }
   }
+  // A cut-paper horizon. The vertical scale follows the remaining blank
+  // area below the copy, while the disc stays round at every aspect ratio.
+  function brandHills(c,t,index,h,free){
+    const extent=Math.min(free,h*.54,795);
+    if(extent<=0)return;
+    const scale=extent/520;
+    c.save();c.translate(index%2?width:0,h-extent);c.scale(index%2?-1:1,scale);
+    const key=t.color===t.base?t.title:t.color;
+    const x=714+74*Math.sin(index*2),y=200;
+    const radius=196*Math.min(1,scale);
+    const glow=c.createRadialGradient(x,y,12,x,y,radius);
+    glow.addColorStop(0,key+'79');glow.addColorStop(1,key+'00');
+    if(radius>12)disk(c,x,y,radius,glow,scale);
+    disk(c,x,y,166,gradient(c,0,25,0,366,[t.accent,key+'A0']),scale);
+    for(let n=0;n<4;n++){
+      const hill=x=>185+n*81+54*Math.sin(x/215+n*1.8+index*.7)+35*Math.cos(x/158+n+index)+18*Math.cos(x/81);
+      c.beginPath();c.moveTo(0,522);
+      for(let x=0;x<=width;x+=4)c.lineTo(x,hill(x));
+      c.lineTo(width,522);c.closePath();
+      fill(c,t.base);
+      fill(c,gradient(c,0,125+n*84,0,522,[key+['40','9A','CE','FE'][n],t.accent+['05','66','A0','DD'][n]]));
+      c.beginPath();
+      for(let x=0;x<=width;x+=4)c.lineTo(x,hill(x));
+      stroke(c,t.title+'38',2);
+    }
+    c.restore();
+  }
   function poster(c,theme,index,h,free){
     const extent=Math.min(free,Math.round(h*0.55),790);
     c.save();c.translate(index%2?width:0,h-extent);
@@ -242,8 +269,9 @@ window.PostArt=(()=>{
   function draw(canvas,post,index,{image,checkOnly=false}={}){
     const page=post?.pages?.[index];
     if(!page)throw Error('这一页已移除，请重新选择。');
+    const brand=window.BrandColors?.tones(post.theme);
     const theme=Object.hasOwn(tones,post.theme)?post.theme:'ink';
-    const h=Object.hasOwn(heights,post.ratio)?heights[post.ratio]:1440,t=tones[theme];
+    const h=Object.hasOwn(heights,post.ratio)?heights[post.ratio]:1440,t=brand||tones[theme];
     const textOnly=page.layout==='text',cover=index===0;
     const source=!textOnly&&image&&image.complete!==false&&(image.naturalWidth||image.width)>0&&(image.naturalHeight||image.height)>0;
     const photo=source&&page.layout==='photo',mode=photo?'photo':textOnly?'text':source?'inset':'illustration';
@@ -292,7 +320,8 @@ window.PostArt=(()=>{
       c.fillRect(margin,h-68,width-2*margin,2);
     }else{
       start+=Math.floor(Math.max(0,plan.extra-h*0.46)*0.38);
-      poster(c,theme,index,h,h-start-plan.used-28);
+      if(brand)brandHills(c,t,index,h,h-start-plan.used-28);
+      else poster(c,theme,index,h,h-start-plan.used-28);
     }
     folio(c,t,index,post.pages.length,photo);
     paintText(c,plan,t,margin,start);

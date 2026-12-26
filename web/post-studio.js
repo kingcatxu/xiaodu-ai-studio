@@ -96,6 +96,13 @@ window.PostStudio=(()=>{
     document.body.append(dialog);
     const $=s=>dialog.querySelector(s),$$=s=>[...dialog.querySelectorAll(s)];
     const themesList=Object.keys(themes);
+    let brand='';
+    const paletteButton=value=>{
+      const selected=window.BrandColors?.parse(value);
+      return '<button type="button" class="ps-btn ps-brand" data-bc="open" aria-haspopup="dialog">'+
+        '<i'+(selected?' style="--picked:'+selected.color+'"':'')+'></i>品牌配色'+
+        (selected?'<small>'+selected.color+'</small>':'')+'</button>';
+    };
     const btn=(act,text,img='',cls='',attrs='')=>'<button type="button" class="ps-btn '+cls+'" data-ps="'+act+'" '+attrs+'>'+(img?icon(img):'')+text+'</button>';
     const tool=(act,label,img,attr='')=>btn(act,'',img,'ps-tool','title="'+label+'" aria-label="'+label+'" '+attr);
     const tableButton='<button type="button" class="ps-btn ps-table" data-pt="open" aria-haspopup="dialog">'+icon('layout')+'批量排版</button>';
@@ -156,7 +163,7 @@ window.PostStudio=(()=>{
         const out=full?canvas:document.createElement('canvas');
         const {warning}=art.draw(out,p,index,{image});
         if(!full){
-          canvas.width=canvas.hasAttribute('data-demo')?680:canvas.hasAttribute('data-cover')?450:190;canvas.height=Math.round(canvas.width*out.height/out.width);
+          canvas.width=canvas.id==='bcPage'?820:canvas.hasAttribute('data-demo')?680:canvas.hasAttribute('data-cover')?450:190;canvas.height=Math.round(canvas.width*out.height/out.width);
           canvas.getContext('2d').drawImage(out,0,0,canvas.width,canvas.height);
           if(thumb)markPage(thumb,index,warning);
         }else if($('#psWarn'))$('#psWarn').textContent=warning||'';
@@ -200,7 +207,8 @@ window.PostStudio=(()=>{
     function home(){
       observer?.disconnect();doc=null;view='start';saveFailed=false;
       const scripts=ctx.scripts();
-      layout('<main class="ps-surface ps-home"><div class="ps-home-grid"><section class="ps-intro"><span class="ps-kicker">一组图 + 一篇配文</span>'+
+      layout('<main class="ps-surface ps-home"><div class="ps-home-grid"><section class="ps-intro"><div class="ps-palette-row"><span class="ps-kicker">一组图 + 一篇配文</span>'+paletteButton(brand)+
+        (brand?'<button type="button" class="ps-btn ps-plain" data-bc="clear">还原</button>':'')+'</div>'+
         '<h2>想把什么事讲清楚？</h2><div class="ps-brief"><textarea id="psBrief" rows="5" aria-label="图文主题或原文" placeholder="给一句想法，让 AI 帮你写。已有稿子？粘贴原文就能直接排版。">'+esc(brief)+'</textarea>'+
         '<div class="ps-row">'+(scripts.length?'<select aria-label="导入剧本" id="psScript"><option value="">从剧本导入</option>'+scripts.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.title)+'</option>').join('')+'</select>':'')+
         (ctx.homeText?btn('import-home','用首页文字','','ps-plain'):'')+'<small id="psChars">'+brief.length+' / 4000</small></div></div>'+
@@ -214,7 +222,7 @@ window.PostStudio=(()=>{
         btn('trash',trash?'返回图文库':'已删除',trash?'folder':'trash','ps-plain')+
         '<input type="search" placeholder="搜标题、正文或话题" aria-label="搜索图文" id="psFind" value="'+esc(find)+'"></div><div id="psCards"></div></section></main>',
         '图文创作',btn('blank','空白图文','plus','ps-right'));
-      const demo=sample();
+      const demo=sample();if(brand)demo.theme=brand;
       $$('[data-demo]').forEach(c=>void draw(c,demo,Number(c.dataset.demo)));
       cards();
     }
@@ -224,6 +232,7 @@ window.PostStudio=(()=>{
       pageSearch='';pageIssues=false;
       usesBrief=fromBrief;
       observer?.disconnect();view='edit';doc=copy(item);at=0;tab='write';undo=[];redo=[];saveFailed=false;
+      if(brand&&!item.id&&!origin)doc.theme=brand;
       saved=item.id?JSON.stringify(fields(item)):'';
       renderEditor();
     }
@@ -330,7 +339,7 @@ window.PostStudio=(()=>{
           movies.map((m,i)=>'<option value="'+i+'">'+esc(m.name)+'</option>').join('')+'</select><div id="psFrame"></div></section>':'')+
         '<small>图片保存在当前空间的素材库。只上传有权使用的图片。</small>'+
         '<div class="ps-pics">'+ctx.assets().map(a=>'<button type="button" data-ps="image" data-id="'+esc(a.id)+'" aria-pressed="'+(a.id===p.image)+'" title="'+esc(a.name)+'"><img loading="lazy" src="'+esc(a.url)+'" alt="'+esc(a.name||'素材')+'"></button>').join('')+'</div>';
-      if(tab==='style')html='<b>整组配色</b><div class="ps-themes">'+themesList.map(t=>choice('theme',t,'<i class="ps-'+t+'">Aa</i>'+themes[t],doc.theme)).join('')+'</div><b>整组比例</b><div class="ps-choice">'+ratios.map(r=>choice('ratio',r,r,doc.ratio)).join('')+'</div><small>竖版 3:4、方形 1:1、全屏 9:16。每页导出宽度为 1080 像素。</small>';
+      if(tab==='style')html=paletteButton(doc.theme)+'<b>整组配色</b><div class="ps-themes">'+themesList.map(t=>choice('theme',t,'<i class="ps-'+t+'">Aa</i>'+themes[t],doc.theme)).join('')+'</div><b>整组比例</b><div class="ps-choice">'+ratios.map(r=>choice('ratio',r,r,doc.ratio)).join('')+'</div><small>竖版 3:4、方形 1:1、全屏 9:16。每页导出宽度为 1080 像素。</small>';
       if(tab==='publish')html=field('headline','发布标题',doc.title,80)+field('caption','发布文案',doc.caption,1800,6)+field('tags','话题 · 空格分隔',doc.tags.join(' '),260,2)+
         btn('copy','复制标题、文案和话题','copy')+'<small>整组下载含所有 PNG 图片和发布文案。平台公开发布前请核对事实与配图。</small>';
       if(tab==='publish')html+='<button type="button" class="ps-btn" data-pt="export">'+icon('download')+'导出各页文字表格</button>';
@@ -540,6 +549,25 @@ window.PostStudio=(()=>{
     function saveFile({blob,filename}){
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;
       dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    function openPalette(){
+      if(!live()||busy)return;
+      const revision=rev,post=doc?fields(doc):sample();
+      if(!doc&&brand)post.theme=brand;
+      window.BrandColors.open({
+        post,at:doc?at:0,home:!doc,draw,icon,space:ctx.space,account:ctx.account,valid:()=>live()&&rev===revision,
+        apply:value=>{
+          assertSpace();
+          if(!doc){
+            brand=value;home();
+            notify('这次新建的图文会用这套颜色。原有图文和副本保持原样。');
+          }else{
+            if(doc.theme===value)return;
+            record();doc.theme=value;tab='style';renderEditor();
+            notify('整组图文已换色，可以撤销。点「保存」后其他设备也能看见。');
+          }
+        }
+      });
     }
     function openTable(action='open'){
       if(!live()||busy)return;
@@ -771,6 +799,12 @@ window.PostStudio=(()=>{
     dialog.addEventListener('click',e=>{
       e.stopPropagation();const b=e.target.closest('button[data-ps]');
       if(b&&!b.disabled)void act(b).catch(fail);
+      const palette=e.target.closest('button[data-bc]');
+      if(palette&&live()&&!busy){
+        if(palette.dataset.bc==='clear'&&!doc){brand='';home();notify('已还原新图文配色。');}
+        else openPalette();
+        return;
+      }
       const table=e.target.closest('button[data-pt]');
       if(table&&!table.disabled)openTable(table.dataset.pt);
     });
@@ -808,6 +842,7 @@ window.PostStudio=(()=>{
       sourceTitle=String(ctx.planBrief.title||'');savedBrief=brief;
     }
     dialog.showModal();home();
+    if(ctx.palette){openPalette();return reload();}
     if(ctx.table){openTable();return reload();}
     if(ctx.postId){
       return run('正在打开图文…',async()=>{
