@@ -1,0 +1,123 @@
+/* A working project gets a place beside the sample on wide screens. */
+body[data-theme][data-hue] .app .creative-workspace.is-welcome{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"cinema" "work" "company" "recent" "ideas";gap:0}
+body[data-theme] .app .is-welcome>.reel{grid-area:cinema}
+body[data-theme] .app .is-welcome>.mise{grid-area:work}
+.is-welcome>#lastTake{grid-area:recent;min-width:0}
+.is-welcome>#companyTools{grid-area:company;min-width:0}
+.is-welcome>:not(.reel,.mise,#companyTools,#lastTake){grid-column:1/-1;min-width:0}
+body[data-theme][data-hue] .app .cut-recent{padding-top:0}
+@media(min-width:1170px){
+ body[data-theme][data-hue][data-cinema=wide] .app .is-welcome:has(#lastTake .cut-recent){
+  grid-template-columns:minmax(0,1.67fr) minmax(310px,1fr);column-gap:20px;grid-template-areas:"cinema recent" "work work" "company company" "ideas ideas"
+ }
+ body[data-theme][data-hue][data-cinema=wide] .app .is-welcome:has(#lastTake .cut-recent) .reel{padding-inline:5%;padding-top:25px;min-height:228px}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #studioOverview{width:64%}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #studioOverview h1{font-size:clamp(30px,2.3vw,41px)}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #studioOverview p{max-width:19em;text-wrap:balance}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-image{object-position:52% 35%}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-choices{left:5%;gap:6px}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-choices button{width:44px;height:33px}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-copy{left:calc(5% + 205px);height:33px;padding-inline:10px}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-play{right:4%;bottom:17px}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake{display:flex;flex-direction:column;margin-bottom:21px}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-recent{margin:0;flex:1;display:flex;flex-direction:column;background:var(--bg-surface);padding:14px 17px 12px;border:1px solid var(--border-subtle);border-radius:21px;box-shadow:var(--card-shadow)}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .section-row{margin:0 2px 6px;align-items:center}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .section-row h2{margin:0;font-size:17px;letter-spacing:0}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .text-btn{font-size:13px;min-height:26px;padding:1px;color:var(--accent)}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list{grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:1px;flex:1}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list button{position:relative;isolation:isolate;overflow:hidden;background:transparent;border:none;box-shadow:none;padding:5px 3px;border-radius:10px;text-align:left;display:flex;align-items:center;gap:11px}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list img{width:66px;height:43px;border-radius:8px;object-position:50% 25%;flex:none}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list span{min-width:0;flex:1}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list strong{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;line-height:1.55;font-size:14px}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;font-size:12px;line-height:1.5;color:var(--text-secondary)}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list b{color:var(--accent);margin-right:8px;background:none;padding:0;font-weight:600}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list button>svg{display:block;width:16px;flex:none;stroke:currentColor;color:var(--text-secondary)}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list button:hover{background:var(--accent-soft)}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] button{padding:16px;align-items:end;border-radius:14px;background:#111528}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-position:50% 24%}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] button:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0c1029fa,rgba(9,13,36,.7) 30%,transparent 80%);z-index:-1}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] button :is(small,b,strong,svg){color:white}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] strong{font-size:17px}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] button>svg{margin-bottom:3px;width:32px;height:32px;background:#ffffff33;border:1px solid #ffffff80;padding:7px;border-radius:50%}
+}
+@media(min-width:1170px) and (max-width:1340px){
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-play span{display:none}
+ body[data-cinema=wide] .is-welcome:has(.cut-recent) #sampleScreen .reel-play{padding:5px}
+}
+/* The full tool set stays keyboard-accessible. A category expands its own six details. */
+body[data-theme][data-hue] .app .launcher{gap:8px;padding-top:12px}
+.ed-filters{display:flex;align-items:center;background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:12px;gap:3px;padding:3px}
+body[data-theme] .app .launcher .ed-filters button{flex:1;min-height:30px;padding:3px 0;border-radius:8px;font-size:13px;line-height:1.35}
+body[data-theme] .app .launcher .ed-filters button[aria-pressed=true]{background:var(--bg-surface);box-shadow:0 1px 5px #11172e22;color:var(--accent);font-weight:680}
+body[data-theme][data-hue] .app .launcher nav{gap:3px 4px;grid-auto-rows:1fr}
+body[data-theme][data-hue] .app .launcher nav button{flex-direction:row;gap:6px;padding:4px 3px;min-height:41px;justify-content:flex-start}
+body[data-theme][data-hue] .app .launcher nav button strong{font-size:13px;white-space:nowrap;letter-spacing:-.02em}
+body[data-theme][data-hue] .app .launcher nav i{width:29px;height:29px;border-radius:9px;flex:none}
+body[data-theme][data-hue] .app .launcher nav button[hidden],.launcher nav button small{display:none}
+body[data-theme=light] .app .launcher nav button[data-tool=speech-edit] i{background:#ede7ff;color:#6446ca}
+body[data-theme=light] .app .launcher nav button[data-tool=plan-board] i{background:#d9f7ee;color:#046655}
+body[data-theme=light] .app .launcher nav button[data-tool=caption-lab] i{background:#ffe9ec;color:#ac3751}
+body[data-theme][data-hue] .app .launcher.ed-filtered nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+body[data-theme][data-hue] .app .launcher.ed-filtered nav button{padding:10px 3px;flex-direction:column;justify-content:center;min-height:82px;border:1px solid var(--border-subtle);gap:4px}
+body[data-theme][data-hue] .app .launcher.ed-filtered nav button strong{font-size:14px}
+body[data-theme][data-hue] .app .launcher.ed-filtered nav small{display:block;font-size:12px;line-height:1.4;color:var(--text-secondary);font-weight:450}
+body[data-theme][data-hue] .app .launcher nav button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.launcher{container:toolbox / inline-size}
+@container toolbox (max-width:318px){
+ body[data-theme][data-hue] .app .launcher:not(.ed-filtered) nav button{flex-direction:column;justify-content:center;padding:3px 0;gap:4px;min-height:51px}
+ body[data-theme][data-hue] .app .launcher:not(.ed-filtered) nav button strong{font-size:12px}
+}
+@container toolbox (min-width:390px){
+ body[data-theme][data-hue] .app .launcher nav button{gap:9px;padding:5px}
+ body[data-theme][data-hue] .app .launcher nav button strong{font-size:14px}
+ body[data-theme][data-hue] .app .launcher nav i{width:33px;height:33px}
+}
+@container toolbox (min-width:590px){
+ body[data-theme][data-hue] .app .launcher nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+ body[data-theme][data-hue] .app .launcher.ed-filtered nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (min-width:970px){
+ body[data-theme][data-hue] .app #pageContent .creative-workspace.is-welcome>.mise{gap:20px}
+}
+@media (max-width:720px){
+ body[data-theme][data-hue] .app .launcher .ed-filters button{min-height:35px}
+ body[data-theme][data-hue] .app .launcher nav button{min-height:46px}
+}
+/* The script rhythm strip uses the exact displayed dialogue, independent of media duration. */
+body[data-theme] .app .creative-document .ed-pulse{margin:0 0 15px;border-radius:15px;padding:11px 15px 12px;background:radial-gradient(circle at 95% -10%,#5449a677,transparent 47%),linear-gradient(105deg,#151e3a,#192844);color:#fff;box-shadow:inset 0 0 0 1px #ffffff22;min-width:0}
+body[data-theme] .ed-pulse .ed-lead{display:flex;align-items:center;gap:10px;line-height:1.4}
+body[data-theme] .ed-pulse .ed-lead strong{font-size:15px;color:white;font-weight:650}
+body[data-theme] .ed-pulse .ed-lead span{color:#c4d2ed;font-size:12px}
+body[data-theme] .app .ed-lead button{display:flex;align-items:center;justify-content:center;gap:5px;margin-left:auto;background:#ffffff18;color:#fff;border:1px solid #ffffff42;font-size:13px;font-weight:610;padding:6px 11px;min-height:31px;border-radius:10px;box-shadow:none;white-space:nowrap}
+body[data-theme] .app .ed-lead button:hover{background:#ffffff30}
+body[data-theme] .ed-lead button svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.85}
+body[data-theme] .app .ed-track{display:flex;align-items:center;flex-wrap:wrap;max-height:101px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#94a8db transparent;gap:4px;max-width:100%;padding-block:0}
+body[data-theme] .app .ed-track button{border-radius:5px;min-width:18px;box-shadow:none;display:flex;align-items:center;background:none;border:0;min-height:31px;height:31px;padding:0;flex-basis:0}
+body[data-theme] .app .ed-track button i{height:10px;display:block;width:100%;background:#a59dff;border-radius:3px}
+body[data-theme] .app .ed-track .ed-voice-1 i{background:#53dbc3}
+body[data-theme] .app .ed-track .ed-voice-2 i{background:#ffd293}
+body[data-theme] .app .ed-track .ed-voice-3 i{background:#f6a3c8}
+body[data-theme] .app .ed-track .ed-voice-4 i{background:#75c7fc}
+body[data-theme] .app .ed-pulse button:focus-visible{outline:2px solid white;outline-offset:-2px}
+body[data-theme] .app .ed-track button:is(:hover,:focus-visible,.ed-selected) i{height:17px;outline:1px solid white;outline-offset:-1px}
+body[data-theme] .app .creative-document .ed-pulse p.ed-line{margin:0;color:#d5def7;font-size:12px;line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:0}
+body[data-theme] .app .creative-copy-paragraph.ed-selected{background:var(--accent-soft);box-shadow:inset 3px 0 var(--action);outline:none;border-radius:9px}
+body[data-theme][data-hue] .app .creative-workspace.has-session .creative-canvas-toolbar .chat-result-tabs button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+body[data-theme][data-hue] .app .creative-workspace.has-session .creative-document-actions [data-action=speech-edit]{background:var(--accent-soft);color:var(--accent);border-color:transparent;font-weight:620}
+@media(max-width:590px){
+ body[data-theme] .app .creative-document .ed-pulse{padding:9px 11px;margin-bottom:11px}
+ body[data-theme] .ed-pulse .ed-lead{gap:6px}
+ body[data-theme] .ed-pulse .ed-lead strong{font-size:14px}
+ body[data-theme] .app .ed-lead button{font-size:12px;padding:5px 8px;min-height:34px}
+ body[data-theme] .app .ed-track button{min-width:17px}
+}
+@media(max-width:362px){
+ body[data-theme] .ed-lead button svg{display:none}
+ body[data-theme] .ed-pulse .ed-lead span{font-size:11px}
+}
+/* Studio portraits have a tall frame. Preserve the upper part in wide recents. */
+@media(min-width:1170px){
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list img[data-portrait]{object-position:50% 6%}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] img[data-portrait]{left:auto;right:0;object-position:50% 2%;width:67%}
+ body[data-theme][data-hue][data-cinema=wide] .app #lastTake [data-count="1"] button:has([data-portrait]):before{background:linear-gradient(90deg,#14192f 34%,transparent 85%),linear-gradient(0deg,#090e28ef,transparent 55%)}
+}

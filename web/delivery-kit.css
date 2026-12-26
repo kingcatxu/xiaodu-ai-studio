@@ -111,6 +111,13 @@ dialog.xd-delivery [hidden] {display:none}
 
 .xd-delivery .dk-edit,.xd-delivery .dk-correction button{height:34px;padding-inline:9px;font-size:13px;color:var(--dk-active);border-radius:9px}
 .xd-delivery .dk-edit[aria-pressed=true]{background:var(--dk-wash);border-color:var(--dk-active)}
+.xd-delivery .dk-meta{flex-wrap:wrap;gap:7px}
+.xd-delivery button.dk-fine{background:var(--dk-action);color:var(--dk-button);font-size:13px;border:0;border-radius:9px;height:34px;padding-inline:10px}
+@media(max-width:420px){
+  .xd-delivery .dk-meta strong{font-size:13px}
+  .xd-delivery .dk-meta{gap:4px}
+  .xd-delivery button:is(.dk-edit,.dk-fine){font-size:12px;padding-inline:6px}
+}
 .xd-delivery .dk-meta strong{margin-right:auto}
 .xd-delivery .dk-correction{display:flex;align-items:center;gap:8px;min-width:0}
 .xd-delivery .dk-correction textarea{font-size:16px;flex:1;min-height:66px;resize:vertical;background:var(--dk-paper);padding:6px 9px;line-height:1.6}

@@ -386,7 +386,7 @@ window.XiaoduPaperCut=(()=>{
           <p class="pc-note"></p>
         </section>
         <section class="pc-transcript" aria-label="时间线">
-          <div class="pc-toolbar"><strong></strong>${button('scan','检测镜头头尾的静音','剪空白')}${button('all','全选镜头','全选')}${button('none','取消全选','清空选择')}</div>
+          <div class="pc-toolbar"><strong></strong>${button('moments','按台词和目标时长挑片段','挑片段')}${button('scan','检测镜头头尾的静音','剪空白')}${button('all','全选镜头','全选')}${button('none','取消全选','清空选择')}</div>
           <div class="pc-find">
             <label>${icon('search')}<input type="search" aria-label="查台词、角色或镜号" placeholder="搜台词、角色或 #15" autocomplete="off" maxlength="100"></label>
             <small aria-live="polite"></small>${button('prev','上一处')}${button('next','下一处')}
@@ -840,6 +840,18 @@ window.XiaoduPaperCut=(()=>{
         if(jump)notice(search.value.trim()?'没有匹配的台词或角色，试试 # 加镜号。':'已清除搜索，保留原来的剪法。');
       }
     }
+    function findMoments(){
+      if(!current()||exporting)return;
+      halt();
+      window.MomentCuts.open({rows:view.rows,estimated:data.estimated,origin:btn('moments'),signal:scope.signal,
+        choose:item=>{
+          if(!current()){dispose();return;}
+          choose(true);
+          if(!item)return;
+          first.value=String(item.from);last.value=String(item.to);limit=0;
+          rangeChanged();first.focus({preventScroll:true});
+        }});
+    }
     function choose(open){
       picker.hidden=!open;
       dialog.classList.toggle('pc-choosing',open);
@@ -972,6 +984,7 @@ window.XiaoduPaperCut=(()=>{
       if(action==='cancel'){exporting?.abort();controls();notice('正在取消…');return;}
       if(exporting)return;
       if(!quiet.hidden){actQuiet(action);return;}
+      if(action==='moments'){findMoments();return;}
       if(action==='scan'){void inspect();return;}
       const parent=b.closest('[data-row]'),row=parent?Number(parent.dataset.row):undefined;
       if(choosing()){
@@ -1036,7 +1049,7 @@ window.XiaoduPaperCut=(()=>{
       }
     });
     active={dialog,close:dispose};
-    try{document.body.append(dialog);render();dialog.showModal();draw();centerCurrent();btn('play').focus();}
+    try{document.body.append(dialog);render();dialog.showModal();draw();centerCurrent();btn('play').focus();if(input.moments)findMoments();}
     catch(e){dispose();throw e;}
     return active;
   }

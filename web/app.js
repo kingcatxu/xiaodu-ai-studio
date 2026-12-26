@@ -3375,12 +3375,13 @@ function freshWorkMarkup(){
   const rows=studioShelfEntries().sort((a,b)=>Number(b.label==='制作中')-Number(a.label==='制作中')||b.updated-a.updated).slice(0,3);
   if(!rows.length)return '';
   return '<section class="cut-recent" aria-label="最近在做"><div class="section-row"><h2>最近在做</h2><button class="text-btn" type="button" data-action="studio-library">全部作品 '+icon('forward')+'</button></div>'+
-    '<div class="cut-list">'+rows.map(({p,title,label,mode})=>{
+    '<div class="cut-list" data-count="'+rows.length+'">'+rows.map(({p,title,label,mode})=>{
       const first=p.scenes?.find(s=>s.actor_id),a=state.actors.find(a=>a.id===(first?.actor_id||p.settings?.presenter_actor_id));
       const thumbnail=(p.scenes||[]).map(s=>asset(s.asset_id)).find(a=>a?.kind==='image'&&safeUrl(a.url));
-      const url=safeUrl(thumbnail?.url)||creativeActorPortrait(a,p)||'/creative/'+(p.format==='口播'?'talk-studio':p.format==='小故事'?'story-comic':'brand-film')+'.webp';
+      const photo=safeUrl(thumbnail?.url),portrait=creativeActorPortrait(a,p);
+      const url=photo||portrait||'/creative/'+(p.format==='口播'?'talk-studio':p.format==='小故事'?'story-comic':'brand-film')+'.webp';
       const hero=cutRoomTitle(p)||title;
-      return '<button type="button" data-action="open-project" data-id="'+esc(p.id)+'" title="'+esc(hero)+'"><img src="'+esc(url)+'" alt="" loading="lazy"><span><strong>'+esc(hero)+
+      return '<button type="button" data-action="open-project" data-id="'+esc(p.id)+'" title="'+esc(hero)+'"><img src="'+esc(url)+'" alt="" loading="lazy"'+(url===portrait||url.includes('/media/seed/actors/')?' data-portrait':'')+'><span><strong>'+esc(hero)+
         '</strong><small><b>'+esc(label)+'</b>'+esc(mode)+(p.scenes?.length?' · '+p.scenes.length+' 镜':'')+'</small></span>'+icon('forward')+'</button>';
     }).join('')+'</div></section>';
 }
@@ -3394,7 +3395,7 @@ function openJump(initialScope='all'){
   const input=$('#jumpText'),box=$('#jumpRows'),rows=studioShelfEntries(),actors=state.actors;
   const space=workspaceIdentity();
   let pos=0,posts=[],loadingPosts=true,failed=false;
-  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['openings','开头对比 · 试试前三秒','spark'],['post-table','批量图文 · 从表格排版','layout'],['brand-colors','品牌配色 · 从图片取色','image'],['wall-picker','分镜墙 · 调整镜头顺序','slate'],['media-sets','素材分组 · 整理素材','folder'],['voice-lab','人声精修 · 截取与导出录音','audio'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
+  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['speech-edit','口语精修 · 逐句改稿','edit'],['caption-lab','字幕精修 · 改时间和断句','script'],['plan-board','选题看板 · 安排进度','layout'],['openings','开头对比 · 试试前三秒','spark'],['post-table','批量图文 · 从表格排版','layout'],['brand-colors','品牌配色 · 从图片取色','image'],['wall-picker','分镜墙 · 调整镜头顺序','slate'],['media-sets','素材分组 · 整理素材','folder'],['voice-lab','人声精修 · 截取与导出录音','audio'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
   if(state.view==='home')actions.push(['delivery-style','节奏与情绪 · 语速','clock'],['outline','填几句，搭个故事','script'],['shoot-collection','我的拍法','book'],['studio-sample','分镜示范','play']);
   if(state.view==='create'&&state.project?.script?.body){
     for(const [key,name]of [['delivery-style','节奏与情绪 · 语速'],['paper-cut','按台词粗剪'],['read-lines','读稿排练'],['delivery-kit','发布资料'],['shot-preview','分镜试映']]){
@@ -3513,7 +3514,7 @@ function beginCut(project,button){
   const valid=()=>state.view==='create'&&state.project?.id===project.id&&state.project.revision===revision&&!state.dirty&&!state.conflict&&
     workspaceIdentity()===space&&!document.body.hasAttribute?.('data-space-changed');
   for(const el of $$('.creative-canvas video'))el.pause?.();
-  window.XiaoduPaperCut.open({...input,space,valid,onExport:selection=>window.XiaoduLocalCut.download(input,selection,valid)});
+  window.XiaoduPaperCut.open({...input,space,valid,moments:button.dataset.tab==='moments',onExport:selection=>window.XiaoduLocalCut.download(input,selection,valid)});
 }
 async function reviewRevision(button){
   const p=state.project;
@@ -3673,6 +3674,8 @@ function todayContext(){
   };
 }
 async function handleSimpleAction(action,button){
+  if(action==='tool-category'){window.EditorDesk.filter(button);return true;}
+  if(action==='jump-line'){window.EditorDesk.point(button);return true;}
   if(action==='sample-board'){
     const original=sampleForBoard();
     return handleSimpleAction('script-board',{dataset:{},original,fromOpening:true});
@@ -3704,12 +3707,14 @@ async function handleSimpleAction(action,button){
     return true;
   }
   if(action==='post-table')return handleSimpleAction('post-studio',{dataset:{table:'1'}});
-  if(action==='openings'||action==='voice-lab'){
+  if(action==='plan-board')return handleSimpleAction('content-calendar',{dataset:{view:'flow'}});
+  if(action==='speech-edit'||action==='caption-lab'||action==='openings'||action==='voice-lab'){
     if(state.historyOpen)toggleHistory(false);
     if(state.dialogView==='studio-library')await closeDialog(true);
     if(state.dialogView||state.browserExport||state.homeSending||state.chatUploadBusy||state.chatSending||state.simpleBusy)throw Error('请先等当前操作结束。');
     const space=workspaceIdentity(),valid=()=>space===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
     pause();
+    if(action==='caption-lab'){window.CaptionLab.open({valid,ask:confirmAction});return true;}
     if(action==='voice-lab'){window.VoiceLab.open({valid});return true;}
     const p=state.project;
     if(button?.dataset?.projectId&&(!p||p.id!==button.dataset.projectId||Number(p.revision)!==Number(button.dataset.revision)||!readyToRead(p)))throw Error('作品有变化，请重新打开已保存的剧本。');
@@ -3723,7 +3728,7 @@ async function handleSimpleAction(action,button){
       if(parts[2]&&line(parts[2])===line(rows.at(-1)||''))parts[2]='';
       return {title:cutRoomTitle(row)||conversationTitle(row),text:parts.filter(Boolean).join('\n'),format:row.format==='口播'?'口播':undefined};
     };
-    await window.OpeningStudio.open({
+    await (action==='speech-edit'?window.SpeechEdit:window.OpeningStudio).open({
       esc,icon,api,ask:confirmAction,valid,space,newDesk:()=>uid('desk'),fail:toast,ready:()=>providerReady('llm'),
       seed:button?.original||(button?.dataset?.projectId?source(p):null),restore:button?.restore,
       home:state.view==='home'?state.homeDraft:'',
@@ -3749,6 +3754,7 @@ async function handleSimpleAction(action,button){
   if(action==='outline'){openOutline();return true;}
   if(action==='compare-scripts'){await reviewRevision(button);return true;}
   if(['project-fork','checkpoint'].includes(action)){savePointDialog(action,button);return true;}
+  if(action==='moments'){beginCut(state.project,{dataset:{...button.dataset,tab:'moments'}});return true;}
   if(action==='paper-cut'){beginCut(state.project,button);return true;}
   if(action==='switch-sample'){
     const index=Number(button.dataset.index);
@@ -3789,6 +3795,7 @@ async function handleSimpleAction(action,button){
     const valid=()=>identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
     pause();
     window.ContentCalendar.open({
+      view:button?.dataset?.view,
       startId:button?.startId,newToday:button?.newToday,finished:todayContext().finished,
       esc,icon,api,ask:confirmAction,fail:toast,valid,ready:()=>providerReady('llm'),
       homeText:state.homeDraft||'',
@@ -4528,7 +4535,9 @@ function creativeScriptMarkup(body,title,plan=null,current=Boolean(plan)){
   const {lines,offset,merged}=reviewed?authoredReading(state.project,spoken):{lines:spoken,offset:0};
   const multi=new Set(lines.map(line=>line.speaker).filter(Boolean)).size>1;
   const entry=current?screenplayEntry(state.project):'',heading=title?`<h3>${esc(title)}</h3>`:'';
-  return `${entry?`<div class="screenplay-heading">${heading}</div>${readingControls(state.project,entry,reviewed,lines)}`:heading}${current?lessonTools():''}${dramaSummaryMarkup(plan)}${reviewed?writersReviewMarkup():''}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy"${entry?` data-reading="${state.readMode}"`:''}>${lines.map((line,index)=>{
+  const track=current&&window.EditorDesk&&readyToRead(state.project)&&state.project.scenes?.length?
+    window.EditorDesk.track(lines,esc,toolContext(state.project),icon):'';
+  return `${track}${entry?`<div class="screenplay-heading">${heading}</div>${readingControls(state.project,entry,reviewed,lines)}`:heading}${current?lessonTools():''}${dramaSummaryMarkup(plan)}${reviewed?writersReviewMarkup():''}${openingRevisionMarkup(plan)||businessRevisionMarkup(plan)}<div class="chat-answer-copy"${entry?` data-reading="${state.readMode}"`:''}>${lines.map((line,index)=>{
     const shot=line.firstShot===undefined?index:line.firstShot+offset;
     const row=line.firstShot===line.lastShot?sceneForScriptLine(line,shot,spoken):null;
     const note=merged&&line.firstShot===undefined?'':dramaStageMarkup(plan,row,line.firstShot??index,reviewed);
@@ -4723,7 +4732,7 @@ function chatResultMarkup(){
   else if(view==='video')content=`<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?esc(mediaProgress(active)||'生成进展会实时出现在对话中。'):'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`${isDirectorProject(p)&&currentFinalMatches(p,out)?`<button class="btn" data-action="production-add" data-stage="final">${icon('plus')} 记录此处问题</button>`:''}<button class="btn" data-action="chat-result" data-id="desk">审片与回改</button><button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${currentFinalMatches(p,out)?plainRewriteButton(p):''}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}${consultationButton(p,out)}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
   else if(!showLive&&writerActivity(job))content='<div class="chat-result-empty" role="status">'+icon('script')+'<h3>'+esc(writerActivity(job))+'</h3></div>';
   else if(showLive)content=`<article class="creative-document"><span class="chat-draft-label" role="status">${job.status==='completed'?'正在显示已保存文案':esc(writerActivity(job)||'正在写入草稿 · 完成后保存')}</span><h3 data-canvas-chat-title="${esc(job.id)}"${presentation.title?'':' hidden'}>${esc(presentation.title)}</h3><div class="chat-stream-copy canvas-stream-copy" data-canvas-chat-body="${esc(job.id)}" aria-live="off">${esc(presentation.body)}</div></article>`;
-  else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':job?.script_recovery?'待确认时长':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:''}${job?.script_recovery||job?.drama_requires_rewrite?chatBodyMarkup(body,title):creativeScriptMarkup(body,title,isDraft||syncing?null:dramaPlan(),!isDraft&&!syncing)}${isDraft?originalDramaButton(originalDramaForScript(job))||dramaRewriteButton(job):''}`:continuationIntro(p)||`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>说说想拍什么，小都用大白话写给你看。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions wrap"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button>${plainRewriteButton(p)}<button type="button" class="btn" data-action="openings" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('spark')} 开头对比</button><button type="button" class="btn" data-action="rework" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('layers19')} 一稿多用</button><button type="button" class="btn" data-action="post-from-script" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('image')} 转成图文</button><button class="btn" data-action="chat-result" data-id="desk">制作检查</button>${syncing?'':consultationButton(p)}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}${jobRecoveryMarkup(pausedVoiceVideo())||`${!active&&!dramaPlan()&&state.server_media_queue===true?'<span class="hint">按量计费。'+backgroundNotice()+'</span>':''}<button class="btn primary" data-action="${dramaPlan()?'simple-video':'chat-send'}" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button>`}</div>`:''}</article>`;
+  else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':job?.script_recovery?'待确认时长':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:''}${job?.script_recovery||job?.drama_requires_rewrite?chatBodyMarkup(body,title):creativeScriptMarkup(body,title,isDraft||syncing?null:dramaPlan(),!isDraft&&!syncing)}${isDraft?originalDramaButton(originalDramaForScript(job))||dramaRewriteButton(job):''}`:continuationIntro(p)||`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>说说想拍什么，小都用大白话写给你看。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions wrap"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button>${plainRewriteButton(p)}<button type="button" class="btn" data-action="speech-edit" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('edit')} 口语精修</button><button type="button" class="btn" data-action="openings" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('spark')} 开头对比</button><button type="button" class="btn" data-action="rework" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('layers19')} 一稿多用</button><button type="button" class="btn" data-action="post-from-script" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('image')} 转成图文</button><button class="btn" data-action="chat-result" data-id="desk">制作检查</button>${syncing?'':consultationButton(p)}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}${jobRecoveryMarkup(pausedVoiceVideo())||`${!active&&!dramaPlan()&&state.server_media_queue===true?'<span class="hint">按量计费。'+backgroundNotice()+'</span>':''}<button class="btn primary" data-action="${dramaPlan()?'simple-video':'chat-send'}" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button>`}</div>`:''}</article>`;
   return `<div class="creative-canvas-toolbar"><div class="chat-result-tabs" role="group" aria-label="作品内容"><button data-action="chat-result" data-id="script" aria-pressed="${view==='script'}">${icon('script')} 剧本</button><button data-action="chat-result" data-id="scenes" aria-pressed="${view==='scenes'}">${icon('layout')} 分镜${p.scenes?.length?`<span>${p.scenes.length}</span>`:''}</button><button data-action="chat-result" data-id="desk" aria-pressed="${view==='desk'}">${icon('check')} 制作检查</button><button data-action="chat-result" data-id="video" aria-pressed="${view==='video'}">${icon('play')} 成片</button></div>${!showLive&&!isDraft&&!syncing?boardTools(p):''}<div class="row">${!showLive&&!isDraft&&!syncing&&(view==='scenes'&&p.scenes?.length>3||view==='script'&&lines.length>3)?`<button type="button" class="locate-open" data-action="quick-jump" data-scope="${view}" aria-haspopup="dialog" aria-label="在本片中定位${view==='scenes'?'镜头':'台词'}" title="查找镜头或台词">${icon('search')}定位</button>`:''}<button class="icon-btn creative-canvas-toggle" data-action="creative-canvas-toggle" aria-label="${state.chatCanvasExpanded?'收起画布':'展开画布'}" title="${state.chatCanvasExpanded?'收起画布':'展开画布'}" aria-pressed="${Boolean(state.chatCanvasExpanded)}">${icon(state.chatCanvasExpanded?'panel':'expand')}</button><button class="icon-btn" data-action="creative-versions" title="版本记录与副本" aria-label="查看作品版本">${icon('history')}<span class="cut-versions-label">版本</span></button></div></div><div class="creative-canvas-content">${content}</div><div class="creative-canvas-status"><span>${esc(p.format||'口播')} · ${storyTiming(p)}</span><span>${syncing?'保存同步中':`版本 ${Number(p.revision||1)}`}</span></div>`;
 }
 function chatQuickActionsMarkup(active=activeProduction(),hasDraft=simpleScriptLines().length>0){active=active||pendingScriptSync();
@@ -6007,7 +6016,8 @@ function openOutline(){
 }
 function homeTools(){
   return [
-    ['wall','分镜墙','slate','按画面排镜头'],['brand-colors','品牌配色','pigment','从图片提取配色'],
+    ['speech-edit','口语精修','edit','逐句改到顺口'],['caption-lab','字幕精修','script','改字幕、对时间'],
+    ['plan-board','选题看板','layout','跟进每条进度'],['wall','分镜墙','slate','按画面排镜头'],['brand-colors','品牌配色','pigment','从图片提取配色'],
     ['media-sets','素材分组','folder','把素材分组收藏'],['openings','开头对比','spark','试试前三秒'],
     ['rework','一稿多用','layers19','口播、图文、短剧'],['script-board','原稿分镜','script','贴台词，选演员'],
     ['post-table','批量图文','layout','表格一行一页'],['record','提词录制','mic','看着稿子拍'],
@@ -6021,10 +6031,10 @@ function lookKey(){return scopedKey('xiaodu-studio-look-v1')+'@'+(state.current_
 function creationLanes(){
   const all=homeTools(),list=window.StudioLook?.arrange(all,lookKey())||all;
   return '<section class="launcher"><div class="launch-title"><h2>创作工具</h2><button type="button" data-action="studio-look" aria-haspopup="dialog">'+icon('sliders22')+'自定义</button></div>'+
-    '<nav aria-label="全部创作工具">'+list.map(([key,label,img,hint])=>{
+    (window.EditorDesk?.filters()||'')+'<nav aria-label="创作工具">'+list.map(([key,label,img,hint])=>{
       const pick=['wall','record','quiet','notes','cover','package'].includes(key);
       const action=pick?'today':key==='finder'?'video-frames':key;
-      return '<button type="button" aria-haspopup="dialog" data-action="'+action+'" data-tool="'+key+'"'+(pick?' data-tab="tools"':'')+' title="'+hint+'"><i>'+icon(img)+'</i><strong>'+label+'</strong></button>';
+      return '<button type="button" aria-haspopup="dialog" data-action="'+action+'" data-tool="'+key+'"'+(pick?' data-tab="tools"':'')+' title="'+hint+'"><i>'+icon(img)+'</i><strong>'+label+'</strong><small>'+hint+'</small></button>';
     }).join('')+'</nav></section>';
 }
 function homeNav(){
@@ -6043,7 +6053,7 @@ function homeNav(){
 function renderHomePage(){
   const previous=$('.creative-workspace');
   if(previous?.dataset?.view==='home'&&$('#simpleChatForm')){refreshHomeFragments();refreshHomeInspiration();return;}
-  $('#pageContent').innerHTML=`<div class="creative-workspace is-welcome" data-view="home"><header class="reel"><div id="sampleScreen">${sampleCarousel()}</div><div id="studioOverview">${studioOverview('heading')}</div></header><div class="mise"><section class="writing-desk"><div id="workHead">${homeNav()}</div><div id="storyOptions">${studioOverview('options')}</div><div class="creative-layout"><aside class="chat-conversation" aria-label="开始一段新的创作"><form id="simpleChatForm" class="chat-composer"><div id="creativeAttachments" class="composer-attachments">${chatAttachmentsMarkup()}</div><label class="sr-only" for="simpleChatInput">这次想创作什么？</label><textarea id="simpleChatInput" rows="3" maxlength="2000" placeholder="想讲给谁听？发生了什么？说一两句就行。"${state.homeSending?' readonly':''}>${esc(state.homeDraft)}</textarea><small id="draftMeter" hidden></small><div id="shootControls">${shootControls()}</div><div id="polishChoice">${homePolishMarkup()}</div><div class="chat-composer-bottom"><div class="chat-composer-tools"><button class="icon-btn" type="button" data-action="chat-upload" title="上传参考" aria-label="上传图片、视频或声音参考"${state.chatUploadBusy||state.homeSending?' disabled':''}>${icon('plus')}</button><span id="seriesHomeControl">${seriesHomeControl()}</span></div><span id="chatSubmitControls">${homeSubmitMarkup()}</span></div></form><p id="homeChatNotice" class="chat-composer-hint" role="status">${homeNoticeMarkup()}</p></aside></div></section><div class="home-rail"><div id="dayGlance" aria-label="今日安排"></div><div id="launchTools">${creationLanes()}</div></div></div><div id="companyTools">${companyControls()}</div><div id="lastTake">${freshWorkMarkup()}</div>${creativeInspirationMarkup()}</div>`;
+  $('#pageContent').innerHTML=`<div class="creative-workspace is-welcome" data-view="home"><header class="reel"><div id="sampleScreen">${sampleCarousel()}</div><div id="studioOverview">${studioOverview('heading')}</div></header><div class="mise"><section class="writing-desk"><div id="workHead">${homeNav()}</div><div id="storyOptions">${studioOverview('options')}</div><div class="creative-layout"><aside class="chat-conversation" aria-label="开始一段新的创作"><form id="simpleChatForm" class="chat-composer"><div id="creativeAttachments" class="composer-attachments">${chatAttachmentsMarkup()}</div><label class="sr-only" for="simpleChatInput">这次想创作什么？</label><textarea id="simpleChatInput" rows="3" maxlength="2000" placeholder="想讲给谁听？发生了什么？说一两句就行。"${state.homeSending?' readonly':''}>${esc(state.homeDraft)}</textarea><small id="draftMeter" hidden></small><div id="shootControls">${shootControls()}</div><div id="polishChoice">${homePolishMarkup()}</div><div class="chat-composer-bottom"><div class="chat-composer-tools"><button class="icon-btn" type="button" data-action="chat-upload" title="上传参考" aria-label="上传图片、视频或声音参考"${state.chatUploadBusy||state.homeSending?' disabled':''}>${icon('plus')}</button><span id="seriesHomeControl">${seriesHomeControl()}</span></div><span id="chatSubmitControls">${homeSubmitMarkup()}</span></div></form><p id="homeChatNotice" class="chat-composer-hint" role="status">${homeNoticeMarkup()}</p></aside></div></section><div class="home-rail"><div id="dayGlance" aria-label="今日安排"></div><div id="launchTools">${creationLanes()}</div></div></div><div id="lastTake">${freshWorkMarkup()}</div><div id="companyTools">${companyControls()}</div>${creativeInspirationMarkup()}</div>`;
   refreshHomeFragments();window.StudioToday?.mount(todayContext());
 }
 function refreshHomeFragments(){

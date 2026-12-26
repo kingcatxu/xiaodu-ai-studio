@@ -26,10 +26,10 @@ test('Studio preferences ignore unknown tools and malformed local data',()=>{
   assert.deepEqual(plain(look.clean(null,tools)),{color:'iris',small:false,pins:[]});
 });
 
-test('All 15 tools stay available regardless of pin order, limited to six shortcuts',()=>{
+test('All 18 tools stay available regardless of pin order, limited to six shortcuts',()=>{
   const {look,tools}=setup();
   const keys=Array.from(tools,t=>t[0]);
-  assert.equal(new Set(keys).size,15);
+  assert.equal(new Set(keys).size,18);
   assert.ok(tools.every(t=>t.length===4&&t.every(Boolean)));
   const reverse=keys.toReversed(), sorted=Array.from(look.order(tools,{pins:reverse}),t=>t[0]);
   assert.deepEqual(sorted,[...reverse.slice(0,6),...keys.slice(0,-6)]);
@@ -40,8 +40,8 @@ test('Switching space or account restores its own layout even after a broken ent
   const {db,body,look,tools}=setup();
   db.set('companyA@a',JSON.stringify({color:'lake',small:true,pins:['notes','wall']}));
   db.set('companyB@a','{');
-  for(const [key,first,hue,mode] of [['companyA@a','notes','lake','small'],['companyB@a','wall','iris','wide'],
-    ['companyA@b','wall','iris','wide'],['companyA@a','notes','lake','small']]){
+  for(const [key,first,hue,mode] of [['companyA@a','notes','lake','small'],['companyB@a','speech-edit','iris','wide'],
+    ['companyA@b','speech-edit','iris','wide'],['companyA@a','notes','lake','small']]){
     look.apply(key);
     assert.equal(look.arrange(tools,key)[0][0],first);
     assert.deepEqual(body.dataset,{hue,cinema:mode});

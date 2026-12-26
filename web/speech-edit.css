@@ -1,0 +1,105 @@
+#speechEdit{
+ --se-key:var(--accent);--se-bg:var(--bg-canvas);--se-sheet:var(--bg-surface);--se-line:var(--border-subtle);
+ --se-ink:var(--text-primary);--se-dim:var(--text-secondary);--se-wash:var(--accent-soft);--se-note:#fdc288;
+ width:min(990px,96vw);height:min(780px,94dvh);max-height:100dvh;max-width:100vw;margin:auto;padding:0;
+ background:var(--se-bg);color:var(--se-ink);border:1px solid var(--se-line);border-radius:22px;overflow:hidden;
+ font-size:14px;line-height:1.55;box-shadow:0 24px 80px #060c2e55
+}
+body[data-theme=light] #speechEdit{--se-note:#984109}
+#speechEdit::backdrop{background:#081432a8}
+#speechEdit *{min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+#speechEdit [hidden]{display:none}
+#speechEdit :is(.se-shell,aside,.se-sheet,.se-stats){display:flex;flex-direction:column;gap:15px}
+#speechEdit .se-shell{height:100%;gap:0}
+#speechEdit :is(header,footer,label,h1,nav,button,.se-row){display:flex;align-items:center;gap:10px}
+#speechEdit :is(header,footer){background:var(--se-sheet);padding:14px 22px;flex:none}
+#speechEdit header{border-bottom:1px solid var(--se-line)}
+#speechEdit footer{border-top:1px solid var(--se-line);justify-content:flex-end}
+#speechEdit :is(h1,h2,p){margin:0;line-height:1.6}
+#speechEdit h1{font-size:20px;outline:none;margin-right:auto}
+#speechEdit h2{font-size:17px}
+#speechEdit small{font-size:13px;line-height:1.65;color:var(--se-dim)}
+#speechEdit :is(input,textarea,select,button){border:1px solid var(--se-line);border-radius:11px;font:inherit;line-height:1.6;color:inherit;background:var(--se-sheet);padding:8px 12px;box-shadow:none}
+#speechEdit :is(button,select){cursor:pointer;font-weight:600}
+#speechEdit button{justify-content:center;min-height:39px;gap:6px;white-space:normal}
+#speechEdit :is(input,textarea){font-size:16px;width:100%;line-height:1.8}
+#speechEdit textarea{resize:vertical}
+#speechEdit select{max-width:100%}
+#speechEdit label{white-space:nowrap;font-weight:600}
+#speechEdit .se-file select{flex:1;width:0}
+#speechEdit :is(button:hover,input:focus,textarea:focus,select:focus){border-color:var(--se-key)}
+#speechEdit :focus-visible:not(h1){outline:2px solid var(--se-key);outline-offset:2px}
+#speechEdit .se-main{background:var(--action,#5942ca);color:white;border-color:transparent;padding-inline:19px}
+#speechEdit .se-main:hover{background:var(--action-hover,#4634ad)}
+#speechEdit [aria-pressed=true]{background:var(--se-wash);color:var(--se-key);border-color:transparent}
+#speechEdit [data-se=close]{padding:8px}
+#speechEdit nav{gap:2px;background:var(--se-bg);padding:3px;border-radius:12px}
+#speechEdit nav button{min-height:34px;padding:5px 14px;border-color:transparent;background:transparent}
+#speechEdit nav [aria-pressed=true]{background:var(--se-sheet);color:var(--se-key);box-shadow:0 1px 4px #0924551c}
+#speechEdit main{overflow:auto;overscroll-behavior:contain;flex:1;padding:20px 22px}
+#speechEdit .se-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(255px,1fr);gap:16px;min-height:100%}
+#speechEdit .se-sheet{background:var(--se-sheet);padding:18px 20px;border:1px solid var(--se-line);border-radius:17px}
+#speechEdit .se-row{flex-wrap:wrap;justify-content:space-between}
+#speechEdit #seText{min-height:205px;flex:1}
+#speechEdit .se-stats{background:radial-gradient(ellipse at 100% 20%,#504292,transparent 68%),#161f40;color:white;padding:18px 22px;border-radius:17px;gap:5px}
+#speechEdit .se-stats b{font-size:28px;letter-spacing:-.03em}
+#speechEdit .se-stats small{color:#ebe9ff}
+#speechEdit #seBars{height:42px;display:flex;align-items:end;gap:3px;margin-bottom:6px}
+#speechEdit #seBars i{background:#afc9ff;flex:1;border-radius:5px;max-width:34px}
+#speechEdit #seBars i.se-rough{background:#ffb579}
+#speechEdit #seTips{color:var(--se-dim)}
+#speechEdit [data-se=jump]{justify-content:start;text-align:left;width:100%;margin-top:9px;font-size:13px;font-weight:500}
+#speechEdit [data-se=jump] b{white-space:nowrap;color:var(--se-note);flex:none}
+#speechEdit .se-top{margin:0 auto 16px;gap:8px}
+#speechEdit article{margin-bottom:12px;gap:10px!important;scroll-margin:15px}
+#speechEdit .se-hint{color:var(--se-note)}
+#speechEdit .se-pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#speechEdit .se-pair>div{padding:8px;border:1px solid var(--se-line);border-radius:13px}
+#speechEdit article[data-edited=false] .se-pair>div:first-child,#speechEdit article[data-edited=true] .se-pair>div:last-child{border-color:var(--se-key)}
+#speechEdit .se-pair button{font-size:13px;padding:5px 10px;min-height:33px;border-radius:8px;color:var(--se-dim)}
+#speechEdit .se-pair [aria-pressed=true]{color:var(--se-key)}
+#speechEdit .se-pair [aria-pressed=true]::before{content:'✓'}
+#speechEdit .se-pair p{cursor:pointer;padding:9px 10px;font-size:16px;line-height:1.8}
+#speechEdit .se-pair textarea{display:block;background:var(--se-bg);border-color:transparent;padding:6px 9px;margin-top:5px;resize:none}
+#speechEdit :is(.se-tone,#seState){margin-right:auto}
+#speechEdit .se-page{gap:6px}
+#speechEdit .se-page .se-row{padding:4px 10px 14px;color:var(--se-key)}
+#speechEdit [data-se=read]{display:grid;grid-template-columns:minmax(48px,13%) 1fr auto;gap:13px;text-align:left;font-size:17px;line-height:1.8;padding:14px 12px;border-color:transparent;font-weight:500}
+#speechEdit [data-se=read] small:first-child{color:var(--se-key);font-weight:700}
+#speechEdit #seNotice{font-size:14px;padding:10px 20px;background:var(--se-wash);color:var(--se-key);max-height:20dvh;overflow:auto}
+#speechEdit #seNotice.se-alert{color:var(--se-note)}
+#speechEdit #seWait{position:absolute;inset:0;background:#111a40e8;color:white;font-size:19px;display:grid;place-items:center}
+@media(max-width:720px){
+ #speechEdit{border:0;width:100vw;height:100dvh;border-radius:0}
+ #speechEdit :is(header,footer,main){padding:12px;gap:7px}
+ #speechEdit footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+ #speechEdit .se-grid,#speechEdit .se-pair{grid-template-columns:1fr;gap:12px}
+ #speechEdit .se-sheet{padding:14px;gap:10px}
+ #speechEdit .se-grid{min-height:0}
+ #speechEdit .se-stats{padding:14px 16px}
+ #speechEdit h1{font-size:17px;gap:5px}
+ #speechEdit h2{font-size:16px}
+ #speechEdit :is(button,select){font-size:13px;padding:7px 10px}
+ #speechEdit nav button{padding:5px 9px}
+ #speechEdit .se-main{padding-inline:10px}
+ #speechEdit [data-se=read]{font-size:16px;gap:7px;padding:9px 4px;grid-template-columns:minmax(40px,16%) 1fr auto}
+ #speechEdit #seState{line-height:1.35}
+ #speechEdit label{gap:6px}
+ #speechEdit .se-row{gap:7px}
+ #speechEdit #seText{min-height:177px}
+}
+@media(max-width:390px){
+ #speechEdit :is(header,footer,main){padding-inline:8px;gap:5px}
+ #speechEdit :is(h1,footer) svg{display:none}
+ #speechEdit nav button{padding-inline:6px}
+ #speechEdit .se-main{padding-inline:8px}
+ #speechEdit [data-se=close]{padding:6px}
+ #speechEdit :is(footer button,footer select){flex:none;padding-inline:7px}
+ #speechEdit .se-sheet{padding:11px}
+ #speechEdit small{font-size:12px}
+}
+@media(max-height:465px){
+ #speechEdit :is(header,footer,main){padding-block:6px}
+ #speechEdit #seText{min-height:110px}
+ #speechEdit #seNotice{padding-block:5px}
+}

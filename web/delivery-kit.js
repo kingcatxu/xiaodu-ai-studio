@@ -191,7 +191,9 @@ window.XiaoduDeliveryKit=(()=>{
         ${window.XiaoduReviewNotes?'<button id="dk-notes" type="button" role="tab" aria-controls="dk-notes-panel">'+icon('notes')+'审片笔记</button>':''}
       </nav>
       <section id="dk-panel" role="tabpanel" tabindex="0">
-        <div class="dk-meta"><strong></strong><span></span><button class="dk-edit" type="button" aria-pressed="false">校对字幕</button></div>
+        <div class="dk-meta"><strong></strong><span></span><button class="dk-edit" type="button" aria-pressed="false">校对字幕</button>
+          <button class="dk-fine" type="button" aria-haspopup="dialog" hidden>字幕精修</button>
+        </div>
         <p class="dk-help"></p>
         <div class="dk-script-tools">
           <label><input type="checkbox" checked>带角色名</label>
@@ -279,7 +281,16 @@ window.XiaoduDeliveryKit=(()=>{
       bundle.disabled=busy||empty>=0||!(data.cues.length||data.rows.length||publication.trim());
       status.textContent=empty>=0?'第 '+(empty+1)+' 条字幕是空的，请补全或还原再导出字幕。':'';
     }
-    let cover,notes;
+    let cover,notes,caption;
+    const fine=$('.dk-fine');
+    fine.addEventListener('click',()=>{
+      if(disposed||!window.CaptionLab)return;
+      caption=window.CaptionLab.open({
+        title:data.filename,cues:data.cues,estimated:data.estimated,source:data.source,
+        film:window.XiaoduCoverLab?.film(input)||'',
+        valid:()=>!disposed&&(!input.valid||input.valid())
+      });
+    });
     const coverTab=tabs.indexOf($('#dk-cover')),notesTab=tabs.indexOf($('#dk-notes'));
     function show(index){
       active=index;
@@ -306,6 +317,7 @@ window.XiaoduDeliveryKit=(()=>{
       panel.setAttribute('aria-labelledby',tabs[index].id);
       save.querySelector('span').textContent=index===0?'下载 SRT':'下载 TXT';
       edit.hidden=index!==0||!data.cues.length;
+      fine.hidden=index!==0||!window.CaptionLab;
       roll.hidden=index!==0||!data.cues.length;
       if(index!==0)roll.replaceChildren();
       else{roll.replaceChildren(...records.map(r=>r.row));renderCues();}
@@ -331,6 +343,7 @@ window.XiaoduDeliveryKit=(()=>{
       if(disposed)return;
       disposed=true;
       cover?.dispose();
+      caption?.close();
       notes?.dispose();
       window.removeEventListener('pagehide',dispose);
       if(dialog.open)dialog.close();

@@ -1,0 +1,56 @@
+/* The cut list keeps its own theme. The comparison panel follows studio colors. */
+dialog.xd-paper .pc-transcript .pc-toolbar [data-pc=moments]{color:var(--pc-mint);border:1px solid currentColor}
+#momentCuts{background:var(--bg-surface);color:var(--text-primary);padding:0;border:1px solid var(--border-subtle);margin:auto;width:min(700px,95vw);height:min(790px,94dvh);max-height:100dvh;max-width:100vw;border-radius:23px;box-shadow:0 32px 100px #01041955}
+#momentCuts[open]{display:flex;flex-direction:column}
+#momentCuts::backdrop{background:#080d207a;backdrop-filter:blur(5px)}
+#momentCuts :is(header,footer,.mc-controls,.mc-top,.mc-tags),#momentCuts [role=group]{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#momentCuts header{padding:18px 24px 14px}
+#momentCuts h2{font-size:21px;line-height:1.4;margin:0}
+#momentCuts p,#momentCuts small,#momentCuts footer{color:var(--text-secondary);margin:2px 0;font-size:13px;line-height:1.5}
+#momentCuts .mc-controls{padding:0 24px}
+#momentCuts button,#momentCuts input{font:inherit;font-size:14px;line-height:1.5;color:var(--text-primary);background:var(--bg-input);border-radius:10px;border:1px solid var(--border-subtle);padding:8px 13px;min-width:0}
+#momentCuts button{cursor:pointer;white-space:nowrap}
+#momentCuts button:hover{background:var(--accent-soft)}
+#momentCuts header button{width:36px;height:36px;padding:0;font-size:23px}
+#momentCuts [role=group]{border-radius:12px;background:var(--bg-input);gap:3px;padding:3px}
+#momentCuts [role=group] button{border:0;flex:1;padding-block:7px}
+#momentCuts [aria-pressed=true]{background:var(--action);color:white}
+#momentCuts input{flex:1}
+#momentCuts small{display:block;margin:10px 24px}
+#momentCuts main{padding:2px 24px 18px;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+#momentCuts button[data-mc=inspect]{display:grid;white-space:normal;width:100%;text-align:left;padding:15px 18px;background:var(--bg-surface);border-radius:17px;gap:5px;overflow-wrap:anywhere}
+#momentCuts main button+button{margin-top:11px}
+#momentCuts main button:hover{border-color:var(--accent);background:var(--spot)}
+#momentCuts .mc-top b{background:var(--accent-soft);border-radius:8px;padding:2px 8px;color:var(--accent)}
+#momentCuts time{margin-left:auto;font-weight:660;font-variant-numeric:tabular-nums;color:var(--accent)}
+#momentCuts .mc-track{display:flex;gap:2px;background:var(--bg-input);border-radius:6px;overflow:hidden;margin:5px 0 7px}
+#momentCuts .mc-track i{flex-basis:0;height:7px;background:var(--border-strong)}
+#momentCuts i.mc-in{background:var(--action)}
+#momentCuts .mc-tags{margin-top:5px;justify-content:flex-start;gap:5px;flex-wrap:wrap}
+#momentCuts em{font-size:12px;font-style:normal;padding:3px 6px;background:var(--bg-elevated);color:var(--text-secondary);border-radius:6px}
+#momentCuts .mc-tags b{font-size:13px;margin-left:auto;color:var(--accent)}
+#momentCuts footer{margin:0;padding:12px 24px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--border-subtle)}
+#momentCuts footer button{flex:none}
+@media(max-width:720px),(max-height:515px){
+ #momentCuts{height:100dvh;width:100vw;border-radius:0}
+ #momentCuts header,#momentCuts footer{padding:9px 12px}
+ #momentCuts header h2{font-size:18px}
+ #momentCuts .mc-controls,#momentCuts main{padding-inline:12px}
+ #momentCuts button[data-mc=inspect]{padding:12px}
+ #momentCuts small{margin:6px 12px;font-size:12px}
+ #momentCuts input{font-size:16px;padding:6px 9px}
+ #momentCuts footer{padding-bottom:max(9px,env(safe-area-inset-bottom));font-size:12px}
+ dialog.xd-paper .pc-transcript .pc-toolbar button{padding-inline:4px;font-size:12px}
+ dialog.xd-paper .pc-transcript .pc-toolbar{padding-inline:5px;gap:3px}
+}
+@media(max-width:526px){
+ #momentCuts .mc-controls{display:grid;grid-template-columns:100%;gap:7px}
+ #momentCuts [role=group] button{padding-block:6px}
+ #momentCuts .mc-top{font-size:13px;gap:6px}
+}
+@media(max-height:460px){
+ #momentCuts header p,#momentCuts footer span{display:none}
+ #momentCuts header,#momentCuts footer{padding-block:3px}
+ #momentCuts footer{justify-content:flex-end}
+ #momentCuts [role=group] button,#momentCuts footer button{padding-block:4px}
+}

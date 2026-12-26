@@ -212,3 +212,118 @@ body[data-theme=light] #planner :is(select,input[type=date],input[type=time]){co
 @media(max-height:480px) and (max-width:980px){
  body[data-theme] .app #workspaceSidebar > .nav-item[data-view=home]{grid-column:auto}
 }
+
+/* The board shares the calendar's filters and editor. Stage controls work without drag and drop. */
+#planner button.pl-primary,#planner [aria-current=date] .pl-num{background:var(--action,#614ad8)}
+#planner button.pl-primary:not(:disabled):hover{background:var(--action-hover,#4e38ba)}
+#planner #plBoard[data-view=flow]{flex-direction:column;gap:10px}
+#planner .pf-info,#planner .pf-lane header,#planner .pf-lane h2,#planner .pf-line,#planner .pf-write{display:flex;align-items:center;gap:9px}
+#planner .pl-filters nav button[data-id=inbox]{flex-basis:auto}
+#planner .pf-info{flex-wrap:wrap;column-gap:16px;row-gap:4px;color:var(--soft);font-size:14px;min-height:32px}
+#planner .pf-info b{color:var(--ink);font-weight:680;font-variant-numeric:tabular-nums}
+#planner .pf-info small{margin-left:auto}
+#planner .pf-info button{color:var(--green);border-color:transparent;background:var(--tint);min-height:32px;font-size:13px;padding:5px 9px}
+#planner .pf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;min-height:0;flex:1}
+#planner .pf-tabs{display:none}
+#planner [data-bucket=idea]{--tag:#8c71ed}
+#planner [data-bucket=draft]{--tag:#488cfa}
+#planner [data-bucket=ready]{--tag:#e79424}
+#planner [data-bucket=published]{--tag:#15ad88}
+#planner .pf-lane{border:1px solid var(--rule);min-height:0;border-radius:17px;display:flex;flex-direction:column;background:color-mix(in srgb,var(--tag) 5%,var(--base))}
+#planner .pf-lane.pl-drop{outline:2px dashed var(--green);outline-offset:-2px;background:var(--tint)}
+#planner .pf-lane header{padding:10px 12px 8px 16px;justify-content:space-between;flex:none}
+#planner .pf-lane h2{font-size:16px}
+#planner [data-bucket] i{background:var(--tag);height:10px;width:10px;border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,var(--tag) 15%,transparent)}
+#planner .pf-lane h2 b{font-size:13px;padding:2px 8px;color:var(--soft);border-radius:9px;background:var(--p)}
+#planner .pf-lane header button{padding:5px;width:32px;min-height:32px;color:var(--soft);border-color:transparent}
+#planner .pf-lane header button:hover{background:var(--p)}
+#planner .pf-deck{display:flex;flex-direction:column;gap:11px;overflow:auto;overscroll-behavior:contain;padding:2px 10px 12px;scroll-padding:14px}
+#planner .pf-deck>button{border:1px dashed var(--border-strong,#c6ccdf);color:var(--soft);min-height:42px;flex:none}
+#planner article.pf-card{background:var(--p);border-color:color-mix(in srgb,var(--tag) 10%,var(--rule));gap:7px;box-shadow:0 3px 8px #16173506;flex:none;padding:10px 14px 12px}
+#planner .pf-card:hover,#planner .pf-card:focus-within{border-color:color-mix(in srgb,var(--tag) 52%,var(--rule))}
+#planner .pf-card.pl-flash{border-color:var(--green);box-shadow:0 0 0 1px var(--green)}
+#planner .pf-card .pl-meta{gap:5px}
+#planner .pf-card .pl-meta b{padding:4px 7px;background:var(--cool);border-radius:7px;font-size:12px}
+#planner .pf-card[data-kind=post] .pl-meta b{background:var(--tint)}
+#planner .pf-card svg{width:15px;height:15px}
+#planner .pf-card .pl-meta em,#planner .pf-card .pf-date.is-late{color:var(--brown)}
+#planner .pf-card .pl-meta em{background:var(--sand);font:600 12px/1.5 system-ui;padding:4px 7px;border-radius:7px}
+#planner .pf-card button{border:0;min-height:33px;padding:4px 7px;gap:4px;font-size:13px;border-radius:8px}
+#planner .pf-card .pl-meta button{margin-left:auto;width:33px}
+#planner .pf-card .pf-name,#planner .pf-card p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.6}
+#planner .pf-card .pf-name{font-size:16px;line-height:1.5;font-weight:670;text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:0;border-radius:3px;padding:0;width:100%}
+#planner .pf-card .pf-name:hover{background:transparent;color:var(--green)}
+#planner .pf-card .pf-source{align-self:flex-start;max-width:100%;color:var(--soft);background:var(--base)}
+#planner .pf-source span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#planner .pf-line{justify-content:space-between;flex-wrap:wrap;gap:4px;color:var(--soft)}
+#planner .pf-card .pf-date{margin-left:-6px;font-variant-numeric:tabular-nums}
+#planner .pf-line [data-pl=shift]{background:var(--base);margin-left:auto;color:var(--ink)}
+#planner .pf-line button[aria-expanded=true]{background:var(--tint);color:var(--green)}
+#planner .pf-write{padding-top:9px;border-top:1px solid var(--rule);justify-content:space-between;gap:2px;flex-wrap:wrap}
+#planner .pf-write button:first-child:not(:last-child){margin-left:-6px}
+#planner .pf-write button:last-child{color:var(--green);font-weight:620;background:var(--tint);margin-left:auto}
+#planner .pf-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;background:var(--base);border-radius:10px}
+#planner .pf-quick .pf-slot,#planner .pf-quick strong{grid-column:1/-1}
+#planner .pf-quick strong{font-size:13px;font-weight:600;color:var(--soft)}
+#planner .pf-quick button{white-space:normal;min-height:36px;background:var(--p);border:1px solid var(--rule)}
+#planner .pf-quick .pf-slot button{width:100%;color:var(--green)}
+@media(max-width:1140px){
+ #planner .pf-grid{gap:8px}
+ #planner .pf-deck{padding-inline:7px}
+ #planner article.pf-card{padding:8px 11px 10px}
+ #planner .pf-card button{font-size:12px}
+ #planner .pf-info small{display:none}
+}
+@media(max-width:980px){
+ #planner #plBoard[data-view=flow]{min-height:auto;flex:none}
+ #planner .pf-tabs{display:flex;gap:5px;position:sticky;top:0;z-index:1;padding-block:5px;background:var(--base)}
+ #planner .pf-tabs button{flex:1;gap:5px;padding:6px 3px;min-height:38px}
+ #planner .pf-tabs b{font-size:12px;font-weight:610}
+ #planner .pf-tabs button[aria-pressed=true]{border-color:var(--green)}
+ #planner .pf-grid{display:block}
+ #planner .pf-lane:not(.chosen){display:none}
+ #planner .pf-deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));overflow:visible;align-items:start}
+ #planner .pf-deck>button{grid-column:1/-1}
+ #planner .pf-card button{font-size:14px;min-height:37px}
+ #planner .pf-lane header button{background:var(--p);min-height:36px;width:36px}
+ #planner .pf-info{font-size:13px;column-gap:7px}
+ #planner .pf-info button{font-size:12px;padding:5px}
+ #planner .pf-info button[data-pl=undo]{margin-left:auto}
+ #planner .pf-info button svg{display:none}
+ #planner .pf-card,#planner .pf-quick{scroll-margin-top:56px}
+}
+@media(max-width:480px){
+ #planner #plBoard[data-view=flow]{gap:4px}
+ #planner .pf-tabs button{font-size:13px}
+ #planner .pf-tabs i{display:none}
+ #planner .pl-filters nav button{flex:1 0 auto;padding-inline:4px;gap:3px}
+ #planner .pl-filters nav span{font-size:12px}
+ #planner .pf-info{min-height:28px}
+ #planner .pf-info:has(button)>span:nth-child(2){display:none}
+}
+@media(max-width:370px){
+ #planner .pf-tabs button{font-size:12px;gap:3px}
+ #planner .pl-filters nav button{font-size:12px;padding-inline:2px}
+}
+
+@media(max-height:480px) and (max-width:980px){
+ #planner .pl-top{padding-block:4px}
+ #planner #plBody:has([data-view=flow]) .pl-filters{padding-block:4px;gap:6px}
+ #planner .pf-lane header{padding-block:4px}
+ #planner .pf-lane header h2{font-size:14px}
+ #planner #plBoard[data-view=flow]{gap:4px}
+ #planner .pf-info{min-height:25px}
+ #planner .pf-tabs{padding-block:2px}
+ #planner .pf-tabs button{min-height:33px}
+ #planner .pf-card{gap:5px}
+}
+@media(max-height:480px) and (min-width:560px) and (max-width:980px){
+ #planner #plBody:has([data-view=flow]) .pl-filters{flex-wrap:nowrap}
+ #planner #plBody:has([data-view=flow]) .pl-filters nav{width:auto}
+ #planner #plBody:has([data-view=flow]) .pl-filters nav button{flex:0 0 auto;font-size:12px;padding-inline:4px;gap:2px}
+ #planner #plBody:has([data-view=flow]) .pl-search{width:auto;min-width:0}
+ #planner #plBody:has([data-view=flow]) .pl-search label{padding-left:3px}
+ #planner #plBody:has([data-view=flow]) .pl-search label svg{display:none}
+ #planner #plBody:has([data-view=flow]) .pl-search input{font-size:13px}
+ #planner #plBody:has([data-view=flow]) .pl-search select{padding-inline:2px;font-size:12px}
+}
