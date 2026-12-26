@@ -147,3 +147,32 @@ body[data-theme] .app #workspaceSidebar .sidebar-recents{min-height:120px}
   body[data-theme] .app .has-session[data-panel=chat] #workChat .chat-composer:has(.composer-reference){padding:7px 9px;max-height:86%}
   body[data-theme] .app .has-session[data-panel=chat] #workChat .chat-composer:has(.composer-reference) textarea#simpleChatInput{min-height:40px;height:42px}
 }
+
+/* Uploaded videos open in a local, read-only frame explorer. */
+#msLocal{display:flex;align-items:center;gap:10px;flex:none;padding:0 24px 12px}
+#mediaShelf :is([data-media=local-video],[data-media=find-frame]){color:var(--accent);background:var(--ms-tint);font-weight:630}
+#mediaShelf :is([data-media=local-video],[data-media=find-frame]):hover{box-shadow:inset 0 0 0 1px currentColor}
+#msGrid [data-media=find-frame]{width:100%;margin-top:6px}
+#msGrid article{align-self:start}
+@media(max-height:610px){
+ #msLocal:not([hidden])+#msGrid .ms-empty{margin:4px auto;gap:8px;font-size:14px}
+}
+@media(max-width:700px),(max-height:480px){
+ #msLocal{padding:0 12px 8px}
+ #msLocal small span{display:none}
+}
+@media(max-height:480px) and (min-width:501px){
+ #msList:has(#msLocal:not([hidden])){grid-template-rows:48px auto minmax(0,1fr) auto!important}
+ #msList:has(#msLocal:not([hidden])) #msLocal{grid-column:1/-1;padding-bottom:4px}
+ #msList:has(#msLocal:not([hidden])) #msGrid{grid-area:3/1/4/3;padding-block:6px}
+ #msList:has(#msLocal:not([hidden])) [data-media=local-video]{min-height:32px;padding-block:3px}
+ #msLocal:not([hidden])+#msGrid{grid-template-columns:1fr}
+ #msLocal:not([hidden])+#msGrid article{display:grid;grid-template-columns:minmax(0,1fr) 124px 102px;gap:10px;align-items:center}
+ #msLocal:not([hidden])+#msGrid .ms-thumb{grid-template-columns:56px minmax(0,1fr);align-items:center;padding:0}
+ #msLocal:not([hidden])+#msGrid .ms-thumb span{grid-row:span 2}
+ #msLocal:not([hidden])+#msGrid :is(article>div,[data-media=find-frame]){margin-top:0}
+ #msLocal:not([hidden])+#msGrid .ms-empty{line-height:1.5;margin:0 auto}
+ #msLocal:not([hidden])+#msGrid .ms-empty>svg{display:none}
+ #msLocal:not([hidden])+#msGrid .ms-empty:has([data-media=upload]){grid-template-columns:minmax(0,1fr) auto;align-items:center;font-size:13px}
+ #msLocal:not([hidden])+#msGrid .ms-empty [data-media=upload]{font-size:12px;padding-inline:4px}
+}

@@ -37,15 +37,15 @@ window.MediaShelf=(()=>{
     if(!file.name.includes('.')||!accept.split(',').includes('.'+file.name.split('.').pop().toLowerCase()))return '请用常见的图片、视频或音频格式';
     return '';
   }
-  function open(initial=''){
+  function open(initial='',{videos=false}={}){
     if(document.querySelector('dialog[open]'))return;
     const key=scopedKey('xiaodu-media-stars'),identity=workspaceIdentity();
     const fromActor=state.view==='actors'&&state.actorsFromCreate;
     const pid=(state.view==='create'||fromActor)&&!state.advancedEditor?state.project?.id:null;
     const attached=()=>pid?state.chatReferences[pid]||[]:state.homeReferences||[];
-    const stars=new Set(),picked=new Set();
+    const stars=new Set(),picked=new Set(),newFrames=new Set();
     try{const ids=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(ids))ids.forEach(id=>stars.add(id));}catch{}
-    let type='all',page=0,active=null,pending=false,originButton=null,refreshing=true;
+    let type=videos?'video':'all',page=0,active=null,pending=false,originButton=null,refreshing=true;
     const dialog=document.createElement('dialog');
     const live=()=>dialog.open&&identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
     const q=s=>dialog.querySelector(s),all=s=>[...dialog.querySelectorAll(s)];
@@ -59,6 +59,7 @@ window.MediaShelf=(()=>{
       '<section id="msList"><div class="ms-filter"><label>'+icon('search')+'<input type="search" id="msSearch" aria-label="搜索素材" placeholder="搜文件名或格式" maxlength="120"></label>'+
       '<select aria-label="素材排序" id="msOrder"><option value="recent">最近上传</option><option value="name">文件名称</option><option value="size">文件大小</option></select></div>'+
       '<nav aria-label="素材分类">'+[['all','全部'],['image','图片'],['video','视频'],['audio','音频'],['star','收藏']].map(([v,t])=>btn('kind',t,'','data-kind="'+v+'"')).join('')+'</nav>'+
+      '<div id="msLocal" hidden>'+btn('local-video','本机视频找画面','video')+'<small><span>也可拖入一个视频。</span>不上传原片</small><input id="msMovie" type="file" aria-label="选择本机视频" accept="video/mp4,video/webm,video/quicktime,.mov" hidden></div>'+
       '<div id="msGrid"></div><div class="ms-count"><small id="msSummary" aria-live="polite"></small>'+arrow('prev','上一页')+arrow('next','下一页')+'</div></section>'+
       '<section id="msPreview" hidden></section>'+
       '<footer>'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+btn('attach',pid?'加入本片':'带到首页','plus')+'</footer>';
@@ -79,21 +80,24 @@ window.MediaShelf=(()=>{
     }
     const select=a=>btn('select','选择','','data-id="'+esc(a.id)+'" aria-label="选择 '+esc(a.name)+'"');
     const star=a=>btn('star','', 'pin','data-id="'+esc(a.id)+'" aria-pressed="'+stars.has(a.id)+'" title="本机收藏" aria-label="收藏 '+esc(a.name)+'"');
+    const finder=a=>btn('find-frame','找画面','image','data-id="'+esc(a.id)+'" aria-label="从 '+esc(a.name)+' 找画面"');
     function render(reset=false){
       if(!live())return;
       const term=q('#msSearch').value,grid=q('#msGrid');
       const items=filter(state.assets,term,type,stars,q('#msOrder').value);
       const perPage=24,last=Math.max(0,Math.ceil(items.length/perPage)-1);
       page=reset?0:Math.min(page,last);
+      q('#msLocal').hidden=type!=='video';
       const visible=items.slice(page*perPage,page*perPage+perPage);
       for(const b of all('[data-media=kind]'))b.setAttribute('aria-pressed',String(b.dataset.kind===type));
       grid.innerHTML=visible.map(a=>{
         const image=a.kind==='image'?'<img alt="" src="'+esc(a.url)+'" loading="lazy">':icon(a.kind);
         return '<article><button class="ms-thumb" data-media="preview" data-id="'+esc(a.id)+'" title="'+esc(a.name)+'" aria-label="预览 '+esc(a.name)+'"><span>'+image+'</span>'+
-          '<b>'+esc(a.name)+'</b><small>'+esc([labels[a.kind],size(a.size_bytes)].filter(Boolean).join(' · '))+'</small></button><div>'+star(a)+select(a)+'</div></article>';
+          '<b>'+esc(a.name)+'</b><small>'+esc([labels[a.kind],size(a.size_bytes)].filter(Boolean).join(' · '))+'</small></button><div>'+star(a)+select(a)+'</div>'+(a.kind==='video'?finder(a):'')+'</article>';
       }).join('')||'<div class="ms-empty">'+icon('folder')+
         (refreshing?'正在读取素材…':term?'没有找到匹配的素材。'+btn('reset','清空筛选'):
         type==='star'?'在素材下方点图钉，收藏到这台设备。':
+        type==='video'?'素材库里还没有视频。<br>用上方的本机视频找画面，最大 512 MB。<br>支持浏览器能播放的 MP4、MOV 或 WebM。'+btn('upload','上传到素材库（限 40 MB）','plus'):
         '把常用的图片、视频或音频拖到这里<br>每个文件最多 40 MB'+btn('upload','选择文件','plus'))+'</div>';
       if(reset)grid.scrollTop=0;
       q('#msSummary').textContent=items.length+' 份'+(last?' · 第 '+(page+1)+' / '+(last+1)+' 页':'')+(type==='star'?' · 仅本机':'');
@@ -110,7 +114,7 @@ window.MediaShelf=(()=>{
       box.innerHTML='<div class="ms-toolbar">'+btn('back','返回列表','chevron-right')+star(a)+
         '<a href="'+url+'" download="'+name+'">'+icon('download')+'下载</a></div><div class="ms-frame">'+el+'</div>'+
         '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small></div>'+
-        '<div class="ms-toolbar">'+(a.kind==='image'?btn('post','用这张做图文','image'):'')+select(a)+'</div>';
+        '<div class="ms-toolbar">'+(a.kind==='image'?btn('post','用这张做图文','image'):a.kind==='video'?finder(a):'')+select(a)+'</div>';
       box.querySelector('.ms-frame>*').onerror=()=>{if(active===a.id&&live())note('浏览器未能预览，可以下载原文件查看。',true);};
       update();q('[data-media=back]').focus({preventScroll:true});
     }
@@ -125,6 +129,26 @@ window.MediaShelf=(()=>{
       if(!live())throw Error('空间已切换，请重新打开素材库。');
       if(pid&&state.project?.id!==pid)throw Error('作品已切换，请重新选择参考。');
     }
+    async function uploadOne(file){
+      const invalid=validate(file);if(invalid)throw Error(invalid);
+      const body=new FormData();body.append('file',file);
+      const info=await CloudExport.inspectMedia(file);
+      check();body.append('metadata',JSON.stringify(info));
+      const row=await api('/assets/upload',{method:'POST',body,signal:window.AbortSignal?.timeout?.(120000)});
+      check();if(!eligible(row))throw Error('没有收到文件信息，请重新打开确认');
+      if(refreshing)newFrames.add(row.id);
+      state.assets=[row,...state.assets.filter(a=>a.id!==row.id)];return row;
+    }
+    function findFrame(asset,file){
+      check();
+      if(!file&&asset?.kind!=='video')throw Error('这段视频已不在素材库，请重新选择。');
+      if(!window.FrameFinder)throw Error('找画面还未加载，请刷新后重试。');
+      q('#msPreview video')?.pause();
+      window.FrameFinder.open({asset,file,valid:()=>live()&&(!pid||pid===state.project?.id),
+        confirm:confirmAction,picked:picked.size,upload:uploadOne,
+        use:async imageId=>{check();close();await handleSimpleAction('post-studio',{dataset:{imageId}});}
+      });
+    }
     async function upload(files){
       if(!files.length||pending||refreshing)return;
       if(files.length>12)return note('一次最多上传 12 份，请分批选择。',true);
@@ -137,16 +161,14 @@ window.MediaShelf=(()=>{
           check();
           note('正在上传 '+(saved+failures.length+1)+' / '+files.length+'　'+file.name);
           try{
-            const invalid=validate(file);if(invalid)throw Error(invalid);
-            const body=new FormData();body.append('file',file);
-            const info=await CloudExport.inspectMedia(file);
-            check();body.append('metadata',JSON.stringify(info));
-            const row=await api('/assets/upload',{method:'POST',body,signal:window.AbortSignal?.timeout?.(120000)});
-            check();if(!eligible(row))throw Error('没有收到文件信息，请重新打开确认');
-            state.assets=[row,...state.assets.filter(a=>a.id!==row.id)];saved++;
+            await uploadOne(file);saved++;
           }catch(e){failures.push(file.name+' · '+(e.name==='TimeoutError'?'等待超时，重新打开核对后再试':e.message));}
         }
-        if(saved){q('#msSearch').value='';q('#msOrder').value='recent';type='all';render(true);}
+        if(saved){
+          q('#msSearch').value='';q('#msOrder').value='recent';
+          if(type!=='video'||!files.every(f=>f.type.startsWith('video/')))type='all';
+          render(true);
+        }
         note('上传成功 '+saved+' 份'+(failures.length?'，未成功或待核对 '+failures.length+' 份。'+failures.join('。'):'。可勾选后带回创作。'),!!failures.length);
        }finally{
         pending=false;dialog.removeAttribute('aria-busy');
@@ -160,6 +182,8 @@ window.MediaShelf=(()=>{
       if(action==='close'||!live())return close();
       check();note();
       if(action==='back')return back();
+      if(action==='find-frame')return findFrame(assetById(id));
+      if(action==='local-video'){q('#msMovie').click();return;}
       if(action==='upload'){if(refreshing)return note('正在同步素材，稍后就能上传。');q('#msInput').click();return;}
       if(action==='kind'||action==='reset'){
         type=kind||'all';if(!kind)q('#msSearch').value='';return render(true);
@@ -221,9 +245,19 @@ window.MediaShelf=(()=>{
     dialog.addEventListener('dragleave',e=>{if(!dialog.contains(e.relatedTarget))dialog.classList.remove('ms-drop');});
     dialog.addEventListener('drop',e=>{
       e.preventDefault();e.stopPropagation();dialog.classList.remove('ms-drop');
+      if(type==='video'&&!active&&!pending){
+        const files=e.dataTransfer.files;
+        if(files.length!==1)return note('一次拖入一个视频找画面。批量上传请点右上角「上传」。',true);
+        try{note();findFrame(null,files[0]);}catch(error){fail(error);}
+        return;
+      }
       if(refreshing||pending)return note('请等当前操作结束再拖入文件。',true);
       void upload([...e.dataTransfer.files]).catch(fail);
     });
+    q('#msMovie').onchange=e=>{
+      e.stopPropagation();const file=e.target.files[0];e.target.value='';
+      if(file&&!pending){try{findFrame(null,file);}catch(error){fail(error);}}
+    };
     q('#msInput').onchange=e=>{e.stopPropagation();const files=[...e.target.files];e.target.value='';void upload(files).catch(fail);};
     q('#msSearch').oninput=e=>{e.stopPropagation();if(!e.isComposing)render(true);};
     q('#msSearch').oncompositionend=()=>render(true);
@@ -231,7 +265,10 @@ window.MediaShelf=(()=>{
     render();q('[data-media=close]').focus();
     void api('/assets',{signal:window.AbortSignal?.timeout?.(15000)}).then(rows=>{
       if(!live())return;
-      state.assets=[...rows.filter(eligible),...state.assets.filter(a=>a.origin!=='upload')];
+      // Local frame exports can finish during the opening refresh.
+      const fresh=rows.filter(eligible);
+      const latest=state.assets.filter(a=>a.origin!=='upload'||(newFrames.has(a.id)&&!fresh.some(f=>f.id===a.id)));
+      state.assets=[...fresh,...latest];
       for(const id of picked)if(!assetById(id))picked.delete(id);
       if(active&&!assetById(active)){back();note('这份素材不在库中，请重新选择。',true);}
     }).catch(()=>{if(live())note('未能刷新，暂时显示上次加载的素材。',true);}).finally(()=>{

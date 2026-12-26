@@ -46,6 +46,7 @@ const icons={
  magnet:'M5 3v9a7 7 0 0 0 14 0V3h-4v9a3 3 0 0 1-6 0V3H5ZM5 7h4m6 0h4',
  search:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm5 12 5.5 5',
  image:'M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M15 7h.01',
+ mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0V5ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8',
  video:'M3 5h13v14H3zM16 10l5-4v12l-5-4',
  audio:'M9 18V5l11-2v13M9 5l11-2M9 17a3 3 0 1 0-3 3c2 0 3-1 3-3Zm11-2a3 3 0 1 0-3 3c2 0 3-1 3-3Z',
  check:'m5 12 4 4L19 6',arrow:'M4 12h16m-6-6 6 6-6 6',refresh:'M20 4v6h-6M4 20v-6h6M20 10a8 8 0 0 0-14-5M4 14a8 8 0 0 0 14 5',
@@ -3389,7 +3390,7 @@ function openJump(initialScope='all'){
   const input=$('#jumpText'),box=$('#jumpRows'),rows=studioShelfEntries(),actors=state.actors;
   const space=workspaceIdentity();
   let pos=0,posts=[],loadingPosts=true,failed=false;
-  const actions=[['home','新的创作','plus'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
+  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
   if(state.view==='home')actions.push(['delivery-style','节奏与情绪 · 语速','clock'],['outline','填几句，搭个故事','script'],['shoot-collection','我的拍法','book'],['studio-sample','分镜示范','play']);
   if(state.view==='create'&&state.project?.script?.body){
     for(const [key,name]of [['delivery-style','节奏与情绪 · 语速'],['paper-cut','按台词粗剪'],['read-lines','读稿排练'],['delivery-kit','发布资料'],['shot-preview','分镜试映']]){
@@ -3576,7 +3577,10 @@ function openDraftTool(action,button){
   if(state.view!=='create'||!p||p.id!==button.dataset.projectId||Number(p.revision)!==Number(button.dataset.revision)||!readyToRead(p))
     throw Error('作品刚有变化，请打开已保存的稿子再试。');
   for(const v of $$('.creative-canvas video'))v.pause?.();
-  const data={project:p,actors:state.actors};
+  const space=workspaceIdentity(),account=state.current_user?.id;
+  const current=()=>workspaceIdentity()===space&&state.current_user?.id===account&&!document.body.hasAttribute?.('data-space-changed');
+  const valid=action==='read-lines'?current:()=>current()&&state.project?.id===p.id&&state.project.revision===p.revision;
+  const data={project:p,actors:state.actors,space,account,valid,tab:button.dataset.tab,record:button.dataset.tab==='record'};
   if(action==='read-lines')window.XiaoduRehearsal.open(data);
   else window.XiaoduDeliveryKit.open({...data,assets:state.assets,output:currentOutput(),timelineReady:currentTimelineReady()});
 }
@@ -3622,7 +3626,47 @@ function samplePoster(){
     '<span class="sample-caption"><span class="sample-play">'+icon('play')+'</span><span><strong>'+demo.name+'</strong><small>点开试映 · '+demo.scenes.length+' 个镜头 · 不扣费</small></span></span>'+
     '<span class="sample-strip" aria-hidden="true">'+demo.scenes.map(s=>'<i style="flex:'+s.duration+'"></i>').join('')+'</span></button>';
 }
+function todayContext(){
+  const identity=workspaceIdentity(),valid=()=>identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
+  return {esc,icon,api,ask:confirmAction,valid,fail:toast,
+    finished:()=>{if(valid()&&state.view==='home')window.StudioToday?.mount(todayContext());},
+    get works(){
+      return studioShelfEntries().filter(({p,label})=>label!=='制作中'&&!needsScriptRewrite(p)&&
+        (p.script?.body?.trim()||p.scenes?.some(s=>s.text?.trim()))).map(({p,title,mode,label,search,lines})=>({
+          id:p.id,title:cutRoomTitle(p)||title,label,mode,count:p.scenes?.length||0,search,line:lines[0]?.slice(0,110)||''
+        }));
+    },
+    async open(type,value,extra){
+      if(!valid())return;
+      const launch=(a,opt={})=>handleSimpleAction(a,{dataset:{},...opt});
+      if(type==='calendar'||type==='new')return launch('content-calendar',{startId:value,newToday:type==='new'});
+      if(type==='finder')return launch('video-frames');
+      if(type==='start')return launch('rework',{blank:true});
+      if(type==='board')return launch('script-board');
+      if(type==='draft')return launch('rework',{restore:value});
+      if(type==='plan'){
+        const brief={title:value.title,text:window.ContentCalendar.writingText(value)};
+        return value.kind==='post'?launch('post-studio',{planBrief:brief}):launch('rework',{original:brief});
+      }
+      if(type==='work'){
+        await selectProject(value);
+        const p=state.project;
+        if(!valid()||state.view!=='create'||p?.id!==value||!extra)return;
+        const b={dataset:{projectId:p.id,revision:p.revision,tab:extra}};
+        if(extra==='quiet')return beginCut(p,b);
+        return openDraftTool(extra==='record'?'read-lines':'delivery-kit',b);
+      }
+    }
+  };
+}
 async function handleSimpleAction(action,button){
+  if(action==='video-frames')return handleSimpleAction('media-library',{dataset:{videos:'1'}});
+  if(action==='today'){
+    if(state.historyOpen)toggleHistory(false);
+    if(state.dialogView==='studio-library')await closeDialog(true);
+    if(state.dialogView||state.browserExport||state.homeSending||state.chatUploadBusy||state.chatSending||state.simpleBusy)throw Error('请先等当前操作结束。');
+    pause();window.StudioToday.open(todayContext(),button?.dataset);return true;
+  }
   if(action==='focus-story'){
     if(state.view==='home')$('#simpleChatInput')?.focus();
     else await goHome();
@@ -3651,10 +3695,11 @@ async function handleSimpleAction(action,button){
     const valid=()=>identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
     const source=row=>({title:cutRoomTitle(row)||conversationTitle(row),kind:'剧本',
       text:simpleScriptLines(row).map(l=>row.format==='口播'||!l.speaker?l.text:l.speaker+'：'+l.text).join('\n')});
-    const seed=button?.original||(state.view==='create'&&p&&simpleScriptLines(p).length?source(p):null);
+    const seed=button?.restore||button?.blank?null:button?.original||(state.view==='create'&&p&&simpleScriptLines(p).length?source(p):null);
     if(button?.dataset?.projectId&&(!p||p.id!==button.dataset.projectId||Number(p.revision)!==Number(button.dataset.revision)))throw Error('作品已更新，请重新打开。');
     pause();
     await window.ReworkStudio.open({
+      restore:button?.restore,blank:button?.blank,newDesk:()=>uid('desk'),
       esc,icon,api,ask:confirmAction,space:identity,valid,fail:toast,id:()=>uid('board'),ready:()=>providerReady('llm'),
       mode:action==='script-board'?'board':'write',seed,home:state.view==='home'?state.homeDraft:'',
       actors:state.actors.map(a=>({id:a.id,label:actorDisplayName(a)||a.name||a.id,name:a.name,role:a.role})),host:companyHost()?.id,
@@ -3671,6 +3716,7 @@ async function handleSimpleAction(action,button){
     const valid=()=>identity===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
     pause();
     window.ContentCalendar.open({
+      startId:button?.startId,newToday:button?.newToday,finished:todayContext().finished,
       esc,icon,api,ask:confirmAction,fail:toast,valid,ready:()=>providerReady('llm'),
       homeText:state.homeDraft||'',
       videoTitle:p=>cutRoomTitle(p)||conversationTitle(p),
@@ -3697,7 +3743,7 @@ async function handleSimpleAction(action,button){
     if(state.historyOpen)toggleHistory(false);
     if(state.dialogView==='studio-library')await closeDialog(true);
     if(state.browserExport||state.dialogView||state.homeSending||state.chatUploadBusy)throw Error('请先完成当前操作再用素材库。');
-    pause();window.MediaShelf.open(button?.dataset?.assetId);return true;
+    pause();window.MediaShelf.open(button?.dataset?.assetId,{videos:button?.dataset?.videos==='1'});return true;
   }
   if(action==='post-studio'||action==='post-from-script'){
     if(state.dialogView==='studio-library'&&button?.dataset?.collection)await closeDialog(true);
@@ -5880,10 +5926,13 @@ function openOutline(){
   update();story.focus();
 }
 function creationLanes(){
-  return '<nav class="rw-deck" aria-label="从已有内容开始">'+
+  return '<nav class="rw-deck" aria-label="写稿、拍摄和交付工具">'+
     '<button type="button" data-action="rework" aria-haspopup="dialog"><i>'+icon('layers19')+'</i><span><strong>一稿多用</strong><small>口播、图文、双人短剧</small></span>'+icon('forward')+'</button>'+
-    '<button type="button" data-action="script-board" aria-haspopup="dialog"><i>'+icon('slate')+'</i><span><strong>原稿分镜</strong><small>贴台词，选演员，直接分镜</small></span>'+icon('forward')+'</button>'+
-    '<button type="button" data-action="content-calendar" aria-haspopup="dialog"><i>'+icon('calendar')+'</i><span><strong>内容日历</strong><small>找选题，安排发布日</small></span>'+icon('forward')+'</button></nav>';
+    '<button type="button" data-action="script-board" aria-haspopup="dialog"><i>'+icon('slate')+'</i><span><strong>原稿分镜</strong><small>贴台词，选演员分镜</small></span>'+icon('forward')+'</button>'+
+    '<button type="button" data-action="content-calendar" aria-haspopup="dialog"><i>'+icon('calendar')+'</i><span><strong>内容日历</strong><small>找选题，安排发布日</small></span>'+icon('forward')+'</button>'+
+    [['record','提词录制','mic','跟着台词拍'],['finder','视频找画面','video','挑出好镜头'],
+      ['notes','审片笔记','edit','按秒记意见'],['cover','封面工坊','image','出高清封面'],['quiet','剪空白','scissors','去掉长停顿']]
+      .map(([key,label,img,hint])=>'<button type="button" aria-haspopup="dialog" data-action="'+(key==='finder'?'video-frames':'today')+'" data-tab="tools" data-tool="'+key+'"><i>'+icon(img)+'</i><span><strong>'+label+'</strong><small>'+hint+'</small></span>'+icon('forward')+'</button>').join('')+'</nav>';
 }
 function homeNav(){
   const projects=state.projects.filter(p=>!p.deleted_at&&!state.deletedProjectIds.has(p.id));
@@ -5894,14 +5943,15 @@ function homeNav(){
     '<button type="button" class="workspace-mode post-launch" aria-haspopup="dialog" data-action="post-studio">'+icon('image')+'做图文</button>'+
     '<button type="button" class="workspace-mode" data-action="studio-library">'+icon('layout')+'接着做<span>'+projects.length+'</span></button></div>'+
 
+    '<button type="button" class="day-saved" data-action="today" data-tab="drafts" aria-haspopup="dialog">'+icon('folder')+'我的草稿</button>'+
     (tasks.length?'<button type="button" data-action="open-project" class="work-busy" data-id="'+esc(tasks[0].id)+'"><i></i>'+tasks.length+' 个作品制作中 '+icon('forward')+'</button>':
       '<button type="button" class="work-starter" data-action="outline"'+(state.homeSending?' disabled':'')+'>'+icon('spark')+'不会写？填几句'+icon('forward')+'</button>')+'</div>';
 }
 function renderHomePage(){
   const previous=$('.creative-workspace');
   if(previous?.dataset?.view==='home'&&$('#simpleChatForm')){refreshHomeFragments();refreshHomeInspiration();return;}
-  $('#pageContent').innerHTML=`<div class="creative-workspace is-welcome" data-view="home"><div id="workHead">${homeNav()}</div>${creationLanes()}<div class="mise"><div class="sample-screen" id="sampleScreen">${sampleCarousel()}</div><header class="creative-page-heading studio-intro"><div class="creative-home-heading" id="studioOverview">${studioOverview()}</div></header><div class="creative-layout"><aside class="chat-conversation" aria-label="开始一段新的创作"><form id="simpleChatForm" class="chat-composer"><div id="creativeAttachments" class="composer-attachments">${chatAttachmentsMarkup()}</div><label class="sr-only" for="simpleChatInput">这次想创作什么？</label><textarea id="simpleChatInput" rows="3" maxlength="2000" placeholder="想讲给谁听？发生了什么？说一两句就行。"${state.homeSending?' readonly':''}>${esc(state.homeDraft)}</textarea><small id="draftMeter" hidden></small><div id="shootControls">${shootControls()}</div><div id="polishChoice">${homePolishMarkup()}</div><div class="chat-composer-bottom"><div class="chat-composer-tools"><button class="icon-btn" type="button" data-action="chat-upload" title="上传参考" aria-label="上传图片、视频或声音参考"${state.chatUploadBusy||state.homeSending?' disabled':''}>${icon('plus')}</button><span id="seriesHomeControl">${seriesHomeControl()}</span></div><span id="chatSubmitControls">${homeSubmitMarkup()}</span></div></form><p id="homeChatNotice" class="chat-composer-hint" role="status">${homeNoticeMarkup()}</p></aside></div></div><div id="companyTools">${companyControls()}</div><div id="lastTake">${freshWorkMarkup()}</div>${creativeInspirationMarkup()}</div>`;
-  refreshHomeFragments();
+  $('#pageContent').innerHTML=`<div class="creative-workspace is-welcome" data-view="home"><div id="workHead">${homeNav()}</div><div class="mise"><div class="sample-screen" id="sampleScreen">${sampleCarousel()}</div><div id="dayGlance" aria-label="今日安排"></div><header class="creative-page-heading studio-intro"><div class="creative-home-heading" id="studioOverview">${studioOverview()}</div></header><div class="creative-layout"><aside class="chat-conversation" aria-label="开始一段新的创作"><form id="simpleChatForm" class="chat-composer"><div id="creativeAttachments" class="composer-attachments">${chatAttachmentsMarkup()}</div><label class="sr-only" for="simpleChatInput">这次想创作什么？</label><textarea id="simpleChatInput" rows="3" maxlength="2000" placeholder="想讲给谁听？发生了什么？说一两句就行。"${state.homeSending?' readonly':''}>${esc(state.homeDraft)}</textarea><small id="draftMeter" hidden></small><div id="shootControls">${shootControls()}</div><div id="polishChoice">${homePolishMarkup()}</div><div class="chat-composer-bottom"><div class="chat-composer-tools"><button class="icon-btn" type="button" data-action="chat-upload" title="上传参考" aria-label="上传图片、视频或声音参考"${state.chatUploadBusy||state.homeSending?' disabled':''}>${icon('plus')}</button><span id="seriesHomeControl">${seriesHomeControl()}</span></div><span id="chatSubmitControls">${homeSubmitMarkup()}</span></div></form><p id="homeChatNotice" class="chat-composer-hint" role="status">${homeNoticeMarkup()}</p></aside></div>${creationLanes()}</div><div id="companyTools">${companyControls()}</div><div id="lastTake">${freshWorkMarkup()}</div>${creativeInspirationMarkup()}</div>`;
+  refreshHomeFragments();window.StudioToday?.mount(todayContext());
 }
 function refreshHomeFragments(){
   if(state.view!=='home')return;

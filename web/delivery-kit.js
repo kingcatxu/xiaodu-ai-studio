@@ -160,6 +160,7 @@ window.XiaoduDeliveryKit=(()=>{
     captions:'M3 5h18v14H3zM7 11h2m3 0h5M7 15h6m3 0h1',
     script:'M4 4h16v12H9l-5 4zM8 8h8m-8 4h5',
     cover:'M3 4h18v16H3zM3 16l5-6 4 5 2-2 7 7M15 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0',
+    notes:'M4 4h16v13H9l-5 4zM8 8h8M8 12h4',
     pencil:'M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5'
   };
   const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
@@ -187,6 +188,7 @@ window.XiaoduDeliveryKit=(()=>{
         <button id="dk-script" type="button" role="tab" aria-controls="dk-panel">${icon('script')}台词</button>
         <button id="dk-copy" type="button" role="tab" aria-controls="dk-panel">${icon('pencil')}发布文案</button>
         ${window.XiaoduCoverLab?'<button id="dk-cover" type="button" role="tab" aria-controls="dk-cover-panel">'+icon('cover')+'封面工坊</button>':''}
+        ${window.XiaoduReviewNotes?'<button id="dk-notes" type="button" role="tab" aria-controls="dk-notes-panel">'+icon('notes')+'审片笔记</button>':''}
       </nav>
       <section id="dk-panel" role="tabpanel" tabindex="0">
         <div class="dk-meta"><strong></strong><span></span><button class="dk-edit" type="button" aria-pressed="false">校对字幕</button></div>
@@ -199,6 +201,7 @@ window.XiaoduDeliveryKit=(()=>{
         <textarea rows="7" class="dk-text" spellcheck="false" autocomplete="off"></textarea>
       </section>
       <section id="dk-cover-panel" role="tabpanel" aria-labelledby="dk-cover" tabindex="0" hidden></section>
+      <section id="dk-notes-panel" role="tabpanel" aria-labelledby="dk-notes" tabindex="0" hidden></section>
       <div class="dk-status" role="status" aria-live="polite"></div>
       <footer>
         <button type="button" class="dk-zip" title="字幕、两份台词和发布文案，不含视频">${icon('folder')}打包下载</button>
@@ -276,16 +279,25 @@ window.XiaoduDeliveryKit=(()=>{
       bundle.disabled=busy||empty>=0||!(data.cues.length||data.rows.length||publication.trim());
       status.textContent=empty>=0?'第 '+(empty+1)+' 条字幕是空的，请补全或还原再导出字幕。':'';
     }
-    let cover;
+    let cover,notes;
+    const coverTab=tabs.indexOf($('#dk-cover')),notesTab=tabs.indexOf($('#dk-notes'));
     function show(index){
       active=index;
       tabs.forEach((tab,i)=>{
         tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=index===i?0:-1;
       });
-      const designing=index===3;
+      const designing=index===coverTab,reviewing=index===notesTab;
+      if(!reviewing)notes?.pause();
       dialog.classList.toggle('dk-designing',designing);
-      panel.hidden=status.hidden=$('footer').hidden=designing;
+      dialog.classList.toggle('dk-reviewing',reviewing);
+      panel.hidden=status.hidden=$('footer').hidden=designing||reviewing;
       $('#dk-cover-panel').hidden=!designing;
+      $('#dk-notes-panel').hidden=!reviewing;
+      if(reviewing){
+        if(notes)notes.sync();
+        else notes=window.XiaoduReviewNotes.mount($('#dk-notes-panel'),{input,data,download});
+        return;
+      }
       if(designing){
         if(cover)cover.sync?.();
         else cover=window.XiaoduCoverLab.mount($('#dk-cover-panel'),{input,data,download,publication:()=>publication});
@@ -319,6 +331,7 @@ window.XiaoduDeliveryKit=(()=>{
       if(disposed)return;
       disposed=true;
       cover?.dispose();
+      notes?.dispose();
       window.removeEventListener('pagehide',dispose);
       if(dialog.open)dialog.close();
       dialog.remove();live=null;
@@ -388,7 +401,8 @@ window.XiaoduDeliveryKit=(()=>{
     document.body.append(dialog);
     live={close:dispose};
     try{
-      show(recover?0:resume&&backup.value!==data.publication?2:data.cues.length?0:data.rows.length?1:2);
+      const requested=input.tab==='cover'?coverTab:input.tab==='notes'?notesTab:-1;
+      show(requested>=0?requested:recover?0:resume&&backup.value!==data.publication?2:data.cues.length?0:data.rows.length?1:2);
       if(recover&&incomplete()<0)status.textContent='已找回刚才校对的字幕。';
       else if(!recover&&resume&&backup.value!==data.publication)status.textContent='已找回刚才编辑的文案。';
       dialog.showModal();tabs[active].focus({preventScroll:true});

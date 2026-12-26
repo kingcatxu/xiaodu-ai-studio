@@ -1,4 +1,4 @@
-// One page-local workbench. Drafts stay in memory only and belong to one space.
+// Unsubmitted work stays in this page. Only an explicit save writes a named draft.
 window.ReworkStudio=(()=>{
   'use strict';
   const names={video:'口播',post:'图文',follow:'双人短剧'},icons={video:'audio',post:'image',follow:'users'};
@@ -83,28 +83,58 @@ window.ReworkStudio=(()=>{
   const sample='女儿：爸，我教你拍照，怎么相册里一张风景都没有？\n爸爸：有啊，你再往后翻翻。\n女儿：怎么全是我？还有这张，我都睡着了。\n爸爸：你一年回家两趟。那座山啊，我天天都看得见。';
   const fresh=(space,seed={})=>({space,text:seed.text||'',audience:'',purpose:'',result:null,active:'video',
     board:null,stored:{},sourceTitle:seed.title||'',generatedFrom:'',savedBoard:'',savedId:''});
-  const boardDraft=(text,title='',format=infer(text))=>({text,title,format,natural:true,cast:new Map(),request:'',last:''});
+  const boardDraft=(text,title='',format=infer(text))=>({text,title:title.slice(0,80),format,natural:true,cast:new Map(),request:'',last:''});
   const saveText=(name,text)=>{
     const url=URL.createObjectURL(new Blob(['\ufeff',text],{type:'text/plain;charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download=name+'.txt';document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),4000);
   };
+  const signature=m=>JSON.stringify([m.text,m.audience,m.purpose]);
+  function pack(m,mode){
+    const b=m.board;
+    return {text:m.text,sourceTitle:m.sourceTitle,audience:m.audience,purpose:m.purpose,mode,
+      result:m.result,active:m.active,stale:!!m.result&&signature(m)!==m.generatedFrom,
+      board:{title:b.title,text:b.text,format:b.format,natural:b.natural,cast:[...b.cast]}};
+  }
+  const fingerprint=m=>JSON.stringify({...pack(m,'write'),active:'video'});
+  function unpack(space,record){
+    const c=record.content,b=c.board,copy=record.current!==record.revision;
+    const m={...fresh(space),text:c.text,sourceTitle:c.sourceTitle,audience:c.audience,purpose:c.purpose,result:c.result,active:c.active,
+      board:{...boardDraft(b.text,b.title,b.format),natural:b.natural,cast:new Map(b.cast)},
+      cloud:copy?null:{title:record.title,id:record.id,revision:record.revision},
+      copyName:copy?record.title.slice(0,70)+' · 旧版':'',lastSaved:''};
+    m.generatedFrom=c.stale?'':signature(m);
+    if(!copy)m.lastSaved=fingerprint(m);
+    return m;
+  }
   let memory=null;
   const discard=()=>{memory=null;};
   async function open(ctx){
     if(document.getElementById('reworkDesk'))return;
     const {esc,icon,api,ask,space}=ctx;
     if(memory?.space!==space)discard();
-    const hasContent=m=>!!(m&&(m.result||m.text||m.board?.text||m.purpose||m.audience));
+    const hasContent=m=>!!(m&&(m.result||m.text||m.board?.text||m.board?.title||m.purpose||m.audience));
+    if(ctx.blank){
+      if(hasContent(memory)&&memory.lastSaved!==fingerprint(memory)&&
+        !await ask('新建空白稿？','会替换创作台里还没保存的内容。','新建'))return;
+      if(!ctx.valid())return;
+      discard();
+    }
+    if(ctx.restore){
+      if(hasContent(memory)&&memory.lastSaved!==fingerprint(memory)&&
+        !await ask('打开这份草稿？','会替换创作台里还没保存的内容。点取消可回去先保存。','打开草稿'))return;
+      if(!ctx.valid())return;
+      memory=unpack(space,ctx.restore);
+    }
     if(ctx.seed&&hasContent(memory)&&ctx.seed.text!==memory.text){
       if(!await ask('换成这份材料？','将替换一稿多用里暂存的内容。已建的作品和计划会保留。','换材料'))return;
       if(!ctx.valid())return;
       discard();
     }
-    let m=memory??=fresh(space,ctx.seed||{text:ctx.home});
-    let mode=ctx.mode||'write',busy=false,picker=false,sources=[],query='';
+    let m=memory??=fresh(space,ctx.seed||{text:ctx.blank?'':ctx.home});
+    let mode=ctx.restore?.content?.mode||ctx.mode||'write',busy=false,picker=false,sources=[],query='';
     if(!m.board)m.board=boardDraft(m.text,m.sourceTitle);
-    if(mode==='board'&&((ctx.seed&&ctx.seed.text!==m.board.text)||(!m.board.text&&m.text))){
+    if(!ctx.restore&&mode==='board'&&((ctx.seed&&ctx.seed.text!==m.board.text)||(!m.board.text&&m.text))){
       if(ctx.seed&&m.board.text&&!await ask('换成这份台词？','原稿分镜中的临时预览会被替换。已建作品不会改变。','替换'))return;
       if(!ctx.valid())return;
       m.board=boardDraft(m.text,m.sourceTitle);
@@ -121,7 +151,7 @@ window.ReworkStudio=(()=>{
       if(!live())return;
       const el=q('#rwNote');el.hidden=!msg;el.classList.toggle('error',error);el.textContent=msg;
     };
-    const guard=e=>{if(busy||hasContent(m)){e.preventDefault();e.returnValue='';}};
+    const guard=e=>{if(busy||hasContent(m)&&m.lastSaved!==fingerprint(m)){e.preventDefault();e.returnValue='';}};
     const close=()=>{observer.disconnect();window.removeEventListener('beforeunload',guard);d.close();d.remove();};
     const observer=new MutationObserver(()=>{if(!ctx.valid()){discard();close();}});
     observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
@@ -132,17 +162,56 @@ window.ReworkStudio=(()=>{
       try{await fn();}
       finally{old.inert=false;busy=false;curtain.hidden=true;if(live()&&focus?.isConnected&&d.contains(focus))focus.focus({preventScroll:true});}
     }
-    const fields=()=>JSON.stringify([m.text,m.audience,m.purpose]);
+    const fields=()=>signature(m);
+    function shelfStatus(){
+      const el=q('#rwCloudStatus');if(!el)return;
+      const synced=m.cloud&&m.lastSaved===fingerprint(m);
+      el.textContent=m.cloud?(synced?'已保存':'有改动')+' · '+m.cloud.title:m.copyName?'旧版副本 · 未保存':'暂存在本页';
+      el.title=el.textContent;
+    }
+    function offerSave(){
+      if(!hasContent(m))return notify('先放入材料或台词。',true);
+      const first=(mode==='board'?m.board.title:'')||m.result?.[m.active]?.title||m.sourceTitle||m.board.title||m.text||m.board.text||'创作草稿';
+      const name=m.cloud?.title||m.copyName||Array.from(first.trim().split(/[\r\n]/)[0]).slice(0,30).join('');
+      q('#rwSaveBar').innerHTML='<label>草稿名<input id="rwCloudName" maxlength="80" value="'+esc(name)+'"></label>'+
+        '<small>原文、三份稿和选角一起存到当前空间，最多保留最近五版。</small><div>'+
+        btn('dismiss','取消')+(m.cloud?btn('fork','另存一份'):'')+btn('sync',m.cloud?'更新草稿':'确认保存','check','class="rw-main"')+'</div>';
+      q('#rwSaveBar').hidden=false;q('#rwCloudName').focus();q('#rwCloudName').select();
+    }
+    async function syncDraft(copy){
+      const title=q('#rwCloudName')?.value.trim();if(!title)return notify('请先给草稿起个名字。',true);
+      const content=pack(m,mode),cloud=!copy&&m.cloud;
+      const data={title,content},stamp=JSON.stringify(data);
+      if(cloud)data.expected_revision=cloud.revision;
+      else{
+        if(m.pending?.stamp!==stamp)m.pending={stamp,id:ctx.newDesk()};
+        data.request_id=m.pending.id;
+      }
+      return run('正在保存到当前空间…',async()=>{
+        try{
+          const item=await api('/desks'+(cloud?'/'+cloud.id:''),{method:cloud?'PATCH':'POST',data,signal:window.AbortSignal?.timeout?.(25000)});
+          check();m.cloud={id:item.id,revision:item.revision,title:item.title};
+          m.pending=null;m.copyName='';m.lastSaved=fingerprint(m);
+          q('#rwSaveBar').hidden=true;shelfStatus();q('[data-rw=cloud]')?.focus({preventScroll:true});
+          notify('已存到「我的草稿」，在其他设备登录这个空间也能接着做。');ctx.updated?.();
+        }catch(e){
+          if([409,404,410].includes(e.status)&&live()&&cloud){
+            q('[data-rw=sync]').disabled=true;throw Error('另一处改动了这份草稿。你的文字还在，点「另存一份」保留两份。');
+          }
+          throw e;
+        }
+      });
+    }
     function render(focus=''){
       const board=mode==='board';
       d.dataset.page=picker?'pick':mode;
       d.innerHTML='<div class="rw-content"><header class="rw-top"><h1 id="rwTitle" tabindex="-1">'+icon('layers19')+'创作台</h1>'+
         (picker?btn('back','返回','chevron-right'):'<div class="rw-tabs">'+tab('mode','write','一稿多用','spark',mode)+tab('mode','board','原稿分镜','slate',mode)+'</div>')+
         btn('reset','<span>清空</span>','trash','title="清空临时内容" aria-label="清空临时内容"')+btn('close','','close','aria-label="收起创作台" title="收起创作台"')+
-        '</header><div id="rwNote" role="status" hidden></div><div class="rw-layout" id="rwScroll">'+
-        (picker?sourcePanel():board?boardPanel():writing())+'</div><footer class="rw-bottom">'+icon('info')+
-        '临时内容只在本页保留。刷新前请下载、建作品或存入日历。'+(m.result?btn('all','下载三份稿','download'):'')+'</footer></div><div id="rwWait" role="status" hidden></div>';
-      if(picker)sourceResults();else if(board)preview();else results();
+        '</header><div id="rwSaveBar" hidden></div><div id="rwNote" role="status" hidden></div><div class="rw-layout" id="rwScroll">'+
+        (picker?sourcePanel():board?boardPanel():writing())+'</div><footer class="rw-bottom"><span id="rwCloudStatus"></span>'+
+        (m.result?btn('all','下载三份稿','download'):'')+btn('cloud','存草稿','folder','title="保存至当前空间（Ctrl / ⌘ + S）"')+'</footer></div><div id="rwWait" role="status" hidden></div>';
+      if(picker)sourceResults();else if(board)preview();else results();shelfStatus();
       (q(focus||'#rwTitle')||q('#rwTitle')).focus({preventScroll:true});
     }
     function sourcePanel(){
@@ -271,6 +340,9 @@ window.ReworkStudio=(()=>{
     async function act(action,id){
       if(busy)return;if(!live())return close();
       notify('');
+      if(action==='cloud')return offerSave();
+      if(action==='dismiss'){q('#rwSaveBar').hidden=true;return q('[data-rw=cloud]').focus();}
+      if(action==='sync'||action==='fork')return syncDraft(action==='fork');
       if(action==='close'){close();return;}
       if(action==='back'){picker=false;return render();}
       if(action==='reset'){
@@ -340,10 +412,10 @@ window.ReworkStudio=(()=>{
       void act(b.dataset.rw,b.dataset.id).catch(e=>{
         const msg=e.name==='TimeoutError'?'还没收到结果，请先核对，再决定是否重试。':e.message;
         if(live())notify(msg,true);else if(ctx.valid())ctx.fail(msg);
-      });
+      }).finally(()=>{if(live())shelfStatus();});
     });
-    d.addEventListener('input',e=>{e.stopPropagation();if(!e.isComposing)input(e.target);});
-    d.addEventListener('compositionend',e=>input(e.target));
+    d.addEventListener('input',e=>{e.stopPropagation();if(!e.isComposing){input(e.target);shelfStatus();}});
+    d.addEventListener('compositionend',e=>{input(e.target);shelfStatus();});
     d.addEventListener('change',e=>{
       e.stopPropagation();const t=e.target;
       if(!live()||busy||!t.matches('[data-role]'))return;
@@ -351,15 +423,17 @@ window.ReworkStudio=(()=>{
       const prior=b.cast.get(role),other=roles.find(k=>k!==role&&b.cast.get(k)===t.value);
       if(other)b.cast.set(other,prior);
       b.cast.set(role,t.value);preview();q('[data-role="'+t.dataset.role+'"]')?.focus({preventScroll:true});
-      notify(other?'已对调两位演员，请核对分镜。':'');
+      shelfStatus();notify(other?'已对调两位演员，请核对分镜。':'');
     });
-    const escape=()=>{if(!busy){if(picker){picker=false;render();}else close();}};
+    const escape=()=>{if(!busy){if(!q('#rwSaveBar').hidden){q('#rwSaveBar').hidden=true;return q('[data-rw=cloud]').focus();}if(picker){picker=false;render();}else close();}};
     d.addEventListener('keydown',e=>{
       e.stopPropagation();if(e.isComposing||e.keyCode===229)return;
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!busy&&!e.repeat)offerSave();return;}
+      if(e.key==='Enter'&&e.target.id==='rwCloudName'){e.preventDefault();q('[data-rw=sync]')?.click();return;}
       if(e.key==='Escape'){e.preventDefault();if(!e.repeat)escape();}
     });
     d.addEventListener('cancel',e=>{e.preventDefault();escape();});
     window.addEventListener('beforeunload',guard);d.showModal();render();
   }
-  return {open,discard,analyze,infer,castRows,splitLine,suggestCast};
+  return {open,discard,analyze,infer,castRows,splitLine,suggestCast,pack,unpack};
 })();

@@ -207,7 +207,7 @@ window.ContentCalendar=(()=>{
     }
     const markDirty=()=>changed()||ideaDirty||ideas.some(item=>!item.saved);
     const guard=e=>{if(busy||markDirty()){e.preventDefault();e.returnValue='';}};
-    const close=()=>{window.removeEventListener('beforeunload',guard);dialog.close();dialog.remove();};
+    const close=()=>{window.removeEventListener('beforeunload',guard);dialog.close();dialog.remove();ctx.finished?.();};
     async function leave(exit){
       if(busy)return;
       const end=exit||mode==='board';
@@ -238,6 +238,12 @@ window.ContentCalendar=(()=>{
         sources=[...(projects||[]).filter(p=>!p.deleted_at).map(p=>({id:p.id,kind:'video',title:ctx.videoTitle(p)})),
           ...(posts?.items||[]).filter(p=>!p.deleted_at).map(p=>({id:p.id,kind:'post',title:p.title}))];
         board();
+        if(ctx.newToday){ctx.newToday=false;returnMode='board';edit();}
+        else if(ctx.startId){
+          const plan=row(ctx.startId);ctx.startId=null;
+          if(plan&&!plan.deleted_at){showRow(plan);returnMode='board';edit(plan);}
+          else notice('这条计划已经移走，请在日历里核对。',true);
+        }
         if(sourceError)notice('部分作品未加载，刷新后可重新关联。',true);
       });
     }

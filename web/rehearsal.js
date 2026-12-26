@@ -113,12 +113,21 @@ window.XiaoduRehearsal=(()=>{
     select.append(item);
   }
   let current=null;
-  function close(){current?.close();}
+  function close(){
+    window.XiaoduTakeBooth?.close();
+    current?.close();
+  }
   function open(input={}){
+    if(window.XiaoduTakeBooth?.active)return window.XiaoduTakeBooth.active;
     close();
     const lines=manuscript(input);
     if(!lines.length)return null;
     const {project}=input;
+    const title=clean(project.script?.title)||clean(project.name)||'我的短视频';
+    const booth=(focus='',rate=1,source=0)=>window.XiaoduTakeBooth.open({
+      rows:lines,paginate,title,focus,rate,source,valid:input.valid,space:input.space
+    });
+    if(input.record&&window.XiaoduTakeBooth)return booth();
     const origin=document.activeElement;
     const dialog=document.createElement('dialog');
     dialog.className='xd-rehearsal';
@@ -127,7 +136,7 @@ window.XiaoduRehearsal=(()=>{
     // nodes. No identifiers, dialogue or preferences persist across accounts.
     dialog.innerHTML=
       '<header><h2 id="rh-heading">'+icon('reader')+'读稿排练</h2><span class="rh-title"></span>'+
-        button('close','关闭排练')+'</header>'+
+        (window.XiaoduTakeBooth?button('booth','打开提词录制','提词录制'):'')+button('close','关闭排练')+'</header>'+
       '<div class="rh-tools">'+
         '<label class="rh-role"><span>练谁的词</span><select aria-label="练谁的词"></select></label>'+
         '<label class="rh-speed"><span>提词速度</span><select aria-label="提词速度"></select></label>'+
@@ -157,7 +166,7 @@ window.XiaoduRehearsal=(()=>{
     for(const rate of [.5,.75,1,1.25,1.5,2])option(speed,String(rate),rate+' 倍');
     speed.value='1';
     stop.setAttribute('aria-pressed','false');
-    $('.rh-title').textContent=clean(project.script?.title)||clean(project.name)||'我的短视频';
+    $('.rh-title').textContent=title;
     const controller=new AbortController();
     const listen=(el,event,fn)=>el.addEventListener(event,fn,{signal:controller.signal});
     let pages=[],index=-1,position=0,total=0,frame=0,previous=0,playing=false,byLine=false,zoom=0,capacity=0,rate=1;
@@ -281,6 +290,10 @@ window.XiaoduRehearsal=(()=>{
       current=null;
       if(origin?.isConnected)origin.focus({preventScroll:true});
     }
+    if(control('booth'))listen(control('booth'),'click',()=>{
+      pause();
+      booth(role.value,rate,pages[index]?.source||0);
+    });
     listen(play,'click',toggle);
     listen(control('previous'),'click',()=>move(-1));
     listen(control('next'),'click',()=>move(1));

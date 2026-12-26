@@ -203,3 +203,9 @@ dialog.xd-rehearsal,dialog.xd-rehearsal * {box-sizing:border-box}
   .xd-rehearsal .rh-status{flex-wrap:wrap;line-height:1.2}
   .xd-rehearsal .rh-picker{height:24px}
 }
+
+.xd-rehearsal [data-rh=booth]{flex:none;font-size:14px;color:var(--rh-accent);border-color:#91f0d656}
+.xd-rehearsal [data-rh=booth]::before{content:'';width:7px;height:7px;border-radius:50%;background:#ff827f}
+@media (max-width:490px){.xd-rehearsal .rh-title{display:none}.xd-rehearsal [data-rh=booth]{margin-left:auto}}
+@media (max-width:359px){.xd-rehearsal header{gap:8px}.xd-rehearsal [data-rh=booth]{padding-inline:7px}}
+@media (max-height:520px){.xd-rehearsal header{gap:7px}.xd-rehearsal [data-rh=booth]{padding-inline:7px}}

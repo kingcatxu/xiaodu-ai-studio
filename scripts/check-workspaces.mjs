@@ -156,11 +156,26 @@ async function populate(user){
   assert.ok(project.id);
   user.project=project;
   await saveRecipe(user);
+  const draft={
+    request_id:'desk_'+user.recipe.id.slice(7),title:'开业前一天',
+    content:{mode:'board',text:user.script,sourceTitle:'',audience:'',purpose:'',result:null,active:'video',stale:false,
+      board:{title:'原稿',text:user.script,format:'口播',natural:true,cast:[['主讲人',user.actorId]]}}
+  };
+  const saved=await read(json(user,'/api/desks',draft));
+  assert.equal(saved.id,draft.request_id);
+  user.draft=draft;
   // Only save a random placeholder to the temporary store. Never test a provider.
   const settings=await read(json(user,'/api/settings',{llm:{model:user.model,api_key:secret()}},'PATCH'));
   assert.equal(settings.llm.api_key,'');
 }
 async function verify(user,other){
+  const drafts=await read(request(user,'/api/desks'));
+  assert.deepEqual(drafts.items.map(d=>d.id),[user.draft.request_id]);
+  assert.deepEqual((await read(request(user,'/api/desks/'+user.draft.request_id))).content,user.draft.content);
+  const path='/api/desks/'+other.draft.request_id;
+  await expectStatus(request(user,path+'?revision=1'),404);
+  await expectStatus(json(user,path,{expected_revision:1,title:'覆盖',content:user.draft.content},'PATCH'),404);
+  await expectStatus(json(user,path,{expected_revision:1},'DELETE'),404);
   await verifyRecipes(user,other);
   const state=await bootstrap(user);
   for(const [key,value] of Object.entries(user.profile))assert.equal(state.space_profile[key],value);
@@ -198,6 +213,7 @@ async function verify(user,other){
 async function verifyOwner(){
   const state=await bootstrap(owner);
   assert.deepEqual(await recipes(owner),{items:[]});
+  assert.deepEqual(await read(request(owner,'/api/desks')),{items:[]});
   assert.equal(state.projects.length,0);
   assert.equal(state.knowledge.length,0);
   assert.equal(state.settings.llm.api_key_configured,false);
@@ -225,6 +241,7 @@ try{
   await read(form(owner,'/account/users',{action:'disable',id:alice.id}));
   await expectStatus(request(alice,'/api/bootstrap'),401);
   await expectStatus(request(alice,'/api/recipes'),401);
+  await expectStatus(request(alice,'/api/desks'),401);
   await expectStatus(request(alice,alice.asset.url),401);
   await expectStatus(form(null,'/account/login',{username:alice.username,password:alice.password}),401);
   await read(form(owner,'/account/users',{action:'enable',id:alice.id}));
@@ -268,7 +285,7 @@ try{
     await expectStatus(json(other,original+'/fork',{name:copy.name,expected_revision,request_id:'my_new_ending'}),404);
   }
   assert.ok(await readFile(join(directory,'account.json'),'utf8')===account);
-  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, recipes, versions, forks, scripts, profiles, actors, media, settings and knowledge.');
+  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, saved drafts, recipes, versions, forks, scripts, profiles, actors, media, settings and knowledge.');
 }finally{
   await stop();
   await rm(directory,{recursive:true,force:true});

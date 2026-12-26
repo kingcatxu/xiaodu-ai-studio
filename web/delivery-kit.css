@@ -129,3 +129,11 @@ html[data-typing] .xd-delivery nav{margin-block:4px}
 @media(min-width:500px) and (max-height:540px){
   dialog.xd-delivery .dk-close{width:36px}
 }
+@media(max-width:720px){
+  dialog.xd-delivery nav:has(#dk-cover):has(#dk-notes){grid-template-columns:2fr 2fr 3fr 3fr 3fr;gap:1px;padding-inline:2px}
+  dialog.xd-delivery nav:has(#dk-notes) svg{display:none}
+  dialog.xd-delivery nav:has(#dk-notes) [role=tab]{padding-inline:0;min-width:0}
+}
+@media(max-width:360px){
+  dialog.xd-delivery nav:has(#dk-notes) [role=tab]{font-size:12px}
+}

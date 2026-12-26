@@ -1,0 +1,84 @@
+/* Review cues and notes stay separate from public handoff materials. */
+dialog.xd-delivery.dk-reviewing{width:min(1130px,96vw);height:min(870px,96dvh);padding:16px 21px}
+.xd-delivery.dk-reviewing .dk-name{display:none}
+.xd-delivery.dk-reviewing nav{margin:9px 0 14px;flex:none}
+#dk-notes-panel[hidden]{display:none}
+#dk-notes-panel{flex:1;min-height:0;display:flex;flex-direction:column}
+#dk-notes-panel *{min-width:0}
+#dk-notes-panel .rn-grid{min-height:0;flex:auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+#dk-notes-panel :is(.rn-stage,.rn-board){display:flex;flex-direction:column;min-height:0;gap:10px}
+#dk-notes-panel .rn-stage{overflow:auto;padding:3px}
+#dk-notes-panel .rn-board{background:var(--dk-page);border:1px solid var(--dk-divider);padding:15px;border-radius:17px}
+#dk-notes-panel .rn-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+#dk-notes-panel .rn-row[hidden],#dk-notes-panel .rn-still[hidden],#dk-notes-panel label[hidden]{display:none}
+#dk-notes-panel button{height:36px;font-size:14px;padding:0 12px;border-radius:10px}
+#dk-notes-panel :is(.rn-head strong){font-size:17px}
+#dk-notes-panel :is(small,.rn-scope,.rn-feedback){font-size:13px;color:var(--dk-muted);line-height:1.5}
+#dk-notes-panel .rn-warning{color:var(--dk-note);padding:6px;background:var(--dk-warn);border-radius:7px}
+#dk-notes-panel .rn-view{background:#08121b;border-radius:15px;display:grid;flex:1;min-height:170px;position:relative;overflow:hidden}
+#dk-notes-panel video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#dk-notes-panel .rn-still{display:grid;align-content:center;max-height:100%;overflow:auto;gap:9px;padding:20px 24px;background:var(--dk-wash);color:var(--dk-active);text-align:center;overflow-wrap:anywhere}
+#dk-notes-panel .rn-still p{font-size:19px;line-height:1.7;font-weight:600}
+#dk-notes-panel .rn-position small{text-align:right}
+#dk-notes-panel .rn-time{color:var(--dk-active);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+#dk-notes-panel :is(input,select,textarea){background:var(--dk-page);border:1px solid var(--dk-divider);padding:7px 9px;border-radius:10px;color:var(--dk-text);font:inherit;margin:0}
+#dk-notes-panel .rn-tools :is(input,select){background:var(--dk-paper)}
+#dk-notes-panel input,#dk-notes-panel .rn-cue select,#dk-notes-panel .rn-timing label{max-width:none;flex:1;width:0}
+#dk-notes-panel :is(select,input){height:40px;text-overflow:ellipsis}
+#dk-notes-panel label{color:var(--dk-muted);flex:none}
+#dk-notes-panel .rn-tools select{max-width:42%}
+#dk-notes-panel .rn-timing input{font-variant-numeric:tabular-nums}
+#dk-notes-panel .rn-transport button{flex:1;padding-inline:2px}
+#dk-notes-panel :is(.rn-point,.rn-range,.rn-export,.rn-toggle){color:var(--dk-active);background:var(--dk-wash);border-color:transparent}
+#dk-notes-panel :is(.rn-point,.rn-range,.rn-toggle):hover{border-color:var(--dk-active)}
+#dk-notes-panel textarea{resize:vertical;min-height:65px;max-height:160px;line-height:1.5;flex:1;font-size:16px}
+#dk-notes-panel .rn-add{background:var(--dk-action);color:var(--dk-button);height:44px;border:none}
+#dk-notes-panel .rn-feedback:empty{display:none}
+#dk-notes-panel .rn-list{flex:1;overflow:auto;min-height:0;scrollbar-color:var(--dk-divider) transparent;scrollbar-width:thin;padding:3px}
+#dk-notes-panel .rn-none{padding:30px 10px;color:var(--dk-muted)}
+#dk-notes-panel .rn-card{background:var(--dk-paper);border-radius:13px;border:1px solid var(--dk-divider);padding:10px 13px 13px;display:grid;gap:9px;position:relative}
+#dk-notes-panel .rn-card+.rn-card{margin-top:11px}
+#dk-notes-panel .rn-card[data-done=false] .rn-row>small{color:var(--dk-note);background:var(--dk-warn);border-radius:7px;padding:2px 7px}
+#dk-notes-panel .rn-card .rn-seek{border:0;background:transparent;color:var(--dk-active);height:auto;min-height:32px;white-space:normal;padding:0;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;text-align:left;flex-shrink:1}
+#dk-notes-panel .rn-seek:hover{text-decoration:underline}
+#dk-notes-panel .rn-card :is(.rn-message,.rn-quote){overflow-wrap:anywhere;white-space:pre-wrap}
+#dk-notes-panel .rn-message{font-size:16px}
+#dk-notes-panel .rn-quote{font-size:13px;color:var(--dk-muted);border-left:3px solid var(--dk-divider);padding-left:10px;max-height:78px;overflow:auto}
+#dk-notes-panel .rn-toggle{margin-right:auto}
+#dk-notes-panel .rn-remove{color:var(--dk-muted)}
+#dk-notes-panel .rn-confirm{color:var(--dk-note);background:var(--dk-warn)}
+@media(max-width:910px){
+  #dk-notes-panel .rn-grid{gap:10px}
+  #dk-notes-panel .rn-board{padding:11px}
+  #dk-notes-panel .rn-card{padding:8px 10px}
+  #dk-notes-panel button{padding-inline:9px}
+}
+@media(max-width:760px),(max-height:640px){
+  dialog.xd-delivery.dk-reviewing{width:100vw;height:100dvh;max-height:100dvh;padding:max(6px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));border:none;border-radius:0}
+  .xd-delivery.dk-reviewing nav{margin:5px 0 8px;padding:2px}
+  .xd-delivery.dk-reviewing [role=tab]{height:36px}
+  #dk-notes-panel :is(.rn-stage,.rn-board){gap:7px}
+  #dk-notes-panel .rn-row{gap:6px}
+  #dk-notes-panel :is(input,select){font-size:16px}
+  #dk-notes-panel .rn-head strong{font-size:15px}
+  #dk-notes-panel :is(.rn-feedback,small,.rn-scope){font-size:12px}
+}
+@media(max-width:710px){
+  #dk-notes-panel{overflow:auto;overscroll-behavior:contain}
+  #dk-notes-panel .rn-grid{display:flex;flex-direction:column;min-height:max-content}
+  #dk-notes-panel :is(.rn-stage,.rn-board,.rn-list){overflow:visible;flex:none}
+  #dk-notes-panel .rn-view{min-height:clamp(158px,30dvh,290px)}
+  #dk-notes-panel .rn-board{padding:11px}
+  #dk-notes-panel .rn-card .rn-row button{padding-inline:8px}
+  #dk-notes-panel .rn-card .rn-row .rn-seek{padding:0}
+  #dk-notes-panel .rn-transport button{font-size:13px}
+  #dk-notes-panel .rn-quote{max-height:none;overflow:visible}
+  #dk-notes-panel .rn-still p{font-size:16px}
+  #dk-notes-panel .rn-timing label{font-size:13px;gap:4px}
+  #dk-notes-panel .rn-timing input{font-size:14px;padding-inline:5px}
+  #dk-notes-panel .rn-card .rn-row>small{flex:none}
+}
+@media(max-height:470px) and (min-width:711px){
+  #dk-notes-panel .rn-board{overflow:auto}
+  #dk-notes-panel .rn-list{min-height:136px}
+}

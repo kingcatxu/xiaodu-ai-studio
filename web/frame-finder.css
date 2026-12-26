@@ -1,0 +1,89 @@
+/* Finder owns both panes and all video controls. Nothing here styles the backing shelf. */
+#frameFinder{
+  --ff-bg:var(--bg-canvas,#f3f6f7);--ff-sheet:var(--bg-surface,#fff);--ff-line:var(--border-subtle,#d6dee2);
+  --ff-ink:var(--text-primary,#1a2937);--ff-dim:var(--text-secondary,#496374);--ff-hint:var(--accent-soft,#e2f5ee);
+  width:min(1260px,96vw);max-width:100vw;height:min(860px,94dvh);max-height:100dvh;
+  margin:auto;padding:0;border:1px solid var(--ff-line);border-radius:20px;
+  color:var(--ff-ink);background:var(--ff-bg);box-shadow:0 24px 80px #07172442;overflow:hidden;
+  font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;
+}
+#frameFinder[open]{display:flex;flex-direction:column}
+#frameFinder::backdrop{background:#07121cbb;backdrop-filter:blur(4px)}
+#frameFinder *{box-sizing:border-box;min-width:0}
+#frameFinder [hidden]{display:none!important}
+#frameFinder svg{width:18px;height:18px;stroke-width:1.75;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#frameFinder :is(header,h1,.ff-actions,.ff-row,.ff-tools,.ff-tabs,.ff-adjust){display:flex;gap:10px;align-items:center;flex:none}
+#frameFinder header{padding:13px 20px;background:var(--ff-sheet);border-bottom:1px solid var(--ff-line)}
+#frameFinder h1{font-size:20px;font-weight:700;margin:0}
+#frameFinder h1 svg{width:23px;height:23px;color:var(--accent)}
+#frameFinder header span{margin-left:9px;font-size:14px;color:var(--ff-dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#frameFinder [data-ff=close]{margin-left:auto;border-color:transparent;flex:none;padding-inline:10px}
+#frameFinder button{font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;color:var(--ff-ink);background:var(--ff-sheet);border:1px solid var(--ff-line);border-radius:10px;cursor:pointer;font-size:14px;font-weight:600;padding:7px 12px;min-height:39px}
+#frameFinder button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+#frameFinder button:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+#frameFinder button:disabled{cursor:default;opacity:.52}
+#frameFinder [aria-pressed=true]{background:var(--ff-hint);color:var(--accent)}
+#frameFinder .ff-primary:not(:disabled){background:#0b7568;color:#fff;border-color:#0b7568}
+#frameFinder .ff-primary:hover:not(:disabled){background:#075a50;color:#fff}
+#ffNotice{flex:none;padding:9px 20px;background:var(--ff-hint);color:var(--accent);max-height:20dvh;overflow:auto;overflow-wrap:anywhere;font-size:14px}
+#ffNotice.ff-error{background:#ffebd6;color:#844316}
+#frameFinder .ff-body{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:16px;min-height:0;flex:1;padding:18px}
+#frameFinder section{display:flex;flex-direction:column;gap:12px;background:var(--ff-sheet);min-height:0;overflow:auto;overscroll-behavior:contain;padding:17px;border:1px solid var(--ff-line);border-radius:16px}
+#frameFinder .ff-stage{display:grid;grid-template:100% / 100%;place-items:center;flex:1 0 134px;min-height:0;background:#080f17;overflow:hidden;border-radius:12px}
+#frameFinder video{width:100%;height:100%;min-height:0;object-fit:contain}
+#frameFinder .ff-adjust,#frameFinder .ff-row{justify-content:space-between}
+#frameFinder .ff-info{text-align:center}
+#frameFinder output{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+#frameFinder .ff-actions button{flex:1;min-height:44px}
+#frameFinder small,#ffProgress{font:inherit;font-size:13px;color:var(--ff-dim);flex:none}
+#frameFinder .ff-left>small{text-align:center}
+#frameFinder .ff-tools{gap:6px;flex-wrap:wrap}
+#frameFinder .ff-tools button{color:var(--accent);background:var(--ff-hint);border-color:transparent}
+#frameFinder .ff-tabs{gap:4px}
+#ffGrid{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(min(126px,100%),1fr));align-content:start;gap:9px;padding:4px;min-height:140px;flex:1;overflow:auto}
+#frameFinder #ffGrid button{display:grid;position:relative;grid-template-columns:minmax(0,1fr);padding:3px;gap:4px;background:var(--ff-bg);font-size:13px;font-weight:500;min-height:0}
+#frameFinder #ffGrid button[aria-current]{box-shadow:0 0 0 2px var(--accent);background:var(--ff-hint);color:var(--accent)}
+#frameFinder #ffGrid canvas{display:block;width:100%;height:100px;object-fit:contain;background:#101824;border-radius:7px}
+#frameFinder #ffGrid b{position:absolute;top:8px;left:8px;padding:2px 6px;background:#ffdc91;color:#47310e;border-radius:5px;font-size:11px}
+#frameFinder #ffGrid span{font-variant-numeric:tabular-nums}
+@media(max-width:980px),(max-height:740px){
+  #frameFinder{width:100vw;height:100dvh;border:0;border-radius:0}
+  #frameFinder header{padding:8px 12px}
+  #frameFinder .ff-body{padding:10px;gap:10px}
+  #frameFinder section{padding:12px;gap:10px}
+  #frameFinder button{padding-inline:9px}
+  #ffGrid{grid-template-columns:repeat(auto-fill,minmax(min(110px,100%),1fr))}
+  #frameFinder .ff-adjust output{font-size:17px}
+}
+@media(max-width:680px) and (min-height:491px),(max-width:520px){
+  #frameFinder .ff-body{display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain;min-height:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  #frameFinder section{overflow:visible;flex:none;gap:8px;padding:10px}
+  #frameFinder .ff-stage{height:clamp(150px,32dvh,350px);flex:none}
+  #frameFinder .ff-adjust{gap:5px}
+  #frameFinder small{font-size:12px}
+  #ffGrid{flex:none;overflow:visible;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #ffNotice{padding:6px 12px}
+  #frameFinder h1{font-size:17px}
+  #frameFinder header span{margin-left:0}
+  #frameFinder .ff-row{gap:4px;flex-wrap:wrap}
+  #frameFinder #ffGrid canvas{height:83px}
+}
+@media(max-width:360px){
+  #frameFinder .ff-row button{padding-inline:6px;font-size:13px}
+  #frameFinder .ff-row svg{display:none}
+  #frameFinder .ff-adjust button{font-size:13px;padding-inline:6px}
+  #ffGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:521px) and (max-height:490px){
+  #frameFinder .ff-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:5px;gap:5px}
+  #frameFinder section{gap:5px;padding:6px;border-radius:10px}
+  #frameFinder header{padding:3px 10px}
+  #frameFinder h1{font-size:17px}
+  #frameFinder button,#frameFinder .ff-actions button{min-height:33px;padding:5px;font-size:13px}
+  #frameFinder .ff-row svg{display:none}
+  #frameFinder .ff-row,#frameFinder .ff-tools{gap:3px;flex-wrap:wrap}
+  #frameFinder .ff-stage{flex-basis:110px}
+  #frameFinder .ff-left small,#ffProgress,#frameFinder .ff-right small{font-size:12px}
+  #frameFinder #ffGrid canvas{height:79px}
+  #ffGrid{min-height:110px}
+}
