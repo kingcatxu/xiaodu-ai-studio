@@ -1,0 +1,80 @@
+#voiceOver{margin:auto;width:min(1040px,96vw);max-width:100vw;max-height:95dvh;padding:0;border:1px solid var(--border-subtle);border-radius:22px;color:var(--text-primary);background:var(--bg-surface);box-shadow:0 30px 90px #11152350;font-size:14px;overflow:hidden}
+#voiceOver[open]{display:flex;flex-direction:column}
+#voiceOver::backdrop{background:#040e24a0;backdrop-filter:blur(4px)}
+#voiceOver [hidden]{display:none!important}
+#voiceOver :is(header,footer,.vo-row,.vo-buttons,h2,.vo-vol,.vo-duck,.vo-offset){display:flex;align-items:center;gap:10px}
+#voiceOver :is(header,footer){flex:none;padding:12px 20px}
+#voiceOver header{border-bottom:1px solid var(--border-subtle)}
+#voiceOver footer{border-top:1px solid var(--border-subtle);min-height:58px}
+#voiceOver :is(h2,h3,p){margin:0;color:inherit;line-height:1.45}
+#voiceOver h2{font-size:19px}
+#voiceOver h3{font-size:16px;margin-bottom:10px}
+#voiceOver svg{stroke:var(--accent);fill:none;width:22px;height:22px}
+#voiceOver p,#voiceOver small,#voName{font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere}
+#voName,#voMsg,#voStatus{flex:1;min-width:0}
+#voName,#voStatus{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#voiceOver :where(button,textarea,input[type=number]){border-radius:10px;background:var(--bg-input);color:inherit;border:1px solid var(--border-strong);padding:8px 10px;min-width:0;font:inherit;font-size:14px;line-height:1.45}
+#voiceOver button{font-weight:560;cursor:pointer;flex-shrink:0}
+#voiceOver button:disabled{opacity:.52;cursor:not-allowed}
+#voiceOver button:enabled:hover{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+#voiceOver :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#voiceOver :is(.vo-go,[data-vo=stop]){border:1px solid transparent;background:var(--action);color:white;padding:10px 17px}
+#voiceOver .vo-go:enabled:hover{color:white;background:var(--action-hover)}
+#voiceOver [data-vo=close]{font-size:22px;width:36px;height:36px;padding:0}
+#voiceOver [data-vo=record]::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#fa535f;margin-right:6px}
+#voiceOver .vo-start{background:radial-gradient(ellipse at top right,#5d4390,transparent 70%),linear-gradient(165deg,#172346,#111527);padding:26px;overflow:auto;text-align:center;color:white}
+#voiceOver .vo-start div{display:flex;gap:5px;align-items:center;justify-content:center;height:90px;margin-top:16px}
+#voiceOver .vo-start i{width:5px;background:#a49aff;border-radius:5px}
+#voiceOver .vo-start i:nth-child(-n+19){background:#81ebda}
+#voiceOver .vo-start h3{font-size:clamp(22px,3vw,30px)}
+#voiceOver .vo-start :is(small,p){display:block;color:#e3e7ff;line-height:1.75}
+#voiceOver .vo-start button{margin:24px 0 18px;background:#e2ddff;color:#29204c;font-size:16px;padding-inline:28px}
+#voiceOver main{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,38%);height:min(65dvh,605px);min-height:0}
+#voiceOver .vo-screen{background:#101323;color:#eef0ff;padding:15px 18px;display:flex;flex-direction:column;gap:10px;font-variant-numeric:tabular-nums}
+#voiceOver .vo-stage{position:relative;flex:1;background:#060914;min-height:0;overflow:hidden;border-radius:10px}
+#voiceOver video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#voCount{position:absolute;inset:0;display:grid;place-items:center;background:#14182d66;color:white;font-size:60px}
+#voiceOver .vo-wave{background:#202942;position:relative;border-radius:6px}
+#voiceOver .vo-wave canvas{display:block;width:100%;height:44px}
+#voiceOver .vo-wave i{position:absolute;inset:0 auto 0 0;width:2px;background:white}
+#voiceOver .vo-row{font-size:13px}
+#voiceOver [data-vo=play]{background:#e8e7ff;color:#211942;border:none;padding:6px 12px}
+#voiceOver .vo-meta{color:#8af6d8;font-size:12px}
+#voiceOver input[type=range]{accent-color:var(--accent);cursor:pointer;flex:1;width:0;min-width:0;border:none;box-shadow:none;padding:0}
+#voiceOver #voTime{accent-color:#b6a3ff}
+#voiceOver aside{overflow:auto;padding:18px;overscroll-behavior:contain;min-width:0}
+#voiceOver aside section+section{border-top:1px solid var(--border-subtle);padding-top:14px;margin-top:14px}
+#voiceOver .vo-buttons{margin-bottom:10px}
+#voiceOver .vo-buttons button{flex:1}
+#voiceOver .vo-script{display:block;margin-top:10px;font-weight:570}
+#voiceOver textarea{font-weight:400;display:block;width:100%;margin-top:6px;line-height:1.65;resize:vertical;min-height:74px;max-height:220px}
+#voiceOver .vo-offset{margin-bottom:9px}
+#voiceOver #voOffset{width:85px;padding:5px}
+#voiceOver .vo-vol{margin:10px 0;font-variant-numeric:tabular-nums}
+#voiceOver output{width:45px;text-align:right}
+#voiceOver #voNote{margin-top:8px;color:var(--accent)}
+#voiceOver.vo-recording :is(#voPanel,.vo-buttons,#voHint){display:none}
+#voiceOver.vo-recording textarea{height:32dvh;font-size:18px;opacity:1}
+@media(max-width:760px),(max-height:530px){
+ #voiceOver{width:100%;max-height:100dvh;border-radius:12px;font-size:13px}
+ #voiceOver :is(header,footer){padding:8px 10px;gap:7px;min-height:0}
+ #voiceOver h2{font-size:16px}
+ #voiceOver :is(.vo-go,button,[data-vo=stop]){font-size:13px;padding:7px 9px}
+ #voiceOver main{height:calc(100dvh - 107px)}
+ #voiceOver aside{padding:12px}
+ #voiceOver .vo-screen{padding:9px;gap:6px}
+ #voiceOver .vo-wave canvas{height:28px}
+ #voiceOver .vo-row{gap:8px;font-size:12px}
+ #voiceOver :is(p,small){font-size:12px}
+ #voName{font-size:0}
+}
+@media(max-width:760px) and (orientation:portrait){
+ #voiceOver main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,44%) minmax(0,1fr)}
+ #voiceOver .vo-stage{min-height:60px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #voiceOver main{grid-template-columns:minmax(0,1fr) minmax(264px,42%)}
+ #voiceOver .vo-meta{display:none}
+ #voiceOver .vo-start{padding:10px}
+ #voiceOver .vo-start div{display:none}
+}

@@ -1,0 +1,118 @@
+#clipJoin{width:min(1100px,96vw);height:min(760px,94dvh);max-width:100vw;max-height:100dvh;padding:0;margin:auto;color:var(--text-primary);border:1px solid var(--border-subtle);background:var(--bg-surface);border-radius:21px;box-shadow:0 38px 140px #080f2f66;overflow:hidden;font-size:14px;line-height:1.5}
+#clipJoin[open]{display:flex;flex-direction:column}
+#clipJoin::backdrop{background:#070f2b9c;backdrop-filter:blur(4px)}
+#clipJoin [hidden]{display:none!important}
+#clipJoin :where(button,input[type=search],input[type=number]){min-width:0;min-height:38px;padding:7px 11px;color:var(--text-primary);background:var(--bg-input);border:1px solid var(--border-subtle);border-radius:10px;font:inherit;box-shadow:none}
+#clipJoin button{display:inline-flex;justify-content:center;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;font-weight:570}
+#clipJoin button:disabled{opacity:.45;cursor:default}
+#clipJoin button:enabled:hover,#clipJoin [aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+#clipJoin :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#clipJoin svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#clipJoin :is(header,footer,.cj-line,.cj-bar,.cj-options,.cj-tools){display:flex;align-items:center;gap:10px}
+#clipJoin :is(header,footer){flex:none;padding:12px 19px;justify-content:space-between}
+#clipJoin header{border-bottom:1px solid var(--border-subtle)}
+#clipJoin :is(h2,h3,p){margin:0;color:inherit;font-size:16px;line-height:1.5}
+#clipJoin h2{display:flex;align-items:center;gap:9px;font-size:19px;flex:none}
+#clipJoin h2 svg{color:var(--accent);width:24px;height:24px}
+#clipJoin header span{flex:1;font-size:13px;color:var(--text-secondary)}
+#clipJoin [data-cj=close]{font-size:22px;padding:0;width:38px;flex:none}
+#clipJoin footer{border-top:1px solid var(--border-subtle)}
+#clipJoin footer button{flex:none}
+#clipJoin footer strong{font-size:15px}
+#clipJoin footer p{font-size:13px;color:var(--text-secondary)}
+#clipJoin footer .cj-error{color:var(--danger)}
+#clipJoin .cj-save,#clipJoin .cj-save:hover:enabled{padding:11px 18px;background:var(--action);color:#fff;border:0}
+#clipJoin .cj-save:hover:enabled{background:var(--action-hover)}
+#clipJoin main{display:grid;flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+#clipJoin[data-drop] main{box-shadow:inset 0 0 0 5px var(--accent)}
+#clipJoin .cj-empty{grid-template-columns:1.4fr 1fr;gap:22px;padding:22px}
+#clipJoin .cj-in{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:17px;text-align:center;padding:18px;border-radius:17px;color:white;background:radial-gradient(ellipse at 75% 5%,#71491b99,transparent 52%),linear-gradient(140deg,#253155,#101223)}
+#clipJoin .cj-in h3{font-size:clamp(20px,2vw,30px)}
+#clipJoin .cj-in p{color:#d3ddfc;font-size:15px}
+#clipJoin .cj-in small{color:#c4cce5;line-height:1.7}
+#clipJoin .cj-in button{background:white;color:#152142;font-size:16px;padding:11px 19px}
+#clipJoin .cj-art{display:flex;align-items:center;position:relative;justify-content:center;width:min(88%,312px);aspect-ratio:2.7}
+#clipJoin .cj-art i{position:absolute;display:grid;place-items:center;width:40%;height:80%;border:3px solid #eee;border-radius:11px;box-shadow:0 9px 18px #06091688;background:url(/creative/noodles.jpg) 60% 42%/cover;transform:rotate(-10deg);left:4%}
+#clipJoin .cj-art i:nth-child(2){background-image:url(/creative/talk-studio.webp);transform:none;left:28%;width:44%;height:98%;z-index:1}
+#clipJoin .cj-art i:last-child{background-image:url(/creative/story-comic.webp);transform:rotate(10deg);left:auto;right:4%}
+#clipJoin .cj-art svg{background:#10142899;border:1px solid #ffffff90;fill:#fff;border-radius:50%;width:34px;height:34px;padding:10px}
+#clipJoin .cj-files{display:flex;flex-direction:column;gap:12px;min-height:0}
+#clipJoin .cj-files div{overflow:auto;color:var(--text-secondary);font-size:14px}
+#clipJoin .cj-files button{display:block;white-space:normal;text-align:left;overflow-wrap:anywhere;padding:13px;width:100%;margin-bottom:8px}
+#clipJoin .cj-work{grid-template-columns:minmax(0,1fr) minmax(358px,40%);grid-template-rows:minmax(312px,1fr) auto}
+#clipJoin .cj-left{display:flex;flex-direction:column;min-height:0;min-width:0;color:white;background:radial-gradient(ellipse at top,#2c3454,#101321)}
+#clipJoin .cj-stage{min-height:0;flex:1;display:grid;grid-template:100% / 100%;place-items:center;padding:14px 12px 0}
+#clipJoin canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;box-shadow:0 9px 37px #0004}
+#clipJoin .cj-bar{min-width:0;padding:10px 14px;font-size:13px}
+#clipJoin .cj-bar button{border-color:#ffffff38;color:white;background:#ffffff0e}
+#clipJoin .cj-bar button:hover:enabled{color:#fff;background:#ffffff28}
+#clipJoin .cj-bar time{white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+#clipJoin #cjSeek{padding:0;flex:1;width:100%;min-width:0;cursor:pointer;accent-color:#a9acff}
+#clipJoin .cj-panel{padding:18px;min-height:0;overflow:auto}
+#clipJoin .cj-ratios{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:9px 0 17px}
+#clipJoin .cj-ratios button{flex-direction:column;justify-content:flex-end;font-size:13px}
+#clipJoin .cj-ratios i{height:24px;border:1.6px solid currentColor;border-radius:3px}
+#clipJoin .cj-ratios [data-value="16:9"] i{height:16px;margin-bottom:4px}
+#clipJoin .cj-line{justify-content:space-between;min-width:0}
+#cjNum{flex:none}
+#cjName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary);font-weight:440;font-size:13px}
+#clipJoin :is(.cj-tools,.cj-options){gap:6px}
+#clipJoin .cj-tools{margin:12px 0;font-size:13px}
+#clipJoin :is(.cj-tools,.cj-options) button{flex:1;padding-inline:5px}
+#clipJoin .cj-options label{display:flex;align-items:center;gap:5px;margin-left:4px;white-space:nowrap}
+#cjSound{margin:0;width:16px;height:16px;accent-color:var(--action)}
+#clipJoin .cj-focus{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:13px}
+#clipJoin #cjFocus{flex:1;min-width:0;accent-color:var(--action);margin:0;padding:0;cursor:pointer}
+#clipJoin .cj-focus output{width:38px;text-align:right}
+#clipJoin .cj-times{display:flex;gap:10px;font-size:13px}
+#clipJoin .cj-times div{min-width:0;flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+#clipJoin .cj-times label{grid-column:1/-1;color:var(--text-secondary)}
+#clipJoin .cj-times :is(button,input){width:100%;padding:4px 5px}
+#cjRange{height:5px;border-radius:6px;margin:15px 0 18px;background:var(--bg-elevated);position:relative}
+#cjRange i{display:block;position:absolute;height:100%;border-radius:5px;background:var(--action)}
+#clipJoin .cj-list{grid-column:1/-1;border-top:1px solid var(--border-subtle);padding:11px 16px 15px}
+#clipJoin .cj-list h3{flex:1}
+#cjCount{font-size:12px;font-weight:440;color:var(--text-secondary)}
+#clipJoin #cjStrip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin-top:10px}
+#clipJoin #cjStrip button{padding:0;position:relative;border:2px solid transparent;cursor:grab;background:#12182d;height:72px}
+#clipJoin #cjStrip :is([aria-pressed=true],.cj-over){border-color:var(--bg-surface);box-shadow:0 0 0 2px var(--accent)}
+#clipJoin #cjStrip img{width:100%;height:100%;display:block;object-fit:cover;opacity:.85;border-radius:8px}
+#clipJoin #cjStrip :is(span,b){position:absolute;bottom:4px;right:4px;color:white;background:#050a1baf;padding:1px 5px;font-size:12px;border-radius:5px;font-weight:560;font-variant-numeric:tabular-nums}
+#clipJoin #cjStrip b{bottom:auto;right:auto;top:4px;left:4px}
+@media(max-width:830px),(max-height:550px){
+ #clipJoin{width:100vw;height:100dvh;border:0;border-radius:0;font-size:13px}
+ #clipJoin :is(header,footer){gap:7px;padding:6px 11px}
+ #clipJoin footer{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+ #clipJoin h2{font-size:16px}
+ #clipJoin :is(header span,footer p){font-size:12px}
+ #clipJoin :is(button,.cj-save){padding:6px 8px}
+ #clipJoin footer strong{font-size:13px}
+ #clipJoin .cj-panel,#clipJoin .cj-list{padding:11px}
+ #clipJoin .cj-bar{gap:6px;padding:8px}
+ #clipJoin .cj-empty{padding:12px;gap:14px}
+ #clipJoin .cj-in{padding:14px;gap:10px}
+ #clipJoin .cj-in p{font-size:13px}
+ #clipJoin .cj-line{gap:6px}
+ #clipJoin #cjStrip{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #clipJoin #cjStrip button{height:63px}
+ #clipJoin .cj-work,#clipJoin .cj-empty{display:flex;flex-direction:column}
+ #clipJoin .cj-empty>*,#clipJoin .cj-work>*{flex:none}
+ #clipJoin .cj-left{height:clamp(228px,36dvh,370px)}
+ #clipJoin .cj-panel{overflow:visible;order:1}
+ #clipJoin .cj-list{border-bottom:1px solid var(--border-subtle)}
+ #clipJoin .cj-ratios{margin-block:6px 10px}
+ #clipJoin .cj-ratios button{height:40px;flex-direction:row;align-items:center;justify-content:center;gap:5px}
+ #clipJoin .cj-ratios i{height:15px;flex:none}
+ #clipJoin .cj-ratios [data-value="16:9"] i{height:10px;margin:0}
+ #clipJoin #cjCount{display:block}
+}
+@media(max-width:365px){
+ #clipJoin .cj-ratios i{display:none}
+ #clipJoin .cj-tools{gap:4px}
+ #clipJoin .cj-line button{font-size:12px;padding-inline:6px}
+ #clipJoin .cj-times div{gap:3px}
+ #clipJoin .cj-times button{font-size:12px}
+}
+@media(max-height:550px) and (min-width:560px){
+ #clipJoin .cj-left{height:calc(100dvh - 108px)}
+}

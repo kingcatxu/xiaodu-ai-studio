@@ -7,10 +7,10 @@ window.Reframe=(()=>{
   const neutral=()=>({x:.5,y:.5,z:1});
   const clock=t=>{const tenths=Math.round(t*10);return Math.floor(tenths/600)+':'+((tenths%600)/10).toFixed(1).padStart(4,'0');};
   const allowed=u=>typeof u==='string'&&/^\/media\/(?:uploads|outputs|seed)\/[^\\?#]+$/u.test(u)&&!/(?:\.\.|%(?:2e|5c|2f))/i.test(u);
-  function range(start,end,duration){
+  function range(start,end,duration,max=60){
     if(![start,end,duration].every(Number.isFinite)||start<0||end>duration+.001||end-start<.19999)
       throw Error('请在原片范围内选至少 0.2 秒，结束时间要晚于开始。');
-    if(end-start>60.00001)throw Error('单次导出最多 60 秒，请缩短这段。');
+    if(end-start>max+.00001)throw Error('单次导出最多 '+max+' 秒，请缩短这段。');
     return fixed(end-start);
   }
   function tween(a,b,t){
@@ -63,7 +63,9 @@ window.Reframe=(()=>{
   }
   async function encode(blob,opts,signal,progress){
     const {start,end,duration,ratio,fit,a,b,include}=opts;
-    const length=range(start,end,duration),fps=25,n=Math.ceil(length*fps-1e-7),[width,height]=formats[ratio];
+    const burn=opts.burn;
+    const length=range(start,end,duration,burn?120:60),fps=25,n=Math.ceil(length*fps-1e-7);
+    const [width,height]=burn?burn.dimensions:formats[ratio];
     const check=()=>signal.throwIfAborted();
     const lib=await library();
     check();
@@ -71,7 +73,7 @@ window.Reframe=(()=>{
     const abort=()=>{try{input?.dispose();}catch{}if(output)void output.cancel().catch(()=>{});};
     signal.addEventListener('abort',abort,{once:true});
     try{
-      const bitrate=4200000;
+      const bitrate=burn?Math.min(8000000,Math.max(3000000,width*height*4)):4200000;
       if(!await lib.canEncodeVideo('avc',{width,height,bitrate,frameRate:fps}))
         throw Error('当前浏览器不支持 H.264 编码，请试试新版桌面 Chrome 或 Edge。');
       check();
@@ -86,7 +88,8 @@ window.Reframe=(()=>{
       check();
       const target=new lib.BufferTarget(),canvas=document.createElement('canvas');
       canvas.width=width;canvas.height=height;
-      const paint=painter(canvas);let count=0,packets=0;
+      const paint=burn?null:painter(canvas),ctx=burn&&canvas.getContext('2d',{alpha:false});
+      let count=0,packets=0;
       output=new lib.Output({format:new lib.Mp4OutputFormat({fastStart:'in-memory'}),target});
       const video=new lib.CanvasSource(canvas,{codec:'avc',bitrate,keyFrameInterval:2,onEncodedPacket:()=>count++});
       output.addVideoTrack(video,{frameRate:fps});
@@ -106,7 +109,11 @@ window.Reframe=(()=>{
         const {value:sample}=await iterator.next();
         if(!sample)throw Error('有一帧无法读取，试试缩短范围或换一个视频。');
         try{
-          check();paint(sample,tween(a,b,i/(n-1)),fit);
+          check();
+          if(burn){
+            sample.draw(ctx,0,0,width,height);
+            burn.paint(ctx,Math.round(i*1000/fps));
+          }else paint(sample,tween(a,b,i/(n-1)),fit);
           await video.add(i/fps,Math.min(1/fps,length-i/fps));
         }finally{sample.close();}
         if(i%5===0){progress(Math.floor((i+1)/n*99));await new Promise(r=>setTimeout(r,0));}
@@ -138,7 +145,8 @@ window.Reframe=(()=>{
     return new Blob(chunks,{type:response.headers.get('Content-Type')||'video/mp4'});
   }
   function open(ctx={}){
-    const valid=()=>!document.body.hasAttribute('data-space-changed')&&(!ctx.valid||ctx.valid());
+    const sourceSpace=document.documentElement.dataset.spaceId;
+    const valid=()=>sourceSpace===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!ctx.valid||ctx.valid());
     if(!valid()||document.querySelector('#reframeLab'))return;
     const d=document.createElement('dialog');d.id='reframeLab';d.setAttribute('aria-labelledby','rfTitle');
     const btn=(key,name,props='')=>'<button type="button" data-rf="'+key+'" '+props+'>'+name+'</button>';
@@ -285,6 +293,7 @@ window.Reframe=(()=>{
         const link=document.createElement('a');
         link.href=URL.createObjectURL(data);link.download=name.replace(/\.[^.]+$/,'').replace(/[<>:"/\\|?*\x00-\x1f]/gu,'_').slice(0,72)+'-'+ratio.replace(':','x')+'.mp4';
         document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+        if(live())window.CutSuite?.keep?.(data,link.download,'reframe');
         message('已生成 '+(data.size/1048576).toFixed(1)+' MB，已发起下载。');
       }catch(e){if(live())message(ctl.signal.aborted?'已取消，原片不变。':/[\u4e00-\u9fff]/u.test(e.message)?e.message:'浏览器未能编码，请换一个片段或改用新版桌面 Chrome。');}
       finally{action=null;if(live())busy(false);}
@@ -352,11 +361,11 @@ window.Reframe=(()=>{
     canvas.addEventListener('lostpointercapture',()=>{drag=null;});
     video.addEventListener('seeked',render);
     const observer=new MutationObserver(()=>{if(!valid())close();});
-    observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    for(const el of [document.body,document.documentElement])observer.observe(el,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     document.body.append(d);libraryList();d.showModal();
     const item=ctx.file||(ctx.url?{url:ctx.url,name:ctx.name}:ctx.assetId?assets.find(a=>a.id===ctx.assetId):
       ctx.preferOutput&&allowed(current)?assets[0]:null);
     if(item)void load(item);else button('local').focus({preventScroll:true});
   }
-  return {open,range,bounds,tween,allowed};
+  return {open,range,bounds,tween,allowed,readVideo,encode};
 })();

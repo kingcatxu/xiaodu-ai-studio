@@ -167,7 +167,7 @@ window.MediaShelf=(()=>{
       box.innerHTML='<div class="ms-toolbar">'+btn('back','返回列表','chevron-right')+star(a)+
         '<a href="'+url+'" download="'+name+'">'+icon('download')+'下载</a></div><div class="ms-frame">'+el+'</div>'+
         '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small><small id="msGroups">'+esc(catalog.groupsOf(a).join('、'))+'</small></div>'+
-        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','做图文','image')+btn('film','做视频','video','aria-label="用这张图片做视频" aria-haspopup="dialog"'):(a.kind==='video'?finder(a)+btn('reframe','改画幅','video','aria-haspopup="dialog"'):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
+        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','做图文','image')+btn('film','做视频','video','aria-label="用这张图片做视频" aria-haspopup="dialog"'):(a.kind==='video'?finder(a)+btn('cut-suite','接着剪','scissors','aria-haspopup="dialog"')+btn('reframe','改画幅','video','aria-haspopup="dialog"'):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
       box.querySelector('.ms-frame>*').onerror=()=>{if(active===a.id&&live())note('浏览器未能预览，可以下载原文件查看。',true);};
       update();q('[data-media=back]').focus({preventScroll:true});
     }
@@ -265,12 +265,13 @@ window.MediaShelf=(()=>{
       check();note();
       if(action==='back')return back();
       if(action==='film')return makeFilm();
-      if(action==='reframe'){
+      if(action==='reframe'||action==='cut-suite'){
         if(!window.Reframe)throw Error('视频改画幅还没加载好，请刷新后重试。');
         const a=assetById(active);
         if(!a||a.kind!=='video')throw Error('这段视频已不可用。');
         q('#msPreview video')?.pause();
         const valid=()=>live()&&(!pid||pid===state.project?.id)&&a.id===active&&assetById(active)?.url===a.url;
+        if(action==='cut-suite')return openCutSuite({valid,start:{kind:'素材',url:a.url,name:a.name}});
         return window.Reframe.open({valid,icon,esc,ask:confirmAction,fail:toast,assets:[a],assetId:a.id});
       }
       if(action==='voice-lab'){

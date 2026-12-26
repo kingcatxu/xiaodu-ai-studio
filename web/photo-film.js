@@ -42,7 +42,9 @@ window.PhotoFilm=(()=>{
     const post=ctx.post||null;
     let index=0,ratio=post?.ratio||'9:16',fade=true,rows=[],plan=enc.timing([]),audio=null,source,voice=null;
     let ratioChosen=!!post,busy='',exporting,frame=0,playing=false,raf=0,dirty=false,closed=false,asking=false,run=0;
-    const live=()=>!closed&&pane.open&&ctx.valid()&&!document.body.hasAttribute('data-space-changed');
+    const sourceSpace=document.documentElement.dataset.spaceId;
+    const currentSpace=()=>ctx.valid()&&sourceSpace===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed');
+    const live=()=>!closed&&pane.open&&currentSpace();
     pane.innerHTML='<header><span>'+icon('video')+'</span><h2 id="pfName">照片成片</h2><small>本机制作 · 不上传</small>'+
       pic('close','关闭照片成片','close')+'</header>'+
       '<p role="status" id="pfNote" hidden></p>'+
@@ -209,6 +211,7 @@ window.PhotoFilm=(()=>{
         const url=URL.createObjectURL(file.blob),a=document.createElement('a');
         a.href=url;a.download=(post?.title||'照片成片').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,76)+'-'+ratio.replace(':','x')+'.mp4';
         try{a.click();}finally{setTimeout(()=>URL.revokeObjectURL(url),60000);}
+        if(live())window.CutSuite?.keep?.(file.blob,a.download,'photo-film');
         dirty=false;note('已请求下载 MP4 · '+file.codec+' · '+(file.blob.size/mb).toFixed(1)+' MB');
       }catch(e){
         if(e.name==='AbortError')note('已取消导出，调整仍在。');
@@ -224,8 +227,8 @@ window.PhotoFilm=(()=>{
       rows=[];plan=enc.timing([]);canvas.width=canvas.height=1;
       pane.close();pane.remove();
     }
-    const observer=new MutationObserver(()=>{if(!ctx.valid())close();});
-    observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    const observer=new MutationObserver(()=>{if(!currentSpace())close();});
+    for(const el of [document.body,document.documentElement])observer.observe(el,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     async function leave(){
       if(asking)return;
       pause();

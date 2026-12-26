@@ -1,0 +1,88 @@
+#subtitleFilm {
+  width:min(1020px,96vw);height:min(742px,94dvh);max-height:none;max-width:none;padding:0;
+  background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-subtle);
+  font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;border-radius:20px;box-shadow:0 18px 110px #06123147
+}
+#subtitleFilm[open]{display:flex;flex-direction:column;overflow:hidden}
+#subtitleFilm::backdrop{background:#050a1aa8;backdrop-filter:blur(5px)}
+#subtitleFilm *{min-width:0;box-sizing:border-box}
+#subtitleFilm [hidden]{display:none!important}
+#subtitleFilm :is(button,input){font:inherit;accent-color:var(--accent)}
+#subtitleFilm button{
+ background:var(--bg-input);border-radius:10px;padding:7px 11px;cursor:pointer;
+ font-weight:580;line-height:1.45;color:var(--text-primary);border:1px solid var(--border-strong);white-space:nowrap
+}
+#subtitleFilm button:enabled:hover,#subtitleFilm [aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+#subtitleFilm button:disabled{opacity:.5;cursor:default}
+#subtitleFilm :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#subtitleFilm :is(h2,h3,p){margin:0}
+#subtitleFilm h2{font-size:19px}
+#subtitleFilm h3{font-size:16px}
+#subtitleFilm :is(header,footer,.sf-row,.sf-bar,label){display:flex;align-items:center;gap:10px}
+#subtitleFilm :is(header,footer){padding:13px 19px;flex:none}
+#subtitleFilm header{border-bottom:1px solid var(--border-subtle)}
+#subtitleFilm footer{border-top:1px solid var(--border-subtle)}
+#subtitleFilm [data-sf=close]{font-size:22px;line-height:34px;width:36px;margin-left:auto;padding:0}
+#subtitleFilm [data-sf=save]{padding:11px 19px;color:#fff;background:var(--action);border:none}
+#subtitleFilm [data-sf=save]:enabled:hover{background:var(--action-hover)}
+#subtitleFilm :is(small,#sfMeta,#sfIndex,#sfMessage){font-size:13px;color:var(--text-secondary)}
+#sfMessage{flex:1;overflow-wrap:anywhere}
+#subtitleFilm #sfMessage.sf-error{color:var(--danger)}
+#subtitleFilm main{display:grid;grid-template-columns:minmax(0,1fr) minmax(352px,39%);flex:1;min-height:0;overflow:auto}
+#subtitleFilm .sf-screen{display:flex;flex-direction:column;min-height:0;color:white;background:radial-gradient(ellipse at 90% 0,#42376d66,transparent 70%),#0c1020}
+#subtitleFilm .sf-stage{display:grid;place-items:center;flex:1;min-height:0;position:relative}
+#subtitleFilm canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#subtitleFilm .sf-empty{display:grid;justify-items:center;text-align:center;gap:15px;padding:20px}
+#subtitleFilm .sf-empty h3{font-size:clamp(19px,2vw,26px);color:white}
+#subtitleFilm .sf-empty b{
+ background:linear-gradient(140deg,#c4bdff,#f5f2ff);color:#212041;font:bold 31px/1.5 system-ui;
+ border-radius:13px;transform:rotate(-6deg);padding:5px 20px;box-shadow:6px 5px #9884ff;margin-bottom:7px
+}
+#subtitleFilm .sf-empty :is(small,p){color:#c8d2ed}
+#subtitleFilm .sf-empty button,#subtitleFilm .sf-bar button{background:#fff;color:#181936;font-weight:bold}
+#subtitleFilm .sf-empty button{padding:11px 28px;margin-top:5px}
+#subtitleFilm .sf-bar{padding:10px 14px;background:#181c32}
+#subtitleFilm time{font-size:12px;font-variant-numeric:tabular-nums;color:#fff}
+#subtitleFilm input[type=range]{min-width:0;min-height:26px;flex:1;padding:0;margin:0;cursor:pointer}
+#subtitleFilm .sf-bar input{accent-color:#c0b3ff}
+#subtitleFilm aside{padding:18px;overflow:auto;min-height:0;overscroll-behavior:contain}
+#subtitleFilm aside section{border-top:1px solid var(--border-subtle);margin:14px 0;padding-top:14px}
+#subtitleFilm .sf-files,#subtitleFilm .sf-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:9px}
+#subtitleFilm .sf-styles{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:10px;gap:5px}
+#subtitleFilm .sf-styles button{padding:5px 3px;font-size:12px}
+#subtitleFilm .sf-styles strong{display:block;padding:7px 0;border-radius:6px;background:#363c51;color:#fff;font-size:17px;line-height:1.3;margin-bottom:4px;text-shadow:0 1px 2px black}
+#subtitleFilm [data-style=gold] strong{color:#ffda47}
+#subtitleFilm [data-style=paper] strong{background:#fff8dc;color:#0d1021;text-shadow:none}
+#subtitleFilm [data-style=dark] strong{background:#080b18}
+#subtitleFilm .sf-row :is(label,#sfIndex){flex:1}
+#subtitleFilm .sf-row{gap:7px}
+#subtitleFilm .sf-row button{font-size:13px;padding-inline:9px}
+#subtitleFilm #sfText{background:var(--bg-elevated);border-radius:11px;margin:10px 0;padding:11px;max-height:102px;overflow:auto;overflow-wrap:anywhere;white-space:pre-line}
+#subtitleFilm .sf-slider{margin:11px 0}
+#subtitleFilm output{font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
+@media(max-width:740px),(max-height:560px){
+ #subtitleFilm{width:100%;height:100dvh;border-radius:12px}
+ #subtitleFilm :is(header,footer){padding:8px 11px}
+ #subtitleFilm h2{font-size:17px}
+ #subtitleFilm aside{padding:12px}
+ #subtitleFilm :is(small,#sfIndex,#sfMeta,#sfMessage){font-size:12px}
+ #subtitleFilm [data-sf=save]{padding:10px 12px}
+}
+@media(max-width:740px) and (orientation:portrait),(max-width:540px){
+ #subtitleFilm main{display:block}
+ #subtitleFilm .sf-screen{height:clamp(245px,39dvh,390px)}
+ #subtitleFilm aside{overflow:visible}
+ #subtitleFilm .sf-empty{padding:12px;gap:9px}
+ #subtitleFilm .sf-empty b{font-size:24px;padding:4px 12px}
+ #subtitleFilm .sf-row button{padding-inline:6px}
+ #subtitleFilm .sf-row h3{font-size:14px}
+}
+@media(max-width:820px) and (orientation:landscape) and (min-width:541px),(max-height:460px) and (min-width:541px){
+ #subtitleFilm main{grid-template-columns:minmax(0,1fr) minmax(284px,44%)}
+ #subtitleFilm .sf-empty{padding:6px;gap:6px}
+ #subtitleFilm .sf-empty b,#subtitleFilm .sf-empty p{display:none}
+ #subtitleFilm .sf-row button{padding-inline:4px}
+ #subtitleFilm .sf-row h3{font-size:14px}
+ #subtitleFilm .sf-bar{gap:4px;padding:6px}
+ #subtitleFilm .sf-bar button{font-size:12px;padding:4px 6px}
+}

@@ -55,6 +55,6 @@ test('selection itself never starts a model, publishing, or a destructive operat
   assert.deepEqual([...source.matchAll(/\bapi\('([^']+)'/g)].map(m=>m[1]).sort(),['/assets','/assets/upload']);
   assert.doesNotMatch(source,/method:\s*'DELETE'|sendChatMessage\(/);
   const actions=[...new Set([...source.matchAll(/(?:btn\('|arrow\('|data-media=")([a-z-]+)['"]/g)].map(m=>m[1]))].sort();
-  assert.deepEqual(actions,'attach back clear close film find-frame kind local-video next post prev preview reframe reset select star upload voice-lab'.split(' '));
+  assert.deepEqual(actions,'attach back clear close cut-suite film find-frame kind local-video next post prev preview reframe reset select star upload voice-lab'.split(' '));
   for(const name of actions)assert.ok(source.includes("action==='"+name+"'"),name);
 });

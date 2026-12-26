@@ -143,3 +143,10 @@ body[data-theme=light] #captionLab{
   #captionLab footer div{width:auto}
 }
 html[data-typing] #captionLab[open]{height:var(--typing-height);top:var(--typing-top);bottom:auto;margin-block:0}
+
+#captionLab [data-cap=burn]{color:var(--tone);background:var(--tint);border-color:var(--tone)}
+@media(max-width:699px),(max-height:470px){
+  #captionLab footer :is([data-cap=srt],[data-cap=burn]) svg{display:none}
+  #captionLab footer button{font-size:13px;padding-inline:3px}
+}
+@media(max-width:380px){#captionLab footer button{font-size:12px;padding-inline:2px}}

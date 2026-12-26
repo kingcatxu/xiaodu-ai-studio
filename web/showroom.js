@@ -18,7 +18,7 @@ window.Showroom=(()=>{
       '<span class="sr-label">'+esc(label)+'</span><span class="sr-see">'+icon(download?'play':'expand')+(download?'看成片':'看稿')+'</span>'+
       (still?.portrait?'<small>人物参考</small>':still?.url?'<small>分镜参考</small>':'')+'</button>';
   }
-  function attach({shelf,key,entries,valid,icon,cover,esc,ask,fail,source,enter,check}){
+  function attach({shelf,key,entries,valid,icon,cover,esc,ask,fail,source,enter,check,cut}){
     const setup=(v,remember)=>{
       shelf.dataset.show=v;
       for(const b of shelf.querySelectorAll('.sr-layout button'))b.setAttribute('aria-pressed',String(v===b.dataset.room));
@@ -43,7 +43,7 @@ window.Showroom=(()=>{
       d.innerHTML='<header><div><small id="srMeta"></small><h2 id="srTitle"></h2></div>'+btn('close','关闭预览','close',1)+'</header>'+
         '<main><div class="sr-media"></div><div class="sr-text" tabindex="0" aria-label="本版文稿"></div></main>'+
         '<footer>'+btn('prev','上一部','chevron-right',1)+'<b id="srNum"></b>'+btn('next','下一部','chevron-right',1)+
-        '<span></span>'+btn('check','对照原文','search')+btn('crop','改画幅','video')+btn('enter','打开作品','forward')+'</footer>';
+        '<span></span>'+btn('check','对照原文','search')+btn('crop','接着剪','scissors')+btn('enter','打开作品','forward')+'</footer>';
       const action=k=>q('[data-sr='+k+']'),origin=document.activeElement;
       const live=()=>d.open&&valid()&&!document.body.hasAttribute('data-space-changed');
       const stop=()=>{const v=q('video');if(v){v.pause();v.removeAttribute('src');v.load();}};
@@ -94,7 +94,7 @@ window.Showroom=(()=>{
         const {p,title,download}=page[pos];
         stopPlaying();
         const current=()=>live()&&p.id===page[pos].p.id;
-        if(k==='crop'&&download)return window.Reframe.open({ask,esc,icon,fail,valid:current,url:download,name:title});
+        if(k==='crop'&&download)return cut(current,{kind:'成片',url:download,name:title,script:source(p).text});
         if(k==='check'){
           const seed=source(p);close();
           return check(seed).catch(e=>fail(e.message));

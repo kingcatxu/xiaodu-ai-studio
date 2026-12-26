@@ -3,7 +3,7 @@ body[data-theme][data-hue] .app .creative-workspace.is-welcome:has(#launchPad){
  grid-template-areas:"cinema" "quick" "work" "company" "recent" "ideas"
 }
 body[data-theme] .app .is-welcome #launchPad{
- display:grid;grid-area:quick;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;min-width:0;margin:0 0 18px;position:relative;container:launch / inline-size
+ display:grid;grid-area:quick;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px;min-width:0;margin:0 0 18px;position:relative;container:launch / inline-size
 }
 body[data-theme] .app .is-welcome .reel{margin-bottom:16px}
 @media(min-width:1170px){
@@ -52,7 +52,7 @@ body[data-theme] .app .is-welcome .reel{margin-bottom:16px}
  #launchPad button:is(:hover,:focus-visible) .lp-art{transform:translateY(-2px) scale(1.04)}
 }
 @container launch (max-width:986px){
- #launchPad button{gap:7px;padding:9px 8px;min-height:70px}
+ #launchPad button{gap:6px;padding:9px 8px;min-height:70px}
  #launchPad .lp-art{scale:.86;margin-inline:-5px}
  #launchPad strong{font-size:14px}
  #launchPad small{font-size:11px}

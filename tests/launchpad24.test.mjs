@@ -22,8 +22,8 @@ test('intake preserves photo order, rejects mixed selections and empty files', a
 });
 test('video intake only proposes editors that can handle the byte size', async()=>{
   const video=size=>[{name:'test.mP4',size:size*1024*1024}];
-  assert.deepEqual(await routes(video(160)),['reframe','voice-lab']);
-  assert.deepEqual(await routes(video(161)),['reframe']);
+  assert.deepEqual(await routes(video(160)),['cut-suite','reframe','subtitle-film','voice-over','voice-lab']);
+  assert.deepEqual(await routes(video(161)),['cut-suite','reframe','subtitle-film','voice-over']);
   await assert.rejects(pad.plan(video(241)),/240 MB/);
   assert.deepEqual(await routes([file('voice.flac')]),['voice-lab']);
   assert.throws(()=>pad.classify([file('a.srt'),file('b.srt')]));

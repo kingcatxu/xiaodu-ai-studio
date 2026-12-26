@@ -3,6 +3,10 @@ window.LaunchPad=(()=>{
   'use strict';
   const mb=1024*1024;
   const options={
+    'cut-suite':['视频剪辑','拼片、配音、加字幕','scissors'],
+    'clip-join':['拼视频','剪掉头尾，按顺序拼在一起','scissors'],
+    'voice-over':['配旁白','给视频加录音，混合原声','audio'],
+    'subtitle-film':['加字幕','调样式，导出带字幕的视频','script'],
     'photo-film':['照片成片','把照片排成一条视频','image'],
     reframe:['视频改画幅','重新取景，导出短片','video'],
     'source-check':['对照原文','查数字、找出处','search'],
@@ -14,6 +18,7 @@ window.LaunchPad=(()=>{
   };
   function markup(icon){
     const art={
+      'cut-suite':'<i></i><i></i><i></i><b>'+icon('scissors')+'</b>',
       'photo-film':'<i></i><i></i><i>'+icon('play')+'</i>',
       reframe:'<i></i><b></b>',
       'source-check':'<i></i><i></i><b>'+icon('check')+'</b>',
@@ -22,7 +27,7 @@ window.LaunchPad=(()=>{
     return '<nav id="launchPad" aria-label="快捷创作">'+Object.keys(art).map(k=>{
       const [label,desc]=options[k];
       return '<button type="button" data-action="'+k+'" aria-haspopup="dialog">'+
-        '<span class="lp-art" aria-hidden="true">'+art[k]+'</span><span><strong>'+label+'</strong><small>'+desc+'</small></span></button>';
+        '<span class="lp-art" aria-hidden="true">'+art[k]+'</span><span><strong>'+(k==='reframe'?'改画幅':k==='import-file'?'导入文件':label)+'</strong><small>'+desc+'</small></span></button>';
     }).join('')+'</nav>';
   }
   function kind(f){
@@ -39,7 +44,11 @@ window.LaunchPad=(()=>{
     const type=kind(files[0]);
     if(!type)throw Error('还不支持这个格式，请按上方提示选文件。');
     if(files.some(f=>kind(f)!==type))throw Error('请先选同一类文件。做照片视频时，可以进编辑器后再加旁白。');
-    if(type!=='photo'&&files.length!==1)throw Error('只有照片可以一次选多张。其他文件请一次选一个。');
+    if(type==='film'&&files.length>1){
+      if(files.length>8||files.some(f=>f.size>240*mb)||files.reduce((s,f)=>s+f.size,0)>360*mb)throw Error('一次最多 8 条视频，每条 240 MB 以内，合计不超过 360 MB。');
+      return 'clips';
+    }
+    if(type!=='photo'&&files.length!==1)throw Error('请一次选一个文件，照片和视频可以多选。');
     if(type==='photo'&&(files.length>12||files.some(f=>f.size>12*mb)))throw Error('照片最多 12 张，每张不超过 12 MB。');
     if(type==='text'&&files[0].size>96*1024)throw Error('请选 96 KB 以内的 UTF-8 文本。');
     if(type==='captions'&&files[0].size>mb)throw Error('字幕文件请控制在 1 MB 以内。');
@@ -48,11 +57,29 @@ window.LaunchPad=(()=>{
     return type;
   }
   async function plan(files){
+    if(files.length===2&&files.some(f=>kind(f)==='film')){
+      const file=files.find(f=>kind(f)==='film'),extra=files.find(f=>f!==file);
+      if(extra&&kind(extra)==='captions'){
+        classify([file]);const [[,{cues,titleText}]]=await plan([extra]);
+        return [['subtitle-film',{file,cues,titleText}]];
+      }
+      if(extra&&kind(extra)==='voice'){
+        classify([file]);classify([extra]);
+        if(file.size>180*mb||extra.size>30*mb)throw Error('配旁白时视频最多 180 MB，录音最多 30 MB。');
+        return [['voice-over',{file,audioFile:extra}]];
+      }
+    }
     const type=classify(files),file=files[0];
     const title=file.name.replace(/\.[^.]+$/,'').slice(0,72);
     if(type==='photo')return [['photo-film',{files}]];
     if(type==='voice')return [['voice-lab',{file}]];
-    if(type==='film')return file.size>160*mb?[['reframe',{file}]]:[['reframe',{file}],['voice-lab',{file}]];
+    if(type==='clips')return [['clip-join',{files}],['cut-suite',{files}]];
+    if(type==='film'){
+      const routes=[['cut-suite',{files}],['reframe',{file}],['subtitle-film',{file}]];
+      if(file.size<=180*mb)routes.push(['voice-over',{file}]);
+      if(file.size<=160*mb)routes.push(['voice-lab',{file}]);
+      return routes;
+    }
     let text;
     try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()).trim();}
     catch{throw Error('读不到正文，请另存成 UTF-8 再打开。');}
@@ -90,7 +117,7 @@ window.LaunchPad=(()=>{
     const $=s=>d.querySelector(s);
     d.innerHTML='<header><h2 id="lpTitle">从文件开始</h2><button type="button" data-lp="close" aria-label="关闭导入">'+icon('close')+'</button></header>'+
       '<div class="lp-body"><button type="button" data-lp="pick">'+icon('folder')+'<strong>选择文件或拖到这里</strong>'+
-      '<span>照片最多 12 张，视频、声音、字幕或文稿一次选一个</span></button>'+
+      '<span>可选 12 张照片、8 条视频，或一条视频搭配 SRT 字幕或录音</span></button>'+
       '<input type="file" hidden multiple accept="'+types+'">'+
       '<p id="lpNote" role="status">打开文件只在本机读取，不会自动生成或上传。</p>'+
       '<div id="lpOptions" aria-label="可以接着做什么"></div>'+
@@ -108,7 +135,7 @@ window.LaunchPad=(()=>{
         const next=await plan(selected);
         if(!alive()||batch!==version)return;
         choices=next;hints.hidden=true;
-        note.textContent=selected[0].name+(selected.length>1?' 等 '+selected.length+' 张图片':'')+'　·　已在本机读取';
+        note.textContent=selected[0].name+(selected.length>1?' 等 '+selected.length+' 个文件':'')+'　·　已在本机读取';
         choices.forEach(([k],i)=>{
           const [label,help,img]=options[k],b=document.createElement('button');
           b.type='button';b.dataset.lp='open';b.dataset.index=i;

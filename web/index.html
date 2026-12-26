@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/voice-lab.css?v=21.0.0">
   <link rel="stylesheet" href="/take-booth.css?v=21.0.0">
   <link rel="stylesheet" href="/review-notes.css?v=20.0.0">
-  <link rel="stylesheet" href="/caption-lab.css?v=23.0.0">
+  <link rel="stylesheet" href="/caption-lab.css?v=25.0.0">
   <link rel="stylesheet" href="/delivery-kit.css?v=23.0.0">
   <link rel="stylesheet" href="/cover-lab.css?v=19.0.0">
   <link rel="stylesheet" href="/version-compare.css?v=14.0.0">
@@ -50,8 +50,12 @@
   <link rel="stylesheet" href="/photo-film.css?v=24.0.0">
   <link rel="stylesheet" href="/reframe.css?v=24.0.0">
   <link rel="stylesheet" href="/source-check.css?v=24.0.0">
-  <link rel="stylesheet" href="/launchpad.css?v=24.0.0">
+  <link rel="stylesheet" href="/launchpad.css?v=25.0.0">
   <link rel="stylesheet" href="/showroom.css?v=24.0.0">
+  <link rel="stylesheet" href="/clip-join.css?v=25.0.0">
+  <link rel="stylesheet" href="/subtitle-film.css?v=25.0.0">
+  <link rel="stylesheet" href="/voice-over.css?v=25.0.0">
+  <link rel="stylesheet" href="/cut-suite.css?v=25.0.0">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -74,6 +78,7 @@
       <button class="icon-btn history-toggle" type="button" data-action="close-history" aria-controls="workspaceSidebar" aria-expanded="false" aria-label="关闭历史对话"><svg data-icon="close"></svg></button>
       <a class="brand" href="/" data-action="go-home" aria-label="小都创作首页"><span class="brand-tile"><span class="brand-mark"><img class="brand-logo" src="/brand/logo.webp" alt="" width="750" height="750"></span></span><span class="brand-wordmark"><strong>小都</strong><span class="brand-subtitle">创作空间</span></span></a>
       <button class="nav-item active" data-view="home" aria-label="新的创作，返回创作首页" aria-current="page"><svg data-icon="plus"></svg><span>新的创作</span></button>
+      <button type="button" class="nav-item" data-action="cut-suite" aria-haspopup="dialog"><svg data-icon="scissors"></svg><span>视频剪辑</span><b id="cutCount" hidden></b></button>
       <button type="button" class="nav-item" data-action="post-studio" aria-haspopup="dialog"><svg data-icon="image"></svg><span>图文创作</span></button>
       <button type="button" class="nav-item" data-action="content-calendar" aria-haspopup="dialog"><svg data-icon="calendar"></svg><span>内容日历</span></button>
       <button type="button" class="nav-item" data-action="studio-library" aria-haspopup="dialog"><svg data-icon="layout"></svg><span>作品与复盘</span></button>
@@ -175,7 +180,7 @@
   <script src="/rehearsal.js?v=20.0.0" defer></script>
   <script src="/cover-lab.js?v=19.0.0" defer></script>
   <script src="/review-notes.js?v=20.0.0" defer></script>
-  <script src="/caption-lab.js?v=23.0.0" defer></script>
+  <script src="/caption-lab.js?v=25.0.0" defer></script>
   <script src="/delivery-kit.js?v=23.0.0" defer></script>
   <script src="/version-compare.js?v=14.0.0" defer></script>
   <script src="/local-cut.js?v=12.0.0" defer></script>
@@ -193,15 +198,19 @@
   <script src="/post-art.js?v=24.0.0" defer></script>
   <script src="/post-table.js?v=21.0.0" defer></script>
   <script src="/photo-encoder.js?v=24.0.0" defer></script>
-  <script src="/photo-film.js?v=24.0.0" defer></script>
-  <script src="/reframe.js?v=24.0.0" defer></script>
+  <script src="/photo-film.js?v=25.0.0" defer></script>
+  <script src="/reframe.js?v=25.0.0" defer></script>
+  <script src="/clip-join.js?v=25.0.0" defer></script>
+  <script src="/subtitle-film.js?v=25.0.0" defer></script>
+  <script src="/voice-over.js?v=25.0.0" defer></script>
+  <script src="/cut-suite.js?v=25.0.0" defer></script>
   <script src="/source-check.js?v=24.0.0" defer></script>
-  <script src="/launchpad.js?v=24.0.0" defer></script>
-  <script src="/showroom.js?v=24.0.0" defer></script>
+  <script src="/launchpad.js?v=25.0.0" defer></script>
+  <script src="/showroom.js?v=25.0.0" defer></script>
   <script src="/post-studio.js?v=24.0.0" defer></script>
   <script src="/frame-finder.js?v=20.0.0" defer></script>
   <script src="/media-sets.js?v=22.0.0" defer></script>
-  <script src="/media-library.js?v=24.0.0" defer></script>
+  <script src="/media-library.js?v=25.0.0" defer></script>
   <script src="/content-calendar.js?v=23.0.0" defer></script>
   <script type="module" src="/shot-rhythm.js?v=19.0.0"></script>
   <script src="/rework.js?v=22.0.0" defer></script>
@@ -210,6 +219,6 @@
   <script src="/openings.js?v=21.0.0" defer></script>
   <script src="/shot-wall.js?v=22.0.0" defer></script>
   <script src="/studio-look.js?v=22.0.0" defer></script>
-  <script src="/app.js?v=24.0.0" defer></script>
+  <script src="/app.js?v=25.0.0" defer></script>
 </body>
 </html>

@@ -143,7 +143,7 @@ window.CaptionLab=(()=>{
     '<section class="cap-list"><div class="cap-bar"><strong>字幕轨</strong>'+btn('smart','自动断句')+btn('issues','只看提醒')+'</div>'+
     '<input id="capSearch" type="search" placeholder="查找一句话" aria-label="搜索字幕"><div class="cap-items"></div>'+
     '<small>每秒超过 7 字或单行超过 18 字会提醒，仍可下载。时间可填秒数或分:秒.毫秒。</small></section></main>'+
-    '<footer><span id="capInfo" role="status"></span><div>'+btn('replace','导入 SRT')+btn('vtt','下载 VTT')+btn('srt','下载 SRT','download')+'</div></footer>';
+    '<footer><span id="capInfo" role="status"></span><div>'+btn('replace','导入 SRT')+btn('vtt','下载 VTT')+btn('srt','下载 SRT','download')+btn('burn','压进视频','captions')+'</div></footer>';
   function open({valid,ask,cues=[],title='',film='',estimated=false,source=''}={}){
     if(document.getElementById('captionLab')||valid&&!valid())return;
     const d=document.createElement('dialog');
@@ -159,7 +159,7 @@ window.CaptionLab=(()=>{
       return await (ask?ask('放弃这次修改？',msg,'放弃修改'):window.confirm(msg));
     };
     let rows=[],saved=rows,pos=0,name='',timeHint='',badges=[],limit=0,issues=false,editing;
-    let localURL,frame,clock=0,playing=false,total=0,attempt=0,serial=0,reading=false;
+    let localURL,localFile,frame,clock=0,playing=false,total=0,attempt=0,serial=0,reading=false;
     const undo=[],redo=[];
     const input=q('#capSearch'),items=q('.cap-items');
     const snapshot=()=>({pos,rows});
@@ -202,7 +202,8 @@ window.CaptionLab=(()=>{
       }
       tick();
     }
-    function attach(url){
+    function attach(url,file){
+      localFile=file;
       stop();
       if(localURL)URL.revokeObjectURL(localURL);
       localURL=url.startsWith('blob:')?url:null;
@@ -240,7 +241,7 @@ window.CaptionLab=(()=>{
       const errors=badges.filter(c=>c.invalid).length,n=badges.filter(c=>c.tip).length;
       total=limit||Math.max(0,...rows.map(r=>r.end).filter(Number.isFinite));
       range.max=total;b('play').disabled=range.disabled=!total;
-      b('srt').disabled=b('vtt').disabled=!!errors;
+      b('srt').disabled=b('vtt').disabled=b('burn').disabled=!!errors;
       b('issues').textContent=issues?'看全部 '+rows.length:'提醒 '+n;
       b('issues').setAttribute('aria-pressed',String(issues));
       b('undo').disabled=!undo.length;b('redo').disabled=!redo.length;
@@ -250,7 +251,7 @@ window.CaptionLab=(()=>{
       q('.cap-meta strong').textContent='第 '+(pos+1)+' / '+rows.length+' 条';
       const tag=q('.cap-meta small'),{tip,cps}=badges[pos];
       tag.textContent=tip||(cps.toFixed(1)+' 字/秒');tag.classList.toggle('cap-warn',!!tip);
-      info(errors?errors+' 条需修正，点「提醒」排查。':timeHint+' · 只下载字幕，不改原片');
+      info(errors?errors+' 条需修正，点「提醒」排查。':timeHint+' · 不改原片');
       paintList();
     }
     function draw(){
@@ -317,6 +318,11 @@ window.CaptionLab=(()=>{
       if(k==='import'||k==='replace'){stop();return q('#capFile').click();}
       if(k==='sample')return load(samples,'千里接单 · 演示','示例估时');
       if(k==='video'){stop();return q('#capFilm').click();}
+      if(k==='burn'){
+        stop();
+        if(!window.SubtitleFilm)throw Error('请刷新页面后再试。');
+        return window.SubtitleFilm.open({valid:live,ask,title:name,cues:rows,file:localFile,url:localFile?'':film,estimated:timeHint.includes('估时')});
+      }
       if(k==='play')return play();
       if(k==='undo')return restore(undo,redo);
       if(k==='redo')return restore(redo,undo);
@@ -390,7 +396,7 @@ window.CaptionLab=(()=>{
       const file=e.target.files[0];e.target.value='';
       if(file&&live()){
         if(!file.type.startsWith('video/'))return info('请选择视频文件。');
-        attach(URL.createObjectURL(file));
+        attach(URL.createObjectURL(file),file);
       }
     };
     document.body.append(d);d.showModal();
