@@ -107,3 +107,24 @@ dialog.xd-delivery [hidden] {display:none}
   .xd-delivery .dk-status{font-size:12px;min-height:0;margin-block:4px}
   .xd-delivery .dk-warning{margin-top:0;padding:4px}
 }
+
+.xd-delivery .dk-edit,.xd-delivery .dk-correction button{height:34px;padding-inline:9px;font-size:13px;color:var(--dk-active);border-radius:9px}
+.xd-delivery .dk-edit[aria-pressed=true]{background:var(--dk-wash);border-color:var(--dk-active)}
+.xd-delivery .dk-meta strong{margin-right:auto}
+.xd-delivery .dk-correction{display:flex;align-items:center;gap:8px;min-width:0}
+.xd-delivery .dk-correction textarea{font-size:16px;flex:1;min-height:66px;resize:vertical;background:var(--dk-paper);padding:6px 9px;line-height:1.6}
+.xd-delivery .dk-correction textarea[aria-invalid=true]{border-color:#c9663a}
+.xd-delivery .dk-cues li:has(.dk-correction){align-items:center}
+@media(max-height:440px){
+  .xd-delivery .dk-cues li{padding:6px;gap:6px;grid-template-columns:145px minmax(0,1fr)}
+  .xd-delivery .dk-cues li span:first-child{font-size:11px}
+  .xd-delivery .dk-status:empty{display:none}
+}
+html[data-typing] dialog.xd-delivery[open]{height:var(--typing-height);top:var(--typing-top);bottom:auto;margin-block:0}
+html[data-typing] .xd-delivery .dk-name,html[data-typing] .xd-delivery .dk-help{display:none}
+html[data-typing] .xd-delivery #dk-panel{min-height:120px}
+html[data-typing] .xd-delivery nav{margin-block:4px}
+
+@media(min-width:500px) and (max-height:540px){
+  dialog.xd-delivery .dk-close{width:36px}
+}

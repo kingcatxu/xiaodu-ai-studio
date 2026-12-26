@@ -101,10 +101,26 @@ body[data-theme] .app .work-head .post-launch{color:var(--accent);font-weight:65
 #postStudio #psWarn{color:var(--cue);text-align:center;font-size:13px}
 #postStudio #psWarn:empty{display:none}
 #postStudio .ps-config{display:flex;flex-direction:column;border-left:1px solid var(--ps-edge)}
-#postStudio .ps-config nav{display:flex;gap:5px;padding:12px;border-bottom:1px solid var(--ps-edge)}
-#postStudio .ps-config nav button{flex:1;padding:8px 5px;border-color:transparent}
+#postStudio .ps-config nav{display:flex;gap:3px;padding:10px;border-bottom:1px solid var(--ps-edge)}
+#postStudio .ps-config nav button{flex:1;padding:8px 3px;border-color:transparent}
 #postStudio #psFields{padding:20px;overflow:auto;display:flex;flex-direction:column;gap:16px}
 #postStudio #psFields>*{flex-shrink:0}
+#postStudio #psFields:has(.ps-filter){gap:4px;padding:10px 12px 0;overflow:hidden}
+#postStudio .ps-filter .ps-row{padding:4px 2px}
+#postStudio .ps-filter label{display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:13px;min-height:34px}
+#postStudio .ps-filter input[type=checkbox]{width:17px;height:17px;min-height:0;margin:0;accent-color:var(--ps-pop)}
+#postStudio #psPageFind{padding:7px 10px;font-size:16px}
+#postStudio #psFields .ps-page-list{flex:1;overflow:auto;overscroll-behavior:contain;padding:3px 3px 20px}
+#postStudio [data-page-row]{display:grid;grid-template-columns:1fr 78px;align-items:center;gap:0 8px;border:1px solid transparent;padding:6px;border-radius:10px;margin-bottom:5px;background:var(--ps-base)}
+#postStudio [data-page-row][aria-current]{border-color:var(--ps-pop);background:var(--ps-mist)}
+#postStudio [data-jump]{display:flex;text-align:left;align-items:center;gap:7px;min-height:44px}
+#postStudio [data-jump] b{color:var(--ps-pop);width:28px;text-align:center;font-size:12px;flex:none}
+#postStudio [data-jump] span{font-size:14px;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#postStudio [data-move-page]{font-size:13px;padding:6px 3px 6px 6px}
+#postStudio [data-page-row] small{grid-column:1/-1;color:var(--cue);padding:4px 0;font-size:12px}
+#postStudio [data-page-row] small:empty{display:none}
+#postStudio #psNoPages{font-size:14px;text-align:center;padding-block:10px;color:var(--ps-muted)}
+#postStudio .ps-strip [data-warning]:not([data-warning=""]):after{content:"!";position:absolute;right:0;top:0;font-size:12px;font-weight:bold;color:#fff;background:#b9300b;width:19px;height:19px;border-radius:50%;box-shadow:0 0 0 1px #fff}
 #postStudio .ps-field{display:grid;gap:7px;font-size:14px}
 #postStudio .ps-field>span{display:flex;justify-content:space-between;align-items:center}
 #postStudio .ps-field input,#postStudio .ps-field textarea{background:var(--ps-base);font-size:16px}

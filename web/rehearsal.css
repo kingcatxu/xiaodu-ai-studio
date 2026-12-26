@@ -191,3 +191,15 @@ dialog.xd-rehearsal,dialog.xd-rehearsal * {box-sizing:border-box}
   .xd-rehearsal .rh-transport [data-rh=play] {min-width:104px}
   .xd-rehearsal .rh-panel {gap:6px}
 }
+
+/* A native picker remains usable without a second popup over the reader. */
+.xd-rehearsal .rh-picker{position:relative;min-width:0;gap:5px;color:var(--rh-accent);height:33px}
+.xd-rehearsal .rh-picker::after{content:'';width:6px;height:6px;transform:translateY(-2px) rotate(45deg);border:solid currentColor;border-width:0 1.7px 1.7px 0;flex:none}
+.xd-rehearsal .rh-picker:focus-within{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
+.xd-rehearsal .rh-picker select{position:absolute;inset:0;width:100%;max-width:100%;height:100%;opacity:0;font-size:16px}
+.xd-rehearsal .rh-clock{white-space:nowrap}
+@media(max-width:420px){.xd-rehearsal .rh-status{font-size:12px}}
+@media(max-height:520px) and (min-width:571px) and (max-width:729px){
+  .xd-rehearsal .rh-status{flex-wrap:wrap;line-height:1.2}
+  .xd-rehearsal .rh-picker{height:24px}
+}

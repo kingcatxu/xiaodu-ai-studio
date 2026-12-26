@@ -67,9 +67,12 @@ window.XiaoduRehearsal=(()=>{
   function paginate(lines,focus,capacity){
     let cursor=0;
     const pages=[];
+    let number=0;
     for(const [i,line] of lines.entries()){
       if(focus&&line.speaker!==focus)continue;
       const {chars,duration,speaker}=line;
+      const first=pages.length;
+      number++;
       for(let from=0;from<chars.length;){
         let to=Math.min(chars.length,from+capacity);
         if(to<chars.length){
@@ -81,10 +84,12 @@ window.XiaoduRehearsal=(()=>{
           }
           while(to>from+1&&/[。？！；…，、：,.;!?”’」』）】]/u.test(chars[to]))to--;
         }
-        pages.push({speaker,text:chars.slice(from,to).join(''),source:i,
+        pages.push({speaker,text:chars.slice(from,to).join(''),source:i,number,
+          part:pages.length-first+1,lineStart:cursor,lineEnd:cursor+duration,
           start:cursor+duration*(from/chars.length),end:cursor+duration*(to/chars.length)});
         from=to;
       }
+      for(let j=first;j<pages.length;j++)pages[j].parts=pages.length-first;
       cursor+=duration;
     }
     return pages;
@@ -134,17 +139,17 @@ window.XiaoduRehearsal=(()=>{
         '<div class="rh-context"><span></span><b></b></div>'+
       '</section>'+
       '<footer>'+
-        '<div class="rh-status"><span class="rh-index"></span><span class="rh-clock"></span></div>'+
+        '<div class="rh-status"><label class="rh-picker"><span class="rh-index"></span><select aria-label="跳到指定台词"></select></label><span class="rh-clock"></span></div>'+
         '<input class="rh-seek" type="range" aria-label="排练进度" min="0" step="any" value="0">'+
         '<div class="rh-panel"><div class="rh-local">本机提词 · 无录音</div>'+
           '<div class="rh-transport">'+button('previous','上一句')+button('play','开始排练')+button('next','下一句')+'</div>'+
           button('step','逐句停','逐句停')+'</div>'+
-        '<div class="rh-help">空格开始或暂停　← → 切句　Esc 退出</div>'+
+        '<div class="rh-help">点句数跳转　空格开始或暂停　← → 翻屏　Esc 退出</div>'+
       '</footer>';
     const $=sel=>dialog.querySelector(sel),control=key=>$('[data-rh="'+key+'"]');
     const role=$('.rh-role select'),speed=$('.rh-speed select'),seek=$('.rh-seek'),play=control('play');
     const cue=$('.rh-cue'),words=$('.rh-cue p'),person=$('.rh-speaker'),counter=$('.rh-index'),time=$('.rh-clock');
-    const stop=control('step');
+    const stop=control('step'),picker=$('.rh-picker select');
     const speakers=[...new Set(lines.map(line=>line.speaker))];
     option(role,'',speakers.length>1?'全部角色':'全部台词');
     if(speakers.length>1)speakers.forEach(s=>option(role,s,s));
@@ -173,10 +178,15 @@ window.XiaoduRehearsal=(()=>{
         person.textContent=page.speaker;
         words.textContent=page.text;
         cue.scrollTop=0;
-        counter.textContent='第 '+(index+1)+' / '+pages.length+' 句';
+        counter.textContent='第 '+page.number+' / '+pages.at(-1).number+' 句'+(page.parts>1?' · '+page.part+'/'+page.parts+' 屏':'');
+        picker.value=String(page.source);
+        control('previous').setAttribute('aria-label',page.part>1?'上一屏':'上一句');
+        control('next').setAttribute('aria-label',page.part<page.parts?'下一屏':'下一句');
+        control('previous').title=control('previous').getAttribute('aria-label');
+        control('next').title=control('next').getAttribute('aria-label');
         control('previous').disabled=index===0;
         control('next').disabled=index===pages.length-1;
-        $('.rh-context span').textContent=partner?'接上句':upcoming?'下一句':'最后一句';
+        $('.rh-context span').textContent=partner?'接上句':page.part<page.parts?'下一屏':upcoming?'下一句':'最后一句';
         $('.rh-context b').textContent=partner?before.speaker+'　'+before.chars.join(''):
           upcoming?upcoming.speaker+'　'+upcoming.text:'';
       }
@@ -188,7 +198,7 @@ window.XiaoduRehearsal=(()=>{
       }
       seek.value=String(position);
     }
-    function layout(force=false){
+    function layout(force=false,anchor){
       if(controller.signal.aborted)return;
       const base=Math.max(26,Math.min(48,Math.round(cue.clientWidth/10)));
       const size=base+zoom*4;
@@ -199,6 +209,20 @@ window.XiaoduRehearsal=(()=>{
       if(!force&&count===capacity)return;
       capacity=count;
       pages=paginate(lines,role.value,capacity);
+      if(force){
+        picker.replaceChildren();
+        for(const p of pages){
+          if(p.part!==1)continue;
+          const chars=lines[p.source].chars;
+          option(picker,String(p.source),'第 '+(p.source+1)+' 句 · '+p.speaker+'　'+chars.slice(0,35).join('')+(chars.length>35?'…':''));
+        }
+      }
+      if(anchor){
+        // Stay on the same source line through a role change. For a new
+        // partner, use the next exchange or their last line at the end.
+        const target=pages.find(p=>p.source>=anchor.source)||pages.at(-1);
+        position=target.lineStart+(target.source===anchor.source?anchor.offset:0);
+      }
       total=pages.at(-1).end;
       seek.max=String(total);
       index=-1;
@@ -218,7 +242,7 @@ window.XiaoduRehearsal=(()=>{
     }
     function tick(now){
       if(!playing||controller.signal.aborted)return;
-      const end=pages[index].end;
+      const end=pages[index].lineEnd;
       const at=position+Math.max(0,now-previous)*rate/1000;
       previous=now;
       if(byLine&&at>=end||at>=total){
@@ -270,8 +294,12 @@ window.XiaoduRehearsal=(()=>{
     });
     listen(role,'change',()=>{
       pause();
-      position=0;
-      layout(true);
+      const here=pages[index];
+      layout(true,{source:here.source,offset:position>=total?0:position-here.lineStart});
+    });
+    listen(picker,'change',()=>{
+      const target=pages.find(p=>p.source===Number(picker.value));
+      if(target){pause();jump(target.lineStart);}
     });
     listen(speed,'change',()=>{
       rate=Number(speed.value);

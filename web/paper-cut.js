@@ -69,13 +69,13 @@ window.XiaoduPaperCut=(()=>{
       const stale=!!(scene.media_stale||clip?.stale);
       const media=clip&&catalog.get(clip.asset_id);
       const image=catalog.get(scene.asset_id);
-      const original=media?.kind==='video'?videoUrl(media.url):'';
+      const original=media?.kind==='video'&&!media.deleted_at?videoUrl(media.url):'';
       const url=mapped&&!stale?(film||original):'';
       const trim=num(clip?.in??clip?.trim_start);
       const sound=!!url&&(!!film||!!(media?.has_audio!==false&&num(clip?.volume??1)>0&&(clip?.native_audio||media?.pipeline_audio==='native_happywan')));
       rows.push({index:rows.length,speaker,line,start:sec(start),duration:sec(duration),sceneId:scene.id||'',clipId:clip?.id||'',
         offset:film?sec(start):sec(trim+start-num(clip?.start)),stale,url,sound,
-        volume:film?1:Math.min(1,num(clip?.volume??1)),image:(!stale&&image?.kind==='image'&&local(image.url))||
+        volume:film?1:Math.min(1,num(clip?.volume??1)),image:(!stale&&image?.kind==='image'&&!image.deleted_at&&local(image.url))||
           local(actor?.preview_url)||local(actor?.portrait_url)||''});
     }
     if(timeline){
@@ -193,7 +193,7 @@ window.XiaoduPaperCut=(()=>{
       const ms=Math.round(seconds*1000);
       return pad(Math.floor(ms/3600000))+':'+pad(Math.floor(ms/60000)%60)+':'+pad(Math.floor(ms/1000)%60)+','+String(ms%1000).padStart(3,'0');
     };
-    return view.kept.filter(row=>row.line).map((r,i)=>[i+1,time(r.dest)+' --> '+time(sec(r.dest+r.duration)),r.line.replace(/[\r\n]+/gu,' ')].join('\r\n')).join('\r\n\r\n')+'\r\n';
+    return view.kept.filter(row=>row.line).map((r,i)=>[i+1,time(r.dest)+' --> '+time(sec(r.dest+r.duration)),r.line.replace(/[\u0000-\u001f\u007f]+/gu,' ').replace(/</gu,'＜').replace(/>/gu,'＞')].join('\r\n')).join('\r\n\r\n')+'\r\n';
   }
   const paths={cut:'M20 4 8 15M20 20 8 9M5.5 3.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6M5.5 14.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6',
     up:'M6 11l6-6 6 6M12 5v14',down:'M6 13l6 6 6-6M12 19V5',close:'M5 5l14 14M5 19 19 5',play:'M6 4l13 8-13 8Z',
@@ -268,7 +268,7 @@ window.XiaoduPaperCut=(()=>{
     function controls(){
       const row=selected(),remaining=row&&row.duration;
       btn('play').innerHTML=icon(playing?'pause':'play');
-      name('play',playing?'暂停':'播放粗剪');
+      name('play',playing?'暂停':row&&position>=row.duration?'从头播放':'播放粗剪');
       btn('sound').innerHTML=icon(muted?'silent':'sound');
       name('sound',muted?'打开原声':'关闭原声');
       for(const side of ['head','tail']){
@@ -312,9 +312,10 @@ window.XiaoduPaperCut=(()=>{
     function draw(){
       const row=selected(),at=sec((row?.dest||0)+position);
       const line=row?.line||'';
-      const pages=Math.max(1,Math.ceil(Array.from(line).length/32));
+      const size=stage.clientHeight<120?16:32;
+      const pages=Math.max(1,Math.ceil(Array.from(line).length/size));
       const page=Math.min(pages-1,Math.floor(position/(row?.duration||1)*pages));
-      const excerpt=Array.from(line).slice(page*32,(page+1)*32).join('');
+      const excerpt=Array.from(line).slice(page*size,(page+1)*size).join('');
       const title=!row?'先勾选要保留的台词':excerpt||'无台词镜头';
       if(title!==lastPage){lastPage=title;$('.pc-caption p').textContent=title;}
       time.textContent=clock(at)+' / '+clock(view.duration);
@@ -490,6 +491,7 @@ window.XiaoduPaperCut=(()=>{
     }
     listen(dialog,'close',dispose);
     listen(dialog,'cancel',e=>{e.preventDefault();dispose();});
+    listen(window,'resize',draw);
     listen(window,'pagehide',dispose);
     listen(document,'visibilitychange',()=>{if(document.hidden)halt();});
     listen(range,'input',()=>{
@@ -541,7 +543,7 @@ window.XiaoduPaperCut=(()=>{
       }
     });
     active={dialog,close:dispose};
-    try{document.body.append(dialog);render();dialog.showModal();btn('play').focus();}
+    try{document.body.append(dialog);render();dialog.showModal();draw();btn('play').focus();}
     catch(e){dispose();throw e;}
     return active;
   }

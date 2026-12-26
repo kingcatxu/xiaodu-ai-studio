@@ -1,0 +1,149 @@
+/* Material browser. All measurements are scoped to this native dialog. */
+#mediaShelf{
+  --ms-panel:var(--bg-surface,#fff);--ms-base:var(--bg-canvas,#f2f5f4);
+  --ms-ink:var(--text-primary);--ms-dim:var(--text-secondary);--ms-rule:var(--border-subtle);
+  --ms-tint:var(--accent-soft,#dbf3ec);
+  color:var(--ms-ink);background:var(--ms-panel);border:1px solid var(--ms-rule);padding:0;
+  width:min(1000px,94vw);height:min(790px,92dvh);max-width:100vw;max-height:100dvh;
+  border-radius:20px;margin:auto;overflow:hidden;box-shadow:0 24px 100px #051d3238;
+}
+#mediaShelf[open],#msList,#msPreview{display:flex;flex-direction:column;min-height:0}
+#mediaShelf::backdrop{background:#0c1a28a3;backdrop-filter:blur(4px)}
+#mediaShelf [hidden]{display:none!important}
+#mediaShelf [aria-pressed=true]{background:var(--ms-tint);color:var(--accent);font-weight:650}
+#mediaShelf.ms-drop{outline:4px solid var(--accent);outline-offset:-6px}
+#mediaShelf svg{width:19px;height:19px;flex:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#mediaShelf :is(a,button,input,select){font:inherit;color:inherit;font-size:14px;background:transparent;border:0;min-width:0;border-radius:10px}
+#mediaShelf :is(a,button){cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;min-height:40px;text-decoration:none}
+#mediaShelf :is(a,button):hover{background:var(--ms-tint);color:var(--accent)}
+#mediaShelf :is(a,button,input,select):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#mediaShelf button:disabled{opacity:.48;cursor:default}
+#mediaShelf[aria-busy] button{cursor:wait}
+#mediaShelf :is([data-media=back],[data-media=prev]) svg{transform:rotate(180deg)}
+#mediaShelf :is(header,footer,.ms-filter,.ms-toolbar,.ms-count,nav){display:flex;align-items:center;gap:10px;flex-shrink:0}
+#mediaShelf :is(header,footer){padding:12px 24px}
+#mediaShelf header{border-bottom:1px solid var(--ms-rule)}
+#mediaShelf h1{font-size:20px;margin:0;display:flex;align-items:center;gap:10px}
+#mediaShelf h1 svg{color:var(--accent);width:24px;height:24px}
+#mediaShelf small,#msSelection{color:var(--ms-dim);font-size:13px}
+#mediaShelf [data-media=upload],#mediaShelf .ms-toolbar a{border:1px solid var(--ms-rule)}
+#mediaShelf header [data-media=upload],#mediaShelf [data-media=attach],#mediaShelf .ms-toolbar [data-media=star]{margin-left:auto}
+#mediaShelf [data-media=attach],#mediaShelf [data-media=post]{background:#087468;color:white}
+#msNote{padding:9px 22px;flex:none;font-size:14px;background:var(--ms-tint);color:var(--accent);max-height:18dvh;overflow:auto;overflow-wrap:anywhere}
+#msNote.warn{color:#874623;background:#fff1dc}
+#msList,#msPreview{flex:1}
+#mediaShelf .ms-filter{padding:18px 24px 8px}
+#mediaShelf .ms-filter label{flex:1;display:flex;align-items:center;min-width:0;border-radius:10px;gap:8px;padding-left:13px;background:var(--ms-base);color:var(--ms-dim)}
+#mediaShelf input[type=search]{width:100%;height:44px;padding:0 10px;color:var(--ms-ink)}
+#mediaShelf select{padding:10px 12px;min-height:44px;border:1px solid var(--ms-rule);background:var(--ms-panel)}
+#mediaShelf nav{padding:4px 24px 12px;gap:4px}
+#msGrid{min-height:0;flex:1;background:var(--ms-base);display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,169px),1fr));gap:13px;align-content:start;overflow:auto;padding:18px 24px;overscroll-behavior:contain}
+#msGrid article{min-width:0;padding:6px;border-radius:14px;background:var(--ms-panel);border:1px solid var(--ms-rule)}
+#msGrid article:has([data-media=select][aria-pressed=true]){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+#msGrid .ms-thumb{width:100%;display:grid;text-align:left;padding:0 0 5px;grid-template-columns:minmax(0,1fr)}
+#msGrid .ms-thumb span{aspect-ratio:1.48;width:100%;display:grid;place-items:center;border-radius:9px;background:linear-gradient(134deg,var(--ms-tint),var(--ms-base));overflow:hidden}
+#msGrid .ms-thumb img{width:100%;height:100%;object-fit:cover;min-height:0}
+#msGrid .ms-thumb svg{color:var(--accent);width:34px;height:34px}
+#msGrid .ms-thumb :is(b,small){display:block;margin-inline:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msGrid .ms-thumb b{margin-top:3px;font-size:14px}
+#msGrid article>div{display:flex;gap:6px;margin-top:5px}
+#msGrid [data-media=select]{flex:1;background:var(--ms-base)}
+#msGrid [data-media=select][aria-pressed=true]{background:var(--ms-tint)}
+#msGrid .ms-empty{grid-column:1/-1;margin:clamp(12px,10vh,96px) auto;display:grid;gap:14px;justify-items:center;text-align:center;font-size:15px;color:var(--ms-dim)}
+#msGrid .ms-empty>svg{width:44px;height:44px;color:var(--accent)}
+#mediaShelf .ms-count{padding:4px 22px;gap:2px}
+#msSummary{margin-right:auto}
+#mediaShelf footer{border-top:1px solid var(--ms-rule)}
+#msPreview{padding:14px 22px;gap:12px;overflow:auto}
+#msPreview .ms-frame{flex:1;display:grid;place-items:center;grid-template:100% / 100%;min-height:130px;background:#0f1d26;border-radius:13px;overflow:hidden}
+#msPreview :is(img,video){width:100%;height:100%;object-fit:contain}
+#msPreview audio{width:min(90%,540px)}
+#msPreview .ms-meta{display:grid;gap:6px;overflow-wrap:anywhere}
+#msPreview .ms-toolbar:last-child{justify-content:flex-end}
+#msPreview [data-media=select]{border:1px solid var(--ms-rule)}
+body[data-theme] #workspaceDialog .ms-links{display:flex;gap:8px;margin-bottom:12px}
+body[data-theme] #workspaceDialog .ms-links button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:40px;background:var(--bg-canvas);color:var(--accent);border:1px solid var(--border-subtle);font-size:14px;border-radius:10px}
+body[data-theme] #workspaceDialog .ms-links svg{width:18px;height:18px}
+body[data-theme] #workspaceDialog .ms-links button:hover{background:var(--accent-soft)}
+body[data-theme] #workspaceDialog #jumpRows [data-jump=post-studio][data-post-id] small{color:var(--accent)}
+#jumpRows [data-jump] small{white-space:nowrap}
+#workspaceDialog #jumpRows .jump-notice{display:block;padding:12px;color:var(--text-secondary);font-size:13px}
+@media(max-width:700px),(max-height:480px){
+  #mediaShelf{width:100vw;height:100dvh;border-radius:0;border:0}
+  #mediaShelf :is(header,footer){padding:9px 12px;gap:5px}
+  #mediaShelf footer{padding-bottom:calc(9px + env(safe-area-inset-bottom))}
+  #mediaShelf h1{font-size:18px;gap:6px}
+  #mediaShelf .ms-filter{padding:10px 12px 5px}
+  #mediaShelf input[type=search]{font-size:16px}
+  #mediaShelf nav{padding:3px 12px 8px;gap:1px}
+  #mediaShelf nav button{flex:1;white-space:nowrap;padding:6px 4px}
+  #msGrid{grid-template-columns:repeat(auto-fill,minmax(min(44%,150px),1fr));gap:9px;padding:12px}
+  #mediaShelf .ms-count{padding:2px 12px}
+  #mediaShelf :is(a,button){padding:6px 9px;font-size:14px}
+  #mediaShelf header small{display:none}
+  #msPreview{padding:9px 12px}
+  #msSelection{font-size:12px;min-width:0}
+  html[data-typing] #mediaShelf[open]{height:var(--typing-height);top:var(--typing-top);bottom:auto;margin:0}
+}
+@media(max-height:480px){
+  #mediaShelf header{padding-block:3px}
+  #mediaShelf #msList{display:grid;grid-template:52px minmax(0,1fr) / 46% 54%}
+  #mediaShelf .ms-filter{grid-area:1/1;padding:4px 6px;gap:4px}
+  #mediaShelf .ms-filter select{font-size:13px;padding-inline:3px}
+  #mediaShelf nav{grid-area:1/2;padding:0 5px}
+  #msGrid{grid-area:2/1/3/3}
+  #mediaShelf .ms-count{grid-column:span 2}
+  #mediaShelf footer{padding-block:4px}
+  #msPreview{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(60px,1fr) auto;gap:5px}
+  #msPreview .ms-frame{grid-column:1;grid-row:1/4}
+  #msPreview .ms-meta{overflow:auto}
+}
+@media(max-height:470px) and (max-width:500px){
+  #mediaShelf #msList{display:flex}
+  #mediaShelf .ms-filter{padding-block:3px}
+  #msPreview{display:flex}
+}
+@media(max-width:360px){
+  #mediaShelf :is(a,button){padding:6px}
+  #mediaShelf .ms-filter{gap:5px}
+  #mediaShelf .ms-filter select{padding:6px}
+  #mediaShelf footer svg{display:none}
+}
+
+/* A fifth navigation entry must not push settings out of a short drawer. */
+body[data-theme] .app #workspaceSidebar{overflow-y:auto;overscroll-behavior:contain}
+body[data-theme] .app #workspaceSidebar .sidebar-recents{min-height:120px}
+@media(max-height:710px){
+  body[data-theme] .app #workspaceSidebar{gap:3px;padding-block:12px}
+  body[data-theme] .app #workspaceSidebar > .brand{margin-bottom:8px}
+  body[data-theme] .app #workspaceSidebar > .nav-item{flex-shrink:0;min-height:40px;padding-block:7px}
+  body[data-theme] .app #workspaceSidebar .sidebar-recents{margin-top:8px;flex:none;height:142px}
+  body[data-theme] .app #workspaceSidebar .sidebar-bottom{padding-top:6px}
+  body[data-theme] .app #workspaceSidebar > .history-toggle{top:16px}
+}
+@media(max-height:480px) and (max-width:980px){
+  body[data-theme] .app #workspaceSidebar{width:min(354px,calc(100vw - 48px));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;column-gap:6px}
+  body[data-theme] .app #workspaceSidebar > :is(.brand,.sidebar-recents,.sidebar-bottom,.space-identity,[data-view=home]){grid-column:1/-1}
+  body[data-theme] .app #workspaceSidebar > .nav-item{padding-inline:8px;gap:6px}
+}
+
+/* Keep file chips compact so multiple references don't push Send below
+   the usable part of the composer. The last row can still be removed. */
+#simpleChatForm .composer-reference>span{min-width:0}
+#simpleChatForm .composer-reference :is(img,svg,button){flex:none}
+@media(max-width:760px){
+  #simpleChatForm .composer-attachments:has(.composer-reference+.composer-reference){gap:4px}
+  #simpleChatForm .composer-attachments:has(.composer-reference+.composer-reference) .composer-reference{
+    gap:3px;min-width:0;max-width:calc(50% - 2px);padding:3px 4px;flex:1 1 calc(50% - 2px)
+  }
+  #simpleChatForm .composer-reference .icon-btn{margin-left:auto;min-width:26px;height:26px}
+}
+@media(max-height:510px) and (min-width:501px){
+  #simpleChatForm .composer-attachments:has(.composer-reference+.composer-reference) .composer-reference{
+    max-width:calc(25% - 3px);flex:1 1 calc(25% - 3px)
+  }
+}
+@media(max-height:600px) and (max-width:760px){
+  body[data-theme] .app .has-session[data-panel=chat] #workChat .chat-composer:has(.composer-reference){padding:7px 9px;max-height:86%}
+  body[data-theme] .app .has-session[data-panel=chat] #workChat .chat-composer:has(.composer-reference) textarea#simpleChatInput{min-height:40px;height:42px}
+}

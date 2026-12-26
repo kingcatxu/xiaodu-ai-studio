@@ -18,6 +18,23 @@ window.XiaoduSpaces = (() => {
   }
   let current, manager, checking, switching = false;
   const role = user => user.role === 'admin' ? '超级管理员' : '普通用户';
+  const normalized = value => String(value).normalize('NFKC').toLowerCase();
+  // Browsers silently clip pasted passwords and long identifiers at maxlength.
+  // Keep the old value instead. The notice never includes pasted text.
+  function protectPaste(form,notice) {
+    if (!form || !notice) return;
+    form.addEventListener('paste',event=>{
+      const input = event.target;
+      if (input.tagName !== 'INPUT' || !(input.maxLength > 0) || !event.clipboardData) return;
+      const count = input.value.length - (input.selectionEnd-input.selectionStart);
+      if (count+event.clipboardData.getData('text/plain').length <= input.maxLength) return;
+      event.preventDefault();
+      notice.hidden = false;
+      notice.textContent = '这个输入框最多 '+input.maxLength+' 位。粘贴内容太长，原内容已保留。';
+      notice.scrollIntoView?.({block:'nearest'});
+    });
+  }
+  protectPaste($('#accountForm'),$('#accountError'));
   function switchSession() {
     if (switching) return;
     switching = true;
@@ -124,7 +141,8 @@ window.XiaoduSpaces = (() => {
     pane.append(message,error,content);
     dialog.append(frame,pane);
     const controller = new AbortController();
-    let users = [], sending = false, filter = '', status = '', editing = null;
+    const pageSize = 8;
+    let users = [], sending = false, filter = '', status = '', editing = null, page = 0;
     const alive = () => !controller.signal.aborted;
     function leave(exit) {
       if (sending || !alive()) return;
@@ -212,40 +230,91 @@ window.XiaoduSpaces = (() => {
       const search = element('input','space-search');
       search.type = 'search';
       search.placeholder = '搜公司或账号';
-      search.maxLength = 80;
+      search.maxLength = 120;
       search.setAttribute('aria-label',search.placeholder);
       search.value = filter;
       const create = button('＋ 创建用户','space-btn space-primary',()=>edit('create'));
       toolbar.append(search,create);
+      const tools = element('div','space-tools');
+      const reset = button('清除筛选','space-link',clear);
+      const reload = button('刷新名单','space-link',load);
+      tools.append(reset,reload);
       const summary = element('p','space-hint');
       summary.setAttribute('role','status');
       const filters = element('div','space-filters');
       filters.setAttribute('role','group');
       filters.setAttribute('aria-label','筛选账号状态');
       for (const [key,title] of [['','全部'],['on','已启用'],['off','已停用']]) {
-        const count=users.filter(u=>!key||u.enabled===(key==='on')).length;
-        const toggle=button(title+' '+count,'space-btn',()=>{status=key;render();});
+        const toggle=button(title,'space-btn',()=>{status=key;page=0;render();});
         toggle.dataset.filter=key;
+        toggle.dataset.label=title;
         filters.append(toggle);
       }
       const rows = element('ul','space-rows');
+      const pager = element('div','space-pager');
+      const previous = button('上一页','space-btn',()=>move(page-1));
+      const following = button('下一页','space-btn',()=>move(page+1));
+      const choose = element('select','space-page');
+      choose.setAttribute('aria-label','跳转用户列表页码');
+      choose.addEventListener('change',()=>move(Number(choose.value)));
+      pager.append(previous,choose,following);
       let returnFocus;
+      function move(index) {
+        page=index;
+        render();
+        pane.scrollTop=0;
+        if(document.activeElement?.disabled)choose.focus({preventScroll:true});
+      }
+      function clear() {
+        search.value='';
+        status='';
+        page=0;
+        render();
+        search.focus();
+      }
       function render() {
-        for(const b of filters.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.filter===status));
         filter = search.value;
-        const query = filter.trim().toLowerCase();
-        const shown = users.filter(u=>(!status||u.enabled===(status==='on'))&&[u.username,u.company].some(v=>v.toLowerCase().includes(query)));
-        summary.textContent = query||status ? '找到 '+shown.length+' 个账号' : '每个账号的演员、剧本、作品和模型设置互相独立。';
+        const words = normalized(filter).trim().split(/\s+/u).filter(Boolean);
+        const matched = users.filter(u=>{
+          const full = normalized(u.company+' '+u.username);
+          return words.every(word=>full.includes(word));
+        });
+        const enabled = matched.filter(u=>u.enabled).length;
+        for(const b of filters.querySelectorAll('button')){
+          const key=b.dataset.filter;
+          b.setAttribute('aria-pressed',String(key===status));
+          b.textContent=b.dataset.label+' '+(!key?matched.length:key==='on'?enabled:matched.length-enabled);
+        }
+        const shown = matched.filter(u=>!status||u.enabled===(status==='on'));
+        const pages = Math.ceil(shown.length/pageSize);
+        page = Math.max(0,Math.min(page,pages-1));
+        const start = page*pageSize;
+        const active = words.length>0||!!status;
+        reset.hidden=!active;
+        summary.textContent = pages>1?'显示 '+(start+1)+'–'+Math.min(start+pageSize,shown.length)+' / '+shown.length+' 个账号':
+          active?'找到 '+shown.length+' 个账号':'各账号的作品和设置互相独立。';
+        pager.hidden=pages<2;
+        previous.disabled=page===0;
+        following.disabled=page+1>=pages;
+        if (choose.children.length!==pages) {
+          choose.replaceChildren();
+          for(let i=0;i<pages;i++){
+            const opt=element('option','','第 '+(i+1)+' / '+pages+' 页');
+            opt.value=String(i);
+            choose.append(opt);
+          }
+        }
+        choose.value=String(page);
         rows.replaceChildren();
+        rows.scrollTop=0;
         if(!shown.length) {
           const empty=element('li','space-empty');
-          empty.append(element('span','','没找到匹配的账号。'),button('清除筛选','space-btn',()=>{
-            search.value='';status='';render();search.focus();
-          }));
+          empty.append(element('span','','没找到匹配的账号。'),button('清除筛选','space-btn',clear));
           rows.append(empty);
         }
-        for (const u of shown) {
+        for (const u of shown.slice(start,start+pageSize)) {
           const line = element('li','space-user');
+          if(note&&u.id===targetId)line.classList.add('space-updated');
           const identity = element('div','space-person');
           const detail = element('div','space-details');
           detail.append(element('strong','',u.company),element('span','',u.username));
@@ -267,11 +336,21 @@ window.XiaoduSpaces = (() => {
           rows.append(line);
         }
       }
-      search.addEventListener('input',render);
-      content.append(toolbar,filters,summary,rows);
+      search.addEventListener('input',()=>{page=0;render();});
+      const meta=element('div','space-meta');
+      meta.append(summary,tools);
+      const head=element('div','space-head');
+      head.append(toolbar,filters,meta,pager);
+      content.append(head,rows);
       render();
       if(returnFocus)returnFocus.focus();
-      else create.focus({preventScroll:true});
+      else {
+        create.focus({preventScroll:true});
+        const updated=rows.querySelector('.space-updated');
+        if(updated && rows.scrollHeight>rows.clientHeight){
+          rows.scrollTop=Math.max(0,updated.getBoundingClientRect().top-rows.getBoundingClientRect().top-4);
+        }
+      }
     }
     function edit(action,target) {
       if (sending || target?.role === 'admin' || target?.id === current.id) return;
@@ -287,6 +366,7 @@ window.XiaoduSpaces = (() => {
       if (target) content.append(element('strong','space-target',target.company+' · '+target.username));
       content.append(element('p','space-hint',hints[action]));
       const form = element('form','space-form');
+      protectPaste(form,error);
       form.method = 'post';
       form.autocomplete = 'off';
       const controls = new Map();
@@ -325,16 +405,19 @@ window.XiaoduSpaces = (() => {
         controls.get(name).focus();
         error.scrollIntoView?.({block:'nearest'});
       }
+      let uncertain=false;
       form.addEventListener('submit',async event=>{
         event.preventDefault();
         event.stopPropagation();
-        if (!alive() || sending || form.inert || current?.role !== 'admin') return;
+        if (!alive() || sending || form.inert || uncertain || current?.role !== 'admin') return;
         error.textContent = '';
         const body = new URLSearchParams({action});
         if (target) body.set('id',target.id);
         for (const [name,input] of controls) body.set(name,['company','username'].includes(name)?input.value.trim():input.value);
         if (body.has('company') && !body.get('company')) return invalid('company','请填写公司名称。');
+        if (body.has('company') && /[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(body.get('company'))) return invalid('company','公司名请去掉尖括号或特殊控制符。');
         if (body.has('username') && !/^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$/.test(body.get('username'))) return invalid('username','账号格式不对，请按提示修改。');
+        if (body.has('username') && ['admin','root','xiaodu'].includes(body.get('username').toLowerCase())) return invalid('username','这是系统保留账号，请换一个。');
         if (body.has('password') && !body.get('password').trim()) return invalid('password','密码不能全是空格。');
         if (body.get('confirm') !== body.get('password')) return invalid('confirm','两次输入的密码不一致。');
         sending = true;
@@ -347,14 +430,35 @@ window.XiaoduSpaces = (() => {
           if (!alive() || !result) return;
           if (!result.ok || !result.user?.id) throw Error();
           const u = result.user;
-          users = [u,...users.filter(x=>x.id!==u.id)];
-          filter = '';status = '';
+          if(target && target.id!==u.id)throw Error();
+          if(action==='create' && u.username.toLowerCase()!==body.get('username').toLowerCase())throw Error();
+          if(action==='create'){
+            users=[u,...users.filter(x=>x.id!==u.id)];
+            filter='';status='';page=0;
+          }else{
+            users=users.map(x=>x.id===u.id?u:x);
+          }
           const done = {create:'已创建，可以登录了。',reset:'的密码已重置。',enable:'已启用。',disable:'已停用，作品已保留。',rename:'的公司名已更新。'};
-          list('账号 '+u.username+' '+done[action]);
+          list('账号 '+u.username+' '+done[action],u.id);
         } catch {
           if (alive()) {
-            error.textContent = '暂时无法确认是否保存成功。请关闭后重新打开用户管理，核对账号状态。';
+            uncertain=true;
+            error.textContent = action==='reset'?'没有收到重置结果。请先确认新密码是否生效，避免重复重置。':'没有收到保存结果。请先核对最新名单，避免重复提交。';
+            const options=element('div','space-unsaved');
+            const resume=button('返回表单','space-btn',()=>{
+              uncertain=false;
+              editing.warning=null;
+              options.remove();form.inert=false;
+              error.textContent='';
+              editing.first.focus();
+            });
+            const check=button('放弃填写并刷新名单','space-btn space-primary',load);
+            options.append(resume,check);
+            form.inert=true;
+            content.insertBefore(options,form);
+            editing.warning=resume;
             pane.scrollTop = 0;
+            resume.focus();
           }
         } finally {
           body.delete('password');body.delete('confirm');
@@ -366,14 +470,21 @@ window.XiaoduSpaces = (() => {
       (controls.values().next().value||back).focus();
     }
     manager = {dispose};
-    dialog.addEventListener('cancel', event=>{
+    function cancel(event){
       event.preventDefault();
-      if (sending) return;
+      if (event.repeat || sending) return;
       if(editing?.warning)return editing.warning.click();
       leave(!editing);
+    }
+    dialog.addEventListener('cancel',cancel);
+    // Chrome may make a later dialog cancel non-cancellable after repeated
+    // Esc presses. Handle the edit screen before the native close runs.
+    dialog.addEventListener('keydown',event=>{
+      event.stopPropagation();
+      if(event.key==='Escape'&&!event.isComposing&&(editing||event.repeat))cancel(event);
     });
     dialog.addEventListener('close',dispose);
-    for (const type of ['click','keydown','change','input']) dialog.addEventListener(type,event=>event.stopPropagation());
+    for (const type of ['click','change','input']) dialog.addEventListener(type,event=>event.stopPropagation());
     document.body.append(dialog);
     dialog.showModal();
     load();

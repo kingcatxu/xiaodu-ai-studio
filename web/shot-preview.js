@@ -37,7 +37,7 @@ window.XiaoduShotPreview=(()=>{
     const catalog=new Map(assets.map(a=>[a.id,a])),cast=new Map(actors.map(a=>[a.id,a]));
     const byId=(id,kind)=>{
       const asset=id&&catalog.get(id);
-      return asset?.kind===kind&&local(asset.url)?asset:null;
+      return asset?.kind===kind&&!asset.deleted_at&&local(asset.url)?asset:null;
     };
     const faces=project.settings?.actor_visual_snapshots;
     const feature=project.settings?.happywan_output_asset_id;
@@ -78,10 +78,10 @@ window.XiaoduShotPreview=(()=>{
         (!voice.text||trim(voice.text).replace(/\s/g,'')===line.replace(/\s/g,''));
       const clip=source&&project.clips?.find(c=>c.track==='video'&&c.asset_id===source.id&&(c.scene_id===scene.id||feature===source.id));
       const native=source&&source.has_audio!==false&&(clip?.native_audio||source.pipeline_audio==='native_happywan'||scene.pipeline_audio==='native_happywan');
-      const sound=!!(native&&clip?.enabled!==false&&Number(clip?.volume??1)>0);
+      const sound=!!(native&&!clip?.stale&&clip?.enabled!==false&&Number(clip?.volume??1)>0);
       return {index:i,start,end:cursor,duration,speaker,line,pages:captions(line),stale,
         direction:[trim(direction.setting),trim(direction.shot_size)||trim(direction.camera),trim(direction.action)].filter(Boolean).join(' · '),
-        offset,image,video:source?.url||'',sound,voice:matches?voice.url:''};
+        offset,image,video:source?.url||'',sound,volume:sound?Math.min(1,Number(clip?.volume??1)):0,voice:matches?voice.url:''};
     });
   }
 
@@ -109,7 +109,7 @@ window.XiaoduShotPreview=(()=>{
     // Only static markup is interpolated. The title, actor, directions and
     // lines all come from the project and are written as plain text below.
     dialog.innerHTML=`
-      <header><h2 id="xd-shot-title">${icon('film')}分镜试映</h2><span class="sp-title"></span>${button('close','关闭试映')}</header>
+      <header><h2 id="xd-shot-title">${icon('film')}分镜试映</h2><span class="sp-title"></span><button type="button" class="sp-repeat" aria-pressed="false" title="循环播放当前镜头">单镜循环</button>${button('close','关闭试映')}</header>
       <div class="sp-body">
         <div class="sp-player">
           <div class="sp-stage">
@@ -141,6 +141,7 @@ window.XiaoduShotPreview=(()=>{
     const time=$('.sp-time b'),caption=$('.sp-subtitles p'),stamp=$('.sp-stamp span');
     const controller=new AbortController(),options={signal:controller.signal};
     const listen=(element,type,handler)=>element.addEventListener(type,handler,options);
+    const loop=$('.sp-repeat');
     const totalLabel=clock(Math.ceil(total));
     const ratio=positive(project.width)/positive(project.height);
     if(Number.isFinite(ratio)&&ratio>0){
@@ -177,7 +178,7 @@ window.XiaoduShotPreview=(()=>{
       return row;
     });
 
-    let shot,media,position=0,frame=0,playing=false,muted=false,lastTick=0,waiting=0,playID=0;
+    let loopShot=false,shot,media,position=0,frame=0,playing=false,muted=false,lastTick=0,waiting=0,playID=0;
     function release(){
       playID++;
       if(!media)return;
@@ -241,7 +242,10 @@ window.XiaoduShotPreview=(()=>{
           visual.append(source);
         }
       }
-      if(media)media.muted=muted||!!shot.video&&!shot.sound;
+      if(media){
+        media.muted=muted||!!shot.video&&!shot.sound;
+        if(shot.video)media.volume=shot.volume;
+      }
       return reuse;
     }
     function render(){
@@ -280,14 +284,15 @@ window.XiaoduShotPreview=(()=>{
       // Use actual media time during playback. On a failed load or after
       // a short voice sample, the remaining storyboard still runs silently.
       if(media&&!media.ended){
-        const next=shot.start+media.currentTime-shot.offset;
+        const next=Math.min(shot.end,shot.start+media.currentTime-shot.offset);
         if(media.seeking||media.readyState<2||next<=position){
           waiting+=delta;
           if(waiting>8)fallback(media);
         }else{position=next;waiting=0;}
       }else position+=delta;
-      if(position>=total){position=total;render();pause();return;}
-      if(position>=shot.end)jump(shot.end,true);
+      if(position>=shot.end&&loopShot)jump(shot.start);
+      else if(position>=total&&shot===shots.at(-1)){position=total;render();pause();return;}
+      else if(position>=shot.end)jump(shot.end,true);
       else render();
       frame=requestAnimationFrame(tick);
     }
@@ -305,7 +310,7 @@ window.XiaoduShotPreview=(()=>{
     }
     function toggle(){
       if(playing){pause();return;}
-      if(position>=total)jump(0);
+      if(position>=total)jump(loopShot?shot.start:0);
       playing=true;
       label(play,'pause','暂停');
       lastTick=performance.now();
@@ -327,6 +332,12 @@ window.XiaoduShotPreview=(()=>{
     listen(control('previous'),'click',()=>move(-1));
     listen(control('next'),'click',()=>move(1));
     listen(play,'click',toggle);
+    listen(loop,'click',()=>{
+      loopShot=!loopShot;
+      loop.setAttribute('aria-pressed',String(loopShot));
+      loop.textContent=loopShot?'循环中':'单镜循环';
+      loop.title=loopShot?'关闭循环，继续播放后面的镜头':'循环播放当前镜头';
+    });
     listen(volume,'click',()=>{
       muted=!muted;
       if(media)media.muted=muted||!!shot.video&&!shot.sound;

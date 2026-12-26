@@ -150,3 +150,9 @@ dialog.xd-paper .pc-row button[data-pc=jump] {flex:1;min-width:0;display:grid;te
   .xd-paper .pc-stage .pc-caption p,.xd-paper .pc-stage.has-film .pc-caption p{font-size:13px;margin:0;line-height:1.35}
   .xd-paper .pc-playbar time{font-size:11px}
 }
+
+@media(max-width:365px){
+  .xd-paper header p{display:none}
+  dialog.xd-paper header{gap:5px;padding-block:6px}
+  .xd-paper main{padding:6px;gap:6px;grid-template-rows:clamp(254px,37dvh,410px) minmax(164px,1fr)}
+}

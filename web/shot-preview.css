@@ -217,3 +217,13 @@ dialog.xd-shot-preview {
 @media(max-height:540px) and (orientation:landscape){
   .xd-shot-preview .sp-frame.sp-wide .sp-subtitles{bottom:5%}
 }
+
+.xd-shot-preview .sp-repeat{margin-left:auto;flex:none;min-width:78px;color:var(--sp-dim);font-size:13px;font-weight:600;border:1px solid #ffffff42;padding:6px 10px;border-radius:10px}
+.xd-shot-preview .sp-repeat:hover,.xd-shot-preview .sp-repeat[aria-pressed=true]{border-color:var(--sp-accent);background:#94efd016;color:var(--sp-accent)}
+.xd-shot-preview .sp-repeat+[data-sp=close]{margin-left:0}
+@media(max-width:460px){.xd-shot-preview header .sp-title{display:none}}
+@media(max-width:570px) and (orientation:landscape){
+  .xd-shot-preview .sp-controls{margin-inline:5px}
+  .xd-shot-preview .sp-transport{grid-template-columns:minmax(0,1fr) repeat(4,auto);gap:2px}
+  .xd-shot-preview button[data-sp]:not([data-sp=play]){width:32px}
+}

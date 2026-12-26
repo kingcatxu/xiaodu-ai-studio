@@ -187,7 +187,7 @@ window.XiaoduDeliveryKit=(()=>{
         <button id="dk-copy" type="button" role="tab" aria-controls="dk-panel">${icon('pencil')}发布文案</button>
       </nav>
       <section id="dk-panel" role="tabpanel" tabindex="0">
-        <div class="dk-meta"><strong></strong><span></span></div>
+        <div class="dk-meta"><strong></strong><span></span><button class="dk-edit" type="button" aria-pressed="false">校对字幕</button></div>
         <p class="dk-help"></p>
         <div class="dk-script-tools">
           <label><input type="checkbox" checked>带角色名</label>
@@ -217,28 +217,61 @@ window.XiaoduDeliveryKit=(()=>{
       const option=document.createElement('option');option.value=speaker;option.textContent=speaker||'全部角色';
       speakers.append(option);
     }
-    for(const cue of data.cues){
+    const project=input.project,backup=drafts.get(project);
+    const resume=backup&&project.revision===backup.revision&&data.publication===backup.original;
+    const original=data.cues.map(c=>c.text),signature=JSON.stringify(data.cues);
+    const recover=resume&&backup.signature===signature&&backup.changes;
+    const edit=$('.dk-edit'),records=[];
+    let proof=Boolean(recover),publication=resume?backup.value:data.publication,active,disposed=false,busy=false;
+    for(const [i,cue] of data.cues.entries()){
+      if(recover)cue.text=backup.changes[i];
       const row=document.createElement('li'),time=document.createElement('span'),line=document.createElement('span');
       time.textContent=short(cue.start)+' – '+short(cue.end);
       line.textContent=cue.text;
       row.append(time,line);roll.append(row);
+      records.push({row,line,time});
     }
-
-    const project=input.project,backup=drafts.get(project);
-    const resume=backup&&project.revision===backup.revision&&data.publication===backup.original;
-    let publication=resume?backup.value:data.publication,active,disposed=false,busy=false;
+    const incomplete=()=>data.cues.findIndex(c=>!oneLine(c.text));
+    function renderCues(){
+      const offset=roll.scrollTop;
+      edit.textContent=proof?'完成校对':'校对字幕';
+      edit.setAttribute('aria-pressed',String(proof));
+      for(const [i,cue] of data.cues.entries()){
+        const {row,line,time}=records[i];
+        line.textContent=cue.text;
+        row.replaceChildren(time);
+        if(!proof){row.append(line);continue;}
+        const group=document.createElement('div'),field=document.createElement('textarea'),reset=document.createElement('button');
+        group.className='dk-correction';
+        field.value=cue.text;field.rows=2;field.spellcheck=false;
+        field.setAttribute('aria-label','第 '+(i+1)+' 条字幕，'+time.textContent);
+        reset.type='button';reset.textContent='还原';
+        reset.setAttribute('aria-label','还原第 '+(i+1)+' 条字幕');
+        const mark=()=>{
+          reset.disabled=cue.text===original[i];
+          field.setAttribute('aria-invalid',String(!oneLine(cue.text)));
+        };
+        const apply=()=>{cue.text=field.value;mark();keepDraft();update();};
+        field.addEventListener('input',apply);
+        reset.addEventListener('click',()=>{field.value=original[i];apply();field.focus({preventScroll:true});});
+        mark();group.append(field,reset);row.append(group);
+      }
+      roll.scrollTop=offset;
+    }
     function keepDraft(){
       if(!project)return;
-      if(publication===data.publication)drafts.delete(project);
-      else drafts.set(project,{revision:project.revision,original:data.publication,value:publication});
+      const changes=data.cues.some((c,i)=>original[i]!==c.text)?data.cues.map(c=>c.text):null;
+      if(!changes&&publication===data.publication)drafts.delete(project);
+      else drafts.set(project,{revision:project.revision,original:data.publication,value:publication,changes,signature});
     }
     const selected=()=>active===0?srt(data.cues):active===1?transcript(data.rows,names.checked,speakers.value):publication.trim();
     function update(){
       const value=selected();
       count.textContent=active===0?data.cues.length+' 条':active===1?(value?value.split(/\r?\n/u).length:0)+' 句':Array.from(value).length+' 字';
-      save.disabled=copy.disabled=!value;
-      bundle.disabled=busy||!(data.cues.length||data.rows.length||publication.trim());
-      status.textContent='';
+      const empty=incomplete();
+      save.disabled=copy.disabled=!value||active===0&&empty>=0;
+      bundle.disabled=busy||empty>=0||!(data.cues.length||data.rows.length||publication.trim());
+      status.textContent=empty>=0?'第 '+(empty+1)+' 条字幕是空的，请补全或还原再导出字幕。':'';
     }
     function show(index){
       active=index;
@@ -247,13 +280,16 @@ window.XiaoduDeliveryKit=(()=>{
       });
       panel.setAttribute('aria-labelledby',tabs[index].id);
       save.querySelector('span').textContent=index===0?'下载 SRT':'下载 TXT';
+      edit.hidden=index!==0||!data.cues.length;
       roll.hidden=index!==0||!data.cues.length;
+      if(index!==0)roll.replaceChildren();
+      else{roll.replaceChildren(...records.map(r=>r.row));renderCues();}
       tools.hidden=index!==1||!data.rows.length;
       text.hidden=index===0;
       text.readOnly=index!==2;
       if(index===0){
         meta.textContent=data.source||'还没有字幕';
-        help.textContent=data.note||(data.estimated?'字幕按现有时间估算，发布前请对着成片听一遍。':'沿用剪辑里的字幕时间，发布前请再对一下口型。');
+        help.textContent=proof?'只改下载的字幕文字，时间不变。刷新前请下载。':data.note||(data.estimated?'字幕按现有时间估算，发布前请对着成片听一遍。':'沿用剪辑里的字幕时间，发布前请再对一下口型。');
       }else if(index===1){
         meta.textContent=data.fromScript?'按剧本顺序':'按分镜顺序';
         help.textContent=data.rows.length?'选一个角色就能单独导出他的台词。打包会保留全部角色。':'剧本里还没有台词。';
@@ -274,6 +310,11 @@ window.XiaoduDeliveryKit=(()=>{
       dialog.remove();live=null;
       if(focus?.isConnected)focus.focus({preventScroll:true});
     }
+    edit.addEventListener('click',()=>{
+      if(proof&&incomplete()>=0){roll.querySelector('[aria-invalid=true]')?.focus();return;}
+      const at=roll.scrollTop;
+      proof=!proof;show(0);roll.scrollTop=at;
+    });
     $('.dk-close').addEventListener('click',dispose);
     tabs.forEach((tab,i)=>tab.addEventListener('click',()=>show(i)));
     dialog.addEventListener('keydown',e=>{
@@ -318,7 +359,7 @@ window.XiaoduDeliveryKit=(()=>{
       }
     });
     bundle.addEventListener('click',async()=>{
-      if(busy)return;
+      if(busy||incomplete()>=0)return;
       const entries=files(data,publication);
       if(!entries.length)return;
       busy=true;bundle.disabled=true;status.textContent='正在整理文件…';
@@ -328,13 +369,14 @@ window.XiaoduDeliveryKit=(()=>{
         download(data.filename+'_发布资料.zip',makeZip(entries,{asBlob:true}));
         status.textContent='已打包 '+entries.length+' 份资料，不含视频。';
       }catch{status.textContent='打包遇到问题，请分别下载。';}
-      finally{busy=false;bundle.disabled=!(data.cues.length||data.rows.length||publication.trim());}
+      finally{busy=false;bundle.disabled=incomplete()>=0||!(data.cues.length||data.rows.length||publication.trim());}
     });
     document.body.append(dialog);
     live={close:dispose};
     try{
-      show(resume?2:data.cues.length?0:data.rows.length?1:2);
-      if(resume)status.textContent='已找回刚才编辑的文案。';
+      show(recover?0:resume&&backup.value!==data.publication?2:data.cues.length?0:data.rows.length?1:2);
+      if(recover&&incomplete()<0)status.textContent='已找回刚才校对的字幕。';
+      else if(!recover&&resume&&backup.value!==data.publication)status.textContent='已找回刚才编辑的文案。';
       dialog.showModal();tabs[active].focus({preventScroll:true});
     }catch(error){dispose();throw error;}
     return live;
