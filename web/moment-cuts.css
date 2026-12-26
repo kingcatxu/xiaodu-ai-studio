@@ -14,7 +14,8 @@ dialog.xd-paper .pc-transcript .pc-toolbar [data-pc=moments]{color:var(--pc-mint
 #momentCuts header button{width:36px;height:36px;padding:0;font-size:23px}
 #momentCuts [role=group]{border-radius:12px;background:var(--bg-input);gap:3px;padding:3px}
 #momentCuts [role=group] button{border:0;flex:1;padding-block:7px}
-#momentCuts [aria-pressed=true]{background:var(--action);color:white}
+#momentCuts [role=group] button[aria-pressed=true]{background:var(--action);color:white}
+#momentCuts [role=group] button[aria-pressed=true]:hover{background:var(--action-hover)}
 #momentCuts input{flex:1}
 #momentCuts small{display:block;margin:10px 24px}
 #momentCuts main{padding:2px 24px 18px;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
