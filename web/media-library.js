@@ -33,6 +33,33 @@ window.MediaShelf=(()=>{
     if(result.length>4)throw Error('一次最多带 4 份参考，已有 '+existing.length+' 份。请少选一些。');
     return result;
   }
+  const filmLimit=12*1024*1024;
+  function checkPhoto(a){
+    if(!eligible(a)||a.kind!=='image'||/\/\.{1,2}$/.test(a.url)||!['image/jpeg','image/png','image/webp'].includes(a.mime))throw Error('照片成片只支持本空间上传的 JPG、PNG 和 WebP 图片。');
+    if(!(a.size_bytes>0&&a.size_bytes<=filmLimit))throw Error('照片成片需要单张不超过 12 MB 的图片。');
+    if(a.width>16000||a.height>16000||a.width*a.height>50000000)throw Error('图片超过 5000 万像素或单边超过 16000 像素，请先缩小。');
+  }
+  async function readPhoto(a,space,signal){
+    const response=await fetch(a.url,{signal,redirect:'error',cache:'no-store',credentials:'same-origin',headers:space?{'X-Xiaodu-Space':space}:{}});
+    const mime=response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+    if(!response.ok||!response.body||mime!==a.mime||Number(response.headers.get('content-length'))>filmLimit){
+      await response.body?.cancel();
+      throw Error('图片已变化或过大，请重新打开素材库。');
+    }
+    const reader=response.body.getReader(),parts=[];let bytes=0;
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      bytes+=value.byteLength;
+      if(bytes>filmLimit){await reader.cancel();throw Error('请使用单张不超过 12 MB 的照片。');}
+      parts.push(value);
+    }
+    if(!bytes||bytes!==a.size_bytes)throw Error('没有读到完整图片，请重新打开素材库。');
+    const file=new File(parts,a.name,{type:mime});
+    const image=await createImageBitmap(file);
+    try{checkPhoto({...a,width:image.width,height:image.height});}finally{image.close();}
+    return file;
+  }
   const accept='.jpg,.jpeg,.png,.webp,.gif,.avif,.mov,.mp4,.webm,.m4a,.mp3,.wav';
   function validate(file){
     if(!file.size||file.size>40*1024*1024)return '文件应大于 0 且不超过 40 MB';
@@ -49,11 +76,12 @@ window.MediaShelf=(()=>{
     const attached=()=>pid?state.chatReferences[pid]||[]:state.homeReferences||[];
     const stars=new Set(),picked=new Set(),newFrames=new Set();
     try{const ids=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(ids))ids.forEach(id=>stars.add(id));}catch{}
-    let type=videos?'video':'all',page=0,active=null,pending=false,originButton=null,refreshing=true;
+    let type=videos?'video':'all',page=0,active=null,pending=false,reading=null,originButton=null,refreshing=true;
     const dialog=document.createElement('dialog');
     const live=()=>dialog.open&&identity===workspaceIdentity()&&state.current_user?.id===user&&!document.body.hasAttribute('data-space-changed');
     const q=s=>dialog.querySelector(s),all=s=>[...dialog.querySelectorAll(s)];
     const btn=(action,label,symbol='',attrs='')=>'<button type="button" data-media="'+action+'" '+attrs+'>'+(symbol?icon(symbol):'')+label+'</button>';
+    const film=()=>btn('film','做视频','video','aria-label="用选中的图片做视频" aria-haspopup="dialog" hidden');
     const arrow=(action,name)=>btn(action,'','chevron-right','title="'+name+'" aria-label="'+name+'"');
     dialog.id='mediaShelf';dialog.setAttribute('aria-labelledby','msTitle');
     dialog.innerHTML='<header><h1 id="msTitle">'+icon('folder')+'素材库</h1><small id="msTotal"></small>'+tool('organize','整理')+
@@ -66,8 +94,8 @@ window.MediaShelf=(()=>{
       '<div id="msLocal" hidden>'+btn('local-video','本机视频找画面','video')+'<small><span>也可拖入一个视频。</span>不上传原片</small><input id="msMovie" type="file" aria-label="选择本机视频" accept="video/mp4,video/webm,video/quicktime,.mov" hidden></div>'+
       '<div id="msGrid"></div><div class="ms-count"><small id="msSummary" aria-live="polite"></small>'+arrow('prev','上一页')+arrow('next','下一页')+'</div></section></div>'+
       '<section id="msPreview" hidden></section>'+
-      '<footer id="msPick">'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+btn('attach',pid?'加入本片':'带到首页','plus')+'</footer>'+
-      '<footer id="msOrganize" hidden>'+tool('page','全选本页')+tool('clear','清空')+'<span id="msMarked" role="status"></span>'+tool('remove','移出')+tool('assign','加入分组')+'</footer>';
+      '<footer id="msPick">'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+film()+btn('attach',pid?'加入本片':'带到首页','plus')+'</footer>'+
+      '<footer id="msOrganize" hidden>'+tool('page','全选本页')+tool('clear','清空')+'<span id="msMarked" role="status"></span>'+film()+tool('remove','移出')+tool('assign','加入分组')+'</footer>';
     document.body.append(dialog);dialog.showModal();
     const note=(msg='',error=false)=>{const box=q('#msNote');box.textContent=msg;box.hidden=!msg;box.classList.toggle('warn',error);};
     const catalog=ui.create({q,all,esc,icon,space:identity,user,picked,live,eligible,rows:()=>state.assets,render,note});
@@ -75,6 +103,12 @@ window.MediaShelf=(()=>{
     const assetById=id=>state.assets.find(a=>a.id===id&&eligible(a));
     function update(visible){
       catalog.update(visible);
+      const selection=catalog.selection();
+      const photos=selection.size>0&&selection.size<=12&&[...selection].every(id=>assetById(id)?.kind==='image');
+      for(const el of all('footer [data-media=film]')){
+        el.hidden=!photos||!!active;
+        el.disabled=pending||refreshing;
+      }
       const remaining=4-attached().length;
       q('#msSelection').textContent='已选 '+picked.size+' / '+remaining+' 份'+(attached().length?' · 已带 '+attached().length+' 份':'');
       q('[data-media=clear]').disabled=!picked.size||pending;
@@ -133,16 +167,17 @@ window.MediaShelf=(()=>{
       box.innerHTML='<div class="ms-toolbar">'+btn('back','返回列表','chevron-right')+star(a)+
         '<a href="'+url+'" download="'+name+'">'+icon('download')+'下载</a></div><div class="ms-frame">'+el+'</div>'+
         '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small><small id="msGroups">'+esc(catalog.groupsOf(a).join('、'))+'</small></div>'+
-        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','用这张做图文','image'):(a.kind==='video'?finder(a):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
+        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','做图文','image')+btn('film','做视频','video','aria-label="用这张图片做视频" aria-haspopup="dialog"'):(a.kind==='video'?finder(a)+btn('reframe','改画幅','video','aria-haspopup="dialog"'):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
       box.querySelector('.ms-frame>*').onerror=()=>{if(active===a.id&&live())note('浏览器未能预览，可以下载原文件查看。',true);};
       update();q('[data-media=back]').focus({preventScroll:true});
     }
     function back(){
       active=null;stop();q('#msPreview').hidden=true;q('#msPreview').innerHTML='';q('#msWorkspace').hidden=false;q('[data-ms=organize]').hidden=false;
       if(originButton?.isConnected)originButton.focus({preventScroll:true});else q('#msSearch').focus({preventScroll:true});
+      update();
     }
     function close(){
-      observer.disconnect();catalog.close();window.removeEventListener('beforeunload',leaving);stop();dialog.close();dialog.remove();
+      reading?.abort();observer.disconnect();catalog.close();window.removeEventListener('beforeunload',leaving);stop();dialog.close();dialog.remove();
     }
     function check(){
       if(!live())throw Error('空间已切换，请重新打开素材库。');
@@ -195,12 +230,49 @@ window.MediaShelf=(()=>{
         update();q('[data-media=upload]').focus({preventScroll:true});
       }
     }
+    async function makeFilm(){
+      if(refreshing)throw Error('正在同步素材，请稍后再试。');
+      if(!window.PhotoFilm)throw Error('照片成片还没加载好，请刷新后重试。');
+      const ids=active?[active]:[...catalog.selection()];
+      if(!ids.length||ids.length>12)throw Error('请选择 1 到 12 张图片。');
+      const rows=ids.map(assetById);
+      rows.forEach(checkPhoto);
+      const valid=()=>live()&&(!pid||pid===state.project?.id)&&rows.every(a=>assetById(a.id)?.url===a.url);
+      const files=[],request=reading=new AbortController(),timer=setTimeout(()=>request.abort('timeout'),60000);
+      pending=true;dialog.setAttribute('aria-busy','true');
+      try{
+        for(const a of rows){
+          if(!valid())throw Error('素材或空间已变化，请重新选择。');
+          note('正在准备照片 '+(files.length+1)+' / '+ids.length+'，按 Esc 可取消。');
+          files.push(await readPhoto(a,identity,request.signal));
+        }
+        request.signal.throwIfAborted();
+        if(!valid())throw Error('素材或空间已变化，请重新选择。');
+        note();
+        window.PhotoFilm.open({valid,icon,esc,ask:confirmAction,fail:toast,files});
+      }catch(error){
+        if(request.signal.aborted){if(live())note(request.signal.reason==='timeout'?'读取超时，请重新选择。':'已取消。');return;}
+        throw /[\u4e00-\u9fff]/u.test(error.message)?error:Error('图片无法打开，请检查图片和网络后再试。');
+      }finally{
+        clearTimeout(timer);pending=false;reading=null;dialog.removeAttribute('aria-busy');
+        if(live())update();
+      }
+    }
     async function act(b){
-      if(pending)return;
+      if(pending){if(b.dataset.media==='close')reading?.abort();return;}
       const {media:action,id,kind}=b.dataset;
       if(action==='close'||!live())return close();
       check();note();
       if(action==='back')return back();
+      if(action==='film')return makeFilm();
+      if(action==='reframe'){
+        if(!window.Reframe)throw Error('视频改画幅还没加载好，请刷新后重试。');
+        const a=assetById(active);
+        if(!a||a.kind!=='video')throw Error('这段视频已不可用。');
+        q('#msPreview video')?.pause();
+        const valid=()=>live()&&(!pid||pid===state.project?.id)&&a.id===active&&assetById(active)?.url===a.url;
+        return window.Reframe.open({valid,icon,esc,ask:confirmAction,fail:toast,assets:[a],assetId:a.id});
+      }
       if(action==='voice-lab'){
         const asset=assetById(active);
         if(!asset||!['audio','video'].includes(asset.kind))throw Error('这份声音已不可用。');
@@ -240,7 +312,12 @@ window.MediaShelf=(()=>{
           update();return;
         }
         if(picked.has(id))picked.delete(id);
-        else{add(attached(),[...picked,id],state.assets);picked.add(id);}
+        else{
+          add(attached(),[...picked,id],state.assets);picked.add(id);
+          if(!active&&picked.size+attached().length===4&&[...picked].every(key=>assetById(key)?.kind==='image')){
+            note('还要加照片？点「整理」可以选到 12 张做视频，已选图片会保留。');
+          }
+        }
         update();return;
       }
       if(action==='clear'){picked.clear();update();return;}
@@ -283,7 +360,7 @@ window.MediaShelf=(()=>{
       }
       const b=e.target.closest('button[data-media]');if(b&&!b.disabled)void act(b).catch(fail);
     });
-    const escape=()=>{if(!pending){if(active){note();back();}else if(catalog.mark())catalog.perform(q('[data-ms=organize]'));else close();}};
+    const escape=()=>{if(reading){reading.abort();return;}if(!pending){if(active){note();back();}else if(catalog.mark())catalog.perform(q('[data-ms=organize]'));else close();}};
     dialog.addEventListener('keydown',e=>{
       e.stopPropagation();
       if(e.key==='Escape'&&!e.isComposing){e.preventDefault();if(!e.repeat)escape();}
@@ -327,5 +404,5 @@ window.MediaShelf=(()=>{
       }
     });
   }
-  return {open,filter,eligible,info,add,validate};
+  return {open,filter,eligible,info,add,validate,checkPhoto};
 })();

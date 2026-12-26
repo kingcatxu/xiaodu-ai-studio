@@ -1,0 +1,142 @@
+// Home intake is entirely transient. Import never writes a library file or starts a model.
+window.LaunchPad=(()=>{
+  'use strict';
+  const mb=1024*1024;
+  const options={
+    'photo-film':['照片成片','把照片排成一条视频','image'],
+    reframe:['视频改画幅','重新取景，导出短片','video'],
+    'source-check':['对照原文','查数字、找出处','search'],
+    'import-file':['从文件开始','点选或拖到这里','folder'],
+    'voice-lab':['人声精修','试听、截取、调整音量','audio'],
+    'speech-edit':['口语精修','对照原稿逐句改','edit'],
+    'script-board':['原稿分镜','按台词排镜头和选演员','slate'],
+    'caption-lab':['字幕精修','校正时间、分句和断行','script']
+  };
+  function markup(icon){
+    const art={
+      'photo-film':'<i></i><i></i><i>'+icon('play')+'</i>',
+      reframe:'<i></i><b></b>',
+      'source-check':'<i></i><i></i><b>'+icon('check')+'</b>',
+      'import-file':'<i>'+icon('plus')+'</i>'
+    };
+    return '<nav id="launchPad" aria-label="快捷创作">'+Object.keys(art).map(k=>{
+      const [label,desc]=options[k];
+      return '<button type="button" data-action="'+k+'" aria-haspopup="dialog">'+
+        '<span class="lp-art" aria-hidden="true">'+art[k]+'</span><span><strong>'+label+'</strong><small>'+desc+'</small></span></button>';
+    }).join('')+'</nav>';
+  }
+  function kind(f){
+    const ext=String(f.name||'').split('.').pop().toLowerCase();
+    if(/^(jpe?g|webp|png)$/.test(ext))return 'photo';
+    if(/^(mov|mp4|m4v|webm)$/.test(ext))return 'film';
+    if(/^(wav|aac|mp3|ogg|flac|m4a)$/.test(ext))return 'voice';
+    if(/^(txt|md)$/.test(ext))return 'text';
+    if(ext==='srt')return 'captions';
+    return '';
+  }
+  function classify(files){
+    if(!files.length||files.some(f=>!f.size))throw Error('请选择有内容的文件。');
+    const type=kind(files[0]);
+    if(!type)throw Error('还不支持这个格式，请按上方提示选文件。');
+    if(files.some(f=>kind(f)!==type))throw Error('请先选同一类文件。做照片视频时，可以进编辑器后再加旁白。');
+    if(type!=='photo'&&files.length!==1)throw Error('只有照片可以一次选多张。其他文件请一次选一个。');
+    if(type==='photo'&&(files.length>12||files.some(f=>f.size>12*mb)))throw Error('照片最多 12 张，每张不超过 12 MB。');
+    if(type==='text'&&files[0].size>96*1024)throw Error('请选 96 KB 以内的 UTF-8 文本。');
+    if(type==='captions'&&files[0].size>mb)throw Error('字幕文件请控制在 1 MB 以内。');
+    if(type==='voice'&&files[0].size>160*mb)throw Error('声音文件请控制在 160 MB 以内。');
+    if(type==='film'&&files[0].size>240*mb)throw Error('视频文件请控制在 240 MB 以内。');
+    return type;
+  }
+  async function plan(files){
+    const type=classify(files),file=files[0];
+    const title=file.name.replace(/\.[^.]+$/,'').slice(0,72);
+    if(type==='photo')return [['photo-film',{files}]];
+    if(type==='voice')return [['voice-lab',{file}]];
+    if(type==='film')return file.size>160*mb?[['reframe',{file}]]:[['reframe',{file}],['voice-lab',{file}]];
+    let text;
+    try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()).trim();}
+    catch{throw Error('读不到正文，请另存成 UTF-8 再打开。');}
+    if(!text||text.includes('\0'))throw Error('没找到可用的文字。请检查文件内容。');
+    if(type==='captions')return [['caption-lab',{cues:window.CaptionLab.parse(text),titleText:title}]];
+    if(text.length>12000)throw Error('文本超过 12000 字，请分段导入。');
+    const list=[['source-check',{sourceText:text}]];
+    if(text.length<=6000)list.push(['speech-edit',{original:{text,title}}]);
+    if(text.length<=6000)list.push(['script-board',{original:{text,title},fromOpening:true}]);
+    return list;
+  }
+  const types='.png,.jpg,.jpeg,.webp,.mp4,.mov,.m4v,.webm,.mp3,.aac,.m4a,.ogg,.wav,.flac,.srt,.txt,.md';
+  function bind(run){
+    const home=()=>!document.querySelector('dialog[open]')&&document.querySelector('#launchPad');
+    // Leave native text drops, uploads in the composer and other editors alone.
+    const accept=e=>home()&&e.target.closest?.('.creative-workspace.is-welcome')&&!e.target.closest('#simpleChatForm,input,textarea,select')&&Array.from(e.dataTransfer?.types||[]).includes('Files');
+    let touched,expiry;
+    function reset(){
+      clearTimeout(expiry);touched?.classList.remove('lp-over');touched=null;
+    }
+    document.addEventListener('dragover',e=>{
+      if(!accept(e)){reset();return;}
+      e.preventDefault();e.dataTransfer.dropEffect='copy';
+      touched=home();touched.classList.add('lp-over');clearTimeout(expiry);expiry=setTimeout(reset,360);
+    });
+    document.addEventListener('drop',e=>{
+      reset();if(!accept(e))return;
+      e.preventDefault();run([...e.dataTransfer.files]);
+    });
+    document.addEventListener('dragend',reset);
+  }
+  function open({valid,icon,files,carry,fail}){
+    if(!valid()||document.querySelector('#fileIntake'))return;
+    const d=document.createElement('dialog');d.id='fileIntake';d.setAttribute('aria-labelledby','lpTitle');
+    const $=s=>d.querySelector(s);
+    d.innerHTML='<header><h2 id="lpTitle">从文件开始</h2><button type="button" data-lp="close" aria-label="关闭导入">'+icon('close')+'</button></header>'+
+      '<div class="lp-body"><button type="button" data-lp="pick">'+icon('folder')+'<strong>选择文件或拖到这里</strong>'+
+      '<span>照片最多 12 张，视频、声音、字幕或文稿一次选一个</span></button>'+
+      '<input type="file" hidden multiple accept="'+types+'">'+
+      '<p id="lpNote" role="status">打开文件只在本机读取，不会自动生成或上传。</p>'+
+      '<div id="lpOptions" aria-label="可以接着做什么"></div>'+
+      '<div id="lpHints"><p>照片　JPG / PNG / WebP</p><p>视频　MP4 / MOV / WebM / M4V</p>'+
+      '<p>声音　MP3 / M4A / WAV / AAC / FLAC / OGG</p><p>文稿　UTF-8 的 TXT / MD / SRT</p></div></div>';
+    let choices=[],version=0,leaving=false;
+    const observer=new MutationObserver(()=>{if(!valid())close();});
+    const alive=()=>d.open&&valid()&&!leaving;
+    function close(){leaving=true;choices=[];version++;observer.disconnect();if(d.open)d.close();d.remove();}
+    async function select(selected){
+      const batch=++version;
+      const note=$('#lpNote'),list=$('#lpOptions'),hints=$('#lpHints');
+      list.replaceChildren();choices=[];hints.hidden=false;note.textContent='正在检查文件…';note.removeAttribute('data-error');
+      try{
+        const next=await plan(selected);
+        if(!alive()||batch!==version)return;
+        choices=next;hints.hidden=true;
+        note.textContent=selected[0].name+(selected.length>1?' 等 '+selected.length+' 张图片':'')+'　·　已在本机读取';
+        choices.forEach(([k],i)=>{
+          const [label,help,img]=options[k],b=document.createElement('button');
+          b.type='button';b.dataset.lp='open';b.dataset.index=i;
+          b.innerHTML=icon(img)+'<span><strong>'+label+'</strong><small>'+help+'</small></span>'+icon('forward');
+          list.append(b);
+        });
+      }catch(e){if(alive()&&batch===version){note.textContent=e.message;note.dataset.error='true';}}
+    }
+    d.addEventListener('click',async e=>{
+      e.stopPropagation();
+      const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.lp==='close'||!alive())return close();
+      if(b.dataset.lp==='pick')return $('input').click();
+      const chosen=choices[Number(b.dataset.index)];
+      if(!chosen)return;
+      close();
+      try{if(valid())await carry(...chosen);}catch(err){if(valid())fail(err.message);}
+    });
+    d.addEventListener('keydown',e=>e.stopPropagation());
+    d.addEventListener('cancel',e=>{e.preventDefault();close();});
+    d.addEventListener('close',close,{once:true});
+    d.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();});
+    d.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();if(alive())select([...e.dataTransfer.files]);});
+    $('input').onchange=e=>{const selected=[...e.target.files];e.target.value='';if(selected.length&&alive())select(selected);};
+    document.body.append(d);d.showModal();
+    for(const el of [document.body,document.documentElement])observer.observe(el,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
+    if(files?.length)select(files);
+    $('[data-lp=pick]').focus();
+  }
+  return {open,bind,plan,classify,markup};
+})();

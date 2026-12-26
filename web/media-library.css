@@ -167,3 +167,16 @@ body[data-theme] .app #workspaceSidebar .sidebar-recents{min-height:120px}
  #msLocal{padding:0 12px 8px}
  #msLocal small span{display:none}
 }
+
+/* Keep the composer and the local video editors separate. */
+#mediaShelf [data-media=film],#mediaShelf [data-media=reframe]{background:var(--ms-tint);color:var(--accent);font-weight:620}
+#mediaShelf :is([data-media=film],[data-media=reframe]):hover{outline:1px solid var(--accent);outline-offset:-1px}
+#mediaShelf #msPick [data-media=film]{margin-left:auto}
+#mediaShelf #msPick [data-media=film]:not([hidden])+[data-media=attach]{margin-left:0}
+#mediaShelf :is(#msPick,#msOrganize):has([data-media=film]:not([hidden])){flex-wrap:wrap}
+@media(max-width:570px){
+ #mediaShelf :is(#msPick,#msOrganize):has([data-media=film]:not([hidden])){gap:3px;padding-inline:8px}
+ #mediaShelf :is(#msPick,#msOrganize):has([data-media=film]:not([hidden])) button{font-size:12px;padding-inline:5px;min-height:34px}
+ #mediaShelf :is(#msPick,#msOrganize):has([data-media=film]:not([hidden])) button svg{display:none}
+ #mediaShelf :is(#msPick,#msOrganize):has([data-media=film]:not([hidden])) :is(#msMarked,#msSelection){font-size:12px}
+}

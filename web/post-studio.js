@@ -343,6 +343,7 @@ window.PostStudio=(()=>{
       if(tab==='publish')html=field('headline','发布标题',doc.title,80)+field('caption','发布文案',doc.caption,1800,6)+field('tags','话题 · 空格分隔',doc.tags.join(' '),260,2)+
         btn('copy','复制标题、文案和话题','copy')+'<small>整组下载含所有 PNG 图片和发布文案。平台公开发布前请核对事实与配图。</small>';
       if(tab==='publish')html+='<button type="button" class="ps-btn" data-pt="export">'+icon('download')+'导出各页文字表格</button>';
+      if(tab==='publish')html='<button type="button" class="ps-btn ps-film" data-pf-open aria-haspopup="dialog">'+icon('video')+'照片成片 · 导出 MP4</button>'+html;
       if(tab==='style'||tab==='publish')html=btn('formats','多尺寸导出','layout','ps-size-open')+html;
       box.innerHTML=html;box.scrollTop=0;
       if(tab==='pages')filterPages();
@@ -803,6 +804,25 @@ window.PostStudio=(()=>{
       if(palette&&live()&&!busy){
         if(palette.dataset.bc==='clear'&&!doc){brand='';home();notify('已还原新图文配色。');}
         else openPalette();
+        return;
+      }
+      if(e.target.closest('button[data-pf-open]')&&doc&&live()&&!busy){
+        const revision=rev,snapshot=fields(doc);
+        const valid=()=>live()&&revision===rev;
+        notify('');
+        window.PhotoFilm.open({icon,ask,valid,post:{
+          title:snapshot.title,ratio:snapshot.ratio,count:snapshot.pages.length,
+          async read(i){
+            const page=snapshot.pages[i];
+            if(!page.title.trim()&&!page.body.trim()&&!page.image)throw Error('第 '+(i+1)+' 页为空，请回到图文中补全。');
+            const image=page.image&&page.layout!=='text'?await loadImage(page.image):null;
+            if(!valid())throw Error('图文已变更，请重新打开。');
+            const canvas=document.createElement('canvas');
+            const {warning}=art.draw(canvas,snapshot,i,{image,film:true});
+            if(warning)throw Error('第 '+(i+1)+' 页，'+warning);
+            return {canvas,title:page.title||'图文第 '+(i+1)+' 页'};
+          }
+        }});
         return;
       }
       const table=e.target.closest('button[data-pt]');

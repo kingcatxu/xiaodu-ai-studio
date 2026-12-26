@@ -44,10 +44,17 @@ test('uploader validates each file and preview displays useful measurements',()=
   assert.match(validate({name:'01.png.txt',size:124}),/图片/);
   assert.match(info({...assets[1],duration:6.11,width:720,height:1280}),/视频 · 720 × 1280 · 6.1 秒 · 1 KB/);
 });
+test('film inputs must be workspace photos within file and resolution limits',()=>{
+  const check=window.MediaShelf.checkPhoto;
+  const photo={...assets[0],mime:'image/jpeg',width:1920,height:1080};
+  assert.doesNotThrow(()=>check(photo));
+  for(const patch of [{origin:'other'},{kind:'video'},{mime:'image/gif'},{size_bytes:12582913},
+    {url:'https://other.invalid/file.jpg'},{width:20000},{width:8000,height:8000}])assert.throws(()=>check({...photo,...patch}));
+});
 test('selection itself never starts a model, publishing, or a destructive operation',()=>{
   assert.deepEqual([...source.matchAll(/\bapi\('([^']+)'/g)].map(m=>m[1]).sort(),['/assets','/assets/upload']);
   assert.doesNotMatch(source,/method:\s*'DELETE'|sendChatMessage\(/);
-  const actions=[...new Set([...source.matchAll(/(?:btn\('|arrow\('|data-media=")([a-z]+)['"]/g)].map(m=>m[1]))].sort();
-  assert.deepEqual(actions,'attach back clear close kind next post prev preview reset select star upload'.split(' '));
+  const actions=[...new Set([...source.matchAll(/(?:btn\('|arrow\('|data-media=")([a-z-]+)['"]/g)].map(m=>m[1]))].sort();
+  assert.deepEqual(actions,'attach back clear close film find-frame kind local-video next post prev preview reframe reset select star upload voice-lab'.split(' '));
   for(const name of actions)assert.ok(source.includes("action==='"+name+"'"),name);
 });

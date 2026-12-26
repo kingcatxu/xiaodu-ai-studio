@@ -295,3 +295,5 @@ html[data-typing] #postStudio[open]{top:var(--typing-top);bottom:auto;margin:0;m
  #postStudio .ps-brand{padding-inline:9px;font-size:13px}
  #postStudio .ps-palette-row .ps-kicker:has(+.ps-brand small){display:none}
 }
+
+#postStudio .ps-btn.ps-film{background:var(--accent-soft);color:var(--accent);border-color:transparent;min-height:40px;font-weight:620}

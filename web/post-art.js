@@ -266,7 +266,7 @@ window.PostArt=(()=>{
     c.globalAlpha=1;
   }
   const clean=value=>String(value??'').replace(/\r\n?/g,'\n').trim();
-  function draw(canvas,post,index,{image,checkOnly=false}={}){
+  function draw(canvas,post,index,{image,checkOnly=false,film=false}={}){
     const page=post?.pages?.[index];
     if(!page)throw Error('这一页已移除，请重新选择。');
     const brand=window.BrandColors?.tones(post.theme);
@@ -295,7 +295,7 @@ window.PostArt=(()=>{
     if(source&&!title&&!body){
       if(checkOnly)return {warning:''};
       picture(c,image,0,0,width,h,page.focus);
-      folio(c,t,index,post.pages.length,true);
+      if(!film)folio(c,t,index,post.pages.length,true);
       return {warning:''};
     }
     if(title.length>36||body.length>180)return {warning:'每页标题最多 36 字，正文最多 180 字，请拆成多页。'};
@@ -323,7 +323,7 @@ window.PostArt=(()=>{
       if(brand)brandHills(c,t,index,h,h-start-plan.used-28);
       else poster(c,theme,index,h,h-start-plan.used-28);
     }
-    folio(c,t,index,post.pages.length,photo);
+    if(!film)folio(c,t,index,post.pages.length,photo);
     paintText(c,plan,t,margin,start);
     return {warning};
   }
