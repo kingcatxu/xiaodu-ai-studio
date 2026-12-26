@@ -145,6 +145,99 @@ window.XiaoduPaperCut=(()=>{
       total:sec(rows.reduce((t,row)=>t+row.duration,0))};
   }
 
+  // Only suggest changes to the audible edges of a kept shot. Silence inside
+  // the shot never creates a new edit, and one loud channel protects them all.
+  function quietEdges(buffer,row){
+    const rate=buffer.sampleRate,from=Math.floor(row.offset*rate),to=Math.ceil((row.offset+row.duration)*rate-1e-6);
+    if(!(rate>0)||!buffer.numberOfChannels||!(from>=0)||!(to>from)||to>buffer.length)
+      return {reason:'音轨没有覆盖整镜'};
+    const peaks=new Float32Array(80);
+    let first=to,last=from-1,active=0;
+    for(let channel=0;channel<buffer.numberOfChannels;channel++){
+      const samples=buffer.getChannelData(channel);
+      let count=0;
+      for(let i=from;i<to;i++){
+        const level=Math.abs(samples[i]);
+        if(!Number.isFinite(level))return {reason:'音轨数据不完整'};
+        const bin=Math.floor((i-from)*peaks.length/(to-from));
+        if(level>peaks[bin])peaks[bin]=level;
+        if(level>.001){
+          first=Math.min(i,first);last=Math.max(i,last);count++;
+        }
+      }
+      active=Math.max(active,count);
+    }
+    if(last<first)return {reason:'整镜太安静，原样保留',peaks};
+    if(active<rate*.04)return {reason:'声音太短，原样保留',peaks};
+    // Keep at least 220 ms around any audible sample. Use the same 200 ms
+    // grid as manual trims so a user can restore either side independently.
+    const shorten=n=>n>=.6?Math.floor((n-.22)*5)/5:0;
+    const head=shorten((first-from)/rate),tail=shorten((to-last-1)/rate);
+    if(!head&&!tail)return {reason:'头尾没有长空白',peaks};
+    if(sec(row.duration-head-tail)<.8)return {reason:'剪后不足 0.8 秒，原样保留',peaks};
+    return {head,tail,peaks};
+  }
+  function scanGroups(view,film,clips=[]){
+    const groups=new Map(),results=new Map();
+    for(const row of view.kept){
+      // A separate narration can overlap a quiet camera track. Wait for a
+      // mixdown in that case rather than guessing at the combined sound.
+      const mixed=!film&&clips.some(c=>c?.track==='audio'&&c.enabled!==false&&Number(c.volume??1)>0&&
+        !(+c.start>=row.start+row.duration||+c.start+(+c.duration)<=row.start));
+      const reason=!row.url||row.stale?'没有可用视频':mixed?'另有配音，合成后再测':
+        !row.sound?'这镜没有可用原声':row.duration<1?'镜头太短，原样保留':'';
+      if(reason)results.set(row.index,{reason});
+      else{
+        if(!groups.has(row.url))groups.set(row.url,[]);
+        groups.get(row.url).push(row);
+      }
+    }
+    return {groups,results};
+  }
+  async function readAudio(url,signal,budget){
+    const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    if(!Offline)return {reason:'此浏览器不能解码音轨'};
+    const max=Math.min(64*1024*1024,budget.left);
+    if(max<=0)return {reason:'本次视频过多，分批再试'};
+    const controller=new AbortController(),stop=()=>controller.abort();
+    const timer=setTimeout(stop,30000);
+    signal.addEventListener('abort',stop,{once:true});
+    let input;
+    try{
+      const response=await fetch(url,{credentials:'same-origin',mode:'same-origin',redirect:'error',signal:controller.signal});
+      if(!response.ok||!response.body)return {reason:'视频读取失败，请重试'};
+      const reader=response.body.getReader(),parts=[];
+      let size=0;
+      if(Number(response.headers.get('Content-Length'))>max)return {reason:'超出本机分析大小限制'};
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)break;
+        size+=value.byteLength;budget.left-=value.byteLength;
+        if(size>max)return {reason:'超出本机分析大小限制'};
+        parts.push(value);
+      }
+      const blob=new Blob(parts);
+      parts.length=0;
+      const lib=window.Mediabunny||await import('/vendor/mediabunny.min.mjs');
+      input=new lib.Input({source:new lib.BlobSource(blob),formats:lib.ALL_FORMATS});
+      const tracks=await input.getAudioTracks();
+      if(!tracks.length)return {reason:'视频没有音轨'};
+      if(tracks.length!==1)return {reason:'多条音轨，合并后再测'};
+      const track=tracks[0],start=await track.getFirstTimestamp(),duration=await track.computeDuration();
+      if(!(duration>0&&duration<=610)||await track.getNumberOfChannels()>2)
+        return {reason:'暂支持十分钟内的单声道或双声道'};
+      if(!Number.isFinite(start)||Math.abs(start)>.06)return {reason:'音轨起点偏移，需手动核对'};
+      if(controller.signal.aborted)return {reason:'分析已超时，请重试'};
+      const buffer=await new Offline(2,1,24000).decodeAudioData(await blob.arrayBuffer());
+      if(controller.signal.aborted)return {reason:'分析已超时，请重试'};
+      if(Math.abs(duration-buffer.duration)>.08)return {reason:'音轨时长不一致，需手动核对'};
+      return {buffer};
+    }catch{return {reason:controller.signal.aborted?'分析已超时，请重试':'无法读取或解码音轨'};}
+    finally{
+      clearTimeout(timer);signal.removeEventListener('abort',stop);stop();input?.dispose();
+    }
+  }
+
   function editor(data,key){
     const history=[],future=[];
     const initial=()=>data.rows.map(({index})=>({index,keep:true,head:0,tail:0}));
@@ -189,6 +282,19 @@ window.XiaoduPaperCut=(()=>{
         if(!group)return false;
         if(action==='extract')next.forEach(x=>x.keep=false);
         group.forEach(x=>x.keep=true);
+      }
+      else if(action==='quiet'){
+        if(!Array.isArray(index)||!index.length)return false;
+        const seen=new Set();
+        for(const suggestion of index){
+          const target=next.find(x=>x.index===suggestion?.index);
+          if(!target?.keep||seen.has(target.index))return false;
+          seen.add(target.index);
+          const {head,tail}=suggestion;
+          if(!validTime(head)||!validTime(tail)||!head&&!tail)return false;
+          target.head=sec(target.head+head);target.tail=sec(target.tail+tail);
+          if(sec(data.rows[target.index].duration-target.head-target.tail)<.8)return false;
+        }
       }
       else if(action==='all'||action==='none')next.forEach(x=>x.keep=action==='all');
       else if(action!=='reset'){
@@ -280,7 +386,7 @@ window.XiaoduPaperCut=(()=>{
           <p class="pc-note"></p>
         </section>
         <section class="pc-transcript" aria-label="时间线">
-          <div class="pc-toolbar"><strong></strong>${button('all','全选镜头','全选')}${button('none','取消全选','清空选择')}</div>
+          <div class="pc-toolbar"><strong></strong>${button('scan','检测镜头头尾的静音','剪空白')}${button('all','全选镜头','全选')}${button('none','取消全选','清空选择')}</div>
           <div class="pc-find">
             <label>${icon('search')}<input type="search" aria-label="查台词、角色或镜号" placeholder="搜台词、角色或 #15" autocomplete="off" maxlength="100"></label>
             <small aria-live="polite"></small>${button('prev','上一处')}${button('next','下一处')}
@@ -299,6 +405,21 @@ window.XiaoduPaperCut=(()=>{
             <ol aria-label="这段的台词"></ol>
           </div>
           <div class="pc-commit">${button('include','追加到已选镜头','加入已选')}${button('extract','只保留这一段','只留这段')}</div>
+        </section>
+        <section class="pc-quiet" aria-label="剪头尾空白" hidden>
+          <div class="pc-toolbar">${button('leave-quiet','返回粗剪',icon('prev')+'返回')}<strong>剪头尾空白</strong><span role="status"></span></div>
+          <div class="pc-columns">
+            <div class="pc-listen">
+              <div class="pc-monitor"><video playsinline preload="metadata" hidden></video><p>只在本机分析已选镜头的声音</p></div>
+              <div class="pc-compare">${button('original','播放这镜原样','听原样')}${button('shorter','播放这镜剪后效果','听剪后')}</div>
+              <p>${data.estimated?'镜头时间是估算的，请先试听。':'保留句中停顿。'}只找头尾至少 0.6 秒的空白，应用后可撤销。</p>
+            </div>
+            <div class="pc-decisions">
+              <div><strong>建议</strong>${button('toggle-quiet','切换全选','全选')}</div>
+              <div class="pc-proposals"></div>
+            </div>
+          </div>
+          <div class="pc-finish"><p aria-live="polite"></p>${button('apply-quiet','应用选中的剪法','应用剪法')}</div>
         </section>
       </main>
       <footer><p role="status" aria-live="polite"></p>
@@ -323,6 +444,166 @@ window.XiaoduPaperCut=(()=>{
     btn('export').hidden=!hasMedia||typeof input.onExport!=='function';
     btn('cancel').hidden=true;
     btn('sound').disabled=!data.rows.some(r=>r.sound);
+    const quiet=$('.pc-quiet'),proposals=$('.pc-proposals'),preview=$('.pc-monitor video'),hint=$('.pc-monitor p');
+    const summary=$('.pc-finish p'),progress=$('.pc-quiet .pc-toolbar span');
+    let scan=null,decisions=[],audition=null,player=0,attempt=0;
+    const current=()=>!closed&&!document.body.hasAttribute('data-space-changed')&&(!input.valid||input.valid());
+    function stopPreview(){
+      attempt++;cancelAnimationFrame(player);preview.pause();
+      for(const action of ['original','shorter']){
+        const label=action==='original'?'听原样':'听剪后';
+        btn(action).textContent=label;
+        name(action,label);
+        btn(action).setAttribute('aria-pressed','false');
+      }
+    }
+    function selectAudio(item){
+      stopPreview();
+      audition?.el.removeAttribute('aria-current');audition=item;
+      item.el.setAttribute('aria-current','true');
+      const {row}=item;
+      hint.textContent='第 '+(row.index+1)+' 镜 · 点下方试听';preview.hidden=false;
+      btn('original').disabled=btn('shorter').disabled=false;
+      preview.volume=row.volume;preview.src=row.url;
+      preview.currentTime=row.offset;
+    }
+    function compare(action){
+      if(!audition||!current())return;
+      const active=btn(action).getAttribute('aria-pressed')==='true';
+      stopPreview();
+      if(active){hint.textContent='试听已暂停';return;}
+      const {row,head,tail}=audition,before=action==='original';
+      const start=row.offset+(before?0:head),end=row.offset+row.duration-(before?0:tail);
+      hint.textContent='镜 '+pad(row.index+1)+' · '+(before?'原样':'剪后')+' '+pretty(end-start);
+      btn(action).setAttribute('aria-pressed','true');
+      name(action,'停止试听');btn(action).textContent='停止';
+      const id=attempt;
+      const watch=()=>{
+        if(attempt!==id)return;
+        if(!current()||preview.ended||preview.currentTime>=end-.01){stopPreview();return;}
+        player=requestAnimationFrame(watch);
+      };
+      preview.currentTime=start;
+      preview.play().then(watch,()=>{
+        if(attempt===id){stopPreview();hint.textContent='无法播放，建议保留原镜';}
+      });
+    }
+    function updateQuiet(){
+      const offered=decisions.filter(d=>d.box),chosen=offered.filter(d=>d.box.checked);
+      const shorten=sec(chosen.reduce((t,d)=>t+d.head+d.tail,0));
+      btn('toggle-quiet').disabled=!offered.length||!!scan;
+      btn('toggle-quiet').textContent=chosen.length&&chosen.length===offered.length?'取消全选':'全选';
+      name('toggle-quiet',btn('toggle-quiet').textContent+'剪辑建议');
+      btn('apply-quiet').disabled=!!scan||!chosen.length;
+      progress.textContent=scan?'正在分析音轨…':offered.length+' / '+view.kept.length+' 镜可剪';
+      summary.textContent=scan?'原稿不变，可随时返回。':!offered.length?'没有适合缩短的镜头。':
+        '选中 '+chosen.length+' 镜 · 省 '+pretty(shorten)+' · 剪后 '+pretty(view.duration-shorten);
+    }
+    function waveform(canvas,{row,peaks,head,tail}){
+      const ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      const width=canvas.width=480,height=canvas.height=54;
+      const begin=width*head/row.duration,end=width*(1-tail/row.duration);
+      ctx.fillStyle='#ffbf7440';
+      ctx.fillRect(0,0,begin,height);ctx.fillRect(end,0,width-end,height);
+      for(const [i,level] of peaks.entries()){
+        const x=width*i/peaks.length,h=Math.max(2,Math.sqrt(level)*height);
+        ctx.fillStyle=x<begin||x>=end?'#ffce97':'#91f0d6';
+        ctx.fillRect(x,(height-h)/2,3,h);
+      }
+    }
+    function describe(results){
+      for(const row of view.kept){
+        const result=results.get(row.index);
+        const el=document.createElement('article'),label=document.createElement('p');
+        const item={...result,row,el};decisions.push(item);
+        const title=pad(row.index+1)+' · '+row.speaker+'　'+pretty(row.duration);
+        if(item.reason){
+          el.className='pc-skip';
+          label.textContent=title+' · '+item.reason;el.append(label);
+        }else{
+          const target=document.createElement('button'),canvas=document.createElement('canvas'),titleEl=document.createElement('strong');
+          const box=document.createElement('input');item.box=box;box.type='checkbox';box.checked=true;
+          box.setAttribute('aria-label','应用第 '+(row.index+1)+' 镜的建议');
+          target.type='button';
+          target.setAttribute('aria-label','预览第 '+(row.index+1)+' 镜，'+row.speaker);
+          canvas.setAttribute('aria-hidden','true');
+          const {head,tail}=item;
+          titleEl.textContent=title+' → '+pretty(row.duration-head-tail);
+          label.textContent=[head&&'头剪 '+pretty(head),tail&&'尾剪 '+pretty(tail)].filter(Boolean).join('　');
+          waveform(canvas,item);
+          const line=document.createElement('span');line.textContent=row.line||'无台词镜头';
+          target.append(titleEl,line,canvas,label);el.append(box,target);
+          target.addEventListener('click',()=>selectAudio(item));
+          box.addEventListener('change',()=>{selectAudio(item);updateQuiet();});
+        }
+        proposals.append(el);
+      }
+      const top=decisions.find(d=>d.box);
+      if(top)selectAudio(top);
+      else{
+        quiet.classList.add('pc-no-match');
+        hint.textContent=!hasMedia?'先合成视频，再来检查空白。':'保留原镜，不用改。';
+      }
+      progress.textContent='';updateQuiet();
+    }
+    function exitQuiet(){
+      scan?.abort();scan=null;stopPreview();audition=null;
+      preview.removeAttribute('src');preview.load();preview.hidden=true;
+      decisions=[];proposals.replaceChildren();quiet.hidden=true;quiet.classList.remove('pc-no-match');
+      dialog.classList.remove('pc-auditing');
+      $('.pc-transcript').hidden=$('.pc-screen').hidden=$('footer').hidden=false;
+      $('main').scrollTop=0;controls();btn('scan').focus({preventScroll:true});requestAnimationFrame(centerCurrent);
+    }
+    async function inspect(){
+      if(!view.kept.length)return;
+      if(!current()){notice('作品或空间有变化，请重新打开粗剪。');return;}
+      halt();
+      const session=new AbortController();scan=session;
+      quiet.hidden=false;
+      $('.pc-transcript').hidden=$('.pc-screen').hidden=$('footer').hidden=true;
+      dialog.classList.add('pc-auditing');controls();
+      hint.textContent='只在本机分析已选镜头的声音';
+      btn('original').disabled=btn('shorter').disabled=true;
+      btn('leave-quiet').focus({preventScroll:true});updateQuiet();
+      const budget={left:160*1024*1024};
+      const {groups,results}=scanGroups(view,data.film,input.project?.clips);
+      try{
+        for(const [url,rows] of groups){
+          progress.textContent='分析中 '+results.size+' / '+view.kept.length+' 镜';
+          const decoded=await readAudio(url,session.signal,budget);
+          if(session.signal.aborted)return;
+          if(!current())throw Error();
+          for(const row of rows){
+            results.set(row.index,decoded.reason?decoded:quietEdges(decoded.buffer,row));
+          }
+        }
+        if(!current())throw Error();
+        scan=null;describe(results);
+      }catch{
+        if(session.signal.aborted)return;
+        scan=null;progress.textContent='分析已停止';
+        hint.textContent='未应用任何更改';
+        summary.textContent=current()?'请返回重试，或手动剪辑。':'作品或空间有变化，请重新打开。';
+      }
+    }
+    function actQuiet(action){
+      if(action==='leave-quiet'){exitQuiet();return;}
+      if(scan)return;
+      if(!current()){stopPreview();summary.textContent='作品或空间有变化，请重新打开。';return;}
+      if(action==='original'||action==='shorter'){compare(action);return;}
+      if(action==='toggle-quiet'){
+        const value=decisions.some(d=>d.box&&!d.box.checked);
+        decisions.forEach(d=>{if(d.box)d.box.checked=value;});updateQuiet();return;
+      }
+      if(action!=='apply-quiet')return;
+      const chosen=decisions.filter(d=>d.box?.checked);
+      if(!edit.change('quiet',chosen.map(({row,head,tail})=>({index:row.index,head,tail}))))return;
+      const previous=view.duration;
+      exitQuiet();view=edit.snapshot();position=0;search.value='';
+      index=view.kept.findIndex(r=>r.index===chosen[0].row.index);render();
+      notice('已缩短 '+chosen.length+' 镜，省下 '+pretty(previous-view.duration)+'。可撤销，原稿不变。');
+    }
     function controls(){
       const row=selected(),remaining=row&&row.duration;
       btn('play').innerHTML=icon(playing?'pause':'play');
@@ -336,6 +617,7 @@ window.XiaoduPaperCut=(()=>{
         add.disabled=!!exporting||!row||remaining<.4;
         sub.disabled=!!exporting||!row||!trimmed;
       }
+      btn('scan').disabled=!!exporting||!view.kept.length;
       btn('undo').disabled=!!exporting||!view.canUndo;
       btn('redo').disabled=!!exporting||!view.canRedo;
       btn('play').disabled=range.disabled=!!exporting||!view.duration;
@@ -345,6 +627,7 @@ window.XiaoduPaperCut=(()=>{
       btn('all').disabled=busy||view.kept.length===view.rows.length;
       btn('none').disabled=busy||!view.kept.length;
       btn('reset').disabled=busy||view.rows.every((r,i)=>r.index===i&&r.keep&&!r.head&&!r.tail);
+      if(!quiet.hidden||choosing())btn('undo').disabled=btn('redo').disabled=btn('reset').disabled=true;
       btn('captions').disabled=busy||!view.kept.some(r=>r.line);
       btn('sheet').disabled=busy||!view.duration;
       btn('export').disabled=busy||!view.exportable;
@@ -653,6 +936,7 @@ window.XiaoduPaperCut=(()=>{
     }
     function dispose(){
       if(closed)return;
+      if(!quiet.hidden)exitQuiet();
       closed=true;scope.abort();exporting?.abort();playing=false;cancelAnimationFrame(request);release();
       if(active?.dialog===dialog)active=null;
       if(dialog.open)dialog.close();
@@ -660,7 +944,7 @@ window.XiaoduPaperCut=(()=>{
       if(origin?.isConnected)origin.focus({preventScroll:true});
     }
     listen(dialog,'close',dispose);
-    listen(dialog,'cancel',e=>{e.preventDefault();if(choosing())choose(false);else dispose();});
+    listen(dialog,'cancel',e=>{e.preventDefault();if(!quiet.hidden)exitQuiet();else if(choosing())choose(false);else dispose();});
     listen(first,'change',rangeChanged);
     listen(last,'change',()=>{limit=0;rangeChanged();});
     listen(search,'input',e=>{
@@ -673,7 +957,7 @@ window.XiaoduPaperCut=(()=>{
     });
     listen(window,'resize',()=>{draw();centerCurrent();});
     listen(window,'pagehide',dispose);
-    listen(document,'visibilitychange',()=>{if(document.hidden)halt();});
+    listen(document,'visibilitychange',()=>{if(document.hidden){halt();stopPreview();}});
     listen(range,'input',()=>{
       if(exporting||!view.kept.length)return;
       const t=Number(range.value);halt();
@@ -687,6 +971,8 @@ window.XiaoduPaperCut=(()=>{
       if(action==='close'){dispose();return;}
       if(action==='cancel'){exporting?.abort();controls();notice('正在取消…');return;}
       if(exporting)return;
+      if(!quiet.hidden){actQuiet(action);return;}
+      if(action==='scan'){void inspect();return;}
       const parent=b.closest('[data-row]'),row=parent?Number(parent.dataset.row):undefined;
       if(choosing()){
         if(action==='back')choose(false);
@@ -718,6 +1004,10 @@ window.XiaoduPaperCut=(()=>{
     listen(dialog,'keydown',e=>{
       e.stopPropagation();
       if(e.isComposing||e.keyCode===229||exporting)return;
+      if(!quiet.hidden){
+        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)exitQuiet();}
+        return;
+      }
       if(choosing()){
         if(e.key==='Escape'){e.preventDefault();if(!e.repeat)choose(false);}
         return;
@@ -750,5 +1040,5 @@ window.XiaoduPaperCut=(()=>{
     catch(e){dispose();throw e;}
     return active;
   }
-  return {open,close,source,editor,sheet,subtitles,matches,span,timedEnd,clock};
+  return {open,close,source,editor,sheet,subtitles,matches,span,timedEnd,clock,quietEdges,scanGroups};
 })();

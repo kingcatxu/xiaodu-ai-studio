@@ -18,6 +18,8 @@ import { DouyinReference } from './douyin-reference.js';
 import { CloudInspiration } from './inspiration.js';
 import { CloudPosts } from './posts.js';
 import { CloudPlans } from './plans.js';
+import { CloudRework } from './rework.js';
+import { CloudScriptBoard } from './script-board.js';
 import { cleanDouyinSummary } from '../web/douyin-data.js';
 
 export const CloudAPI = (() => {
@@ -268,7 +270,7 @@ export const CloudAPI = (() => {
     s.series=next;
     s.series_version=(current.settings?.series_version||0)+1;
   }
-  async function newProject(env, payload, { historicalImport = false, idempotentId = null, episodeSource = null } = {}) {
+  async function newProject(env, payload, { historicalImport = false, idempotentId = null, episodeSource = null, spokenLines = null } = {}) {
     const fields = projectFields(payload);
     if(fields.settings!==undefined&&!object(fields.settings))fail(400,'项目设置须为对象。');
     if(fields.settings){
@@ -304,7 +306,8 @@ export const CloudAPI = (() => {
       Object.assign(project.settings,{creator_mode:'simple',casting_mode:'manual',cast_actor_ids:['owner','xiaodu'],narrative_style:'dry_comedy',brand_bookends:false});
     }
     CloudBranding.presentation(project);
-    if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true});
+    if (!historicalImport) CloudBranding.ensure(project,{actors:await CloudDB.list(env,'actors'),assets:await CloudDB.list(env,'assets')},{snapshot:true,actorIds:spokenLines?.map(l=>l.actor_id)||[]});
+    if(spokenLines)await CloudScriptBoard.apply(project,env,spokenLines);
     await validateProject(env, projectFields(project), true);
     if (!historicalImport || project.settings?.video_engine === 'happywan' && project.settings?.happywan_mode === 'audio_track') CloudEffects.apply(project);
     if(episodeSource){
@@ -318,17 +321,17 @@ export const CloudAPI = (() => {
     if(idempotentId){const record=CloudDB.stamp(project);await CloudDB.putStatement(env,'projects',record,true).run();const saved=await CloudDB.get(env,'projects',idempotentId);if(saved.deleted_at)fail(410,'本次创建的作品已移入已删除，请先恢复或重新创建。');return saved;}
     return CloudDB.put(env, 'projects', project);
   }
-  async function newRequestedProject(env,payload){
+  async function newRequestedProject(env,payload,spokenLines=null){
     if(!('request_id' in payload))return newProject(env,payload);
     if(typeof payload.request_id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(payload.request_id))fail(400,'创建请求编号须为 1–128 位字母、数字、下划线或短横线。');
-    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('home-create:'+payload.request_id)));
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode((spokenLines?'original-board:':'home-create:')+payload.request_id)));
     const id='project_home_'+Array.from(digest).slice(0,16).map(value=>value.toString(16).padStart(2,'0')).join('');
     const previous=await CloudDB.get(env,'projects',id);
     if(previous){if(previous.deleted_at)fail(410,'本次创建的作品已移入已删除，请先恢复或重新创建。');return previous;}
     // The fixed hash is only derived server-side; clients cannot use it to
     // target an existing project. INSERT OR IGNORE also handles concurrent
     // retries without overwriting a script that has already started saving.
-    return newProject(env,payload,{idempotentId:id});
+    return newProject(env,payload,{idempotentId:id,spokenLines});
   }
   // Changes to series metadata and approval state need not bump the creative
   // revision. Check the entire saved document again in the write statement.
@@ -700,6 +703,18 @@ export const CloudAPI = (() => {
     if(account?.role==='user'&&(method!=='GET'||path==='/api/bootstrap')){
       env={...env,XIAODU_USER:{...account,profile:await companyProfile(env)}};
     }
+    if(path==='/api/rework/board'){
+      if(method!=='POST')return json({detail:'请先预览分镜。'},405,{Allow:'POST'});
+      const data=await body(request),payload=CloudScriptBoard.prepare(data);
+      const project=await newRequestedProject(env,payload,data.lines);
+      if(project.name!==payload.name||project.format!==payload.format||project.script?.body!==payload.script.body)
+        fail(409,'这个请求已创建过作品且内容有变化，请先去作品库查看。');
+      return json({id:project.id,count:project.scenes.length},201);
+    }
+    if(path==='/api/rework'){
+      if(method!=='POST')return json({detail:'请从一稿多用确认写稿。'},405,{Allow:'POST'});
+      return json(await CloudRework.write(env,await body(request)));
+    }
     if(path==='/api/plans'){
       if(method==='GET')return json(await CloudPlans.list(env));
       if(method==='POST')return json(await CloudPlans.save(env,'create',null,await body(request)),201);
@@ -766,7 +781,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'18.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'19.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

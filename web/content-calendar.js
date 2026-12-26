@@ -119,6 +119,7 @@ window.ContentCalendar=(()=>{
         '<div class="pl-card-actions">'+(deleted?btn('restore','恢复计划','history',attr(r.id)):
         btn('edit','编辑','edit',attr(r.id))+
         (r.source_id&&sources.some(s=>s.id===r.source_id)?btn('source','看原作','',attr(r.id)):'')+
+        (r.kind==='video'&&r.brief?btn('arrange','原稿分镜','',attr(r.id)):'')+
         btn('make',r.kind==='video'?'写视频稿':'做图文','forward',attr(r.id)))+'</div></article>';
     }
     function board(){
@@ -352,7 +353,7 @@ window.ContentCalendar=(()=>{
           inspiration();q('#plIdeas').scrollIntoView({block:'nearest'});
         });
       }
-      if((a==='source'||a==='make')&&r&&!r.deleted_at){
+      if((a==='source'||a==='make'||a==='arrange')&&r&&!r.deleted_at){
         const source=sources.find(t=>t.id===r.source_id),text=writingText(r);
         if(a==='source'){
           if(!source)throw Error('找不到关联作品。');
@@ -372,6 +373,7 @@ window.ContentCalendar=(()=>{
         if(markDirty()&&!await ask('离开内容日历？','未保存的备选题和材料会丢失。已保存的计划随时能打开。','继续'))return;
         check();close();
         if(a==='source')return ctx.openSource(source);
+        if(a==='arrange')return ctx.arrange({title:r.title,text:r.brief});
         if(r.kind==='post')return ctx.post({title:r.title,text});
         return ctx.video(text);
       }

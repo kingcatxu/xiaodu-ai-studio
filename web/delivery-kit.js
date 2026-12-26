@@ -159,6 +159,7 @@ window.XiaoduDeliveryKit=(()=>{
     download:'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4',
     captions:'M3 5h18v14H3zM7 11h2m3 0h5M7 15h6m3 0h1',
     script:'M4 4h16v12H9l-5 4zM8 8h8m-8 4h5',
+    cover:'M3 4h18v16H3zM3 16l5-6 4 5 2-2 7 7M15 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0',
     pencil:'M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5'
   };
   const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
@@ -185,6 +186,7 @@ window.XiaoduDeliveryKit=(()=>{
         <button id="dk-captions" type="button" role="tab" aria-controls="dk-panel">${icon('captions')}字幕</button>
         <button id="dk-script" type="button" role="tab" aria-controls="dk-panel">${icon('script')}台词</button>
         <button id="dk-copy" type="button" role="tab" aria-controls="dk-panel">${icon('pencil')}发布文案</button>
+        ${window.XiaoduCoverLab?'<button id="dk-cover" type="button" role="tab" aria-controls="dk-cover-panel">'+icon('cover')+'封面工坊</button>':''}
       </nav>
       <section id="dk-panel" role="tabpanel" tabindex="0">
         <div class="dk-meta"><strong></strong><span></span><button class="dk-edit" type="button" aria-pressed="false">校对字幕</button></div>
@@ -196,6 +198,7 @@ window.XiaoduDeliveryKit=(()=>{
         <ol class="dk-cues" tabindex="0" aria-label="字幕时间与内容"></ol>
         <textarea rows="7" class="dk-text" spellcheck="false" autocomplete="off"></textarea>
       </section>
+      <section id="dk-cover-panel" role="tabpanel" aria-labelledby="dk-cover" tabindex="0" hidden></section>
       <div class="dk-status" role="status" aria-live="polite"></div>
       <footer>
         <button type="button" class="dk-zip" title="字幕、两份台词和发布文案，不含视频">${icon('folder')}打包下载</button>
@@ -273,11 +276,21 @@ window.XiaoduDeliveryKit=(()=>{
       bundle.disabled=busy||empty>=0||!(data.cues.length||data.rows.length||publication.trim());
       status.textContent=empty>=0?'第 '+(empty+1)+' 条字幕是空的，请补全或还原再导出字幕。':'';
     }
+    let cover;
     function show(index){
       active=index;
       tabs.forEach((tab,i)=>{
         tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=index===i?0:-1;
       });
+      const designing=index===3;
+      dialog.classList.toggle('dk-designing',designing);
+      panel.hidden=status.hidden=$('footer').hidden=designing;
+      $('#dk-cover-panel').hidden=!designing;
+      if(designing){
+        if(cover)cover.sync?.();
+        else cover=window.XiaoduCoverLab.mount($('#dk-cover-panel'),{input,data,download,publication:()=>publication});
+        return;
+      }
       panel.setAttribute('aria-labelledby',tabs[index].id);
       save.querySelector('span').textContent=index===0?'下载 SRT':'下载 TXT';
       edit.hidden=index!==0||!data.cues.length;
@@ -305,6 +318,7 @@ window.XiaoduDeliveryKit=(()=>{
     function dispose(){
       if(disposed)return;
       disposed=true;
+      cover?.dispose();
       window.removeEventListener('pagehide',dispose);
       if(dialog.open)dialog.close();
       dialog.remove();live=null;
@@ -322,7 +336,7 @@ window.XiaoduDeliveryKit=(()=>{
       if(e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return;
       if(e.key==='Escape'){e.preventDefault();dispose();return;}
       if(!tabs.includes(e.target))return;
-      const next={ArrowLeft:(active+2)%3,ArrowRight:(active+1)%3,Home:0,End:2}[e.key];
+      const next={ArrowLeft:(active+tabs.length-1)%tabs.length,ArrowRight:(active+1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
       if(typeof next==='number'){e.preventDefault();show(next);tabs[next].focus();}
     });
     dialog.addEventListener('close',dispose);
