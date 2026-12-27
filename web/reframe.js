@@ -112,7 +112,9 @@ window.Reframe=(()=>{
           check();
           if(burn){
             sample.draw(ctx,0,0,width,height);
-            burn.paint(ctx,Math.round(i*1000/fps));
+            // An overlay may need another decoded frame. Do not advance the
+            // base sample or encoder until compositing has completed.
+            await burn.paint(ctx,Math.round(i*1000/fps),i,fps,n);
           }else paint(sample,tween(a,b,i/(n-1)),fit);
           await video.add(i/fps,Math.min(1/fps,length-i/fps));
         }finally{sample.close();}

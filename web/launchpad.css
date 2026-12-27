@@ -262,3 +262,18 @@ body[data-theme] .app .is-welcome #launchPad[data-mode=fx]{grid-template-columns
  .lp-movie p{max-width:13em}
  #launchPad [data-bank=fx] .lp-art{scale:.77;flex-basis:38px}
 }
+
+/* Preview the two-video composition in the effects workspace. */
+.lp-movie .lp-shots i:nth-child(2){
+ animation:none;clip-path:none;filter:none;top:8%;left:auto;right:5%;width:37%;height:57%;
+ background:url(/creative/night.jpg) 72% 60%/cover;border:2px solid #fff;border-radius:9px;box-shadow:0 6px 20px #060c344d
+}
+.lp-movie .lp-shots i:nth-child(3){display:none}
+@media(prefers-reduced-motion:no-preference){
+ .lp-movie .lp-shots i:nth-child(2){animation:lp-inset .52s cubic-bezier(.2,.9,.25,1.14)}
+ @keyframes lp-inset{from{opacity:.1;transform:translate(5%,12%) scale(.75)}to{opacity:1;transform:none}}
+}
+@media(max-width:720px){
+ .is-welcome .lp-director.lp-movie .lp-links button{padding-inline:7px}
+ .lp-movie .lp-shots i:nth-child(2){width:55%;height:38%;border-radius:6px}
+}

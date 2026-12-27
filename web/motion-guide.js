@@ -84,7 +84,7 @@ window.MotionGuide=(()=>{
     let x=selected?.x??50,y=selected?.y??50;
     const tip=(s,error=false)=>{status.textContent=s;status.classList.toggle('mg-alert',error);if(error||pending||track&&hasPlan)q('.mg-side').scrollTop=q('.mg-side').scrollHeight;};
     function pause(){
-      playing=false;video.pause();cancelAnimationFrame(loop);b('play').innerHTML=icon('play')+'试看';
+      playing=false;video.pause();if(existing.some(l=>l.media))window.MotionMedia.preview([],time,false);cancelAnimationFrame(loop);b('play').innerHTML=icon('play')+'试看';
     }
     function shutdown(){
       if(closed)return;
@@ -105,7 +105,7 @@ window.MotionGuide=(()=>{
         ctx.shadowColor='#031108';ctx.shadowBlur=6;
         ctx.strokeRect(px-size,py-size,size*2,size*2);
         ctx.beginPath();ctx.arc(px,py,size/7,0,Math.PI*2);ctx.fill();ctx.restore();
-      }else paint(ctx,video,time,active);
+      }else paint(ctx,video,time,active,existing.some(l=>l.media)?window.MotionMedia.preview(active,time,playing,draw):null);
       seek.value=time;q('time').textContent=stamp(time);
     }
     function go(t){

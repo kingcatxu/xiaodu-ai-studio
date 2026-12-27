@@ -1,8 +1,8 @@
 'use strict';
 // Times refer to source seconds. Preview and MP4 export evaluate the same layers.
 window.MotionStudio=(()=>{
-  const groups={mix:'组合',look:'调色',camera:'运镜',effect:'特效',style:'风格',title:'文字',photo:'贴图'};
-  const tones={look:'#54c9ad',camera:'#a592fa',effect:'#ffb869',style:'#ff8b80',title:'#f196c8',photo:'#6abaff'};
+  const groups={mix:'组合',look:'调色',camera:'运镜',effect:'特效',style:'风格',title:'文字',photo:'贴图',overlay:'叠视频'};
+  const tones={look:'#54c9ad',camera:'#a592fa',effect:'#ffb869',style:'#ff8b80',title:'#f196c8',photo:'#6abaff',overlay:'#64dbc9'};
   const recipes=[
     ['线索浮现','cinema','push','vignette'],
     ['老街日记','vintage','pan','leak'],
@@ -12,7 +12,8 @@ window.MotionStudio=(()=>{
     ['明快开场','paper','rise','vignette']
   ];
   const plus={id:'photo',group:'photo',label:'画中图',strength:35,duration:3,desc:'点画面定位，用起点和终点改变贴图大小与位置。'};
-  const catalog=()=>[...window.MotionRender.catalog,plus];
+  const overlay={id:'overlay',group:'overlay',label:'叠视频',strength:40,duration:4,desc:'拖画面换位置。只叠画面，声音跟主视频走。'};
+  const catalog=()=>[...window.MotionRender.catalog,plus,overlay];
   const find=id=>catalog().find(m=>m.id===id);
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const ms=t=>Math.round(t*1000)/1000;
@@ -29,7 +30,8 @@ window.MotionStudio=(()=>{
     const m=find(id);
     if(!m)throw Error('未找到这个效果。');
     return {id,...(m.group==='look'?{start:0,end:d}:range(d,at,m.duration||2)),
-      x:50,y:m.group==='title'?67:50,strength:m.strength??65,text:'',color:'#ffd478',hidden:false};
+      x:50,y:m.group==='title'?67:50,strength:m.strength??65,text:'',color:'#ffd478',hidden:false,
+      ...(id==='overlay'?{...window.MotionBlend.defaults(),offset:0,rate:1,loop:false}:{})};
   }
   function pose(l,t){
     if(l.path)return {...l,...window.MotionTrack.at(l.path,t)};
@@ -40,16 +42,17 @@ window.MotionStudio=(()=>{
     for(const k0 of ['x','y','strength'])next[k0]=l[k0]+(l.to[k0]-l[k0])*k;
     return next;
   }
-  function pack(layers,duration){
-    if(layers.some(l=>l.id==='photo'))throw Error('方案只存参数。请先移除贴图，再保存方案。');
+  function pack(layers,duration,project=false){
+    if(!project&&layers.some(l=>l.id==='overlay'))throw Error('方案里不能带视频。点「工程」打包素材和参数。');
+    if(!project&&layers.some(l=>l.id==='photo'))throw Error('方案只存参数。请先移除贴图，再保存方案。');
     if(!layers.length)throw Error('先加一个效果。');
-    const tracked=layers.some(l=>l.path);
+    const tracked=project||layers.some(l=>l.path);
     return JSON.stringify({format:tracked?'xiaodu-motion-2':'xiaodu-motion-1',duration,layers:layers.map(l=>({
       id:l.id,start:l.start,end:l.end,x:l.x,y:l.y,strength:l.strength,hidden:l.hidden,
-      color:l.color,text:l.text,...(l.to?{to:l.to}:{}),...(l.path?{path:l.path.map(p=>[ms(p.t),ms(p.x),ms(p.y)])}:{})
+      color:l.color,text:l.text,...(l.id==='overlay'?window.MotionOverlay.settings(l):{}),...(l.to?{to:l.to}:{}),...(l.path?{path:l.path.map(p=>[ms(p.t),ms(p.x),ms(p.y)])}:{})
     }))});
   }
-  function unpack(raw,d){
+  function unpack(raw,d,project=false){
     const fail=()=>{throw Error('文件不符合动效方案格式，当前编辑保留。');};
     let v;
     if(typeof raw!=='string'||raw.length>131072)fail();
@@ -62,7 +65,7 @@ window.MotionStudio=(()=>{
       return {x:l.x,y:l.y,strength:l.strength};
     };
     return v.layers.map(l=>{
-      if(!find(l?.id)||l.id==='photo'||!Number.isFinite(l.start)||!Number.isFinite(l.end)||l.start<0||
+      if(!find(l?.id)||(!project&&['photo','overlay'].includes(l.id))||!Number.isFinite(l.start)||!Number.isFinite(l.end)||l.start<0||
         l.end>v.duration+.0001||l.end-l.start<.19999||!/^#[a-f0-9]{6}$/i.test(l.color)||typeof l.color!=='string'||
         typeof l.text!=='string'||clean(l.text)!==l.text||typeof l.hidden!=='boolean')fail();
       const scale=d/v.duration;
@@ -80,7 +83,7 @@ window.MotionStudio=(()=>{
         if(l.path[0][0]!==l.start||prev!==l.end)fail();
         path=path.filter((p,i)=>p.t===span.end?i===path.length-1:!i||p.t!==path[i-1].t);
       }
-      return {id:l.id,...coords(l),...span,...(path?{path}:{}),
+      return {id:l.id,...coords(l),...span,...(l.id==='overlay'?window.MotionOverlay.settings(l):{}),...(path?{path}:{}),
         color:l.color,text:l.text,hidden:l.hidden,...(l.to?{to:coords(l.to)}:{})};
     });
   }
@@ -97,18 +100,22 @@ window.MotionStudio=(()=>{
     })).filter(r=>r.end>r.start);
     return clipped.length?window.CaptionLab.encode(clipped):'';
   }
-  const canFollow=l=>['title','photo'].includes(group(l))||['spot','mosaic','bokeh','zoomtrail'].includes(l.id);
-  function paint(ctx,source,t,layers){
-    const shown=layers.filter(l=>!l.hidden&&l.start<=t&&t<l.end).map(l=>pose(l,t));
+  const canFollow=l=>['title','photo','overlay'].includes(group(l))||['spot','mosaic','bokeh','zoomtrail'].includes(l.id);
+  function paint(ctx,source,t,layers,frames){
+    const shown=layers.filter(l=>!l.hidden&&l.start<=t&&t<l.end).map(l=>{
+      const p=pose(l,t);
+      return l.id==='overlay'?{...p,frame:frames?.get(l)}:p;
+    });
     if(shown.some(l=>l.path)){
       const {scale,dx,dy}=window.MotionRender.transform(shown.filter(l=>group(l)==='camera'),t);
       for(const l of shown)if(l.path){
         l.x=clamp(l.x*scale-100*dx,0,100);l.y=clamp(l.y*scale-100*dy,0,100);
       }
     }
-    window.MotionRender.paint(ctx,source,t,shown.filter(l=>l.id!=='photo'));
+    window.MotionRender.paint(ctx,source,t,shown.filter(l=>l.id!=='photo'&&l.id!=='overlay'));
     const {width:w,height:h}=ctx.canvas;
     for(const l of shown){
+      if(l.frame){window.MotionBlend.paint(ctx,l.frame,l,t);continue;}
       if(l.id!=='photo'||!l.img||l.strength===0)continue;
       const scale=Math.min(w/l.img.width,h/l.img.height)*l.strength/100;
       const W=l.img.width*scale,H=l.img.height*scale;
@@ -116,13 +123,14 @@ window.MotionStudio=(()=>{
     }
   }
   function laneLabel(l,width){
-    const name=find(l.id).label;
+    const name=l.id==='overlay'?window.MotionOverlay.layouts[l.layout][0]:find(l.id).label;
     const mark=l.path?'◎':l.to?'◆':'';
     if(mark&&width<56)return mark;
     const label=width<75?({push:'慢推',punch:'快推',pull:'拉远',pan:'横摇',bloom:'柔光',spot:'聚光',leak:'漏光'}[l.id]||name.slice(-2)):name;
     return (mark?mark+' ':'')+label+(width>=75&&l.text?' · '+l.text:'');
   }
   function open(opts={}){
+    const ov=window.MotionOverlay;
     const identity=document.documentElement.dataset.spaceId;
     const valid=()=>identity===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!opts.valid||opts.valid());
     if(!valid()||document.getElementById('motionStudio'))return;
@@ -136,8 +144,9 @@ window.MotionStudio=(()=>{
     const slider=(key,txt)=>'<label class="mx-slider"><span>'+txt+'</span><input type="range" id="mx'+key+'" min="0" max="100"><output></output></label>';
     const seconds=(name,txt)=>'<label>'+txt+'<input id="mx'+name+'" type="number" min="0" step=".01" inputmode="decimal"></label>';
     d.innerHTML='<header><h2 id="mxTitle">'+icon('spark')+'动效剪辑</h2><span id="mxFile"></span>'+
-      '<div>'+btn('direct',icon('spark')+'智能编排')+btn('pick',icon('plus')+'选视频')+btn('output',icon('download')+'导出','class="mx-primary"')+glyph('close','close','关闭动效剪辑')+'</div></header>'+
+      '<div>'+btn('project',icon('folder')+'<span>工程</span>','aria-label="工程" title="保存或打开带素材的动效工程"')+btn('direct',icon('spark')+'智能编排')+btn('pick',icon('plus')+'选视频')+btn('output',icon('download')+'导出','class="mx-primary"')+glyph('close','close','关闭动效剪辑')+'</div></header>'+
       '<input id="mxPick" type="file" hidden accept=".mp4,.m4v,.mov,.webm"><input id="mxRecipe" type="file" hidden accept=".json">'+
+      '<input hidden type="file" id="mxExtra" accept=".mp4,.m4v,.mov,.webm"><input hidden type="file" id="mxArchive" accept=".xdmotion">'+
       '<input id="mxSub" type="file" hidden accept=".srt,.vtt">'+
       '<input hidden type="file" id="mxPhoto" accept="image/png,image/jpeg,image/webp">'+
       '<main><section class="mx-bank"><div class="mx-tabs" role="group" aria-label="效果库">'+Object.entries(groups).map(([k,t])=>btn('tab',t,'data-group="'+k+'"')).join('')+'</div>'+
@@ -156,14 +165,14 @@ window.MotionStudio=(()=>{
       '<div id="mxFollow" class="mx-pair">'+btn('follow','跟随目标')+btn('detach','解除跟随')+'</div>'+
       '<div class="mx-row mx-key">'+btn('origin','起点')+btn('target','终点')+btn('animate','加关键帧')+'</div>'+
       slider('Force','强度')+slider('X','水平')+slider('Y','垂直')+
-      '<p id="mxExplain"></p><div class="mx-pair">'+btn('playOne',icon('play')+'试播这段')+btn('delete','移除效果')+'</div></div></aside>'+
+      '<div id="ovDock"></div><p id="mxExplain"></p><div class="mx-pair">'+btn('playOne',icon('play')+'试播这段')+btn('delete','移除效果')+'</div></div></aside>'+
       '<div id="mxCompact">'+btn('bank','选效果')+btn('adjust','调参数')+'</div>'+
       '<section class="mx-timeline"><div class="mx-row"><strong>时间轴</strong>'+glyph('undo','chevron-left','撤销')+glyph('redo','chevron-right','重做')+
       btn('cue','按台词','title="用 SRT 或 VTT 对准台词加效果"')+btn('pack','收紧','aria-pressed="true" title="将错开时间的图层排在同一行"')+'<span id="mxN"></span><span class="mx-fill"></span>'+btn('fit','适应')+btn('minus','−','aria-label="缩小时间轴"')+btn('zoom','＋','aria-label="放大时间轴"')+'</div>'+
       '<div id="mxTracks"><div id="mxRoll"><div id="mxRule"></div><div id="mxStrip"></div><canvas id="mxWave" hidden aria-label="原声音量波形"></canvas><div id="mxLanes"></div><i id="mxHead"></i></div></div></section></main>'+
       '<footer><span id="mxStatus" role="status"></span>'+btn('shelf',icon('folder')+'站内视频')+btn('cloud','保存刚导出的视频','hidden')+'</footer>'+
       '<section id="mxSheet" hidden><div><h3 id="mxHeading"></h3><p id="mxMsg"></p>'+
-      '<div id="mxCueBox" hidden><label>选台词<select id="mxLines"></select></label>'+
+      '<div id="ovSheet" hidden></div><div id="mxCueBox" hidden><label>选台词<select id="mxLines"></select></label>'+
       '<label>怎么加<select id="mxMethod"><option value="align">把当前图层对齐到这句</option><option value="push">加缓缓推近</option><option value="punch">加快速推镜</option><option value="spot">加聚光</option><option value="pop">把这句做成动效字</option></select></label>'+
       '<span id="mxWarning"></span>'+btn('replace-sub','换字幕')+'</div>'+
       '<div id="mxSettings"><div class="mx-range">'+seconds('In','片头 · 秒')+seconds('Out','片尾 · 秒')+'</div>'+
@@ -171,23 +180,36 @@ window.MotionStudio=(()=>{
       '<label><input type="checkbox" id="mxSound" checked>保留原声</label></div></div><progress hidden id="mxBar" max="100" aria-label="处理进度"></progress>'+
       '<div class="mx-pair">'+btn('back','取消')+btn('ok','确定','class="mx-primary"')+'</div></div></section>';
     const canvas=q('#mxMonitor'),c=canvas.getContext('2d',{alpha:false}),seek=q('#mxSeek'),rail=q('#mxTracks'),roll=q('#mxRoll'),list=q('#mxLanes');
+    q('#ovDock').innerHTML=ov.controls(btn);
+    function overlayPane(n){
+      d.dataset.pane=n;
+      for(const el of all('[data-mx=ov-tab]'))el.setAttribute('aria-pressed',String(el.dataset.pane===String(n)));
+    }
+    overlayPane(0);
     const img=new Image();
     let file,video,src='',film=img,duration=6,t=0,layers=[],idx=-1,tab=groups[opts.tab]?opts.tab:'mix';
     let running=false,loop=0,stopAt=0,raw=false,editingEnd=false,zoom=1,dirty=false,busy=null,closed=false;
     let chooser,lastMovie,stopGuide,analysis,levels,packed=true,wantGuide=opts.tab==='director';
     let lastFocus,answer=null,focusPoint,thumbs=[],generation=0,pictures=0;
-    const undo=[],redo=[];
+    const undo=[],redo=[],media=new Set();
+    let design='inset',replaceLayer=null,subAction=null;
+    const clips=()=>layers.filter(l=>l.id==='overlay');
+    function release(){
+      const used=new Set([...layers,...undo.flatMap(x=>x.layers),...redo.flatMap(x=>x.layers)].map(l=>l.media));
+      for(const m of media)if(!used.has(m)){m.dispose();media.delete(m);}
+    }
     const live=()=>!closed&&valid()&&d.open;
     const current=()=>layers[idx];
     function say(s,error=false){q('#mxStatus').textContent=s;q('#mxStatus').classList.toggle('mx-error',error);}
-    const snap=()=>({layers:layers.map(l=>({...l,to:l.to&&{...l.to}})),idx,dirty});
+    const snap=()=>({cues,layers:layers.map(l=>({...l,to:l.to&&{...l.to}})),idx,dirty});
     function commit(prev=snap()){
       undo.push(prev);if(undo.length>32)undo.shift();redo.length=0;dirty=true;
       raw=false;focusPoint=null;
+      b('undo').disabled=false;b('redo').disabled=true;
     }
     function restore(from,to){
       if(!from.length)return;
-      pause();to.push(snap());({layers,idx,dirty}=from.pop());
+      pause();to.push(snap());({layers,idx,dirty,cues}=from.pop());
       editingEnd=raw=false;show();say('已恢复上一步的参数。');
     }
     function dispose(video,url){
@@ -197,11 +219,12 @@ window.MotionStudio=(()=>{
     function close(){
       if(closed)return;
       closed=true;generation++;chooser?.close();chooser?.remove();lastMovie=null;cancelAnimationFrame(hoverFrame);stopGuide?.();levels?.abort();pause();observer.disconnect();resize.disconnect();busy?.abort();dispose(video,src);
-      undo.length=redo.length=layers.length=0;img.onload=null;
+      undo.length=redo.length=layers.length=0;release();img.onload=null;
       if(d.open)d.close();d.remove();if(valid()&&origin?.isConnected)origin.focus({preventScroll:true});
     }
     function prompt(title,message,action,label,output=false){
       lastFocus=document.activeElement;answer=action;
+      q('#ovSheet').replaceChildren();q('#ovSheet').hidden=true;
       q('#mxCueBox').hidden=true;b('ok').disabled=false;
       pause();q('#mxSettings').hidden=!output;
       q('#mxHeading').textContent=title;q('#mxMsg').textContent=message;
@@ -223,7 +246,7 @@ window.MotionStudio=(()=>{
       if(!live())return;
       if(video?video.readyState>=2:img.naturalWidth){
         if(raw)c.drawImage(film,0,0,canvas.width,canvas.height);
-        else paint(c,film,t,layers);
+        else if(!document.getElementById('motionGuide'))paint(c,film,t,layers,media.size?window.MotionMedia.preview(layers,t,running,monitor):null);
       }
       q('#mxTime').textContent=stamp(t)+' / '+stamp(duration);
       seek.value=t;
@@ -238,7 +261,7 @@ window.MotionStudio=(()=>{
       monitor();
     }
     function pause(){
-      running=false;cancelAnimationFrame(loop);video?.pause();
+      running=false;cancelAnimationFrame(loop);video?.pause();for(const m of media)window.MotionMedia.pause(m);
       b('play').innerHTML=icon('play');b('play').setAttribute('aria-label','播放');
     }
     async function play(one=false){
@@ -282,6 +305,9 @@ window.MotionStudio=(()=>{
     let hoverFrame=0;
     function makeGrid(){
       cancelAnimationFrame(hoverFrame);
+      const blank=q('#mxBlank');
+      blank.querySelector('p').textContent=tab==='overlay'?(file?'再加一段画面':'先选主视频'):'选个效果试试';
+      blank.querySelector('span').textContent=tab==='overlay'?(file?'选个构图，点「叠本机视频」。也可以直接点下面的现成动效。':'主视频保留声音，第二条只加画面。也可以从「工程」打开上次的剪辑。'):'播放到想加效果的位置，点左边的缩略图。调色默认覆盖整条视频。';
       const grid=q('#mxGrid');grid.replaceChildren();
       for(const el of all('[data-mx=tab]'))el.setAttribute('aria-pressed',String(el.dataset.group===tab));
       const item=document.createElement('canvas');item.width=252;item.height=142;
@@ -289,6 +315,13 @@ window.MotionStudio=(()=>{
       if(w&&h){
         const m=Math.max(252/w,142/h);
         ctx.drawImage(film,(252-w*m)/2,(142-h*m)/2,w*m,h*m);
+      }
+      if(tab==='overlay'){
+        const l=current()?.id==='overlay'?current():null;
+        grid._layer=current();ov.grid(grid,item,l,l?.layout||design,icon,!!opts.pool,!!file);
+        q('#mxTip').textContent=!file?'先选主视频，再加第二段。声音始终跟着主视频。':l?'点构图重设大小和位置。拖画面微调。':'选个构图再加一段视频，或点下方现成特效。';
+        samples(grid);
+        return;
       }
       const entries=tab==='mix'?recipes.map(([label,...ids],i)=>({key:i,label,ids})):
         catalog().filter(m=>m.group===tab).map(m=>({key:m.id,label:m.label,ids:[m.id]}));
@@ -418,8 +451,11 @@ window.MotionStudio=(()=>{
     }
     function inspector(){
       const l=current();
-      q('#mxLayerName').textContent=l?(idx+1)+' · '+find(l.id).label:'效果设置';
+      q('#mxLayerName').textContent=l?(idx+1)+' · '+(l.id==='overlay'?ov.layouts[l.layout][0]:find(l.id).label):'效果设置';
       q('#mxBlank').hidden=!!l;
+      d.classList.toggle('ov-active',l?.id==='overlay');
+      ov.update(q('#ovControls'),l);
+      if(tab==='overlay')for(const el of all('[data-layout]'))el.setAttribute('aria-pressed',String(el.dataset.layout===(l?.layout||design)));
       q('#mxControls').hidden=b('hide').hidden=!l;
       if(!l)return;
       const m=find(l.id);
@@ -440,32 +476,35 @@ window.MotionStudio=(()=>{
         el.value=value;el.nextElementSibling.textContent=value+'%';
         el.closest('label').hidden=key!=='Force'&&(!!l.path||!(m.group==='camera'||canFollow(l)));
       }
-      q('#mxForce').previousElementSibling.textContent=l.id==='photo'?'大小':'强度';
+      q('#mxForce').previousElementSibling.textContent=['photo','overlay'].includes(l.id)?'大小':'强度';
       q('#mxExplain').textContent=(l.path?'已跟随目标 · '+l.path.length+' 个位置。调整时间会解除跟随。'+(l.id==='mosaic'?'打码请逐帧核对。':''):l.id==='mosaic'?'可点「跟随目标」试跟踪，打码请逐帧核对。':m.desc||'')+(l.to?' 正在调'+(editingEnd?'终点':'起点')+'，两点间自动过渡。':'');
     }
     function show(){
-      tracks();inspector();monitor();reveal();
+      release();tracks();inspector();monitor();reveal();
+      if(tab==='overlay'&&q('#mxGrid')._layer!==current())makeGrid();
     }
     function panel(p){
       d.dataset.panel=p;
       for(const k of ['adjust','bank'])b(k).setAttribute('aria-pressed',String(p===k));
     }
     function select(index){
-      idx=index;editingEnd=false;panel('adjust');
+      idx=index;editingEnd=false;panel('adjust');q('aside').scrollTop=0;
       const l=current();
       if(!l)return;
+      if(l.id==='overlay')overlayPane(0);
+      if(l.id==='overlay'&&tab!=='overlay'){tab='overlay';makeGrid();}
       pause();go(l.start+.44*(l.end-l.start));show();reveal();
     }
     async function load(f,subtitle){
       if(!live()||!f||busy)return;
       if(!f.size||f.size>240*1048576||!/\.(mp4|mov|m4v|webm)$/i.test(f.name))throw Error('请选择 240 MB 以内的 MP4、MOV、M4V 或 WebM。');
       if(file&&dirty){
-        prompt('换一条视频？','现有图层会清空，原视频不变。可以先存方案。',()=>loadVideo(f,subtitle),'确定换片');
+        prompt('换一条视频？','现有图层会清空，原视频不变。可以先把素材和图层保存为工程。',()=>loadVideo(f,subtitle),'确定换片');
         return;
       }
       await loadVideo(f,subtitle);
     }
-    async function loadVideo(f,subtitle){
+    async function loadVideo(f,subtitle,project){
       pause();const v=document.createElement('video'),url=URL.createObjectURL(f),id=++generation;
       const ctl=busy=new AbortController();
       v.playsInline=true;v.preload='auto';
@@ -486,22 +525,34 @@ window.MotionStudio=(()=>{
         if(!Number.isFinite(n)||n<.2||n>300)throw Error('请选择时长在 0.2 秒到 5 分钟的视频。');
         window.MotionExport.size(v.videoWidth,v.videoHeight);
         let next=[];
-        if(!file&&dirty&&layers.length){
+        if(project){
+          if(Math.abs(project.duration-n)>.001)throw Error('主视频时长与工程不符。');
+          next=project.layers;wantGuide=false;
+        }else if(!file&&dirty&&layers.length){
           next=layers.map(l=>l.path?unpack(pack([l],duration),n)[0]:{...l,...range(n,l.start*n/duration,(l.end-l.start)*n/duration)});
         }
         const switching=!!video;
         if(video)video.onseeked=null;
         dispose(video,src);video=v;src=url;film=v;duration=n;t=0;
-        cues=[];if(switching)opts={...opts,subtitleText:undefined,subtitleFile:undefined};
+        cues=project?.cues||[];if(switching||project)opts={...opts,subtitleText:undefined,subtitleFile:undefined};
         file=f;layers=next;idx=layers.length-1;pictures=layers.filter(l=>l.img).length;
-        dirty=!!layers.length;undo.length=redo.length=0;editingEnd=raw=false;
-        video.onseeked=monitor;video.onended=pause;video.muted=false;b('audio').innerHTML=icon('volume');b('audio').setAttribute('aria-pressed','true');
+        dirty=!project&&!!layers.length;undo.length=redo.length=0;editingEnd=raw=false;replaceLayer=null;
+        if(project){
+          const active=layers.findLastIndex(l=>!l.hidden&&l.start<=project.t&&project.t<l.end);
+          if(active!==-1)idx=active;
+          overlayPane(0);tab=current()?.id==='overlay'?'overlay':'mix';
+          for(const l of clips())media.add(l.media);
+        }
+        video.onseeked=monitor;video.onended=pause;video.muted=!!project?.muted;b('audio').innerHTML=icon(video.muted?'mute':'volume');b('audio').setAttribute('aria-pressed',String(!video.muted));
         analysis=null;levels?.abort();levels=new AbortController();
         q('#mxWave').hidden=true;
         window.MotionGuide.waveform(file,duration,levels.signal,q('#mxWave'));
         rail.scrollTop=0;initMonitor();show();makeGrid();
         thumbs=[canvas.toDataURL('image/jpeg',.72)];strip();makeStrip(f,id);
-        say(next.length?'已按视频时长套用示范区的效果，可以撤下或调整。':'拖动播放头，点效果加到这里。空格播放，左右键微调。');
+        if(project){
+          go(project.t);panel('bank');
+          say('工程已打开 · '+layers.length+' 个图层，'+cues.length+' 句台词。');
+        }else say(next.length?'已按视频时长套用示范区的效果，可以撤下或调整。':'拖动播放头，点效果加到这里。空格播放，左右键微调。');
       }catch(e){if(live())say(ctl.signal.aborted?'已取消读取。':e.message,true);}
       finally{if(src!==url)dispose(v,url);busy=null;if(live())hide();}
       if(live()&&src===url){
@@ -511,6 +562,214 @@ window.MotionStudio=(()=>{
         }
         if(wantGuide&&live()&&src===url&&!busy){wantGuide=false;guide();}
       }
+    }
+    const kit={
+      clue:['查线索','inset',40,76,26,'pop'],
+      mark:['画个圈','inset',48,50,48,'none'],
+      sparks:['金色微光','fill',100,50,50,'fade'],
+      sweep:['流光转场','fill',100,50,50,'none']
+    };
+    function samples(grid){
+      const head=document.createElement('div');
+      head.className='ov-head';head.textContent='现成动效 · 点一下就放进画面';grid.append(head);
+      for(const [key,[name]] of Object.entries(kit)){
+        const el=document.createElement('button');el.type='button';el.dataset.mx='ov-kit';el.dataset.kit=key;
+        const pic=document.createElement('img');pic.src='/overlays/'+key+'.jpg';pic.alt='';pic.loading='lazy';
+        el.append(pic,document.createTextNode(name));grid.append(el);
+      }
+    }
+    async function addVideo(f,sample){
+      const swap=replaceLayer;replaceLayer=null;
+      if(!live()||busy||!f&&!sample)return;
+      if(!file)throw Error('先选主视频，再来叠第二段画面。');
+      if(!swap&&layers.length>=24)throw Error('已有 24 层，请先移除一层。');
+      const inUse=new Set(clips().filter(l=>l!==swap).map(l=>l.media));
+      const ctl=busy=new AbortController(),{signal}=ctl;
+      let m;
+      prompt('加入画面','正在读取视频，主片原声保持不变。',null,'');b('ok').hidden=true;
+      try{
+        if(sample){
+          m=[...media].find(a=>a.kit===sample);
+          if(!m){
+            const r=await fetch('/overlays/'+sample+'.mp4',{signal});
+            if(!r.ok)throw Error('动效没有加载好，请重试。');
+            f=new File([await r.blob()],kit[sample][0]+'.mp4',{type:'video/mp4'});
+          }
+        }else m=[...media].find(a=>a.file===f);
+        if(!m&&!signal.aborted){
+          m=await window.MotionMedia.open(f,signal);
+          if(sample)m.kit=sample;
+        }
+        if(!live()||signal.aborted)return;
+        inUse.add(m);
+        if(inUse.size>4)throw Error('一个工程最多用 4 份叠加视频。可以重复使用或替换已有素材。');
+        const bytes=[...inUse].reduce((sum,x)=>sum+x.file.size,file.size);
+        if(bytes+layers.reduce((sum,l)=>sum+(l.photoFile?.size||0),0)>480*1048576)throw Error('素材放在一起超过 480 MB，换一条小些的视频。');
+        if(swap){
+          if(!layers.includes(swap))return;
+          commit();swap.media=m;swap.offset=0;media.add(m);
+          select(idx);makeGrid();say('已更换这一层的视频。其他图层没动。');return;
+        }
+        const length=sample?m.duration:Math.min(4,m.duration);
+        const start=Math.min(t,duration-.2);
+        const part={...layer('overlay',duration,t),...range(duration,start,Math.min(length,duration-start)),
+          ...ov.layout(design),media:m};
+        if(sample){
+          const [,layout,strength,x,y,ease]=kit[sample];
+          const green=layout==='inset';
+          Object.assign(part,{layout,strength,x,y,ease,key:green?'green':'none',blend:green?'normal':'screen'});
+        }
+        ov.check([...layers,part]);media.add(m);append([part]);
+        say(sample?'已加「'+kit[sample][0]+'」，拖动画面可换位置。':'已加一层视频。可以拖动、按台词穿插或设置进出动效。');
+      }catch(e){
+        if(live())say(signal.aborted?'已取消，原来的画面还在。':e.message||'读取失败，请换一个视频。',true);
+      }finally{
+        if(m&&!media.has(m))m.dispose();
+        busy=null;if(live())hide();
+      }
+    }
+    function chooseLines(l){
+      if(!l||l.id!=='overlay')return;
+      if(!cues.length){subAction='insert';q('#mxSub').click();return;}
+      let parts;
+      prompt('按台词穿插画面','勾选要放画面的句子。按顺序取素材，播完后下一句从素材起点重新取。会替换当前层，其他层和主片原声不动。',()=>{
+        if(!parts)return;
+        commit();layers.splice(idx,1,...parts);select(idx);
+        say('已放入 '+parts.length+' 段画面。可单独微调，也能一次撤销。');
+      },'放入时间轴');
+      const box=q('#ovSheet');box.hidden=false;
+      box.innerHTML='<div class="ov-select"><button type="button">帮我挑重点</button><button type="button">清空</button><strong aria-live="polite"></strong></div><div class="ov-lines"></div><small></small>';
+      const list=box.querySelector('.ov-lines'),note=box.querySelector('small');
+      const picks=cues.map(r=>{
+        const row=document.createElement('label'),p=document.createElement('input'),time=document.createElement('time'),text=document.createElement('span');
+        p.type='checkbox';time.textContent=stamp(r.start);text.textContent=r.text;
+        row.append(p,time,text);list.append(row);return p;
+      });
+      function count(){
+        const rows=cues.filter((_,i)=>picks[i].checked);
+        box.querySelector('strong').textContent='已选 '+rows.length+' 句';
+        try{
+          parts=ov.inserts(l,rows);
+          ov.check([...layers.filter(x=>x!==l),...parts]);
+          const ends=parts.some(p=>(p.end-p.start)*p.rate+p.offset>p.media.duration+.001);
+          note.textContent=parts.length+' 段 · 共 '+parts.reduce((n,p)=>n+p.end-p.start,0).toFixed(2)+' 秒'+
+            (ends?' · 素材较短，末尾会'+(l.loop?'循环':'定格'):'')+(l.path?' · 原轨迹将解除':'');
+        }catch(e){note.textContent=e.message;parts=null;}
+        b('ok').disabled=!parts;
+      }
+      function set(indices){picks.forEach((p,i)=>p.checked=indices.includes(i));count();}
+      list.onchange=count;
+      const [smart,clear]=box.querySelectorAll('button');
+      smart.onclick=()=>set(ov.suggest(cues,duration,Math.min(4,25-layers.length)));
+      clear.onclick=()=>set([]);
+      smart.click();
+    }
+    function overlayAction(k,el,l){
+      pause();
+      if(k==='ov-tab'){overlayPane(el.dataset.pane);q('aside').scrollTop=0;return;}
+      if(k==='ov-layout'){
+        design=el.dataset.layout;
+        if(l?.id==='overlay'){
+          commit();Object.assign(l,ov.layout(design));delete l.to;delete l.path;
+          select(idx);say('已重设构图和位置。可撤销。');
+        }else{makeGrid();say('已选「'+ov.layouts[design][0]+'」。再点「叠本机视频」或「站内视频」。');}
+        return;
+      }
+      if(!file){
+        if(k==='ov-shelf')return library();
+        if(k==='ov-kit')return say('先点「先选主视频」，再用这个动效。',true);
+        q('#mxPick').click();say('先选主视频，再加第二段。');return;
+      }
+      replaceLayer=k==='ov-swap'?l:null;
+      if(k==='ov-add'||k==='ov-swap')return q('#mxExtra').click();
+      if(k==='ov-shelf')return library(false,true);
+      if(k==='ov-kit'&&Object.hasOwn(kit,el.dataset.kit))return addVideo(null,el.dataset.kit);
+      if(l?.id!=='overlay')return;
+      if(k==='ov-lines')return chooseLines(l);
+      if(k==='ov-front'){
+        if(idx===layers.length-1)return say('这层已经在最前面。');
+        commit();layers.splice(idx,1);layers.push(l);idx=layers.length-1;show();say('已放到其他贴图和视频前面。');
+      }
+      if(k==='ov-use'){
+        const copy={...l,...range(duration,t,l.end-l.start),hidden:false,to:l.to&&{...l.to}};
+        delete copy.path;ov.check([...layers,copy]);append([copy]);
+      }
+    }
+    for(const el of all('[data-ov]')){
+      const key=el.dataset.ov,slider=el.type==='range';
+      el[slider?'oninput':'onchange']=()=>{
+        const l=current();
+        if(l?.id!=='overlay'||busy||!live())return;
+        let v=el.value;
+        if(key==='loop')v=v==='yes';
+        if(slider||key==='rate'||key==='offset')v=el.valueAsNumber??+v;
+        if(key==='offset'&&(!Number.isFinite(v)||v<0||v>=l.media.duration)){
+          inspector();return say('素材起点要在 0 和 '+l.media.duration.toFixed(2)+' 秒之间。',true);
+        }
+        if(l[key]===v)return;
+        if(!slider||focusPoint!==el){commit();focusPoint=slider?el:null;}
+        l[key]=v;
+        if(t<l.start||t>=l.end||key==='offset'){pause();go(l.start+Math.min(.3,(l.end-l.start)*.4));}
+        ov.update(q('#ovControls'),l);monitor();
+        if(key==='key'&&tab==='overlay')makeGrid();
+        if(key==='key')say(v==='none'?'已保留背景。':'调「去色」控制抠掉多少，边缘也要检查。');
+      };
+      if(slider)el.onchange=el.onblur=()=>{focusPoint=null;};
+    }
+    function projectMenu(){
+      const count=clips().length,has=!!file;
+      prompt('动效工程',has?'把主视频、叠加素材、贴图、字幕和全部图层一起存到本机，下次打开能接着剪。工程里有原始文件，请妥善保管。':'打开 .xdmotion 文件，恢复素材、字幕和时间轴。保存新工程前请先选主视频。',saveProject,'保存工程');
+      const box=q('#ovSheet');box.hidden=false;
+      box.innerHTML='<div class="ov-summary"></div>'+btn('ov-open',icon('folder')+'打开本机工程');
+      box.firstChild.textContent=has?layers.length+' 个图层　·　'+count+' 段叠加　·　'+cues.length+' 句台词':'也可以把工程文件拖到剪辑台上';
+      b('ok').hidden=!has;
+    }
+    async function transfer(input){
+      if(busy||!live())return;
+      const opening=!!input,ctl=busy=new AbortController(),signal=ctl.signal,loaded=new Map();
+      prompt(opening?'打开工程':'保存工程','正在本机核对文件…',null,'');b('ok').hidden=true;
+      const bar=q('#mxBar');bar.hidden=false;bar.value=0;
+      const progress=n=>{if(live()&&!signal.aborted)bar.value=n;};
+      const archive=window.MotionProject;
+      try{
+        if(!opening){
+          const data=await archive.seal({file,layers,cues,duration,t,muted:video.muted},signal,progress);
+          if(live()&&!signal.aborted){
+            download(data,archive.safeName(file.name)+'.xdmotion');
+            say('已请求下载工程。请确认文件已保存，再关闭编辑器。');
+          }
+          return;
+        }
+        const project=await archive.read(input,signal,progress);
+        ov.check(project.layers);
+        q('#mxMsg').textContent='正在打开视频和图片…';
+        const photos=new Map();
+        for(const l of project.layers){
+          signal.throwIfAborted();
+          if(l.id==='photo'){
+            if(!photos.has(l.photoFile))photos.set(l.photoFile,await bitmapOf(l.photoFile));
+            l.img=photos.get(l.photoFile);
+          }else if(l.id==='overlay'){
+            const f=l.media.file;
+            if(!loaded.has(f))loaded.set(f,await window.MotionMedia.open(f,signal));
+            l.media=loaded.get(f);
+            if(l.offset>=l.media.duration)throw Error('素材起点超过视频时长。');
+          }
+        }
+        if(!live()||signal.aborted)return;
+        await loadVideo(project.file,null,project);
+      }catch(e){
+        if(live())say(signal.aborted?'已取消，原有编辑保留。':e.message||'工程打不开，请检查文件。',true);
+      }finally{
+        for(const m of loaded.values())if(!media.has(m))m.dispose();
+        if(busy===ctl){busy=null;if(live())hide();}
+      }
+    }
+    function saveProject(){return transfer();}
+    async function openProject(f){
+      if(!f||busy||!live())return;
+      if(dirty||file)return prompt('打开另一个工程？','当前编辑和撤销记录会被替换，请确认已保存。',()=>transfer(f),'打开工程');
+      return transfer(f);
     }
     function guide(follow=false){
       pause();
@@ -550,20 +809,26 @@ window.MotionStudio=(()=>{
       }
       append(parts);
     }
-    async function photo(f){
-      if(!f)return;
-      if(pictures>=6)throw Error('本次已载入 6 张图片，另存成片再继续。');
+    async function bitmapOf(f){
       if(!f.size||f.size>8*1048576||!/^image\/(png|webp|jpeg)$/i.test(f.type))throw Error('请选择 8 MB 以内的 PNG、WebP 或 JPG。');
-      const url=URL.createObjectURL(f),p=new Image(),id=generation;
+      const url=URL.createObjectURL(f),p=new Image();
       try{
         p.src=url;await p.decode();
-        if(!live()||id!==generation||busy||pictures>=6||answer)return;
         if(p.naturalWidth*p.naturalHeight>20000000)throw Error('图片过大，请使用 2000 万像素以内的图片。');
         const bitmap=document.createElement('canvas'),s=Math.min(1,1600/Math.max(p.naturalWidth,p.naturalHeight));
         bitmap.width=Math.max(1,Math.round(p.naturalWidth*s));bitmap.height=Math.max(1,Math.round(p.naturalHeight*s));
         bitmap.getContext('2d').drawImage(p,0,0,bitmap.width,bitmap.height);
-        append([{...layer('photo',duration,t),img:bitmap}]);pictures++;
+        return bitmap;
       }finally{URL.revokeObjectURL(url);}
+    }
+    async function photo(f){
+      if(!f)return;
+      if(pictures>=6)throw Error('本次已载入 6 张图片，另存成片再继续。');
+      const id=generation,img=await bitmapOf(f);
+      if(!live()||id!==generation||busy||pictures>=6||answer)return;
+      const total=[...new Set([file,...layers.map(l=>l.photoFile||l.media?.file)])].reduce((n,m)=>n+(m?.size||0),0);
+      if(total+f.size>480*1048576)throw Error('素材合计已超过 480 MB，请换张小些的图片。');
+      append([{...layer('photo',duration,t),img,photoFile:f}]);pictures++;
     }
     function download(blob,name){
       const link=document.createElement('a');
@@ -624,8 +889,11 @@ window.MotionStudio=(()=>{
         if(f.size>1048576||!f.size)throw Error('请选择 1 MB 以内的 SRT 或 VTT 字幕。');
         const text=await f.text();
         if(!live()||id!==generation||busy)return;
-        cues=captionRows(text,duration);
-        if(open)cueDialog();
+        const rows=captionRows(text,duration);
+        if(open)commit();
+        cues=rows;
+        if(open==='insert')chooseLines(current());
+        else if(open)cueDialog();
         else say('已对齐 '+cues.length+' 句字幕，点「按台词」选择要加强的那句。');
       }catch(e){if(live()&&id===generation)report(e);}
     }
@@ -656,7 +924,7 @@ window.MotionStudio=(()=>{
       progress(0);
       try{
         const blob=await window.MotionExport.encode(file,{duration:video.duration,start,end,quality,mute,signal:ctl.signal,progress,
-          paint:(ctx,frame,time)=>paint(ctx,frame,time,layersOut)});
+          overlays:layersOut,paint:(ctx,frame,time,frames)=>paint(ctx,frame,time,layersOut,frames)});
         if(!live()||ctl.signal.aborted)return;
         const name=file.name.replace(/\.[^.]*$/,'').slice(0,68)+'-动效版.mp4';
         download(blob,name);
@@ -673,9 +941,13 @@ window.MotionStudio=(()=>{
       if(!Number.isFinite(from+to)||from<0||ms(to-from)<.2||to>duration+.00001){
         inspector();say('请在原片内保留至少 0.2 秒。',true);return;
       }
+      if(l.id==='overlay'){
+        try{ov.check(layers.map(x=>x===l?{...x,start:ms(from),end:ms(to)}:x));}
+        catch(e){inspector();return report(e);}
+      }
       commit();delete l.path;l.start=ms(from);l.end=ms(to);pause();go(from+.42*(to-from));show();reveal();say('已更新起止时间。');
     }
-    function library(save=false){
+    function library(save=false,extra=false){
       if(!live()||!opts.pool||busy||chooser?.open)return;
       pause();
       const pool=opts.pool().filter(item=>window.CutSuite.allowed(item.url));
@@ -687,7 +959,7 @@ window.MotionStudio=(()=>{
         try{data=await window.CutSuite.readVideo(item,opts,ctl.signal);}
         catch(e){if(live())say(ctl.signal.aborted?'已取消。':e.message,true);}
         finally{busy=null;if(live())hide();}
-        if(data&&live()&&!ctl.signal.aborted)load(data.file).catch(report);
+        if(data&&live()&&!ctl.signal.aborted)(extra?addVideo:load)(data.file).catch(report);
       };
       chooser=window.CutLibrary.open({ctx:opts,pool,live,take,row:save?lastMovie:undefined,
         saved:()=>{
@@ -701,6 +973,7 @@ window.MotionStudio=(()=>{
       if(!live())return close();
       if(k==='back'||k==='close')return back();
       if(busy)return;
+      if(k==='ov-open'){hide();return q('#mxArchive').click();}
       if(k==='replace-sub'){hide();q('#mxSub').click();return;}
       if(k==='ok'){
         if(answer===encode)return encode();
@@ -712,16 +985,18 @@ window.MotionStudio=(()=>{
       if(k==='library'||k==='shelf')return library();
       if(k==='cloud'&&lastMovie)return library(true);
       if(k==='direct')return guide();
+      if(k==='project')return projectMenu();
+      if(k.startsWith('ov-'))return overlayAction(k,el,l);
       if(k==='pack'){packed=!packed;tracks();reveal();return;}
       if(k==='cue'){pause();return cueDialog();}
       if(k==='output')return output();
-      if(k==='tab'){tab=el.dataset.group;makeGrid();return;}
+      if(k==='tab'){tab=el.dataset.group;makeGrid();q('.mx-bank').scrollTop=0;return;}
       if(k==='add')return add(el.dataset.id);
       if(k==='bank'||k==='adjust')return panel(k);
       if(k==='layer')return select(Number(el.dataset.index));
       if(k==='play')return running?pause():play();
-      if(k==='audio'&&video){video.muted=!video.muted;b('audio').innerHTML=icon(video.muted?'mute':'volume');b('audio').setAttribute('aria-pressed',String(!video.muted));return;}
-      if(k==='compare'){raw=!raw;tracks();monitor();return;}
+      if(k==='audio'&&video){dirty=true;video.muted=!video.muted;b('audio').innerHTML=icon(video.muted?'mute':'volume');b('audio').setAttribute('aria-pressed',String(!video.muted));return;}
+      if(k==='compare'){raw=!raw;if(raw)for(const m of media)window.MotionMedia.pause(m);tracks();monitor();return;}
       if(k==='undo')return restore(undo,redo);
       if(k==='redo')return restore(redo,undo);
       if(k==='zoom'||k==='minus'||k==='fit'){
@@ -770,21 +1045,26 @@ window.MotionStudio=(()=>{
       if(!el||e.button!==0||!e.isPrimary)return;
       const i=Number(el.dataset.index),side=e.target.dataset.side,init=layers[i];
       const prev=snap();pause();
-      let dragged=false;
+      let dragged=false,rejected;
       drag(el,e,p=>{
         const dx=p.clientX-e.clientX;
         if(!dragged&&Math.abs(dx)<3)return;
-        if(!dragged){commit(prev);dragged=true;idx=i;editingEnd=false;}
+        if(!dragged){dragged=true;idx=i;editingEnd=false;}
         const delta=dx*duration/roll.clientWidth;
         const next=layers[i]={...init};delete next.path;
         if(side==='start')next.start=ms(clamp(init.start+delta,0,init.end-.2));
         else if(side==='end')next.end=ms(clamp(init.end+delta,init.start+.2,duration));
         else Object.assign(next,range(duration,init.start+delta,init.end-init.start));
-        geometry(el,next);go(next.start+(next.end-next.start)*.42);inspector();
+        if(next.id==='overlay'){
+          try{ov.check(layers);}
+          catch(e){rejected=e;layers[i]=init;geometry(el,init);inspector();monitor();report(e);return;}
+        }
+        rejected=null;geometry(el,next);go(next.start+(next.end-next.start)*.42);inspector();
       },()=>{
         if(!dragged)return;
         suppress=true;setTimeout(()=>suppress=false,0);
-        show();panel('adjust');say('已移动图层。');
+        if(rejected){idx=prev.idx;show();return report(rejected);}
+        commit(prev);show();panel('adjust');say('已移动图层。');
       });
     });
     for(const el of [q('#mxRule'),q('#mxStrip'),q('#mxWave')])el.onpointerdown=e=>{
@@ -825,7 +1105,7 @@ window.MotionStudio=(()=>{
     }
     for(const el of [q('#mxFrom'),q('#mxTo')])el.onchange=()=>bounds(q('#mxFrom').valueAsNumber,q('#mxTo').valueAsNumber);
     seek.oninput=()=>{pause();go(+seek.value);};
-    for(const [key,read] of [['Pick',load],['Sub',readSub],['Recipe',importPlan],['Photo',photo]]){
+    for(const [key,read] of [['Pick',load],['Extra',addVideo],['Archive',openProject],['Sub',f=>{const op=subAction;subAction=null;return readSub(f,op||true);}],['Recipe',importPlan],['Photo',photo]]){
       q('#mx'+key).onchange=e=>{const f=e.target.files[0];e.target.value='';read(f).catch(report);};
     }
     q('#mxQuality').onchange=info;
@@ -856,8 +1136,11 @@ window.MotionStudio=(()=>{
       }
       if(files.length!==1)return say('可以一起拖入视频和字幕，也能单独拖入贴图或方案。',true);
       const f=files[0];
+      if(/\.xdmotion$/i.test(f.name))return openProject(f).catch(report);
+      if(tab==='overlay'&&file&&/\.(mp4|m4v|mov|webm)$/i.test(f.name)){replaceLayer=null;return addVideo(f).catch(report);}
       (/\.(srt|vtt)$/i.test(f.name)?readSub:/\.json$/i.test(f.name)?importPlan:/^image\//.test(f.type)?photo:load)(f).catch(report);
     };
+    q('#mxSub').oncancel=()=>{subAction=null;};
     q('#mxPick').oncancel=()=>{wantGuide=!q('#mxEntry').hidden;};
     const resize=new ResizeObserver(()=>{if(live()){ticks();labelTracks();reveal();}});
     document.body.append(d);d.showModal();resize.observe(rail);
@@ -872,8 +1155,9 @@ window.MotionStudio=(()=>{
       makeGrid();strip();show();
     };
     img.src='/creative/noodles.jpg';strip();show();
-    say(wantGuide?'本机分析，确定采用后才会改动时间轴。':'用示范画面试效果。点一个效果试试，选视频后会套用你的调整。');
-    if(opts.file)load(opts.file).catch(report);
+    say(tab==='overlay'?'第一条视频做主片。放好以后，再选第二条。':wantGuide?'本机分析，确定采用后才会改动时间轴。':'用示范画面试效果。点一个效果试试，选视频后会套用你的调整。');
+    if(opts.motionFile)openProject(opts.motionFile).catch(report);
+    else if(opts.file)load(opts.file).then(()=>{if(opts.extraFile&&live()&&file===opts.file)return addVideo(opts.extraFile);}).catch(report);
     b(wantGuide?'start':'pick').focus({preventScroll:true});
   }
   return {open,laneLabel,captionRows,captionSlice,range,pose,layer,pack,unpack,paint};

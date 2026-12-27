@@ -41,13 +41,13 @@ window.MotionExport=(()=>{
     }
   }
 
-  async function encode(file,{duration,start,end,paint,mute=false,quality=720,
+  async function encode(file,{duration,start,end,paint,mute=false,quality=720,overlays=[],
     signal=new AbortController().signal,progress=()=>{}}={}){
     signal.throwIfAborted();
     if(!file?.size||file.size>240*1048576)throw Error('请选择 240 MB 以内的视频。');
     if(typeof paint!=='function')throw Error('没有收到动效画面，请重新打开工具。');
     const range=trim(duration,start,end);
-    let source;
+    let source,reader;
     try{
       progress(0);signal.throwIfAborted();
       const {width,height}=await dimensions(file,quality,signal);
@@ -56,17 +56,23 @@ window.MotionExport=(()=>{
       source.width=width;source.height=height;
       const copy=source.getContext('2d',{alpha:false});
       if(!copy)throw Error('无法准备画布，请关闭其他视频后再试。');
+      const active=overlays.filter(l=>l.id==='overlay'&&!l.hidden&&l.end>range.start&&l.start<range.end);
+      function compose(ctx,t,frames){
+        signal.throwIfAborted();
+        // Keep the source independent of all drawing passes on the output.
+        copy.drawImage(ctx.canvas,0,0);
+        ctx.save();
+        try{paint(ctx,source,t,frames);}
+        finally{ctx.restore();}
+        signal.throwIfAborted();
+      }
       const burn={
         dimensions:[width,height],
-        paint(ctx,elapsedMs){
-          signal.throwIfAborted();
-          // Give the compositor an independent source for crops and passes
-          // that read back the same unmodified picture more than once.
-          copy.drawImage(ctx.canvas,0,0);
-          ctx.save();
-          try{paint(ctx,source,range.start+elapsedMs/1000);}
-          finally{ctx.restore();}
-          signal.throwIfAborted();
+        paint(ctx,elapsedMs,index,fps,count){
+          const t=range.start+elapsedMs/1000;
+          if(!active.length)return compose(ctx,t);
+          reader??=window.MotionMedia.reader(active,range.start,{fps,count,width,height,signal});
+          return reader.frames(index).then(frames=>compose(ctx,t,frames));
         }
       };
       const blob=await window.Reframe.encode(file,{...range,burn,include:!mute},signal,progress);
@@ -78,6 +84,7 @@ window.MotionExport=(()=>{
       throw err;
     }finally{
       if(source)source.width=source.height=1;
+      if(reader)await reader.close();
     }
   }
   return {size,trim,encode};

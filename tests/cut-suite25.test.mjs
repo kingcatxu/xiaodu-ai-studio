@@ -16,7 +16,7 @@ const keys=async files=>Array.from(await plan(files),t=>t[0]);
 
 test('two or more videos can go straight into the join editor in their input order',async()=>{
   const two=[mp4(12),fake('another.MOV')];
-  assert.deepEqual(await keys(two),['clip-join','cut-suite']);
+  assert.deepEqual(await keys(two),['clip-join','cut-suite','motion-studio']);
   assert.equal((await plan(two))[0][1].files,two);
   assert.deepEqual(await keys([mp4(200)]),['cut-suite','motion-studio','reframe','subtitle-film','scene-split','transcript-cut','video-cards']);
   assert.deepEqual(await keys([mp4(169)]),['cut-suite','motion-studio','reframe','subtitle-film','scene-split','transcript-cut','video-cards','voice-over']);

@@ -143,7 +143,7 @@ test('launch pad has a motion tool for each category and a separate editor short
   assert.ok(buttons(pad.editHero(icon)).some(tag=>tag.includes('aria-haspopup="dialog"')));
 });
 
-test('one MP4 enters motion studio by reference, while a batch keeps its own editing flow',async()=>{
+test('one MP4 enters by reference, two may be combined and larger batches keep the joining flow',async()=>{
   const routes=async files=>(await pad.plan(files)).filter(([id])=>id==='motion-studio');
   const first=Object.freeze({name:'现场.MP4',size:1024});
   for(const file of [first,{name:'边界.mp4',size:240*1024*1024}]){
@@ -151,7 +151,12 @@ test('one MP4 enters motion studio by reference, while a batch keeps its own edi
     assert.equal(result.length,1);
     assert.equal(result[0][1].file,file);
   }
-  assert.equal((await routes([first,{name:'补拍.mp4',size:2048}])).length,0);
+  const extra={name:'补拍.mp4',size:2048};
+  const [[,{file,extraFile}]]=await routes([first,extra]);
+  assert.equal(file,first);
+  assert.equal(extraFile,extra);
+  assert.equal((await routes([first,extra,extra])).length,0);
+  assert.equal((await routes([first,{...extra,size:121*1024*1024}])).length,0);
   await assert.rejects(routes([{...first,size:0}]));
   await assert.rejects(routes([{...first,size:240*1024*1024+1}]));
 });

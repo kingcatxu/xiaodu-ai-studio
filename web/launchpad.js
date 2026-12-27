@@ -27,7 +27,7 @@ window.LaunchPad=(()=>{
       '<div class="lp-links"><button type="button" data-action="transcript-cut" aria-haspopup="dialog">'+icon('scissors')+'按字幕剪</button>'+
       '<button type="button" data-action="video-cards" aria-haspopup="dialog">'+icon('image')+'视频转图文</button></div></div>'+
       '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b></div></section>'+
-      '<section class="lp-director lp-movie"><div><h1>让镜头跟着故事走</h1><p>自动找切点，帮你排动效。</p><div class="lp-links"><button type="button" data-action="motion-studio" data-fx="director" aria-haspopup="dialog">'+icon('spark')+'智能编排</button><button type="button" data-action="motion-studio" aria-haspopup="dialog">'+icon('video')+'自己调</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
+      '<section class="lp-director lp-movie"><div><h1>让两个镜头同框</h1><p>边讲边演，重点切个特写。</p></p><div class="lp-links"><button type="button" data-action="motion-studio" data-fx="director" aria-haspopup="dialog">'+icon('spark')+'智能编排</button><button type="button" data-action="motion-studio" data-fx="overlay" aria-haspopup="dialog">'+icon('video')+'叠视频</button><button type="button" data-action="motion-studio" aria-haspopup="dialog">自己调</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
   }
   let mode='main';
   function markup(icon){
@@ -52,6 +52,7 @@ window.LaunchPad=(()=>{
   }
   function kind(f){
     const ext=String(f.name||'').split('.').pop().toLowerCase();
+    if(ext==='xdmotion')return 'motion';
     if(ext==='xdcut')return 'project';
     if(/^(jpe?g|webp|png)$/.test(ext))return 'photo';
     if(/^(mov|mp4|m4v|webm)$/.test(ext))return 'film';
@@ -71,6 +72,7 @@ window.LaunchPad=(()=>{
     }
     if(type!=='photo'&&files.length!==1)throw Error('请一次选一个文件，照片和视频可以多选。');
     if(type==='photo'&&(files.length>12||files.some(f=>f.size>12*mb)))throw Error('照片最多 12 张，每张不超过 12 MB。');
+    if(type==='motion'&&files[0].size>483*mb)throw Error('动效工程过大，素材合计应在 480 MB 以内。');
     if(type==='project'&&files[0].size>360*mb+65536)throw Error('工程文件过大，原片合计应在 360 MB 以内。');
     if(type==='text'&&files[0].size>96*1024)throw Error('请选 96 KB 以内的 UTF-8 文本。');
     if(type==='captions'&&files[0].size>mb)throw Error('字幕文件请控制在 1 MB 以内。');
@@ -93,10 +95,15 @@ window.LaunchPad=(()=>{
     }
     const type=classify(files),file=files[0];
     const title=file.name.replace(/\.[^.]+$/,'').slice(0,72);
+    if(type==='motion')return [['motion-studio',{motionFile:file}]];
     if(type==='project')return [['clip-join',{projectFile:file}]];
     if(type==='photo')return [['photo-film',{files}]];
     if(type==='voice')return [['voice-lab',{file}]];
-    if(type==='clips')return [['clip-join',{files}],['cut-suite',{files}]];
+    if(type==='clips'){
+      const choices=[['clip-join',{files}],['cut-suite',{files}]];
+      if(files.length===2&&files[1].size<=120*mb)choices.push(['motion-studio',{file,extraFile:files[1]}]);
+      return choices;
+    }
     if(type==='film'){
       const routes=[['cut-suite',{files}],['motion-studio',{file}],['reframe',{file}],['subtitle-film',{file}]];
       routes.push(['scene-split',{file}],['transcript-cut',{file}],['video-cards',{file}]);
@@ -120,7 +127,7 @@ window.LaunchPad=(()=>{
     if(text.length<=6000)list.push(['script-board',{original:{text,title},fromOpening:true}]);
     return list;
   }
-  const types='.png,.jpg,.jpeg,.webp,.mp4,.mov,.m4v,.webm,.mp3,.aac,.m4a,.ogg,.wav,.flac,.srt,.vtt,.txt,.md,.xdcut';
+  const types='.png,.jpg,.jpeg,.webp,.mp4,.mov,.m4v,.webm,.mp3,.aac,.m4a,.ogg,.wav,.flac,.srt,.vtt,.txt,.md,.xdcut,.xdmotion';
   function bind(run){
     document.addEventListener('click',e=>{
       const tab=e.target.closest?.('#launchPad [data-lp-mode]');
@@ -157,7 +164,7 @@ window.LaunchPad=(()=>{
       '<input type="file" hidden multiple accept="'+types+'">'+
       '<p id="lpNote" role="status">打开文件只在本机读取，不会自动生成或上传。</p>'+
       '<div id="lpOptions" aria-label="可以接着做什么"></div>'+
-      '<div id="lpHints"><p>工程　.xdcut（可在拼视频里保存）</p><p>照片　JPG / PNG / WebP</p><p>视频　MP4 / MOV / WebM / M4V</p>'+
+      '<div id="lpHints"><p>工程　.xdcut 拼接 / .xdmotion 动效</p><p>照片　JPG / PNG / WebP</p><p>视频　MP4 / MOV / WebM / M4V</p>'+
       '<p>声音　MP3 / M4A / WAV / AAC / FLAC / OGG</p><p>文稿　UTF-8 的 TXT / MD / SRT / VTT</p></div></div>';
     let choices=[],version=0,leaving=false;
     const observer=new MutationObserver(()=>{if(!valid())close();});
@@ -173,7 +180,7 @@ window.LaunchPad=(()=>{
         choices=next;hints.hidden=true;
         note.textContent=selected[0].name+(selected.length>1?' 等 '+selected.length+' 个文件':'')+'　·　已在本机读取';
         choices.forEach(([k],i)=>{
-          const [label,help,img]=next[i][1]?.projectFile?['打开拼接工程','恢复片段、顺序和剪辑设置','folder']:options[k],b=document.createElement('button');
+          const [label,help,img]=next[i][1]?.motionFile?['打开动效工程','恢复原片、叠加视频、贴图与字幕','folder']:next[i][1]?.extraFile?['两条视频同框','第一条做主片，第二条叠在上面','video']:next[i][1]?.projectFile?['打开拼接工程','恢复片段、顺序和剪辑设置','folder']:options[k],b=document.createElement('button');
           b.type='button';b.dataset.lp='open';b.dataset.index=i;
           b.innerHTML=icon(img)+'<span><strong>'+label+'</strong><small>'+help+'</small></span>'+icon('forward');
           list.append(b);

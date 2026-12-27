@@ -1,0 +1,105 @@
+/* Live overlays use the existing studio scale and focus colours. */
+#motionStudio .mx-tabs [data-group=photo]{grid-column:auto}
+#motionStudio [data-group=overlay]{color:var(--violet);font-weight:700}
+#motionStudio [data-mx=project]{color:var(--dim)}
+#motionStudio [data-mx=project]:hover{color:var(--violet)}
+#motionStudio .mx-bank:has(.ov-import) .mx-tabs{position:sticky;top:0;z-index:3;box-shadow:0 -16px 0 2px var(--panel)}
+#motionStudio .mx-bank:has(.ov-import)>.mx-pair{position:static}
+#motionStudio .ov-import,#motionStudio .ov-head{grid-column:1/-1}
+#motionStudio .ov-import{display:flex;gap:6px}
+#motionStudio #mxGrid .ov-import button{flex:1;flex-direction:row;white-space:nowrap;padding:5px 2px;color:var(--violet);background:var(--mix);border-color:transparent;min-height:36px}
+#motionStudio #mxGrid .ov-import button:first-child{background:var(--action);color:white}
+#motionStudio #mxGrid .ov-import button:hover{border-color:currentColor}
+#motionStudio #mxGrid [data-layout][aria-pressed=true]{background:var(--mix);border-color:var(--violet);color:var(--violet);box-shadow:0 0 0 1px var(--violet)}
+#motionStudio #mxGrid [data-layout][aria-pressed=true]:after{content:"✓";position:absolute;left:5px;top:5px;width:18px;font-weight:700;line-height:18px;border-radius:50%;color:white;background:var(--action)}
+#motionStudio .ov-head{font-size:12px;font-weight:600;color:var(--dim);margin-top:4px}
+#motionStudio #mxGrid :is(.ov-thumb,[data-kit] img){position:relative;display:block;width:100%;height:clamp(52px,7dvh,84px);object-fit:cover;background:#101327;overflow:hidden}
+#motionStudio #mxGrid .ov-thumb canvas{width:100%;height:100%;object-fit:cover;max-height:none;transform:none}
+#motionStudio #mxGrid .ov-thumb i{inset:auto 6% 10% auto;width:44%;height:65%;border:1.5px solid white;box-shadow:0 2px 8px #12132580;overflow:hidden;border-radius:4px;padding:0;background:#182236 url(/creative/night.jpg) 70% 50%/cover}
+#motionStudio #mxGrid [data-layout=circle] i{width:auto;height:65%;aspect-ratio:1;border-radius:50%}
+#motionStudio #mxGrid [data-layout=wide] i{height:43%;width:68%;bottom:8%;right:16%}
+#motionStudio #mxGrid [data-layout=fill] i{inset:0;width:100%;height:100%;border:0;border-radius:0}
+#motionStudio #mxGrid [data-layout=split] i{inset:0 0 0 auto;width:50%;height:100%;border-width:0 0 0 1px;border-radius:0}
+#motionStudio #mxGrid [data-layout=band] i{inset:auto 0 0;width:100%;height:50%;border-width:1px 0 0;border-radius:0}
+#ovDock:has([hidden]#ovControls){display:none}
+#ovControls{display:flex;flex-direction:column;gap:10px;min-width:0}
+#motionStudio #ovControls select{display:block;margin:3px 0 0;padding:6px 4px;width:100%;color:var(--ink);background:var(--tile);font-size:13px}
+#motionStudio #ovControls input[type=number]{margin-top:3px;height:34px;font-size:13px}
+#motionStudio.ov-active #mxControls{gap:9px}
+#motionStudio.ov-active #mxControls>.mx-pair:last-child{position:sticky;bottom:-1px;z-index:1;padding-block:5px;background:var(--panel);box-shadow:0 10px 0 var(--panel)}
+#motionStudio.ov-active #mxControls>.mx-key{padding-top:7px}
+#motionStudio.ov-active #mxControls #mxFollow{order:1}
+#motionStudio.ov-active #mxControls>.mx-pair:last-child{order:3}
+#motionStudio.ov-active #mxExplain{order:2}
+#motionStudio.ov-active #ovDock{order:-1}
+#motionStudio .ov-info{border-radius:10px;background:var(--tile);padding:8px 10px}
+#motionStudio .ov-info :is(b,span){display:block;font-size:12px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#motionStudio .ov-info span{color:var(--dim);margin-top:3px}
+#motionStudio #ovSheet{display:grid;gap:12px;min-width:0}
+#motionStudio .ov-summary{font-size:13px;background:var(--tile);border-radius:12px;text-align:center;padding:15px}
+#motionStudio #mxSheet>div:has(.ov-lines){width:min(530px,100%)}
+#motionStudio .ov-select{display:flex;align-items:center;gap:6px;font-size:13px}
+#motionStudio .ov-select strong{margin-left:auto;white-space:nowrap}
+#motionStudio .ov-lines{overflow:auto;max-height:min(38dvh,365px);overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--line);border-radius:12px}
+#motionStudio .ov-lines label{display:grid;align-items:center;gap:9px;grid-template-columns:18px auto minmax(0,1fr);padding:10px 12px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere}
+#motionStudio .ov-lines label+label{border-top:1px solid var(--line)}
+#motionStudio .ov-lines label:has(:checked){background:var(--mix);color:var(--violet)}
+#motionStudio .ov-lines time{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+#motionStudio .ov-lines input{margin:0;width:17px;height:17px;accent-color:var(--violet)}
+#ovSheet small{color:var(--dim);line-height:1.55}
+@media(prefers-reduced-motion:no-preference){
+ #motionStudio .ov-thumb i{transition:scale .2s}
+ #motionStudio [data-layout]:hover .ov-thumb i{scale:1.09}
+}
+@media(max-width:850px),(max-height:558px){
+ #motionStudio.ov-active #mxControls>.mx-pair:last-child{position:static;box-shadow:none}
+ #motionStudio .mx-bank:has(.ov-import) .mx-tabs{position:static;box-shadow:none}
+ #motionStudio.ov-active aside{scroll-padding-top:5px}
+ #motionStudio #ovControls{gap:8px}
+}
+@media(max-width:700px){
+ #motionStudio header [data-mx=project]{padding-inline:7px}
+ #motionStudio header [data-mx=project] span,#motionStudio h2 svg{display:none}
+}
+@media(max-width:609px){
+ #motionStudio .mx-tabs{grid-template-columns:repeat(8,minmax(0,1fr))}
+ #motionStudio .mx-tabs button{padding-inline:0;letter-spacing:-.03em}
+ #motionStudio [data-group=overlay]{font-size:11px}
+ #motionStudio #mxGrid [data-kit]{grid-column:span 1}
+ #motionStudio #mxGrid:has(.ov-import){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #motionStudio #mxGrid .ov-import button{min-height:38px}
+ #motionStudio #ovControls select{min-height:37px}
+ #motionStudio .ov-lines label{padding-inline:8px;gap:6px}
+}
+@media(max-width:424px){
+ #motionStudio header button:not([data-mx=close],[data-mx=project]) svg{display:none}
+ #motionStudio header button{padding-inline:6px}
+ #motionStudio h2{font-size:14px}
+}
+@media(max-width:356px){
+ #motionStudio header{gap:2px;padding-inline:6px}
+ #motionStudio header button{padding-inline:4px}
+ #motionStudio header h2{font-size:13px}
+ #motionStudio .mx-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #motionStudio header [data-mx=project]{padding-inline:5px}
+}
+
+#motionStudio #mxGrid .ov-thumb i.ov-film{background:transparent}
+#motionStudio #mxGrid .ov-thumb i.ov-film canvas{object-fit:contain}
+#motionStudio.ov-active[data-pane="0"] #ovControls:after{content:"选「时间」调速度和起止，选「位置」设置跟随和关键帧。";font-size:12px;line-height:1.65;color:var(--dim)}
+#motionStudio .ov-tabs{display:grid;grid-template-columns:1fr 1fr 1.66fr 1fr;gap:3px;background:var(--tile);border-radius:11px;padding:3px}
+#motionStudio .ov-tabs button{background:none;border-color:transparent;padding:4px 1px;min-height:31px}
+#motionStudio .ov-tabs button[aria-pressed=true]{background:var(--panel);color:var(--violet);box-shadow:0 1px 6px #0f13321c}
+#motionStudio.ov-active:not([data-pane="2"]) #mxControls>:is(.mx-key,.mx-slider,#mxFollow,#mxExplain),
+#motionStudio.ov-active:not([data-pane="3"]) #mxControls>:is(.mx-pair:not(:last-child),.mx-range),
+#motionStudio:not([data-pane="3"]) #ovControls>.ov-time,
+#motionStudio:not([data-pane="0"]) #ovControls>:is(.mx-pair,.mx-range:not(.ov-mix,.ov-time)),
+#motionStudio:not([data-pane="1"]) #ovControls>:is(.ov-mix,.mx-slider){display:none}
+#motionStudio.ov-active #mxControls [data-mx=ov-lines]{background:var(--mix);color:var(--violet);border-color:transparent}
+#motionStudio.ov-active[data-pane="1"] #ovControls:after{content:"绿幕拍的素材选「去掉绿色」。黑底的光效试试「滤色」。";font-size:13px;line-height:1.6;color:var(--dim);background:var(--tile);border-radius:10px;padding:10px}
+@media(max-width:610px){
+ #motionStudio #ovControls{gap:6px}
+ #motionStudio .ov-info{display:flex;align-items:center;gap:12px;padding-block:5px;justify-content:space-between}
+ #motionStudio .ov-info span{flex-shrink:0;margin:0}
+ #motionStudio .ov-tabs button{min-height:34px}
+}
