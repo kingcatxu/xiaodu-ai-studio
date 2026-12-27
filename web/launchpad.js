@@ -27,7 +27,7 @@ window.LaunchPad=(()=>{
       '<div class="lp-links"><button type="button" data-action="transcript-cut" aria-haspopup="dialog">'+icon('scissors')+'按字幕剪</button>'+
       '<button type="button" data-action="video-cards" aria-haspopup="dialog">'+icon('image')+'视频转图文</button></div></div>'+
       '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b></div></section>'+
-      '<section class="lp-director lp-movie"><div><h1>给画面加点戏</h1><p>调色、推镜、动效字，先试再导出。</p><div class="lp-links"><button type="button" data-action="motion-studio" aria-haspopup="dialog">'+icon('spark')+'打开动效剪辑</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
+      '<section class="lp-director lp-movie"><div><h1>让镜头跟着故事走</h1><p>自动找切点，帮你排动效。</p><div class="lp-links"><button type="button" data-action="motion-studio" data-fx="director" aria-haspopup="dialog">'+icon('spark')+'智能编排</button><button type="button" data-action="motion-studio" aria-haspopup="dialog">'+icon('video')+'自己调</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
   }
   let mode='main';
   function markup(icon){
@@ -48,7 +48,7 @@ window.LaunchPad=(()=>{
       const [label,desc]=options[k];
       return '<button type="button" data-action="'+k+'" data-bank="'+(i<5?'main':'edit')+'" aria-haspopup="dialog">'+
         '<span class="lp-art" aria-hidden="true">'+art[k]+'</span><span><strong>'+(k==='reframe'?'改画幅':k==='import-file'?'导入文件':label)+'</strong><small>'+desc+'</small></span></button>';
-    }).join('')+[ ['look','调色','选电影色调',''],['camera','运镜','推进、拉远','video'],['effect','特效','漏光、聚光','spark'],['title','动效字','输入标题',''],['photo','画中图','加图片、调位置','image'] ].map(([key,label,help,glyph])=>'<button type="button" data-bank="fx" data-fx="'+key+'" data-action="motion-studio" aria-haspopup="dialog"><span class="lp-art" aria-hidden="true"><i>'+(glyph?icon(glyph):'')+'</i></span><span><strong>'+label+'</strong><small>'+help+'</small></span></button>').join('')+'</nav>';
+    }).join('')+[ ['look','调色','选电影色调',''],['camera','运镜','推进、拉远','video'],['effect','特效','漏光、聚光','spark'],['style','风格','光斑、拖影','spark'],['title','动效字','输入标题',''],['photo','画中图','贴图、跟踪','image'] ].map(([key,label,help,glyph])=>'<button type="button" data-bank="fx" data-fx="'+key+'" data-action="motion-studio" aria-haspopup="dialog"><span class="lp-art" aria-hidden="true"><i>'+(glyph?icon(glyph):'')+'</i></span><span><strong>'+label+'</strong><small>'+help+'</small></span></button>').join('')+'</nav>';
   }
   function kind(f){
     const ext=String(f.name||'').split('.').pop().toLowerCase();

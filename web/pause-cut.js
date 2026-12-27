@@ -296,5 +296,5 @@ window.PauseCut=(()=>{
     msg('支持带原声的 MP4。背景音乐和杂音会影响识别。');
     if(ctx.file)void load(ctx.file);
   }
-  return {open,detect,retain,time};
+  return {open,detect,retain,time,levels};
 })();

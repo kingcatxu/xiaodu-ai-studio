@@ -1,8 +1,8 @@
 'use strict';
 // Times refer to source seconds. Preview and MP4 export evaluate the same layers.
 window.MotionStudio=(()=>{
-  const groups={mix:'组合',look:'调色',camera:'运镜',effect:'特效',title:'文字',photo:'贴图'};
-  const tones={look:'#54c9ad',camera:'#a592fa',effect:'#ffb869',title:'#f196c8',photo:'#6abaff'};
+  const groups={mix:'组合',look:'调色',camera:'运镜',effect:'特效',style:'风格',title:'文字',photo:'贴图'};
+  const tones={look:'#54c9ad',camera:'#a592fa',effect:'#ffb869',style:'#ff8b80',title:'#f196c8',photo:'#6abaff'};
   const recipes=[
     ['线索浮现','cinema','push','vignette'],
     ['老街日记','vintage','pan','leak'],
@@ -32,6 +32,7 @@ window.MotionStudio=(()=>{
       x:50,y:m.group==='title'?67:50,strength:m.strength??65,text:'',color:'#ffd478',hidden:false};
   }
   function pose(l,t){
+    if(l.path)return {...l,...window.MotionTrack.at(l.path,t)};
     if(!l.to)return l;
     let k=clamp((t-l.start)/(l.end-l.start),0,1);
     k=k*k*(3-2*k);
@@ -42,17 +43,19 @@ window.MotionStudio=(()=>{
   function pack(layers,duration){
     if(layers.some(l=>l.id==='photo'))throw Error('方案只存参数。请先移除贴图，再保存方案。');
     if(!layers.length)throw Error('先加一个效果。');
-    return JSON.stringify({format:'xiaodu-motion-1',duration,layers:layers.map(l=>({
+    const tracked=layers.some(l=>l.path);
+    return JSON.stringify({format:tracked?'xiaodu-motion-2':'xiaodu-motion-1',duration,layers:layers.map(l=>({
       id:l.id,start:l.start,end:l.end,x:l.x,y:l.y,strength:l.strength,hidden:l.hidden,
-      color:l.color,text:l.text,...(l.to?{to:l.to}:{})
+      color:l.color,text:l.text,...(l.to?{to:l.to}:{}),...(l.path?{path:l.path.map(p=>[ms(p.t),ms(p.x),ms(p.y)])}:{})
     }))});
   }
   function unpack(raw,d){
     const fail=()=>{throw Error('文件不符合动效方案格式，当前编辑保留。');};
     let v;
-    if(typeof raw!=='string'||raw.length>65536)fail();
+    if(typeof raw!=='string'||raw.length>131072)fail();
     try{v=JSON.parse(raw);}catch{fail();}
-    if(v?.format!=='xiaodu-motion-1'||!Number.isFinite(v.duration)||v.duration<.2||v.duration>300||
+    const tracked=v?.format==='xiaodu-motion-2';
+    if((!tracked&&(v?.format!=='xiaodu-motion-1'||raw.length>65536))||!Number.isFinite(v.duration)||v.duration<.2||v.duration>300||
       !Array.isArray(v.layers)||!v.layers.length||v.layers.length>24)fail();
     const coords=l=>{
       if(!l||![l.x,l.y,l.strength].every(validNumber))fail();
@@ -63,7 +66,21 @@ window.MotionStudio=(()=>{
         l.end>v.duration+.0001||l.end-l.start<.19999||!/^#[a-f0-9]{6}$/i.test(l.color)||typeof l.color!=='string'||
         typeof l.text!=='string'||clean(l.text)!==l.text||typeof l.hidden!=='boolean')fail();
       const scale=d/v.duration;
-      return {id:l.id,...coords(l),...range(d,l.start*scale,(l.end-l.start)*scale),
+      const span=range(d,l.start*scale,(l.end-l.start)*scale);
+      let path;
+      if(l.path!==undefined){
+        if(!tracked||!canFollow(l)||l.to||!Array.isArray(l.path)||l.path.length<2||l.path.length>160)fail();
+        let prev=-1;
+        path=l.path.map(p=>{
+          if(!Array.isArray(p)||p.length!==3||!Number.isFinite(p[0])||p[0]<=prev||
+            p[0]<l.start||p[0]>l.end||!validNumber(p[1])||!validNumber(p[2]))fail();
+          prev=p[0];
+          return {t:ms(span.start+(p[0]-l.start)/(l.end-l.start)*(span.end-span.start)),x:p[1],y:p[2]};
+        });
+        if(l.path[0][0]!==l.start||prev!==l.end)fail();
+        path=path.filter((p,i)=>p.t===span.end?i===path.length-1:!i||p.t!==path[i-1].t);
+      }
+      return {id:l.id,...coords(l),...span,...(path?{path}:{}),
         color:l.color,text:l.text,hidden:l.hidden,...(l.to?{to:coords(l.to)}:{})};
     });
   }
@@ -80,8 +97,15 @@ window.MotionStudio=(()=>{
     })).filter(r=>r.end>r.start);
     return clipped.length?window.CaptionLab.encode(clipped):'';
   }
+  const canFollow=l=>['title','photo'].includes(group(l))||['spot','mosaic','bokeh','zoomtrail'].includes(l.id);
   function paint(ctx,source,t,layers){
     const shown=layers.filter(l=>!l.hidden&&l.start<=t&&t<l.end).map(l=>pose(l,t));
+    if(shown.some(l=>l.path)){
+      const {scale,dx,dy}=window.MotionRender.transform(shown.filter(l=>group(l)==='camera'),t);
+      for(const l of shown)if(l.path){
+        l.x=clamp(l.x*scale-100*dx,0,100);l.y=clamp(l.y*scale-100*dy,0,100);
+      }
+    }
     window.MotionRender.paint(ctx,source,t,shown.filter(l=>l.id!=='photo'));
     const {width:w,height:h}=ctx.canvas;
     for(const l of shown){
@@ -105,14 +129,15 @@ window.MotionStudio=(()=>{
     const slider=(key,txt)=>'<label class="mx-slider"><span>'+txt+'</span><input type="range" id="mx'+key+'" min="0" max="100"><output></output></label>';
     const seconds=(name,txt)=>'<label>'+txt+'<input id="mx'+name+'" type="number" min="0" step=".01" inputmode="decimal"></label>';
     d.innerHTML='<header><h2 id="mxTitle">'+icon('spark')+'动效剪辑</h2><span id="mxFile"></span>'+
-      '<div>'+btn('pick',icon('plus')+'选视频')+btn('output',icon('download')+'导出','class="mx-primary"')+glyph('close','close','关闭动效剪辑')+'</div></header>'+
+      '<div>'+btn('direct',icon('spark')+'智能编排')+btn('pick',icon('plus')+'选视频')+btn('output',icon('download')+'导出','class="mx-primary"')+glyph('close','close','关闭动效剪辑')+'</div></header>'+
       '<input id="mxPick" type="file" hidden accept=".mp4,.m4v,.mov,.webm"><input id="mxRecipe" type="file" hidden accept=".json">'+
       '<input id="mxSub" type="file" hidden accept=".srt,.vtt">'+
       '<input hidden type="file" id="mxPhoto" accept="image/png,image/jpeg,image/webp">'+
       '<main><section class="mx-bank"><div class="mx-tabs" role="group" aria-label="效果库">'+Object.entries(groups).map(([k,t])=>btn('tab',t,'data-group="'+k+'"')).join('')+'</div>'+
       '<div id="mxGrid"></div><p id="mxTip"></p><div class="mx-pair">'+btn('save','存方案')+btn('import','套用方案')+'</div></section>'+
       '<section class="mx-player"><div class="mx-glass"><canvas id="mxMonitor" aria-label="视频效果预览，点画面设置位置"></canvas>'+
-      '<span id="mxDemo">示范画面</span></div>'+
+      '<span id="mxDemo">示范画面</span><div id="mxEntry" hidden><strong>从哪条视频开始？</strong><span>打开成片，按镜头和台词安排效果。<br>也可以把视频和字幕一起拖进来。</span><div>'+
+      btn('start',icon('plus')+'本机视频')+btn('library',icon('folder')+'站内视频')+'</div><small>最长 5 分钟 · 最大 240 MB</small></div></div>'+
       '<div class="mx-deck">'+glyph('play','play','播放')+'<time id="mxTime"></time><input id="mxSeek" type="range" min="0" step=".001" value="0" aria-label="播放位置">'+
       glyph('audio','volume','原声')+btn('compare','看原片','aria-pressed="false"')+'</div></section>'+
       '<aside><div class="mx-row"><strong id="mxLayerName">效果设置</strong>'+btn('hide','隐藏')+'</div>'+
@@ -121,14 +146,15 @@ window.MotionStudio=(()=>{
       '<div class="mx-range">'+seconds('From','开始 · 秒')+seconds('To','结束 · 秒')+'</div>'+
       '<div class="mx-pair">'+btn('here','从这里开始')+btn('through','到这里结束')+'</div>'+
       '<div id="mxTitleRow"><label>画面文字<input id="mxText" maxlength="48" type="text" placeholder="输入最多 24 个字"></label><label>配色<input id="mxColor" type="color"></label></div>'+
+      '<div id="mxFollow" class="mx-pair">'+btn('follow','跟随目标')+btn('detach','解除跟随')+'</div>'+
       '<div class="mx-row mx-key">'+btn('origin','起点')+btn('target','终点')+btn('animate','加关键帧')+'</div>'+
       slider('Force','强度')+slider('X','水平')+slider('Y','垂直')+
       '<p id="mxExplain"></p><div class="mx-pair">'+btn('playOne',icon('play')+'试播这段')+btn('delete','移除效果')+'</div></div></aside>'+
       '<div id="mxCompact">'+btn('bank','选效果')+btn('adjust','调参数')+'</div>'+
       '<section class="mx-timeline"><div class="mx-row"><strong>时间轴</strong>'+glyph('undo','chevron-left','撤销')+glyph('redo','chevron-right','重做')+
-      btn('cue','按台词','title="用 SRT 或 VTT 对准台词加效果"')+'<span id="mxN"></span><span class="mx-fill"></span>'+btn('fit','适应')+btn('minus','−','aria-label="缩小时间轴"')+btn('zoom','＋','aria-label="放大时间轴"')+'</div>'+
-      '<div id="mxTracks"><div id="mxRoll"><div id="mxRule"></div><div id="mxStrip"></div><div id="mxLanes"></div><i id="mxHead"></i></div></div></section></main>'+
-      '<footer><span id="mxStatus" role="status"></span></footer>'+
+      btn('cue','按台词','title="用 SRT 或 VTT 对准台词加效果"')+btn('pack','收紧','aria-pressed="true" title="将错开时间的图层排在同一行"')+'<span id="mxN"></span><span class="mx-fill"></span>'+btn('fit','适应')+btn('minus','−','aria-label="缩小时间轴"')+btn('zoom','＋','aria-label="放大时间轴"')+'</div>'+
+      '<div id="mxTracks"><div id="mxRoll"><div id="mxRule"></div><div id="mxStrip"></div><canvas id="mxWave" hidden aria-label="原声音量波形"></canvas><div id="mxLanes"></div><i id="mxHead"></i></div></div></section></main>'+
+      '<footer><span id="mxStatus" role="status"></span>'+btn('shelf',icon('folder')+'站内视频')+btn('cloud','保存刚导出的视频','hidden')+'</footer>'+
       '<section id="mxSheet" hidden><div><h3 id="mxHeading"></h3><p id="mxMsg"></p>'+
       '<div id="mxCueBox" hidden><label>选台词<select id="mxLines"></select></label>'+
       '<label>怎么加<select id="mxMethod"><option value="align">把当前图层对齐到这句</option><option value="push">加缓缓推近</option><option value="punch">加快速推镜</option><option value="spot">加聚光</option><option value="pop">把这句做成动效字</option></select></label>'+
@@ -141,6 +167,7 @@ window.MotionStudio=(()=>{
     const img=new Image();
     let file,video,src='',film=img,duration=6,t=0,layers=[],idx=-1,tab=groups[opts.tab]?opts.tab:'mix';
     let running=false,loop=0,stopAt=0,raw=false,editingEnd=false,zoom=1,dirty=false,busy=null,closed=false;
+    let chooser,lastMovie,stopGuide,analysis,levels,packed=true,wantGuide=opts.tab==='director';
     let lastFocus,answer=null,focusPoint,thumbs=[],generation=0,pictures=0;
     const undo=[],redo=[];
     const live=()=>!closed&&valid()&&d.open;
@@ -162,7 +189,7 @@ window.MotionStudio=(()=>{
     }
     function close(){
       if(closed)return;
-      closed=true;generation++;pause();observer.disconnect();resize.disconnect();busy?.abort();dispose(video,src);
+      closed=true;generation++;chooser?.close();chooser?.remove();lastMovie=null;cancelAnimationFrame(hoverFrame);stopGuide?.();levels?.abort();pause();observer.disconnect();resize.disconnect();busy?.abort();dispose(video,src);
       undo.length=redo.length=layers.length=0;img.onload=null;
       if(d.open)d.close();d.remove();if(valid()&&origin?.isConnected)origin.focus({preventScroll:true});
     }
@@ -230,16 +257,24 @@ window.MotionStudio=(()=>{
       const f=Math.min(1,1280/Math.max(w,h));
       canvas.width=Math.round(w*f);canvas.height=Math.round(h*f);
       seek.max=duration;seek.value=0;
-      q('#mxFile').textContent=file?.name||'示范画面 · 先试效果，再选视频';
+      q('#mxFile').textContent=file?.name||(wantGuide?'按镜头和台词排效果':'示范画面 · 先试效果，再选视频');
       q('#mxFile').title=q('#mxFile').textContent;
-      q('#mxDemo').hidden=!!file;
+      const entry=wantGuide&&!file;
+      d.classList.toggle('mx-entry',entry);
+      q('#mxTitle').innerHTML=icon('spark')+(entry?'智能编排':'动效剪辑');
+      q('#mxEntry').hidden=!entry;q('#mxDemo').hidden=!!file||entry;
+      b('library').hidden=!opts.pool;
+      b('shelf').hidden=!opts.pool||entry;
+      lastMovie=null;b('cloud').hidden=true;
       b('pick').innerHTML=icon('plus')+(file?'换视频':'选视频');
       b('cue').disabled=!video;b('audio').disabled=!video;zoom=1;
       roll.style.width='100%';rail.scrollLeft=0;
       q('#mxIn').value=0;q('#mxOut').value=Math.min(120,duration);
     }
     // One source sample drives all the library thumbnails; preview never seeks the main video.
+    let hoverFrame=0;
     function makeGrid(){
+      cancelAnimationFrame(hoverFrame);
       const grid=q('#mxGrid');grid.replaceChildren();
       for(const el of all('[data-mx=tab]'))el.setAttribute('aria-pressed',String(el.dataset.group===tab));
       const item=document.createElement('canvas');item.width=252;item.height=142;
@@ -259,6 +294,21 @@ window.MotionStudio=(()=>{
         else{
           const parts=ids.map(id=>({...layer(id,2,0),text:'这一刻',start:0,end:2,strength:80}));
           window.MotionRender.paint(pc,item,1.18,parts);el.append(pic);
+          if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+            const animate=()=>{
+              cancelAnimationFrame(hoverFrame);
+              const from=performance.now();
+              const frame=now=>{
+                if(!live()||!el.isConnected||running||busy||!q('#mxSheet').hidden)return;
+                window.MotionRender.paint(pc,item,((now-from)%2000)/1000,parts);
+                if(now-from<3800)hoverFrame=requestAnimationFrame(frame);
+                else window.MotionRender.paint(pc,item,1.18,parts);
+              };
+              hoverFrame=requestAnimationFrame(frame);
+            };
+            el.onpointerenter=e=>{if(e.pointerType==='mouse'&&!running)animate();};
+            el.onpointerleave=()=>{cancelAnimationFrame(hoverFrame);window.MotionRender.paint(pc,item,1.18,parts);};
+          }
           if(tab==='camera'){
             const i=document.createElement('i');i.innerHTML=icon('video');el.append(i);
           }
@@ -316,33 +366,47 @@ window.MotionStudio=(()=>{
     }
     function tracks(){
       ticks();list.replaceChildren();
+      const rows=packed?window.MotionGuide.lanes(layers):layers.map((_,i)=>i);
+      const count=Math.max(-1,...rows)+1;
+      for(let n=0;n<count;n++)list.append(document.createElement('div'));
+      b('pack').textContent=packed?'展开':'收紧';
+      b('pack').setAttribute('aria-pressed',String(packed));
+      const available=roll.clientWidth;
       layers.forEach((l,i)=>{
-        const row=document.createElement('div'),el=document.createElement('button'),txt=document.createElement('span');
+        const row=list.children[rows[i]],el=document.createElement('button'),txt=document.createElement('span');
         el.type='button';el.dataset.mx='layer';el.dataset.index=i;
         el.style.setProperty('--tint',tones[group(l)]);el.setAttribute('aria-pressed',String(idx===i));
         el.classList.toggle('mx-dim',l.hidden);geometry(el,l);
-        txt.textContent=find(l.id).label+(l.to?' ◆':'')+(l.text?' · '+l.text:'');
+        txt.textContent=find(l.id).label+(l.path?' ◎':l.to?' ◆':'')+(l.text?' · '+l.text:'');
         el.setAttribute('aria-label','第 '+(i+1)+' 层 '+txt.textContent+'，'+el.title);
         for(const side of ['start','end']){
           const h=document.createElement('i');h.dataset.side=side;el.append(h);
           if(side==='start')el.append(txt);
         }
-        row.append(el);list.append(row);
+        row.append(el);
       });
-      q('#mxN').textContent=layers.length?'共 '+layers.length+' 层':'点缩略图加效果';
+      for(const el of list.querySelectorAll('button')){
+        const width=parseFloat(el.style.width)*available/100;
+        const l=layers[Number(el.dataset.index)];
+        if(width<75&&!l.text){
+          const name=find(l.id).label;
+          el.querySelector('span').textContent=({push:'慢推',punch:'快推',pull:'拉远',pan:'横摇',bloom:'柔光',spot:'聚光',leak:'漏光'}[l.id]||name.slice(-2));
+        }
+      }
+      q('#mxN').textContent=layers.length?'共 '+layers.length+' 层'+(count<layers.length?' · '+count+' 行':''):'点缩略图加效果';
       b('minus').disabled=b('fit').disabled=zoom<=1;b('zoom').disabled=zoom>=8;
       b('undo').disabled=!undo.length;b('redo').disabled=!redo.length;
       b('compare').setAttribute('aria-pressed',String(raw));
       b('compare').textContent=raw?'看效果':'看原片';
     }
     function reveal(){
-      const row=list.children[idx];
+      const row=list.querySelector('[data-index="'+idx+'"]');
       if(!row)return;
       const x=t/duration*roll.clientWidth;
       if(x<rail.scrollLeft||x>rail.scrollLeft+rail.clientWidth)rail.scrollLeft=x-rail.clientWidth*.35;
       const a=row.getBoundingClientRect(),box=rail.getBoundingClientRect();
       if(a.bottom>box.bottom-7)rail.scrollTop+=a.bottom-box.bottom+8;
-      else if(a.top<box.top)rail.scrollTop+=a.top-box.top;
+      else if(a.top<box.top+q('#mxRule').offsetHeight)rail.scrollTop+=a.top-box.top-q('#mxRule').offsetHeight;
     }
     function inspector(){
       const l=current();
@@ -352,6 +416,9 @@ window.MotionStudio=(()=>{
       if(!l)return;
       const m=find(l.id);
       b('hide').textContent=l.hidden?'显示':'隐藏';
+      q('#mxFollow').hidden=!file||!canFollow(l);
+      b('detach').hidden=!l.path;b('follow').textContent=l.path?'重新跟踪':'跟随目标';
+      q('.mx-key').hidden=!!l.path;
       q('#mxTitleRow').hidden=m.group!=='title';
       b('animate').textContent=l.to?'移除关键帧':'加关键帧';
       b('target').disabled=!l.to;
@@ -363,10 +430,10 @@ window.MotionStudio=(()=>{
       for(const [key,value] of [['Force',target.strength],['X',target.x],['Y',target.y]]){
         const el=q('#mx'+key);
         el.value=value;el.nextElementSibling.textContent=value+'%';
-        el.closest('label').hidden=key!=='Force'&&!(m.group==='camera'||m.group==='title'||m.group==='photo'||['spot','mosaic'].includes(l.id));
+        el.closest('label').hidden=key!=='Force'&&(!!l.path||!(m.group==='camera'||canFollow(l)));
       }
       q('#mxForce').previousElementSibling.textContent=l.id==='photo'?'大小':'强度';
-      q('#mxExplain').textContent=(l.id==='mosaic'?'打码不会自动跟人走，请逐帧检查遮挡范围。':m.desc||'')+(l.to?' 正在调'+(editingEnd?'终点':'起点')+'，两点间自动过渡。':'');
+      q('#mxExplain').textContent=(l.path?'已跟随目标 · '+l.path.length+' 个位置。调整时间会解除跟随。'+(l.id==='mosaic'?'打码请逐帧核对。':''):l.id==='mosaic'?'可点「跟随目标」试跟踪，打码请逐帧核对。':m.desc||'')+(l.to?' 正在调'+(editingEnd?'终点':'起点')+'，两点间自动过渡。':'');
     }
     function show(){
       tracks();inspector();monitor();reveal();
@@ -381,16 +448,16 @@ window.MotionStudio=(()=>{
       if(!l)return;
       pause();go(l.start+.44*(l.end-l.start));show();reveal();
     }
-    async function load(f){
+    async function load(f,subtitle){
       if(!live()||!f||busy)return;
       if(!f.size||f.size>240*1048576||!/\.(mp4|mov|m4v|webm)$/i.test(f.name))throw Error('请选择 240 MB 以内的 MP4、MOV、M4V 或 WebM。');
       if(file&&dirty){
-        prompt('换一条视频？','现有图层会清空，原视频不变。可以先存方案。',()=>loadVideo(f),'确定换片');
+        prompt('换一条视频？','现有图层会清空，原视频不变。可以先存方案。',()=>loadVideo(f,subtitle),'确定换片');
         return;
       }
-      await loadVideo(f);
+      await loadVideo(f,subtitle);
     }
-    async function loadVideo(f){
+    async function loadVideo(f,subtitle){
       pause();const v=document.createElement('video'),url=URL.createObjectURL(f),id=++generation;
       const ctl=busy=new AbortController();
       v.playsInline=true;v.preload='auto';
@@ -412,7 +479,7 @@ window.MotionStudio=(()=>{
         window.MotionExport.size(v.videoWidth,v.videoHeight);
         let next=[];
         if(!file&&dirty&&layers.length){
-          next=layers.map(l=>({...l,...range(n,l.start*n/duration,(l.end-l.start)*n/duration)}));
+          next=layers.map(l=>l.path?unpack(pack([l],duration),n)[0]:{...l,...range(n,l.start*n/duration,(l.end-l.start)*n/duration)});
         }
         const switching=!!video;
         if(video)video.onseeked=null;
@@ -421,20 +488,43 @@ window.MotionStudio=(()=>{
         file=f;layers=next;idx=layers.length-1;pictures=layers.filter(l=>l.img).length;
         dirty=!!layers.length;undo.length=redo.length=0;editingEnd=raw=false;
         video.onseeked=monitor;video.onended=pause;video.muted=false;b('audio').innerHTML=icon('volume');b('audio').setAttribute('aria-pressed','true');
-        initMonitor();show();makeGrid();
+        analysis=null;levels?.abort();levels=new AbortController();
+        q('#mxWave').hidden=true;
+        window.MotionGuide.waveform(file,duration,levels.signal,q('#mxWave'));
+        rail.scrollTop=0;initMonitor();show();makeGrid();
         thumbs=[canvas.toDataURL('image/jpeg',.72)];strip();makeStrip(f,id);
         say(next.length?'已按视频时长套用示范区的效果，可以撤下或调整。':'拖动播放头，点效果加到这里。空格播放，左右键微调。');
       }catch(e){if(live())say(ctl.signal.aborted?'已取消读取。':e.message,true);}
       finally{if(src!==url)dispose(v,url);busy=null;if(live())hide();}
       if(live()&&src===url){
-        if(opts.subtitleFile)await readSub(opts.subtitleFile,false);
+        if(subtitle||opts.subtitleFile)await readSub(subtitle||opts.subtitleFile,false);
         else if(opts.subtitleText){
           try{cues=captionRows(opts.subtitleText,duration);say('已有 '+cues.length+' 句字幕，点「按台词」对准其中一句加效果。');}catch(e){report(e);}
         }
+        if(wantGuide&&live()&&src===url&&!busy){wantGuide=false;guide();}
       }
+    }
+    function guide(follow=false){
+      pause();
+      if(!file&&dirty){wantGuide=true;q('#mxPick').click();return;}
+      if(!file){wantGuide=true;initMonitor();b('start').focus();return;}
+      const l=current();
+      if(follow){
+        if(!l||!canFollow(l))return;
+        if(l.end-l.start>12.0001)return say('一次最多跟踪 12 秒，先缩短这一层。',true);
+        if(group(l)==='title'&&!l.text.trim()){q('#mxText').focus();return say('先填上要跟随的文字。',true);}
+      }
+      stopGuide=window.MotionGuide.attach({owner:d,live,src,duration,file,video,icon,tones,existing:layers,
+        focus:follow?l:null,paint,layer,cues,analysis,cache:result=>analysis=result,read:captionRows,
+        apply:(next,index,subs)=>{
+          commit();layers=next;cues=subs;select(index);
+          say(follow?'已应用轨迹。点「试播这段」，检查有没有跟偏。':'已排好 '+layers.length+' 层效果，可以逐条改或撤销。');
+        }
+      });
     }
     function append(parts){
       const demo=!file&&!dirty;
+      if(!file&&wantGuide){wantGuide=false;initMonitor();}
       if(parts.length+layers.length>24)throw Error('最多 24 层，请先移除不再使用的效果。');
       commit();if(demo)layers=[];layers.push(...parts);
       const i=layers.length-parts.length;
@@ -474,11 +564,12 @@ window.MotionStudio=(()=>{
     }
     async function importPlan(f){
       if(!f)return;
-      if(!f.size||f.size>65536)throw Error('请选择已保存的 JSON 动效方案，最多 64 KB。');
+      if(!f.size||f.size>131072)throw Error('请选择已保存的 JSON 动效方案，最多 128 KB。');
       const id=generation,data=await f.text();
       if(!live()||busy||id!==generation||answer)return;
       const next=unpack(data,duration);
       const apply=()=>{
+        if(!file&&wantGuide){wantGuide=false;initMonitor();}
         commit();layers=next;select(0);
         say('已按时长套用 '+next.length+' 个效果，可撤销。');
       };
@@ -518,7 +609,8 @@ window.MotionStudio=(()=>{
       q('#mxCueBox').hidden=false;menu.onchange=mode.onchange=describe;describe();menu.focus();
     }
     async function readSub(f,open=true){
-      if(!file||!f)return;
+      if(!file)return say('请先选视频，也可以和字幕一起拖进来。',true);
+      if(!f)return;
       const id=generation;
       try{
         if(f.size>1048576||!f.size)throw Error('请选择 1 MB 以内的 SRT 或 VTT 字幕。');
@@ -562,6 +654,8 @@ window.MotionStudio=(()=>{
         download(blob,name);
         const subs=captionSlice(cues,start,end);
         const saved=window.CutSuite?.keep?.(blob,name,'motion-studio',subs);
+        lastMovie=blob.size<=40*1048576&&opts.saveVersion?{file:new File([blob],name,{type:'video/mp4'}),name:'动效版',series:file.name.replace(/\.[^.]*$/,'')}:null;
+        b('cloud').hidden=!lastMovie;b('shelf').hidden=!!lastMovie||!opts.pool;
         say('已请求下载 '+(blob.size/1048576).toFixed(1)+' MB。'+(saved?'已放入剪辑台的本页暂存。':'请在下载目录查看。'));
       }catch(e){if(live())say(ctl.signal.aborted?'导出已取消，编辑内容仍在。':e.message||'导出失败，请换桌面版 Chrome 或 Edge。',true);}
       finally{busy=null;if(live())hide();}
@@ -571,7 +665,28 @@ window.MotionStudio=(()=>{
       if(!Number.isFinite(from+to)||from<0||ms(to-from)<.2||to>duration+.00001){
         inspector();say('请在原片内保留至少 0.2 秒。',true);return;
       }
-      commit();l.start=ms(from);l.end=ms(to);pause();go(from+.42*(to-from));show();reveal();say('已更新起止时间。');
+      commit();delete l.path;l.start=ms(from);l.end=ms(to);pause();go(from+.42*(to-from));show();reveal();say('已更新起止时间。');
+    }
+    function library(save=false){
+      if(!live()||!opts.pool||busy||chooser?.open)return;
+      pause();
+      const pool=opts.pool().filter(item=>window.CutSuite.allowed(item.url));
+      const take=async item=>{
+        if(!live()||busy||!pool.includes(item))return;
+        const ctl=busy=new AbortController();
+        prompt('读取站内视频','从当前空间加载，原视频不会改动。',null,'');b('ok').hidden=true;
+        let data;
+        try{data=await window.CutSuite.readVideo(item,opts,ctl.signal);}
+        catch(e){if(live())say(ctl.signal.aborted?'已取消。':e.message,true);}
+        finally{busy=null;if(live())hide();}
+        if(data&&live()&&!ctl.signal.aborted)load(data.file).catch(report);
+      };
+      chooser=window.CutLibrary.open({ctx:opts,pool,live,take,row:save?lastMovie:undefined,
+        saved:()=>{
+          if(!live())return;
+          say('已存到当前空间，在「站内视频 → 剪辑版」可以找回。');
+          lastMovie=null;b('cloud').hidden=true;b('shelf').hidden=false;
+        }});
     }
     function handle(el){
       const k=el.dataset.mx;
@@ -585,7 +700,11 @@ window.MotionStudio=(()=>{
       }
       if(!q('#mxSheet').hidden)return;
       const l=current();
-      if(k==='pick'){pause();return q('#mxPick').click();}
+      if(k==='pick'||k==='start'){pause();wantGuide=!q('#mxEntry').hidden;return q('#mxPick').click();}
+      if(k==='library'||k==='shelf')return library();
+      if(k==='cloud'&&lastMovie)return library(true);
+      if(k==='direct')return guide();
+      if(k==='pack'){packed=!packed;tracks();reveal();return;}
       if(k==='cue'){pause();return cueDialog();}
       if(k==='output')return output();
       if(k==='tab'){tab=el.dataset.group;makeGrid();return;}
@@ -607,6 +726,8 @@ window.MotionStudio=(()=>{
       }
       if(k==='import')return q('#mxRecipe').click();
       if(!l)return;
+      if(k==='follow')return guide(true);
+      if(k==='detach'){commit();delete l.path;show();say('已解除跟随，保留第一个位置。');return;}
       if(k==='playOne'){raw=false;tracks();return play(true);}
       if(k==='here')return bounds(t,l.end);
       if(k==='through')return bounds(l.start,t);
@@ -647,7 +768,7 @@ window.MotionStudio=(()=>{
         if(!dragged&&Math.abs(dx)<3)return;
         if(!dragged){commit(prev);dragged=true;idx=i;editingEnd=false;}
         const delta=dx*duration/roll.clientWidth;
-        const next=layers[i]={...init};
+        const next=layers[i]={...init};delete next.path;
         if(side==='start')next.start=ms(clamp(init.start+delta,0,init.end-.2));
         else if(side==='end')next.end=ms(clamp(init.end+delta,init.start+.2,duration));
         else Object.assign(next,range(duration,init.start+delta,init.end-init.start));
@@ -658,7 +779,7 @@ window.MotionStudio=(()=>{
         show();panel('adjust');say('已移动图层。');
       });
     });
-    for(const el of [q('#mxRule'),q('#mxStrip')])el.onpointerdown=e=>{
+    for(const el of [q('#mxRule'),q('#mxStrip'),q('#mxWave')])el.onpointerdown=e=>{
       if(!e.isPrimary)return;
       pause();const box=el.getBoundingClientRect();
       const scrub=p=>go((p.clientX-box.left)/box.width*duration);
@@ -666,7 +787,7 @@ window.MotionStudio=(()=>{
     };
     canvas.onpointerdown=e=>{
       const l=current();
-      if(!l||!e.isPrimary||q('#mxX').closest('label').hidden)return;
+      if(!q('#mxEntry').hidden||!l||l.path||!e.isPrimary||q('#mxX').closest('label').hidden)return;
       const box=canvas.getBoundingClientRect();pause();commit();
       const set=p=>{
         const target=l.to&&editingEnd?l.to:l;
@@ -710,7 +831,7 @@ window.MotionStudio=(()=>{
     d.addEventListener('close',close,{once:true});
     d.onkeydown=e=>{
       e.stopPropagation();
-      if(!q('#mxSheet').hidden||e.target.closest('input,select,textarea')||busy)return;
+      if(!q('#mxEntry').hidden||!q('#mxSheet').hidden||e.target.closest('input,select,textarea')||busy)return;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
         e.preventDefault();e.shiftKey?restore(redo,undo):restore(undo,redo);
       }else if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();running?pause():play();}
@@ -720,10 +841,16 @@ window.MotionStudio=(()=>{
     d.ondrop=e=>{
       e.preventDefault();e.stopPropagation();
       if(!live()||busy||!q('#mxSheet').hidden)return;
-      const files=e.dataTransfer.files;if(files.length!==1)return say('一次拖入一个视频、一张贴图或一份方案。',true);
+      const files=Array.from(e.dataTransfer.files);
+      if(files.length===2){
+        const movie=files.find(f=>/\.(mp4|mov|webm|m4v)$/i.test(f.name)),sub=files.find(f=>/\.(srt|vtt)$/i.test(f.name));
+        if(movie&&sub)return load(movie,sub).catch(report);
+      }
+      if(files.length!==1)return say('可以一起拖入视频和字幕，也能单独拖入贴图或方案。',true);
       const f=files[0];
-      (/\.json$/i.test(f.name)?importPlan:/^image\//.test(f.type)?photo:load)(f).catch(report);
+      (/\.(srt|vtt)$/i.test(f.name)?readSub:/\.json$/i.test(f.name)?importPlan:/^image\//.test(f.type)?photo:load)(f).catch(report);
     };
+    q('#mxPick').oncancel=()=>{wantGuide=!q('#mxEntry').hidden;};
     const resize=new ResizeObserver(()=>{if(live()){ticks();reveal();}});
     document.body.append(d);d.showModal();resize.observe(rail);
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
@@ -731,15 +858,15 @@ window.MotionStudio=(()=>{
     img.onload=()=>{
       if(!live()||file)return;
       const colors=recipes[0].slice(1);
-      if(!layers.length&&!dirty&&!opts.file&&tab==='mix'){
+      if(!layers.length&&!dirty&&!opts.file&&!wantGuide&&tab==='mix'){
         layers=colors.map(id=>layer(id,duration,0));idx=1;t=1.35;
       }
       makeGrid();strip();show();
     };
     img.src='/creative/noodles.jpg';strip();show();
-    say('用示范画面试效果。点一个效果试试，选视频后会套用你的调整。');
+    say(wantGuide?'本机分析，确定采用后才会改动时间轴。':'用示范画面试效果。点一个效果试试，选视频后会套用你的调整。');
     if(opts.file)load(opts.file).catch(report);
-    b('pick').focus({preventScroll:true});
+    b(wantGuide?'start':'pick').focus({preventScroll:true});
   }
   return {open,captionRows,captionSlice,range,pose,layer,pack,unpack,paint};
 })();

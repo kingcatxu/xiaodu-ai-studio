@@ -49,7 +49,7 @@ window.CutLibrary=(()=>{
         '<div class="cv-summary">'+icon('video')+'<div><strong>'+esc(row.file.name)+'</strong><small>'+(row.file.size/mb).toFixed(1)+' MB　·　'+esc(ctx.workspace)+'</small></div></div>'+
         '<label>片名<input id="cvSeries" required maxlength="60" autocomplete="off" placeholder="这条片子叫什么？"></label>'+
         '<label>版本名<input id="cvLabel" required maxlength="30" autocomplete="off" placeholder="比如去掉片头、配音第二版"></label>'+
-        '<p class="cv-status" role="status"></p><p>只上传这条视频到当前空间的素材库。原片和剪辑参数可在「拼视频」里另存工程。</p>'+
+        '<p class="cv-status" role="status"></p><p>只上传这条视频到当前空间的素材库。原片和剪辑参数请另外保存。</p>'+
         '<button class="cv-primary" type="submit" data-ct="upload">'+icon('upload')+'确认保存</button></form>');
       const series=q('#cvSeries'),label=q('#cvLabel'),submit=q('[type=submit]');
       series.value=name;
@@ -92,6 +92,7 @@ window.CutLibrary=(()=>{
     d.insertAdjacentHTML('beforeend','<div class="cv-tools"><input type="search" aria-label="查找视频" placeholder="搜索片名、版本名或素材">'+
       '<div class="cv-kinds">'+['全部','剪辑版','成片','素材'].map((name,i)=>btn('kind',name,'data-kind="'+(i?name:'')+'"')).join('')+'</div></div>'+
       '<div class="ct-choices"></div><div class="cv-tail"><span class="cv-status" role="status"></span>'+btn('compare-pair',icon('layout')+'对比两条','disabled')+'</div>');
+    if(!compare)q('[data-ct=compare-pair]').remove();
     const field=q('[type=search]'),box=q('.ct-choices');
     const render=()=>{
       const filtered=matches(items,kind,field.value);
@@ -105,9 +106,11 @@ window.CutLibrary=(()=>{
         const name=o.series?o.series+' · '+o.label:o.name;
         card.innerHTML=btn('take',icon('video')+'<span><strong>'+esc(name)+'</strong><small>'+esc(info.join(' · '))+'</small></span>','data-index="'+idx+'" title="'+esc(name)+'"')+
           btn('select-version',check||icon('plus'),'data-index="'+idx+'" aria-pressed="'+(pos>=0)+'" aria-label="'+(check?'取消选择 ':'加入对比 ')+esc(name)+'"');
+        if(!compare){card.lastElementChild.remove();card.style.gridTemplateColumns='minmax(0,1fr)';}
         box.append(card);
       }
       if(filtered.length>limit)box.insertAdjacentHTML('beforeend',btn('more','再看一些'));
+      if(!compare){note('共 '+filtered.length+' 条 · 点片名开始编辑');return;}
       note(selected.length?'选了 '+selected.length+' / 2 条，按 A、B 顺序对比。':'共 '+filtered.length+' 条 · 点右边的加号选两条');
       q('[data-ct=compare-pair]').disabled=selected.length!==2;
     };

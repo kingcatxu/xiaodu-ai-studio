@@ -3,7 +3,7 @@ window.CutSuite=(()=>{
   'use strict';
   const mb=1024*1024, maxFiles=8, budget=360*mb;
   const tools=[
-    ['motion-studio','动效剪辑','特效、运镜、调色、动态文字','spark'],
+    ['motion-studio','动效剪辑','智能编排、目标跟踪、特效','spark'],
     ['transcript-cut','按字幕剪','勾台词，出短片','scissors'],
     ['video-cards','视频转图文','取画面，做套图','image'],
     ['scene-split','智能拆镜','找切点，选镜头','slate'],
@@ -18,6 +18,26 @@ window.CutSuite=(()=>{
   const label=key=>tools.find(t=>t[0]===key)?.[1]||'本机';
   const allowed=s=>typeof s==='string'&&/^\/media\/(uploads|outputs|seed)\/[a-zA-Z0-9._\/-]+$/.test(s)&&!s.includes('..');
   const title=s=>String(s||'未命名').trim().slice(0,140);
+  async function readVideo(item,ctx,signal,priorBytes=0){
+    if(!allowed(item?.url)||!ctx.valid())throw Error('请重新从当前空间选择视频。');
+    const headers=ctx.space?{'X-Xiaodu-Space':ctx.space}:{};
+    const r=await fetch(item.url,{headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal:signal});
+    if(!r.ok||!r.body||!/^video\//.test(r.headers.get('Content-Type')||''))throw Error('视频不可用，请检查登录或刷新工作台。');
+    if(+r.headers.get('Content-Length')>240*mb)throw Error('视频超过 240 MB，请先选较短的片段。');
+    const stream=r.body.getReader(),data=[];let bytes=0;
+    while(true){
+      const {done,value}=await stream.read();
+      if(done)break;
+      bytes+=value.length;
+      if(bytes>240*mb||bytes+priorBytes>budget){await stream.cancel();throw Error('单段最多 240 MB，总计最多 360 MB。');}
+      data.push(value);
+    }
+    if(!ctx.valid()||signal.aborted)throw Error('已取消读取。');
+    const raw=title(item.name),ext=item.url.match(/\.(mp4|webm|m4v|mov)$/i)?.[0]||'.mp4';
+    const name=raw+(/\.(mp4|mov|m4v|webm)$/i.test(raw)?'':ext);
+    const file=new File(data,name,{type:r.headers.get('Content-Type')});
+    return {file,raw};
+  }
   function validate(files){
     if(!files?.length||files.length>maxFiles)throw Error('一次可选 1 至 8 条视频。');
     if(files.some(f=>!f.size||!(/\.(mp4|m4v|webm|mov)$/i.test(f.name)||/^video\/(?:mp4|webm|quicktime)$/.test(f.type))))
@@ -226,22 +246,7 @@ window.CutSuite=(()=>{
           if(!item||!allowed(item.url))throw Error('请从当前空间选择视频。');
           const ready=list.find(t=>t.cloud===item.url);
           if(ready){out.push(ready);continue;}
-          const headers=ctx.space?{'X-Xiaodu-Space':ctx.space}:{};
-          const r=await fetch(item.url,{headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal:ctlRead.signal});
-          if(!r.ok||!r.body||!/^video\//.test(r.headers.get('Content-Type')||''))throw Error('视频不可用，请检查登录或刷新工作台。');
-          if(+r.headers.get('Content-Length')>240*mb)throw Error('视频超过 240 MB，请先选较短的片段。');
-          const stream=r.body.getReader(),data=[];let bytes=0;
-          while(true){
-            const {done,value}=await stream.read();
-            if(done)break;
-            bytes+=value.length;
-            if(bytes>240*mb||bytes+(out[0]?.file.size||0)>budget){await stream.cancel();throw Error('单段最多 240 MB，总计最多 360 MB。');}
-            data.push(value);
-          }
-          if(!live()||ctlRead.signal.aborted)return;
-          const raw=title(item.name),ext=item.url.match(/\.(mp4|webm|m4v|mov)$/i)?.[0]||'.mp4';
-          const name=raw+(/\.(mp4|mov|m4v|webm)$/i.test(raw)?'':ext);
-          const file=new File(data,name,{type:r.headers.get('Content-Type')});
+          const {file,raw}=await readVideo(item,ctx,ctlRead.signal,out[0]?.file.size);
           out.push({id:++seq,file,name:item.label||item.kind||'成片',script:item.script||'',series:item.series||raw.replace(/\.[^.]+$/,''),cloud:item.url});
         }
         if(!live()||ctlRead.signal.aborted)return;
@@ -347,5 +352,5 @@ window.CutSuite=(()=>{
     else if(ctx.start)load(ctx.start);
     ctl('close').focus({preventScroll:true});
   }
-  return {init,open,keep,validate,stage,allowed,reset,badge};
+  return {init,open,keep,readVideo,validate,stage,allowed,reset,badge};
 })();

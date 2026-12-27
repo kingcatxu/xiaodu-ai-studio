@@ -34,8 +34,8 @@ function render(layers,seconds=1){
 }
 
 test('motion palette provides unique defaults for every layer',()=>{
-  assert.equal(catalog.length,24);
-  assert.equal(new Set(catalog.map(m=>m.id)).size,24);
+  assert.equal(catalog.length,30);
+  assert.equal(new Set(catalog.map(m=>m.id)).size,catalog.length);
   for(const group of ['look','camera','effect','title'])assert.equal(catalog.filter(m=>m.group===group).length,6);
   for(const m of catalog)assert.ok(m.label&&m.desc&&m.duration>0&&m.strength>0&&m.strength<=100);
 });

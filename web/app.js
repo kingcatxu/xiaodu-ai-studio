@@ -3397,7 +3397,7 @@ function openJump(initialScope='all'){
   const input=$('#jumpText'),box=$('#jumpRows'),rows=studioShelfEntries(),actors=state.actors;
   const space=workspaceIdentity();
   let pos=0,posts=[],loadingPosts=true,failed=false;
-  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['motion-studio','动效剪辑 · 画面特效、调色、运镜、动态文字、画中图','spark'],['transcript-cut','按字幕剪 · 看台词选片段、AI 挑句','scissors'],['video-cards','视频转图文 · 抽帧、加标题、下载套图','image'],['scene-split','智能拆镜 · 自动找切点、选片段','slate'],['pause-cut','剪停顿 · 识别低音量、试听并精简','audio'],['cut-suite','视频剪辑台 · 站内版本、对比和暂存','scissors'],['clip-join','拼视频 · 连播、调顺序和截取','video'],['voice-over','给视频配音 · 录旁白、混音','audio'],['subtitle-film','加字幕 · 字幕压进视频','script'],['photo-film','照片成片 · 照片转视频','image'],['reframe','视频改画幅 · 横竖转换','video'],['source-check','对照原文 · 查数字和出处','search'],['import-file','从文件开始 · 本机导入','folder'],['speech-edit','口语精修 · 逐句改稿','edit'],['caption-lab','字幕精修 · 改时间和断句','script'],['plan-board','选题看板 · 安排进度','layout'],['openings','开头对比 · 试试前三秒','spark'],['post-table','批量图文 · 从表格排版','layout'],['brand-colors','品牌配色 · 从图片取色','image'],['wall-picker','分镜墙 · 调整镜头顺序','slate'],['media-sets','素材分组 · 整理素材','folder'],['voice-lab','人声精修 · 截取与导出录音','audio'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
+  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['motion-studio','动效剪辑 · 智能编排、目标跟踪、画面特效、调色、运镜、动态文字、画中图','spark'],['transcript-cut','按字幕剪 · 看台词选片段、AI 挑句','scissors'],['video-cards','视频转图文 · 抽帧、加标题、下载套图','image'],['scene-split','智能拆镜 · 自动找切点、选片段','slate'],['pause-cut','剪停顿 · 识别低音量、试听并精简','audio'],['cut-suite','视频剪辑台 · 站内版本、对比和暂存','scissors'],['clip-join','拼视频 · 连播、调顺序和截取','video'],['voice-over','给视频配音 · 录旁白、混音','audio'],['subtitle-film','加字幕 · 字幕压进视频','script'],['photo-film','照片成片 · 照片转视频','image'],['reframe','视频改画幅 · 横竖转换','video'],['source-check','对照原文 · 查数字和出处','search'],['import-file','从文件开始 · 本机导入','folder'],['speech-edit','口语精修 · 逐句改稿','edit'],['caption-lab','字幕精修 · 改时间和断句','script'],['plan-board','选题看板 · 安排进度','layout'],['openings','开头对比 · 试试前三秒','spark'],['post-table','批量图文 · 从表格排版','layout'],['brand-colors','品牌配色 · 从图片取色','image'],['wall-picker','分镜墙 · 调整镜头顺序','slate'],['media-sets','素材分组 · 整理素材','folder'],['voice-lab','人声精修 · 截取与导出录音','audio'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
   if(state.view==='home')actions.push(['delivery-style','节奏与情绪 · 语速','clock'],['outline','填几句，搭个故事','script'],['shoot-collection','我的拍法','book'],['studio-sample','分镜示范','play']);
   if(state.view==='create'&&state.project?.script?.body){
     for(const [key,name]of [['delivery-style','节奏与情绪 · 语速'],['paper-cut','按台词粗剪'],['read-lines','读稿排练'],['delivery-kit','发布资料'],['shot-preview','分镜试映']]){
@@ -3686,15 +3686,14 @@ function editTools(valid){
     onJoin:({file,ranges})=>valid()&&window.ClipJoin.open({...base,assets:state.assets,file,ranges})
   };
 }
-function openCutSuite({files,start,valid=()=>true}={}){
+function editVideoContext(valid){
   const space=workspaceIdentity(),user=state.current_user?.id;
   const current=()=>valid()&&space===workspaceIdentity()&&user===state.current_user?.id&&!document.body.hasAttribute('data-space-changed');
   const pool=()=>!current()?[]:[
     ...studioShelfEntries().filter(r=>r.download).map(r=>({name:r.title,url:r.download,kind:'成片',script:r.p.script?.body||''})),
     ...state.assets.filter(a=>a.kind==='video'&&!a.deleted_at&&a.url?.startsWith('/media/uploads/')).map(a=>window.CutLibrary.entry(a))
   ];
-  pause();
-  window.CutSuite.open({...editTools(current),space,files,start,valid:current,pool,ask:confirmAction,fail:toast,assets:state.assets,
+  return {...editTools(current),space,valid:current,pool,ask:confirmAction,fail:toast,assets:state.assets,
     workspace:state.current_user?.company||state.current_user?.username||'当前空间',
     saveVersion:async(body,signal)=>{
       if(!current()||signal.aborted)throw Error('已取消。');
@@ -3703,7 +3702,11 @@ function openCutSuite({files,start,valid=()=>true}={}){
       if(!state.assets.some(a=>a.id===row.id))state.assets.unshift(row);
       return row;
     }
-  });
+  };
+}
+function openCutSuite({files,start,valid=()=>true}={}){
+  pause();
+  window.CutSuite.open({...editVideoContext(valid),files,start});
 }
 async function handleSimpleAction(action,button){
   if(action==='tool-category'){window.EditorDesk.filter(button);return true;}
@@ -3748,7 +3751,7 @@ async function handleSimpleAction(action,button){
     pause();
     const tools=editTools(valid);
     if(action==='motion-studio'){
-      window.MotionStudio.open({...tools,file:button.file,subtitleFile:button.subtitleFile,tab:button.dataset?.fx});return true;
+      window.MotionStudio.open({...editVideoContext(valid),file:button.file,subtitleFile:button.subtitleFile,tab:button.dataset?.fx});return true;
     }
     if(action==='transcript-cut'||action==='video-cards'){
       const editor=action==='transcript-cut'?window.TranscriptCut:window.VideoCards;

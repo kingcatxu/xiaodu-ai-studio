@@ -219,3 +219,46 @@ body[data-theme] .app .is-welcome #launchPad{grid-template-columns:66px repeat(5
  .lp-movie h1{font-size:20px}
  .lp-movie p{max-width:14em}
 }
+
+/* Live motion shelf, independent from the script composer. */
+body[data-theme] .app .is-welcome #launchPad[data-mode=fx]{grid-template-columns:66px repeat(6,minmax(0,1fr));gap:7px}
+#launchPad [data-bank=fx]{gap:6px;padding-inline:8px}
+#launchPad [data-bank=fx] .lp-art{width:46px;flex-basis:46px}
+#launchPad [data-fx=style] .lp-art i{background:radial-gradient(circle at 76% 20%,#fce9be 0 5%,transparent 20%),linear-gradient(125deg,#00204f2e,#fc686a75),url(/creative/night.jpg) 68% center/cover}
+#launchPad [data-bank=fx] strong{font-size:14px}
+#launchPad [data-bank=fx] small{font-size:11px}
+.is-welcome:has(#launchPad[data-mode=fx]) .reel .lp-director.lp-movie{
+ background:radial-gradient(ellipse at 8% 114%,#4c4fb0a3,transparent 63%),linear-gradient(92deg,#0b1027 4%,#151835ed 34%,#17223b35 95%),url(/creative/night.jpg) center 44%/cover
+}
+.is-welcome .lp-director.lp-movie .lp-links button+button{color:white;background:#ffffff16;border:1px solid #ffffff59}
+.is-welcome .lp-movie .lp-links button:hover{filter:brightness(1.1)}
+.lp-movie .lp-shots{transform:none;height:82%;width:40%;gap:0;overflow:hidden;border-radius:13px;box-shadow:0 16px 38px #07082670;border:1px solid #ffffff4d;background:#101329}
+.lp-movie .lp-shots i:nth-child(n){position:absolute;top:0;left:0;filter:none;transform:none;border:0;box-shadow:none;border-radius:0;width:100%;height:100%;background:url(/creative/talk-studio.webp) 50% 31%/cover}
+.lp-movie .lp-shots i:nth-child(2){filter:grayscale(1);clip-path:inset(0 58% 0 0)}
+.lp-movie .lp-shots i:nth-child(3){left:42%;width:2px;background:#fff}
+.lp-movie .lp-shots i:nth-child(3):after{content:"";position:absolute;top:calc(50% - 8px);left:-4px;width:10px;height:16px;background:#fff;border-radius:7px;box-shadow:0 1px 10px #10102080}
+.lp-movie .lp-shots:after{content:"";position:absolute;inset:auto 4% 6%;height:4px;border-radius:3px;background:linear-gradient(90deg,#a1f3df 0 19%,#12172b 19% 20%,#b59cff 20% 47%,#12172b 47% 48%,#f5b779 48% 64%,#12172b 64% 65%,#b59cff 65% 85%,#12172b 85% 86%,#90c6ff 86%)}
+@media(prefers-reduced-motion:no-preference){
+ .lp-movie .lp-shots i:nth-child(2){animation:lp-grade 3.6s ease-in-out}
+ .lp-movie .lp-shots i:nth-child(3){animation:lp-border 3.6s ease-in-out}
+ @keyframes lp-grade{0%,100%{clip-path:inset(0 58% 0 0)}50%{clip-path:inset(0 20% 0 0)}}
+ @keyframes lp-border{0%,100%{left:42%}50%{left:80%}}
+}
+@container launch (max-width:950px){
+ #launchPad [data-bank=fx]{flex-direction:column;gap:1px;text-align:center;padding-inline:2px}
+ #launchPad [data-bank=fx] small{display:none}
+ #launchPad [data-bank=fx] .lp-art{scale:.86;flex-basis:43px}
+}
+@media(max-width:780px){.lp-movie .lp-shots{width:33%;height:75%}}
+@media(max-width:720px){
+ body[data-theme] .app .is-welcome #launchPad[data-mode=fx]{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+ #launchPad [data-bank=fx] strong{font-size:12px}
+ .lp-movie .lp-shots{width:31%;height:79%}
+}
+@media(max-width:450px){
+ .lp-movie .lp-links button svg{display:none}
+ .lp-movie .lp-links button{padding-inline:8px}
+ .lp-movie .lp-shots{width:29%;height:75%}
+ .lp-movie p{max-width:13em}
+ #launchPad [data-bank=fx] .lp-art{scale:.77;flex-basis:38px}
+}

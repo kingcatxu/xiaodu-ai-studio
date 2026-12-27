@@ -186,3 +186,99 @@
  #motionStudio #mxGrid canvas{max-height:7dvh;object-fit:cover}
  #motionStudio #mxGrid{gap:7px}
 }
+
+/* Editing controls are kept outside the exported picture. */
+#motionStudio [data-mx=direct],#motionStudio [data-mx=follow]{background:linear-gradient(113deg,#302456,#2f3569);border-color:#504b90;color:#eff5ff}
+#motionStudio [data-mx=direct] svg{color:#b0fcce}
+#motionStudio [data-mx=direct]:not(:disabled):hover,#motionStudio [data-mx=follow]:not(:disabled):hover{background:#37356c;color:white;box-shadow:0 3px 11px #513fb349}
+#motionStudio .mx-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+#motionStudio .mx-tabs button{padding-inline:2px;font-size:13px}
+#motionStudio [data-group=photo]{grid-column:span 2}
+#motionStudio .mx-glass{background:radial-gradient(ellipse at 40% 76%,#2f384774,transparent 60%),radial-gradient(ellipse at 55% 34%,#333254,transparent 74%),#0d0f17}
+#motionStudio #mxWave{border-radius:4px;display:block;width:100%;height:18px;margin-top:2px;background:#122e3b;cursor:ew-resize;touch-action:none}
+#motionStudio #mxGrid button{transition:box-shadow .16s ease}
+#motionStudio #mxGrid button:hover{box-shadow:0 3px 13px #33247420}
+#motionStudio #mxLanes button:hover{filter:brightness(1.04)}
+#motionStudio #mxLanes button[aria-pressed=true]{z-index:1}
+#motionStudio #mxRule{z-index:2}
+#motionStudio #mxHead{z-index:3}
+#motionStudio .mx-timeline button[data-mx=pack]{color:var(--dim);background:var(--panel);border-color:var(--line)}
+@media(min-width:851px) and (min-height:730px){
+ #motionStudio main{grid-template-rows:minmax(0,1fr) clamp(214px,26dvh,245px)}
+ #motionStudio .mx-timeline>.mx-row{padding:6px 0}
+ #mxStrip{height:clamp(33px,4.2dvh,46px)}
+}
+@media(max-width:850px){
+ #motionStudio .mx-tabs button{font-size:12px}
+ #motionStudio #mxWave{height:14px;margin-top:1px}
+}
+@media(max-width:609px){
+ #motionStudio header>div{gap:4px}
+ #motionStudio header button{padding-inline:7px}
+ #motionStudio [data-mx=direct] svg{display:none}
+ #motionStudio main{grid-template-rows:minmax(125px,1.35fr) 154px 42px minmax(122px,1fr)}
+ #motionStudio .mx-tabs{grid-template-columns:repeat(7,minmax(0,1fr));padding:2px;gap:0}
+ #motionStudio [data-group=photo]{grid-column:auto}
+ #motionStudio .mx-timeline button{padding-inline:6px}
+ #motionStudio .mx-timeline strong{display:none}
+}
+@media(max-width:372px){
+ #motionStudio h2{font-size:14px}
+ #motionStudio h2 svg,#motionStudio header [data-mx=pick] svg,#motionStudio header [data-mx=output] svg{display:none}
+ #motionStudio .mx-timeline button{padding-inline:5px}
+}
+@media(max-height:558px) and (min-width:610px){
+ #motionStudio main{grid-template-rows:39px minmax(0,1fr) 125px}
+ #motionStudio .mx-timeline button{padding-inline:6px}
+ #motionStudio .mx-timeline strong{display:none}
+}
+
+#mxEntry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:linear-gradient(115deg,#070928d6,#17123094),url(/creative/night.jpg) 68% 41%/cover;text-align:center}
+#mxEntry strong{font-size:clamp(17px,2vw,30px);font-weight:720;color:#fff}
+#mxEntry span{font-size:13px;color:#f7f7fc}
+#mxEntry>div{display:flex;align-items:center;justify-content:center;gap:9px;margin-top:12px}
+#motionStudio #mxEntry button{color:#f7f8ff;background:#22213fbc;border:1px solid #ffffff6b;min-height:42px;backdrop-filter:blur(6px);padding:9px 16px}
+#motionStudio #mxEntry [data-mx=start]{color:#13242b;background:#adf6d3;border-color:transparent}
+#motionStudio #mxEntry button:hover{background:white;color:#21253a}
+#motionStudio footer{display:flex;align-items:center;gap:8px;padding-block:5px}
+#mxStatus{flex:1}
+#motionStudio footer button{font-size:12px;color:var(--violet);min-height:29px;padding:4px 8px}
+#motionStudio footer button svg{width:14px;height:14px}
+#motionStudio #mxLanes span{font-size:11px}
+@media(max-width:650px),(max-height:480px){
+ #mxEntry{gap:4px}
+ #mxEntry>div{margin-top:5px}
+ #mxEntry span{font-size:12px}
+ #motionStudio #mxEntry button{font-size:13px;padding:6px 9px;min-height:34px}
+ #motionStudio footer{gap:6px;font-size:11px}
+ #motionStudio footer button{flex:none}
+}
+@media(min-width:366px) and (max-width:403px){
+ #motionStudio header [data-mx=pick] svg{display:none}
+}
+
+/* Keep editing commands out of the way until the requested source is available. */
+#motionStudio.mx-entry{height:min(528px,95dvh);width:min(838px,95vw);background:#161927;border-color:#41465c;color:#fff}
+#motionStudio.mx-entry :is(.mx-bank,.mx-timeline,.mx-deck,aside,#mxMonitor,#mxCompact,#mxFile),#motionStudio.mx-entry header button:not([data-mx=close]){display:none!important}
+#motionStudio.mx-entry main{display:flex;overflow:auto}
+#motionStudio.mx-entry .mx-player{flex:1;min-height:210px}
+#motionStudio.mx-entry header{border-color:#373b53}
+#motionStudio.mx-entry [data-mx=close]{background:#ffffff12;color:#fff}
+#motionStudio.mx-entry footer{color:#c9cde0;border-color:#373b53;text-align:center;min-height:40px}
+#motionStudio.mx-entry #mxEntry{align-items:flex-start;text-align:left;padding:6%;background:linear-gradient(95deg,#0b1024fd 0%,#141632dd 32%,#151a351a 91%),url(/creative/night.jpg) 73% 40% /cover}
+#motionStudio.mx-entry #mxEntry strong{font-size:clamp(24px,3vw,38px);letter-spacing:-.03em}
+#motionStudio.mx-entry #mxEntry>span{font-size:14px;max-width:22em;line-height:1.8;color:#e2e2f8}
+#motionStudio.mx-entry #mxEntry>small{font-size:12px;color:#cee0e9}
+#motionStudio.mx-entry #mxEntry>div{margin:16px 0 8px}
+#motionStudio.mx-entry #mxEntry button{min-height:44px;padding-inline:18px}
+@media(max-width:600px){
+ #motionStudio.mx-entry{height:min(557px,96dvh)}
+ #motionStudio.mx-entry #mxEntry{justify-content:flex-end;align-items:center;text-align:center;background:linear-gradient(0deg,#0d142afc 6%,#101634df 38%,#171b340a 86%),url(/creative/night.jpg) 71% top/cover}
+ #motionStudio.mx-entry #mxEntry>span{font-size:13px}
+ #motionStudio.mx-entry #mxEntry button{padding-inline:12px}
+}
+@media(max-height:485px){
+ #motionStudio.mx-entry #mxEntry{padding:12px 5%}
+ #motionStudio.mx-entry #mxEntry>div{margin:4px 0}
+ #motionStudio.mx-entry #mxEntry>span{max-width:29em}
+}

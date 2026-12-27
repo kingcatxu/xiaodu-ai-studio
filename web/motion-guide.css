@@ -1,0 +1,94 @@
+/* Shot planning and tracking share a distraction-free preview. */
+#motionGuide{
+ --mg-bg:#171a25;--mg-ink:#f3f6fc;--mg-dim:#b6bfd2;--mg-line:#34394b;--mg-green:#aff9d2;
+ padding:0;margin:auto;inset:0;position:fixed;width:min(962px,96vw);max-width:100vw;max-height:97dvh;
+ border:1px solid #485066;border-radius:20px;background:var(--mg-bg);color:var(--mg-ink);color-scheme:dark;
+ font-size:14px;line-height:1.55;box-shadow:0 34px 92px #04061075;overflow:auto;overscroll-behavior:contain
+}
+#motionGuide[open]{display:flex;flex-direction:column}
+#motionGuide::backdrop{background:#030712bc;backdrop-filter:blur(8px)}
+#motionGuide [hidden]{display:none!important}
+#motionGuide :is(button,input,label,div,header,footer,section){box-sizing:border-box;min-width:0}
+#motionGuide :is(button,input){font:inherit;color:inherit;cursor:pointer;accent-color:#73e9bb}
+#motionGuide :is(button,input):focus-visible{outline:2px solid #a6fbf1;outline-offset:2px}
+#motionGuide button{
+ display:flex;align-items:center;justify-content:center;gap:5px;background:#ffffff09;font-weight:570;white-space:nowrap;
+ padding:7px 14px;border-radius:10px;border:1px solid var(--mg-line);font-size:14px;min-height:37px
+}
+#motionGuide button:disabled{opacity:.44;cursor:default}
+#motionGuide button:not(:disabled):hover{background:#ffffff14;border-color:#818ba8}
+#motionGuide .mg-accent{background:var(--mg-green);color:#07322f;font-weight:690;border-color:transparent}
+#motionGuide .mg-accent:not(:disabled):hover{background:#d2ffe8}
+#motionGuide :is(header,footer,.mg-import,.mg-transport,h2,.mg-toggle,.mg-point){display:flex;align-items:center;gap:12px}
+#motionGuide :is(header,footer){padding:14px 21px;flex:none}
+#motionGuide header{border-bottom:1px solid var(--mg-line)}
+#motionGuide footer{border-top:1px solid var(--mg-line)}
+#motionGuide header span,#motionGuide footer span{font-size:13px;color:var(--mg-dim);flex:1;overflow-wrap:anywhere}
+#motionGuide header span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#motionGuide svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#motionGuide h2{font-size:19px;font-weight:710;letter-spacing:0;color:white;margin:0;gap:9px;white-space:nowrap}
+#motionGuide h2 svg{color:var(--mg-green);width:23px;height:23px}
+#motionGuide .mg-layout{display:grid;grid-template-columns:minmax(0,1fr) min(44%,412px);min-height:0;height:min(66dvh,614px);flex:auto}
+#motionGuide .mg-left{display:flex;flex-direction:column;min-height:0;background:#090b14}
+#motionGuide .mg-screen{display:flex;min-height:0;align-items:center;justify-content:center;flex:1;padding:13px;background:radial-gradient(ellipse at center,#282439,transparent 70%)}
+#mgCanvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;border-radius:5px;box-shadow:0 14px 45px #02040e8f}
+#motionGuide[data-mode=track] canvas{cursor:crosshair;touch-action:none}
+#motionGuide .mg-transport{padding:9px 12px;flex:none}
+#motionGuide .mg-transport button{font-size:13px;padding-inline:9px;flex:none}
+#motionGuide input[type=range]{padding:0;border:none;background:transparent;margin:0;width:100%;height:17px;flex:1}
+#motionGuide time{font-size:12px;font-variant-numeric:tabular-nums}
+#motionGuide .mg-side{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:13px;padding:21px;scrollbar-width:thin;overscroll-behavior:contain}
+#motionGuide .mg-side>*{flex:none}
+#motionGuide .mg-side p{font-size:13px;margin:0;color:var(--mg-dim)}
+#motionGuide .mg-side strong{font-size:15px;color:var(--mg-ink)}
+#motionGuide .mg-toggle{padding:4px;border-radius:12px;gap:4px;background:#0d101c}
+#motionGuide .mg-toggle button{flex:1;font-size:13px;border-color:transparent;background:none;color:var(--mg-dim);padding-inline:5px}
+#motionGuide .mg-toggle [aria-pressed=true]{background:#494267;color:#eeeaff;box-shadow:0 2px 7px #08071666}
+#motionGuide .mg-toggle [data-mg=genre]{min-height:64px;align-items:end;justify-content:start;text-shadow:0 1px 6px #050310;color:#fff;padding-left:10px;
+ background:linear-gradient(15deg,#0e1020ef,transparent 90%),var(--pic) center 40%/cover}
+#motionGuide [data-id=story]{--pic:url(/creative/night.jpg)}
+#motionGuide [data-id=talk]{--pic:url(/creative/talk-studio.webp)}
+#motionGuide [data-id=vlog]{--pic:url(/creative/noodles.jpg)}
+#motionGuide .mg-toggle [data-mg=genre][aria-pressed=true]{border-color:var(--mg-green);box-shadow:inset 0 0 0 1px var(--mg-green)}
+#motionGuide .mg-toggle [data-mg=genre]:not(:disabled):hover{background:linear-gradient(15deg,#151035f0,transparent),var(--pic) center 40%/cover;filter:brightness(1.15)}
+#motionGuide .mg-import{justify-content:space-between}
+#motionGuide .mg-import button{color:#d1c9ff;background:#bfaeff14;min-height:30px;padding:5px 10px;font-size:13px}
+#mgCount,#mgKeep,#motionGuide .mg-point label{color:var(--mg-dim);font-size:13px}
+#motionGuide .mg-point label{flex:1;display:grid;gap:7px}
+#motionGuide progress{width:100%;height:10px;accent-color:#7ceabd}
+#motionGuide #mgStatus.mg-alert{color:#ffd599}
+#mgKeep{display:flex;align-items:center;gap:8px}
+#motionGuide input[type=checkbox]{width:16px;height:16px;flex:none;margin:0}
+#mgStrip{height:17px;position:relative;margin:8px 0;background:#0b0f19;border-radius:5px;overflow:hidden}
+#mgStrip i{height:5px;min-width:2px;position:absolute;border-radius:2px}
+#mgList{max-height:clamp(144px,27dvh,308px);overflow:auto;scrollbar-width:thin}
+#mgList>div{display:flex;align-items:center;gap:10px;padding:3px 4px}
+#mgList>div button{flex-direction:column;gap:2px;background:#0e111c;border:none;border-left:3px solid var(--tone);width:100%;padding:6px 12px;border-radius:7px;text-align:left;align-items:start;white-space:normal}
+#mgList>div [aria-pressed=true]{background:#3f395c}
+#mgList b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+#mgList small{font-weight:400;font-size:12px;color:#c2cbdf;overflow-wrap:anywhere}
+#mgList .off button,#mgStrip .off{opacity:.45}
+@media(max-width:760px){
+ #motionGuide{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+ #motionGuide .mg-layout{grid-template-columns:minmax(0,1fr) min(48%,323px)}
+ #motionGuide .mg-side{gap:10px;padding:13px}
+ #motionGuide :is(header,footer){gap:8px;padding:8px 11px}
+ #motionGuide h2{font-size:16px}
+ #motionGuide button{font-size:13px;padding:5px 8px;min-height:34px}
+ #motionGuide .mg-transport{padding:7px;gap:7px}
+ #motionGuide .mg-screen{padding:7px}
+ #motionGuide footer span{font-size:12px}
+}
+@media(max-width:600px) and (min-height:440px){
+ #motionGuide .mg-layout{grid-template-columns:100%;grid-template-rows:minmax(140px,40%) minmax(0,1fr)}
+ #motionGuide .mg-toggle [data-mg=genre]{min-height:52px}
+ #motionGuide .mg-side{padding:12px 15px}
+}
+@media(max-height:520px){
+ #motionGuide :is(header,footer){padding-block:5px}
+ #motionGuide .mg-toggle [data-mg=genre]{min-height:42px}
+ #motionGuide .mg-side{gap:7px;padding:9px}
+ #motionGuide .mg-side>strong{display:none}
+ #motionGuide .mg-toggle button{min-height:30px;padding-block:4px}
+ #motionGuide .mg-import span{font-size:12px}
+}
