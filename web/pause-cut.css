@@ -1,0 +1,99 @@
+#pauseCut{width:min(1080px,96vw);max-width:100%;max-height:96dvh;padding:0;margin:auto;border-radius:21px;background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-subtle);box-shadow:0 30px 100px #070b2670;font-size:14px;line-height:1.5;overscroll-behavior:contain}
+#pauseCut[open]{display:flex;flex-direction:column}
+#pauseCut::backdrop{background:#090e28a6;backdrop-filter:blur(5px)}
+#pauseCut [hidden]{display:none!important}
+#pauseCut :is(button,select){min-width:0;min-height:38px;border-radius:10px;background:var(--bg-input);border:1px solid var(--border-strong);font:inherit;font-weight:560;line-height:1.35;color:inherit;padding:7px 11px;cursor:pointer}
+#pauseCut button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+#pauseCut button:disabled{opacity:.5;cursor:default}
+#pauseCut button:is(:enabled:hover,[aria-pressed=true]){background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+#pauseCut button.pa-main{background:var(--action);color:white;border-color:transparent;padding:10px 17px;min-height:44px}
+#pauseCut button.pa-main:enabled:hover{background:var(--action-hover);color:white}
+#pauseCut :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#pauseCut svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#pauseCut :is(header,footer,h2,.pa-tools,.pa-key,.pa-transport,.pa-row,.pa-row label){display:flex;align-items:center;gap:9px}
+#pauseCut :is(header,footer){padding:14px 21px;flex:none}
+#pauseCut header{border-bottom:1px solid var(--border-subtle)}
+#pauseCut h2{font-size:20px;font-weight:680;white-space:nowrap;margin:0}
+#pauseCut h2 svg{color:var(--accent);width:23px;height:23px}
+#pauseCut h3{font-size:16px;margin:0;line-height:1.5}
+#pauseCut [data-pa=close]{font-size:22px;line-height:1;width:38px;flex:none}
+#paName{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)}
+#pauseCut footer{border-top:1px solid var(--border-subtle);justify-content:space-between}
+#pauseCut footer strong{font-size:15px;font-variant-numeric:tabular-nums}
+#pauseCut p{font-size:13px;color:var(--text-secondary);line-height:1.6;margin:0}
+#pauseCut .pa-err{color:var(--danger);font-weight:600}
+#paEmpty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(25px,6vh,80px) 14px;gap:10px;overflow:auto}
+#pauseCut #paEmpty h3{font-size:clamp(18px,2vw,26px)}
+#pauseCut #paEmpty p{font-size:14px;margin-bottom:8px}
+#pauseCut #paEmpty small{font-size:13px;color:var(--text-tertiary)}
+#pauseCut .pa-demo{width:min(330px,90%);height:98px;flex:none;display:flex;align-items:center;gap:3px;justify-content:center;position:relative}
+#pauseCut .pa-demo i{width:4px;border-radius:4px;background:var(--accent)}
+#pauseCut .pa-demo i:nth-child(n+18):nth-child(-n+34){background:#ea9041}
+#pauseCut .pa-demo:after{content:"";position:absolute;inset:15% 39% 15% 31%;border-radius:6px;background:#fc963c24;border:1px dashed #d68d47}
+#pauseCut main{display:grid;grid-template-columns:minmax(0,1fr) minmax(350px,38%);min-height:0;overflow:auto}
+#pauseCut main section{background:#101525;padding:16px 18px;color:white;min-width:0}
+#paPlayer{height:clamp(230px,49dvh,490px);text-align:center;background:#060815;border-radius:12px;overflow:hidden}
+#paPlayer video{width:100%;height:100%;object-fit:contain}
+#pauseCut .pa-transport{margin:12px 0;font-size:13px}
+#pauseCut .pa-transport button{background:#262d44;border-color:#414968;color:white;min-height:36px}
+#pauseCut .pa-transport [data-pa=preview]{background:#d6cdff;color:#231957;border-color:transparent}
+#pauseCut .pa-transport button:enabled:hover,#pauseCut .pa-transport button[aria-pressed=true]{background:#fff;color:#231957}
+#pauseCut time{font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto;font-size:12px}
+#paWave{height:72px;background:#1a2338;position:relative;border-radius:10px;overflow:hidden}
+#paWave canvas,#paWave input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
+#paWave i{position:absolute;height:100%;width:2px;top:0;background:white}
+#paWave input{opacity:0;cursor:crosshair}
+#paWave:focus-within{outline:2px solid #b6adff}
+#pauseCut .pa-key{color:#bbc6e4;margin-top:9px;font-size:12px}
+#pauseCut .pa-key span:first-child:before,#pauseCut .pa-key span:nth-child(2):before{content:"";display:inline-block;background:#8ccfc6;height:8px;width:8px;border-radius:3px;margin-right:5px}
+#pauseCut .pa-key span:nth-child(2):before{background:#ffbc81}
+#paLen{margin-left:auto}
+#pauseCut aside{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0;padding:16px;overflow:auto}
+#pauseCut .pa-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pauseCut .pa-opts label{color:var(--text-secondary);font-size:13px}
+#pauseCut .pa-opts select{display:block;width:100%;color:var(--text-primary);margin-top:5px;padding:6px 8px}
+#pauseCut .pa-tools{gap:4px}
+#pauseCut .pa-tools h3{margin-right:auto;font-size:15px}
+#pauseCut .pa-tools button{min-height:32px;padding:4px 7px;font-size:13px}
+#paList{display:flex;flex-direction:column;gap:6px;min-height:92px;overflow-y:auto;padding:3px;scrollbar-width:thin}
+#paList .pa-row{padding:9px;border-radius:12px;border:1px solid var(--border-subtle);justify-content:space-between;gap:5px}
+#paList .pa-row:has(:checked){border-color:color-mix(in srgb,var(--accent) 32%,var(--border-subtle));background:var(--spot)}
+#paList label{cursor:pointer;flex:1;font-size:13px;font-weight:580;font-variant-numeric:tabular-nums;line-height:1.55}
+#paList small{display:block;color:var(--text-secondary);font-size:12px;font-weight:450}
+#paList input{width:17px;height:17px;accent-color:var(--accent);margin:0}
+#paList button{padding:6px 9px;font-size:13px;min-height:34px}
+@media(max-width:780px),(max-height:584px){
+ #pauseCut{width:100%;max-height:100dvh;border-radius:13px}
+ #pauseCut :is(header,footer){padding:9px 12px;gap:6px}
+ #pauseCut h2{font-size:17px}
+ #pauseCut #paName{font-size:12px}
+ #pauseCut main section{padding:10px}
+ #pauseCut aside{padding:10px;gap:8px}
+ #pauseCut #paPlayer{height:clamp(157px,32dvh,320px)}
+ #pauseCut #paWave{height:48px}
+ #pauseCut .pa-transport{gap:6px;margin:8px 0}
+ #pauseCut .pa-transport button{padding-inline:8px;min-height:34px}
+ #pauseCut footer strong,#pauseCut #paMsg,#pauseCut .pa-transport time{font-size:12px}
+ #pauseCut button.pa-main{padding:8px 10px}
+ #pauseCut .pa-key{margin-top:6px}
+ #pauseCut #paEmpty{padding-block:20px}
+}
+@media(max-width:680px){
+ #pauseCut main{display:block}
+ #pauseCut aside{overflow:visible}
+ #pauseCut #paList{overflow:visible}
+ #pauseCut .pa-opts select{padding-inline:5px}
+}
+@media(max-height:584px){
+ #pauseCut main{grid-template-columns:minmax(0,1fr) 304px}
+ #pauseCut main section,#pauseCut aside{height:max-content}
+ #pauseCut aside{overflow:visible}
+ #pauseCut .pa-demo{height:42px}
+ #pauseCut #paEmpty{padding-block:14px;gap:4px}
+}
+@media(max-width:360px){
+ #pauseCut :is(header,footer){padding-inline:8px}
+ #pauseCut .pa-transport time{font-size:11px}
+ #pauseCut .pa-transport button{padding-inline:5px}
+ #pauseCut footer svg{display:none}
+}

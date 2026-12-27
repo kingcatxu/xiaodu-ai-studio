@@ -145,6 +145,11 @@ async function populate(user){
   const asset=await read(request(user,'/api/assets/upload',{method:'POST',body:upload}));
   assert.match(asset.url,/^\/media\/uploads\//);
   user.asset=asset;
+  const mp4=new FormData();
+  mp4.append('file',new Blob(['0000ftypisom'],{type:'video/mp4'}),'剪辑版.mp4');
+  mp4.append('metadata',JSON.stringify({cut_version:{series:user.company,label:'初剪'}}));
+  user.cut=await read(request(user,'/api/assets/upload',{method:'POST',body:mp4}));
+  assert.equal(user.cut.cut_version.series,user.company);
   const actor=await read(json(user,'/api/actors',{name:user.actor,role:'主理人',portrait_asset_id:asset.id,voice_actor_id:'xiaodu'}));
   assert.ok(actor?.id);
   user.actorId=actor.id;
@@ -195,6 +200,9 @@ async function verify(user,other){
   assert.match(own.headers.get('cache-control'),/no-store/);
   assert.deepEqual(Buffer.from(await own.arrayBuffer()),pixel);
   await expectStatus(request(user,other.asset.url),404);
+  assert.equal(await (await request(user,user.cut.url)).text(),'0000ftypisom');
+  await expectStatus(request(user,other.cut.url),404);
+  await expectStatus(request(user,other.cut.url,{headers:{range:'bytes=0-2'}}),404);
   await expectStatus(request(user,other.asset.url,{headers:{range:'bytes=0-2'}}),404);
   await expectStatus(request(user,'/api/projects/'+other.project.id),404);
   const foreign='/api/projects/'+other.project.id;

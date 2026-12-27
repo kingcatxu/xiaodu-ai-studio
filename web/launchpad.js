@@ -3,10 +3,12 @@ window.LaunchPad=(()=>{
   'use strict';
   const mb=1024*1024;
   const options={
+    'scene-split':['智能拆镜','找出画面切换点','slate'],
+    'pause-cut':['剪停顿','把长停顿剪短','audio'],
     'cut-suite':['视频剪辑','拼片、配音、加字幕','scissors'],
-    'clip-join':['拼视频','剪掉头尾，按顺序拼在一起','scissors'],
-    'voice-over':['配旁白','给视频加录音，混合原声','audio'],
-    'subtitle-film':['加字幕','调样式，导出带字幕的视频','script'],
+    'clip-join':['拼视频','剪头尾、换顺序','scissors'],
+    'voice-over':['配旁白','录音、调原声','audio'],
+    'subtitle-film':['加字幕','调样式、压进视频','script'],
     'photo-film':['照片成片','把照片排成一条视频','image'],
     reframe:['视频改画幅','重新取景，导出短片','video'],
     'source-check':['对照原文','查数字、找出处','search'],
@@ -16,22 +18,30 @@ window.LaunchPad=(()=>{
     'script-board':['原稿分镜','按台词排镜头和选演员','slate'],
     'caption-lab':['字幕精修','校正时间、分句和断行','script']
   };
+  let mode='main';
   function markup(icon){
     const art={
       'cut-suite':'<i></i><i></i><i></i><b>'+icon('scissors')+'</b>',
       'photo-film':'<i></i><i></i><i>'+icon('play')+'</i>',
       reframe:'<i></i><b></b>',
       'source-check':'<i></i><i></i><b>'+icon('check')+'</b>',
-      'import-file':'<i>'+icon('plus')+'</i>'
+      'import-file':'<i>'+icon('plus')+'</i>',
+      'scene-split':'<i></i><i></i><b></b>',
+      'pause-cut':'<i></i><i></i><b>'+icon('scissors')+'</b>',
+      'clip-join':'<i></i><i></i><b>'+icon('plus')+'</b>',
+      'voice-over':'<i>'+icon('mic')+'</i><b></b>',
+      'subtitle-film':'<i></i><b>字</b>'
     };
-    return '<nav id="launchPad" aria-label="快捷创作">'+Object.keys(art).map(k=>{
+    const tab=(key,label)=>'<button type="button" data-lp-mode="'+key+'" aria-pressed="'+(mode===key)+'">'+label+'</button>';
+    return '<nav id="launchPad" data-mode="'+mode+'" aria-label="快捷创作"><div class="lp-switch" role="group" aria-label="选择工具组">'+tab('main','常用')+tab('edit','剪片')+'</div>'+Object.keys(art).map((k,i)=>{
       const [label,desc]=options[k];
-      return '<button type="button" data-action="'+k+'" aria-haspopup="dialog">'+
+      return '<button type="button" data-action="'+k+'" data-bank="'+(i<5?'main':'edit')+'" aria-haspopup="dialog">'+
         '<span class="lp-art" aria-hidden="true">'+art[k]+'</span><span><strong>'+(k==='reframe'?'改画幅':k==='import-file'?'导入文件':label)+'</strong><small>'+desc+'</small></span></button>';
     }).join('')+'</nav>';
   }
   function kind(f){
     const ext=String(f.name||'').split('.').pop().toLowerCase();
+    if(ext==='xdcut')return 'project';
     if(/^(jpe?g|webp|png)$/.test(ext))return 'photo';
     if(/^(mov|mp4|m4v|webm)$/.test(ext))return 'film';
     if(/^(wav|aac|mp3|ogg|flac|m4a)$/.test(ext))return 'voice';
@@ -50,6 +60,7 @@ window.LaunchPad=(()=>{
     }
     if(type!=='photo'&&files.length!==1)throw Error('请一次选一个文件，照片和视频可以多选。');
     if(type==='photo'&&(files.length>12||files.some(f=>f.size>12*mb)))throw Error('照片最多 12 张，每张不超过 12 MB。');
+    if(type==='project'&&files[0].size>360*mb+65536)throw Error('工程文件过大，原片合计应在 360 MB 以内。');
     if(type==='text'&&files[0].size>96*1024)throw Error('请选 96 KB 以内的 UTF-8 文本。');
     if(type==='captions'&&files[0].size>mb)throw Error('字幕文件请控制在 1 MB 以内。');
     if(type==='voice'&&files[0].size>160*mb)throw Error('声音文件请控制在 160 MB 以内。');
@@ -71,11 +82,14 @@ window.LaunchPad=(()=>{
     }
     const type=classify(files),file=files[0];
     const title=file.name.replace(/\.[^.]+$/,'').slice(0,72);
+    if(type==='project')return [['clip-join',{projectFile:file}]];
     if(type==='photo')return [['photo-film',{files}]];
     if(type==='voice')return [['voice-lab',{file}]];
     if(type==='clips')return [['clip-join',{files}],['cut-suite',{files}]];
     if(type==='film'){
       const routes=[['cut-suite',{files}],['reframe',{file}],['subtitle-film',{file}]];
+      routes.push(['scene-split',{file}]);
+      if(file.size<=160*mb)routes.push(['pause-cut',{file}]);
       if(file.size<=180*mb)routes.push(['voice-over',{file}]);
       if(file.size<=160*mb)routes.push(['voice-lab',{file}]);
       return routes;
@@ -91,8 +105,15 @@ window.LaunchPad=(()=>{
     if(text.length<=6000)list.push(['script-board',{original:{text,title},fromOpening:true}]);
     return list;
   }
-  const types='.png,.jpg,.jpeg,.webp,.mp4,.mov,.m4v,.webm,.mp3,.aac,.m4a,.ogg,.wav,.flac,.srt,.txt,.md';
+  const types='.png,.jpg,.jpeg,.webp,.mp4,.mov,.m4v,.webm,.mp3,.aac,.m4a,.ogg,.wav,.flac,.srt,.txt,.md,.xdcut';
   function bind(run){
+    document.addEventListener('click',e=>{
+      const tab=e.target.closest?.('#launchPad [data-lp-mode]');
+      if(!tab)return;
+      mode=tab.dataset.lpMode;
+      const pad=tab.closest('#launchPad');pad.dataset.mode=mode;
+      for(const b of pad.querySelectorAll('[data-lp-mode]'))b.setAttribute('aria-pressed',String(tab===b));
+    });
     const home=()=>!document.querySelector('dialog[open]')&&document.querySelector('#launchPad');
     // Leave native text drops, uploads in the composer and other editors alone.
     const accept=e=>home()&&e.target.closest?.('.creative-workspace.is-welcome')&&!e.target.closest('#simpleChatForm,input,textarea,select')&&Array.from(e.dataTransfer?.types||[]).includes('Files');
@@ -121,7 +142,7 @@ window.LaunchPad=(()=>{
       '<input type="file" hidden multiple accept="'+types+'">'+
       '<p id="lpNote" role="status">打开文件只在本机读取，不会自动生成或上传。</p>'+
       '<div id="lpOptions" aria-label="可以接着做什么"></div>'+
-      '<div id="lpHints"><p>照片　JPG / PNG / WebP</p><p>视频　MP4 / MOV / WebM / M4V</p>'+
+      '<div id="lpHints"><p>工程　.xdcut（可在拼视频里保存）</p><p>照片　JPG / PNG / WebP</p><p>视频　MP4 / MOV / WebM / M4V</p>'+
       '<p>声音　MP3 / M4A / WAV / AAC / FLAC / OGG</p><p>文稿　UTF-8 的 TXT / MD / SRT</p></div></div>';
     let choices=[],version=0,leaving=false;
     const observer=new MutationObserver(()=>{if(!valid())close();});
@@ -137,7 +158,7 @@ window.LaunchPad=(()=>{
         choices=next;hints.hidden=true;
         note.textContent=selected[0].name+(selected.length>1?' 等 '+selected.length+' 个文件':'')+'　·　已在本机读取';
         choices.forEach(([k],i)=>{
-          const [label,help,img]=options[k],b=document.createElement('button');
+          const [label,help,img]=next[i][1]?.projectFile?['打开拼接工程','恢复片段、顺序和剪辑设置','folder']:options[k],b=document.createElement('button');
           b.type='button';b.dataset.lp='open';b.dataset.index=i;
           b.innerHTML=icon(img)+'<span><strong>'+label+'</strong><small>'+help+'</small></span>'+icon('forward');
           list.append(b);

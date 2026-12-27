@@ -601,6 +601,15 @@ export const CloudAPI = (() => {
     const id = CloudDB.uid('asset'), key = `uploads/${id}.${extension}`;
     const kind = mime.split('/')[0];
     const record = { id, name:original, kind, mime, url:`/media/${key}`, _object_key:key, duration:metadata.duration || 0, width:metadata.width || 0, height:metadata.height || 0, origin:'upload', size_bytes:file.size, has_audio:kind === 'audio' || metadata.has_audio === true, metadata_status:Object.keys(metadata).length ? 'browser' : 'header_only' };
+    if (metadata.cut_version!==undefined) {
+      // Save only the two user-entered labels. Do not store editing state, scripts or client paths.
+      const entry=metadata.cut_version;
+      if(kind!=='video'||!object(entry)||typeof entry.series!=='string'||typeof entry.label!=='string'||
+         !entry.series.trim()||!entry.label.trim()||entry.series.length>60||entry.label.length>30||
+         /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(entry.series+entry.label))
+        fail(400,'请检查剪辑名称和版本名。');
+      record.cut_version={series:entry.series.trim(),label:entry.label.trim()};
+    }
     if (extension === 'png' && bytes.length >= 24) { const view = new DataView(bytes.buffer); record.width = view.getUint32(16); record.height = view.getUint32(20); }
     if (extension === 'gif' && bytes.length >= 10) { record.width = bytes[6] | bytes[7] << 8; record.height = bytes[8] | bytes[9] << 8; }
     if (record.width * record.height > 50000000) fail(400, '图片尺寸过大（上限 5000 万像素）。');
@@ -798,7 +807,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'25.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'26.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

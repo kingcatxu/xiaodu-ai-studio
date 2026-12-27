@@ -116,3 +116,41 @@
 @media(max-height:550px) and (min-width:560px){
  #clipJoin .cj-left{height:calc(100dvh - 108px)}
 }
+
+/* The project is portable; distinguish it from the rendered MP4. */
+#clipJoin header span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#clipJoin [data-cj=project-save]{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+#clipJoin [data-cj=project-save]:enabled:hover{border-color:currentColor}
+#cjProject{
+ width:min(440px,calc(100vw - 22px));max-width:none;max-height:94dvh;overflow:auto;margin:auto;
+ border-radius:18px;background:var(--bg-surface);color:var(--text-primary);padding:22px;
+ border:1px solid var(--border-strong);box-shadow:0 20px 64px #04082752
+}
+#cjProject::backdrop{background:#070b20a6;backdrop-filter:blur(4px)}
+#clipJoin #cjProjectTitle{font-size:19px}
+#clipJoin #cjProjectInfo{font-size:14px;line-height:1.7;margin-top:9px;overflow-wrap:anywhere;color:var(--text-secondary)}
+#clipJoin #cjProjectHelp{font-size:14px;line-height:1.75;padding:12px 14px;margin:17px 0 19px;background:var(--accent-soft);color:var(--text-primary);border-radius:12px}
+#clipJoin .cj-project-name{display:block;margin-top:16px;font-weight:600}
+#clipJoin .cj-project-name span{display:flex;align-items:center;gap:8px;margin-top:7px;font-weight:400;color:var(--text-secondary)}
+#clipJoin #cjProjectName{width:100%;min-width:0;padding:9px 11px;border:1px solid var(--border-strong);border-radius:10px;color:var(--text-primary);background:var(--bg-input);font-size:16px}
+#clipJoin .cj-project-buttons{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+#clipJoin .cj-project-buttons button{min-height:40px}
+#clipJoin [data-cj=project-confirm]{background:var(--action);border-color:transparent;color:#fff;padding-inline:16px}
+#clipJoin [data-cj=project-confirm]:enabled:hover{background:var(--action-hover)}
+@media(max-width:540px){
+ #clipJoin header span{display:none}
+ #clipJoin header h2{margin-right:auto}
+ #clipJoin header button svg{display:none}
+ #clipJoin #cjProject{padding:16px}
+}
+@media(max-width:360px){
+ #clipJoin header{gap:5px;padding-inline:8px}
+ #clipJoin header h2 svg{width:18px}
+ #clipJoin header button{padding-inline:6px}
+}
+@media(max-height:420px){
+ #clipJoin #cjProject{padding:12px 15px}
+ #clipJoin #cjProjectInfo{margin-top:4px}
+ #clipJoin #cjProjectHelp{margin:12px 0;padding:8px 12px;font-size:13px}
+ #clipJoin .cj-project-name{margin-top:5px}
+}

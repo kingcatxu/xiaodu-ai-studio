@@ -1,8 +1,10 @@
-// Only temporary File references live here. No persistent cache, project updates or uploads.
+// Temporary shelf. Only an explicit save in CutLibrary writes a workspace asset.
 window.CutSuite=(()=>{
   'use strict';
   const mb=1024*1024, maxFiles=8, budget=360*mb;
   const tools=[
+    ['scene-split','智能拆镜','找切点，选镜头','slate'],
+    ['pause-cut','剪停顿','试听低音量片段','audio'],
     ['clip-join','拼视频','排顺序，剪掉不要的头尾','scissors'],
     ['voice-over','配旁白','边看边录，或导入录音','audio'],
     ['subtitle-film','加字幕','导入 SRT，把字幕压进画面','script'],
@@ -47,10 +49,10 @@ window.CutSuite=(()=>{
     for(const el of [document.documentElement,document.body])watch.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     window.addEventListener('pagehide',reset);
   }
-  function add(files,name='本机',texts=[]){
+  function add(files,name='本机',texts=[],series=''){
     validate(files);
     key=owner();
-    const items=files.map((file,i)=>({id:++seq,file,name,script:texts[i]||''}));
+    const items=files.map((file,i)=>({id:++seq,file,name,series,script:texts[i]||''}));
     const len=list.length+items.length;
     list=stage(list,items);pick=items.at(-1).id;
     const message=len>list.length?'暂存已满，已移出最早的 '+(len-list.length)+' 条记录。原文件不变。':'';
@@ -59,7 +61,7 @@ window.CutSuite=(()=>{
   function keep(blob,filename,kind){
     if(!valid()||!blob?.size||blob.size>240*mb)return false;
     const next=new File([blob],title(filename).replace(/\.mp4$/i,'')+'.mp4',{type:'video/mp4'});
-    add([next],label(kind));return true;
+    add([next],label(kind),[],kind==='photo-film'?'':view?.series()||'');return true;
   }
 
   function open(ctx){
@@ -74,12 +76,12 @@ window.CutSuite=(()=>{
     const options=tools.map(([key,name,desc,ic])=>btn(key,'<i>'+icon(ic)+'</i><span><strong>'+name+'</strong><small>'+desc+'</small></span>'+icon('chevron-right'))).join('');
     d.innerHTML='<header><div><i>'+icon('scissors')+'</i><h2 id="ctTitle">剪辑台</h2></div>'+
       '<div>'+btn('library','站内视频','folder')+btn('add','加视频','plus')+btn('close','','close','aria-label="关闭剪辑台"')+'</div></header>'+
-      '<input hidden type="file" multiple id="ctFiles" accept=".mp4,.mov,.webm,.m4v">'+
+      '<input hidden type="file" accept=".xdcut" id="ctProject"><input hidden type="file" multiple id="ctFiles" accept=".mp4,.mov,.webm,.m4v">'+
       '<div class="ct-body"><section class="ct-left"><div class="ct-stage"></div>'+
-      '<div class="ct-head"><h3>本页暂存 <small id="ctTotal"></small></h3><div>'+btn('save','下载','download')+btn('remove','移出')+btn('clear','清空')+'</div></div>'+
+      '<div class="ct-head"><h3>本页暂存 <small id="ctTotal"></small></h3><div>'+btn('cloud','存到空间','upload')+btn('save','下载','download')+btn('remove','移出')+btn('clear','清空')+'</div></div>'+
       '<div class="ct-reel"></div></section>'+
-      '<aside><h3>接着做什么</h3><div class="ct-tools">'+options+'</div>'+
-      '<p>本机剪辑，导出后可接着做下一步。刷新前请下载要保留的视频。</p></aside></div>'+
+      '<aside><h3>剪辑工具</h3><div class="ct-tools">'+options+'</div>'+
+      '<p>暂存只在本页保留。刷新前请下载，或把视频存到空间。</p></aside></div>'+
       '<footer><span id="ctNotice" role="status"></span>'+btn('stop','取消读取','','hidden')+'</footer>';
     const original=document.activeElement;
     let compare=false,peer=0,side=false,sound='B',blend=50,serial=0,reader,urls=[],frames=0,busy=false,chooser=null;
@@ -104,13 +106,15 @@ window.CutSuite=(()=>{
     function reel(){
       const current=active();
       q('#ctTotal').textContent=list.length+' / '+maxFiles;
-      for(const k of ['remove','clear','save'])ctl(k).hidden=!current;
+      for(const k of ['remove','clear','save','cloud'])ctl(k).hidden=!current;
+      ctl('cloud').disabled=!!current?.cloud;
+      ctl('cloud').innerHTML=current?.cloud?icon('check')+'已在空间':icon('upload')+'存到空间';
       const el=q('.ct-reel');el.replaceChildren();
       for(const row of list){
         const b=document.createElement('button');b.type='button';b.dataset.ct='select';b.dataset.id=row.id;
         b.setAttribute('aria-pressed',String(row===current));
         b.title=row.file.name;
-        b.innerHTML='<span>'+icon('video')+'</span><span><strong>'+esc(row.file.name)+'</strong><small>'+esc(row.name)+' · '+(row.file.size/mb).toFixed(1)+' MB</small></span>';
+        b.innerHTML='<span>'+icon('video')+'</span><span><strong>'+esc(row.file.name)+'</strong><small>'+(row.cloud?'已保存 · ':'')+esc(row.name)+' · '+(row.file.size/mb).toFixed(1)+' MB</small></span>';
         el.append(b);
       }
       if(!current)el.innerHTML='<p>添加的视频和刚导出的版本会出现在这里。</p>';
@@ -126,8 +130,8 @@ window.CutSuite=(()=>{
       const area=q('.ct-stage'),row=active();
       ctl('compare').setAttribute('aria-pressed',String(compare));
       if(!row){
-        area.innerHTML='<div class="ct-empty"><div><h3>把几段视频，剪成一条</h3><p>从电脑或手机选视频，也可以拖到这里。</p>'+
-          btn('choose','选择视频','plus')+'</div><div class="ct-art" aria-hidden="true"><i></i><i></i><i></i><b></b></div></div>';
+        area.innerHTML='<div class="ct-empty"><div><h3>从一段素材开始</h3><p>拖入视频，或打开上次保存的拼接工程。</p>'+
+          '<div class="ct-openers">'+btn('choose','选择视频','plus')+btn('project','打开工程','folder')+'</div>'+'</div><div class="ct-art" aria-hidden="true"><i></i><i></i><i></i><b></b></div></div>';
         return;
       }
       const v=serial;
@@ -199,56 +203,57 @@ window.CutSuite=(()=>{
       ctl('sound').onclick=()=>{sound=sound==='A'?'B':'A';layout();speak();note('只播放 '+sound+' 的声音。对比时长 '+clock(until)+'。');};
       ctl('side').onclick=()=>{side=!side;layout();note((side?'左右并排。':'拖动分界线看细节。')+'对比时长 '+clock(until)+'。');};
     }
-    function showLibrary(){
+    function showLibrary(row){
       const pool=ctx.pool().filter(t=>allowed(t.url));
-      const box=chooser=document.createElement('dialog');box.id='ctLibrary';box.setAttribute('aria-label','站内视频');
-      box.innerHTML='<header><h2>站内视频</h2>'+btn('back','','close','aria-label="返回剪辑台"')+'</header>'+
-        '<input type="search" aria-label="查找视频" placeholder="搜索当前空间的成片和素材"><div class="ct-choices"></div>';
-      const field=box.querySelector('input');
-      (field.oninput=()=>{
-        const word=field.value.toLowerCase().trim();
-        box.querySelector('.ct-choices').innerHTML=pool.map((o,i)=>o.name.toLowerCase().includes(word)?
-          btn('take',icon('video')+'<span>'+esc(o.name)+'</span><small>'+esc(o.kind)+'</small>','','data-index="'+i+'"'):'').join('')||
-          '<p>'+(pool.length?'没找到，换个词试试。':'这里还没有成片或视频素材，先选本机视频吧。')+'</p>';
-      })();
-      box.onclick=e=>{
-        e.stopPropagation();
-        const b=e.target.closest('[data-ct]');
-        if(!b)return;
-        box.close();
-        if(b.dataset.ct==='take'&&live())load(pool[Number(b.dataset.index)]);
-      };
-      box.onkeydown=e=>e.stopPropagation();box.onclose=()=>{box.remove();chooser=null;};
-      document.body.append(box);box.showModal();field.focus();
+      chooser=window.CutLibrary.open({row,pool,ctx,live,take:load,compare:items=>load(items),saved:item=>{
+        if(!live()||!list.includes(row))return;
+        row.cloud=item.url;row.series=item.cut_version.series;row.name=item.cut_version.label;
+        reel();note('已存到当前空间。下次打开「站内视频 → 剪辑版」就能找到它。');
+      }});
     }
-    async function load(item){
+    async function load(input){
       if(!live()||busy)return;
       busy=true;pause();reader=new AbortController();ctl('stop').hidden=false;
       const ctlRead=reader;
+      const items=Array.isArray(input)?input:[input],out=[];
       note('正在读取当前空间的视频…');
       try{
-        if(!item||!allowed(item.url))throw Error('请从当前空间选择视频。');
-        const headers=ctx.space?{'X-Xiaodu-Space':ctx.space}:{};
-        const r=await fetch(item.url,{headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal:ctlRead.signal});
-        if(!r.ok||!r.body||!/^video\//.test(r.headers.get('Content-Type')||''))throw Error('视频不可用，请检查登录或刷新工作台。');
-        if(+r.headers.get('Content-Length')>240*mb)throw Error('视频超过 240 MB，请先选较短的片段。');
-        const stream=r.body.getReader(),data=[];let bytes=0;
-        while(true){
-          const {done,value}=await stream.read();
-          if(done)break;
-          bytes+=value.length;
-          if(bytes>240*mb){await stream.cancel();throw Error('视频超过 240 MB。');}
-          data.push(value);
+        if(items.reduce((sum,o)=>sum+Number(o.size||0),0)>budget)throw Error('两段合计超过 360 MB，请先裁短。');
+        for(const item of items){
+          if(!item||!allowed(item.url))throw Error('请从当前空间选择视频。');
+          const ready=list.find(t=>t.cloud===item.url);
+          if(ready){out.push(ready);continue;}
+          const headers=ctx.space?{'X-Xiaodu-Space':ctx.space}:{};
+          const r=await fetch(item.url,{headers,credentials:'same-origin',redirect:'error',cache:'no-store',signal:ctlRead.signal});
+          if(!r.ok||!r.body||!/^video\//.test(r.headers.get('Content-Type')||''))throw Error('视频不可用，请检查登录或刷新工作台。');
+          if(+r.headers.get('Content-Length')>240*mb)throw Error('视频超过 240 MB，请先选较短的片段。');
+          const stream=r.body.getReader(),data=[];let bytes=0;
+          while(true){
+            const {done,value}=await stream.read();
+            if(done)break;
+            bytes+=value.length;
+            if(bytes>240*mb||bytes+(out[0]?.file.size||0)>budget){await stream.cancel();throw Error('单段最多 240 MB，总计最多 360 MB。');}
+            data.push(value);
+          }
+          if(!live()||ctlRead.signal.aborted)return;
+          const raw=title(item.name),ext=item.url.match(/\.(mp4|webm|m4v|mov)$/i)?.[0]||'.mp4';
+          const name=raw+(/\.(mp4|mov|m4v|webm)$/i.test(raw)?'':ext);
+          const file=new File(data,name,{type:r.headers.get('Content-Type')});
+          out.push({id:++seq,file,name:item.label||item.kind||'成片',script:item.script||'',series:item.series||raw.replace(/\.[^.]+$/,''),cloud:item.url});
         }
-        if(live()&&!ctlRead.signal.aborted){
-          const name=title(item.name)+(item.name.match(/\.(mp4|mov|m4v|webm)$/i)?'':item.url.toLowerCase().endsWith('.webm')?'.webm':'.mp4');
-          add([new File(data,name,{type:r.headers.get('Content-Type')})],item.kind||'成片',[item.script]);
-        }
+        if(!live()||ctlRead.signal.aborted)return;
+        validate(out.map(o=>o.file));
+        const prior=list.filter(t=>!out.includes(t));
+        list=stage(prior,out);pick=out.at(-1).id;
+        badge();compare=out.length===2;
+        if(compare)peer=out[0].id;
+        draw();note(prior.length+out.length>list.length?'暂存已满，已移出最早的记录。':'');
       }catch(e){if(live())note(ctlRead.signal.aborted?'已取消读取。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'读取失败，请重新选择视频。',true);}
       finally{ctlRead.abort();busy=false;reader=null;ctl('stop').hidden=true;}
     }
     function importFiles(files){
       if(!live()||busy)return;
+      if(files.length===1&&/\.xdcut$/i.test(files[0].name)){pause();return window.ClipJoin.open({...ctx,files:[],valid:live,projectFile:files[0]});}
       try{add(files);}
       catch(e){note(e.message,true);}
     }
@@ -259,6 +264,8 @@ window.CutSuite=(()=>{
       if(busy)return;
       const row=active();
       if(k==='choose'||k==='add'){pause();return q('#ctFiles').click();}
+      if(k==='cloud'&&row&&!row.cloud){pause();return showLibrary(row);}
+      if(k==='project'){pause();q('#ctProject').click();return;}
       if(k==='library'){pause();return showLibrary();}
       if(k==='select'){pick=Number(b.dataset.id);if(peer===pick)peer=row?.id;draw();return;}
       if(k==='clear'){
@@ -287,6 +294,8 @@ window.CutSuite=(()=>{
         }
         return window.ClipJoin.open({...opts,files});
       }
+      if(k==='scene-split')return window.SceneSplit.open(opts);
+      if(k==='pause-cut')return window.PauseCut.open(opts);
       if(k==='voice-over')return window.VoiceOver.open(opts);
       if(k==='subtitle-film')return window.SubtitleFilm.open(opts);
       if(k==='reframe')return window.Reframe.open(opts);
@@ -300,13 +309,14 @@ window.CutSuite=(()=>{
     d.addEventListener('keydown',e=>e.stopPropagation());
     d.addEventListener('cancel',e=>{e.preventDefault();close();});
     d.addEventListener('close',close,{once:true});
+    q('#ctProject').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFiles([f]);};
     q('#ctFiles').onchange=e=>{
       const files=[...e.target.files];e.target.value='';if(files.length)importFiles(files);
     };
     d.ondragover=e=>{e.preventDefault();e.stopPropagation();d.classList.add('ct-drag');};
     d.ondragleave=()=>d.classList.remove('ct-drag');
     d.ondrop=e=>{e.preventDefault();e.stopPropagation();d.classList.remove('ct-drag');importFiles([...e.dataTransfer.files]);};
-    view={close,refresh};
+    view={close,refresh,series:()=>active()?.series||active()?.file.name.replace(/\.[^.]+$/,'')||''};
     document.body.append(d);d.showModal();refresh();
     for(const el of [document.documentElement,document.body])watch.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     if(ctx.files?.length)importFiles(ctx.files);

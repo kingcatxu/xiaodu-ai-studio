@@ -106,3 +106,39 @@ body[data-theme] .app .is-welcome .reel{margin-bottom:16px}
  #launchPad button{min-height:74px;padding-block:7px}
  body[data-theme][data-hue] .app .creative-workspace.is-welcome .writing-desk #simpleChatForm textarea#simpleChatInput{min-height:75px;height:75px;flex:none}
 }
+
+/* Keep the editing shortcuts within reach without growing the tool list. */
+body[data-theme] .app .is-welcome #launchPad{grid-template-columns:66px repeat(5,minmax(0,1fr));gap:9px}
+#launchPad[data-mode=main] [data-bank=edit],#launchPad[data-mode=edit] [data-bank=main]{display:none}
+#launchPad .lp-switch{display:grid;gap:3px;background:var(--bg-elevated);padding:4px;border-radius:15px;border:1px solid var(--border-subtle)}
+#launchPad .lp-switch button{padding:2px 5px;min-height:30px;border:none;box-shadow:none;background:none;font-size:13px;font-weight:560;border-radius:10px;color:var(--text-secondary);justify-content:center;line-height:1.25}
+#launchPad .lp-switch button:is([aria-pressed=true],:hover){background:var(--bg-surface);color:var(--accent);box-shadow:0 2px 5px #15246c14;font-weight:660}
+#launchPad [data-action=scene-split]{--lp:#759eff}
+#launchPad [data-action=scene-split] i{inset:8px 34px 7px 0;background:#262a47 url(/creative/brand-film.webp) 41% center /cover;transform:rotate(-7deg)}
+#launchPad [data-action=scene-split] i:nth-child(2){inset:8px 0 7px 34px;transform:rotate(7deg);background-image:url(/creative/noodles.jpg)}
+#launchPad [data-action=scene-split] b{inset:2px auto 1px 31px;width:2px;background:#6354e5}
+#launchPad [data-action=scene-split] b:before{content:"";position:absolute;top:-1px;border:6px solid transparent;border-top:8px solid #6451d2}
+#launchPad [data-action=pause-cut]{--lp:#38bda9}
+#launchPad [data-action=pause-cut] i,#launchPad [data-action=voice-over] b{top:10px;left:1px;width:62px;height:30px;background:repeating-linear-gradient(90deg,#189c92 0 3px,transparent 3px 5px);clip-path:polygon(0 43%,8% 8%,15% 40%,26% 0,38% 38%,60% 42%,76% 4%,90% 38%,100% 27%,100% 75%,90% 62%,76% 97%,60% 58%,38% 62%,26% 100%,15% 62%,8% 92%,0 58%)}
+#launchPad [data-action=pause-cut] i:nth-child(2){display:none}
+#launchPad [data-action=pause-cut] b,#launchPad [data-action=clip-join] b{width:26px;height:26px;border:2px solid white;color:white;background:#076e64;bottom:0;left:18px;border-radius:9px}
+#launchPad [data-bank=edit] b svg{width:16px;height:16px}
+#launchPad [data-action=clip-join]{--lp:#ffbf6a}
+#launchPad [data-action=clip-join] i{width:39px;height:33px;left:1px;top:4px;background:#f8be75 url(/creative/shop-story.webp) center/cover;border:2px solid white;transform:rotate(-8deg)}
+#launchPad [data-action=clip-join] i:nth-child(2){left:23px;top:14px;transform:rotate(5deg);background-image:url(/creative/talk-studio.webp)}
+#launchPad [data-action=clip-join] b{background:#d17529;bottom:14px}
+#launchPad [data-action=voice-over]{--lp:#f086ae}
+#launchPad [data-action=voice-over] b{z-index:-1;background:repeating-linear-gradient(90deg,#ce5481 0 3px,transparent 3px 5px)}
+#launchPad [data-action=voice-over] i{background:linear-gradient(#f48db6,#ad3966);color:white;inset:6px 16px;border-radius:15px;border:2px solid #fff}
+#launchPad [data-action=subtitle-film] i{inset:5px 4px 4px;background:#262b57 url(/creative/night.jpg) center /cover}
+#launchPad [data-action=subtitle-film] b{bottom:0;right:1px;color:#614525;font-size:18px;background:#ffda77;width:28px;height:28px;border:2px solid white}
+@container launch (min-width:779px) and (max-width:1090px){
+ #launchPad [data-bank]{gap:6px;padding-inline:6px}
+ #launchPad .lp-art{scale:.73;margin-inline:-8px}
+ #launchPad small{font-size:11px}
+}
+@media(max-width:720px){
+ body[data-theme] .app .is-welcome #launchPad{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+ #launchPad .lp-switch{grid-column:1/-1;grid-template-columns:1fr 1fr;padding:2px;border-radius:11px}
+ #launchPad .lp-switch button{min-height:30px;font-size:13px}
+}

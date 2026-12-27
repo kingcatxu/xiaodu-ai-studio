@@ -195,7 +195,13 @@ window.ClipJoin=(()=>{
     const btn=(k,text,attrs='')=>'<button type="button" data-cj="'+k+'" '+attrs+'>'+text+'</button>';
     const button=k=>q('[data-cj="'+k+'"]');
     const time=(k,label)=>'<div><label for="cj'+k+'">'+label+' · 秒</label><input type="number" min="0" step=".001" id="cj'+k+'" inputmode="decimal">'+btn(k,'用当前点','aria-label="用当前播放位置设为'+label+'"')+'</div>';
-    d.innerHTML='<header><h2 id="cjTitle">'+icon('video')+'拼视频</h2><span>本机剪辑 · 原片保留</span>'+btn('close','×','aria-label="关闭拼视频"')+'</header>'+
+    d.innerHTML='<header><h2 id="cjTitle">'+icon('video')+'拼视频</h2><span>本机剪辑 · 原片保留</span>'+
+      btn('project-open',icon('folder')+'打开工程')+btn('project-save',icon('download')+'保存工程','hidden')+btn('close','×','aria-label="关闭拼视频"')+'</header>'+
+      '<input type="file" id="cjProjectFile" accept=".xdcut" hidden>'+
+      '<dialog id="cjProject" aria-labelledby="cjProjectTitle" aria-describedby="cjProjectHelp">'+
+        '<h3 id="cjProjectTitle"></h3><p id="cjProjectInfo"></p>'+
+        '<label class="cj-project-name">工程名称<span><input id="cjProjectName" maxlength="72" autocomplete="off" spellcheck="false">.xdcut</span></label>'+
+        '<p id="cjProjectHelp"></p><div class="cj-project-buttons">'+btn('project-back','返回剪辑')+btn('project-confirm','下载 .xdcut')+'</div></dialog>'+
       '<input type="file" id="cjPick" multiple accept="video/*,.mp4,.mov,.webm,.m4v" hidden>'+
       '<main class="cj-empty"><section class="cj-in"><div class="cj-art" aria-hidden="true"><i></i><i>'+icon('play')+'</i><i></i></div>'+
       '<h3>把几段视频拼成一条</h3><p>按顺序选片，或直接拖进来。<br>每段都能单独剪掉开头和结尾。</p>'+
@@ -237,6 +243,9 @@ window.ClipJoin=(()=>{
       const used=!!clips.length&&!work.hidden;
       empty.inert=work.inert=!!action;
       button('cancel').hidden=!action;button('save').hidden=!!action||!used;button('back').hidden=!!action||used||!clips.length;
+      button('project-open').disabled=!!action;
+      button('project-save').hidden=!clips.length;
+      button('project-save').disabled=!!action;
       q('#cjTotal').hidden=!used;
     }
     function validate(){
@@ -375,7 +384,91 @@ window.ClipJoin=(()=>{
         if(live()){update();if(!work.hidden)button('play').focus({preventScroll:true});}
       }
     }
-    const local=files=>append(Array.from(files,file=>({name:file.name,file})));
+    const project=q('#cjProject'),field=q('#cjProjectName'),port=window.JoinProject;
+    let projectName='',candidate=null;
+    function dismissProject(){
+      if(project.open)project.close();
+      candidate=null;
+    }
+    function promptProject(file){
+      if(!live()||action||project.open)return;
+      stop();candidate=file||null;
+      const opening=!!file;
+      const bytes=clips.reduce((n,c)=>n+c.file.size,0);
+      q('#cjProjectTitle').textContent=opening?'打开另一份工程？':'保存拼视频工程';
+      q('#cjProjectInfo').textContent=opening?'打开「'+port.safeName(file.name)+'」会替换正在剪的 '+clips.length+' 段。想保留现在的改动，请先返回并保存工程。':
+        clips.length+' 段原片 · 约 '+(bytes/MB).toFixed(1)+' MB · '+ratio;
+      q('#cjProjectHelp').textContent=opening?'只会替换当前页面的剪辑，不会改动已下载的文件。':
+        '文件含完整原片，包括剪掉的画面和关闭的原声。请妥善保管。下次点「打开工程」就能继续剪。';
+      q('.cj-project-name').hidden=opening;
+      field.value=projectName||port.safeName(clips[0].name.replace(/\.[^.]+$/,''))+'-剪辑';
+      button('project-confirm').textContent=opening?'替换并打开':'下载 .xdcut';
+      project.showModal();
+      if(opening)button('project-back').focus();
+      else{field.focus();field.select();}
+    }
+    project.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();dismissProject();});
+    project.addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&e.target===field){e.preventDefault();button('project-confirm').click();}
+    });
+    async function storeProject(){
+      if(!live()||action||!clips.length)return;
+      stop();
+      const ctl=action=new AbortController();
+      update();msg('正在打包原片与剪辑信息…');
+      try{
+        const data=await port.pack(clips,ratio,index,ctl.signal);
+        if(!live()||ctl.signal.aborted)return;
+        const link=document.createElement('a'),url=URL.createObjectURL(data);
+        projectName=port.safeName(field.value);
+        link.href=url;link.download=projectName+'.xdcut';document.body.append(link);
+        try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+        q('header span').textContent=projectName;
+        msg('已发起工程下载 · '+(data.size/MB).toFixed(1)+' MB。请检查本机下载列表。');
+      }catch(e){
+        if(live())msg(ctl.signal.aborted?'已取消，原片还在。':human(e,'保存失败，请检查原片文件。'),!ctl.signal.aborted);
+      }finally{action=null;if(live())update();}
+    }
+    async function loadProject(file){
+      if(!live()||action||!file)return;
+      stop();
+      const ctl=action=new AbortController(),signal=ctl.signal,pending=[];
+      const timeout=setTimeout(()=>ctl.abort('timeout'),90000);
+      update();msg('正在读取工程…');
+      try{
+        const data=await port.read(file,signal);
+        for(const item of data.clips){
+          if(!live())return;
+          msg('核对原片 '+(pending.length+1)+' / '+data.clips.length+'…');
+          const clip=await inspect(item.file,item.name,signal);
+          pending.push(clip);
+          clip.player.onseeked=()=>{if(live()&&current()===clip)view();};
+          port.apply(clip,item);
+        }
+        signal.throwIfAborted();if(!live())return;
+        // Commit only after *all* slices have been decoded and matched to the edit list.
+        clips.forEach(dispose);clips.splice(0,clips.length,...pending.splice(0));
+        index=data.index;ratio=data.ratio;
+        projectName=port.safeName(file.name);q('header span').textContent=projectName;
+        back();work.scrollTop=0;
+        if(!q('#cjMsg').classList.contains('cj-error'))msg('已打开 '+clips.length+' 段，顺序、时间、取景和原声设置都在。');
+      }catch(e){
+        if(live())msg((signal.aborted?signal.reason==='timeout'?'读取超时。':'已取消。':human(e,'工程无法打开，请换一个文件。'))+(clips.length?' 原剪辑保留。':''),true);
+      }finally{
+        clearTimeout(timeout);pending.forEach(dispose);action=null;
+        if(live())update();
+      }
+    }
+    function chooseProject(file){
+      if(!file||!live()||action||project.open)return;
+      if(!/\.xdcut$/i.test(file.name)||file.size<12||file.size>port.limit)return msg('请选择拼视频保存的完整 .xdcut 工程文件。',true);
+      return clips.length?promptProject(file):loadProject(file);
+    }
+    const local=files=>{
+      const items=Array.from(files);
+      if(items.some(f=>/\.xdcut$/i.test(f.name)))return items.length===1?chooseProject(items[0]):msg('工程请一次单独打开一份。',true);
+      return append(items.map(file=>({name:file.name,file})));
+    };
     async function save(){
       stop();if(!validate())return;
       const ctl=action=new AbortController();
@@ -393,13 +486,20 @@ window.ClipJoin=(()=>{
     }
     function close(){
       if(closed)return;
-      closed=true;watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
+      closed=true;dismissProject();watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
       if(d.open)d.close();d.remove();
       if(prior?.isConnected)prior.focus({preventScroll:true});
     }
     function click(el){
       const k=el.dataset.cj;
       if(k==='close'||!live())return close();
+      if(k==='project-back')return dismissProject();
+      if(k==='project-confirm'&&project.open){
+        const file=candidate;dismissProject();return file?loadProject(file):storeProject();
+      }
+      if(project.open)return;
+      if(k==='project-open'){stop();return q('#cjProjectFile').click();}
+      if(k==='project-save'&&clips.length)return promptProject();
       if(k==='cancel')return action?.abort();
       if(action)return;
       if(k==='local'||k==='add'){stop();return q('#cjPick').click();}
@@ -421,6 +521,7 @@ window.ClipJoin=(()=>{
       if(k==='remove'){
         dispose(clip);clips.splice(index,1);
         if(clips.length)return select(Math.min(index,clips.length-1));
+        q('header span').textContent='本机剪辑 · 原片保留';projectName='';
         work.hidden=true;empty.hidden=false;msg('');update();button('local').focus();return;
       }
       if(k==='reset'){clip.start=0;clip.end=clip.duration;clip.player.currentTime=0;}
@@ -437,6 +538,8 @@ window.ClipJoin=(()=>{
     d.addEventListener('input',e=>{
       e.stopPropagation();if(!live()||action)return;
       const t=e.target;
+      if(project.open)return;
+      if(t.id==='cjProjectFile'){const file=t.files[0];t.value='';return chooseProject(file);}
       if(t.type==='file'){const files=[...t.files];t.value='';return local(files);}
       if(t.type==='search')return library();
       const clip=current();
@@ -466,7 +569,7 @@ window.ClipJoin=(()=>{
     d.addEventListener('dragend',dragEnd);
     d.addEventListener('drop',e=>{
       e.preventDefault();e.stopPropagation();
-      const from=drag;dragEnd();if(action||!live())return;
+      const from=drag;dragEnd();if(action||!live()||project.open)return;
       const target=tile(e.target);
       if(from>=0&&target)return move(from,Number(target.dataset.index));
       if(e.dataTransfer.files.length)void local(e.dataTransfer.files);
@@ -479,7 +582,8 @@ window.ClipJoin=(()=>{
     const watch=new MutationObserver(()=>{if(!valid())close();});
     for(const n of [document.body,document.documentElement])watch.observe(n,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     document.body.append(d);library();d.showModal();update();msg('本机文件不会上传。');
-    if(options.files?.length)void local(options.files);else button('local').focus({preventScroll:true});
+    if(options.projectFile)void chooseProject(options.projectFile);
+    else if(options.files?.length)void local(options.files);else button('local').focus({preventScroll:true});
   }
   return {open,schedule,rect,checkFiles,clock};
 })();

@@ -18,8 +18,8 @@ test('two or more videos can go straight into the join editor in their input ord
   const two=[mp4(12),fake('another.MOV')];
   assert.deepEqual(await keys(two),['clip-join','cut-suite']);
   assert.equal((await plan(two))[0][1].files,two);
-  assert.deepEqual(await keys([mp4(200)]),['cut-suite','reframe','subtitle-film']);
-  assert.deepEqual(await keys([mp4(169)]),['cut-suite','reframe','subtitle-film','voice-over']);
+  assert.deepEqual(await keys([mp4(200)]),['cut-suite','reframe','subtitle-film','scene-split']);
+  assert.deepEqual(await keys([mp4(169)]),['cut-suite','reframe','subtitle-film','scene-split','voice-over']);
 });
 test('intake recognises subtitle or audio companion in either order without uploading anything',async()=>{
   const video=mp4(5),voice=fake('voice.m4a'),srt=fake('台词.SRT',110,'1\n00:00:00,100 --> 00:00:01,250\n还没有发票');
