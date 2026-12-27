@@ -96,11 +96,11 @@ window.Showroom=(()=>{
         const current=()=>live()&&p.id===page[pos].p.id;
         if(k==='crop'&&download)return cut(current,{kind:'成片',url:download,name:title,script:source(p).text});
         if(k==='check'){
-          const seed=source(p);close();
+          const seed=source(p);
           return check(seed).catch(e=>fail(e.message));
         }
         if(k==='enter'){
-          close();return enter(p.id).catch(e=>fail(e.message));
+          return enter(p.id).catch(e=>fail(e.message));
         }
       });
       function stopPlaying(){q('video')?.pause();}

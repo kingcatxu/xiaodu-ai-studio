@@ -155,7 +155,7 @@ window.Reframe=(()=>{
     const ico=k=>ctx.icon?.(k)||'';
     const slider=(name,label,min,max,step)=>'<label>'+label+'<input id="rf'+name+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'"><output></output></label>';
     const time=(k,name)=>'<label>'+name+'<input type="number" min="0" step=".001" id="rf'+k+'" inputmode="decimal">'+btn(k,'用当前点','aria-label="将当前播放点设为'+name+'"')+'</label>';
-    d.innerHTML='<header><h2 id="rfTitle">'+ico('video')+'视频改画幅</h2><span id="rfFile"></span>'+btn('choose','换视频','hidden')+
+    d.innerHTML='<header><h2 id="rfTitle">'+ico('video')+'视频改画幅</h2><span id="rfFile"></span>'+btn('choose','换视频','hidden aria-haspopup="dialog" aria-controls="rfSwap"')+
       btn('close','×','aria-label="关闭视频改画幅"')+'</header><input type="file" id="rfPicker" accept="video/*,.mp4,.mov,.webm" hidden>'+
       '<main class="rf-in"><div class="rf-upload"><div class="rf-logo">'+ico('video')+'</div><h3>横着拍，也能竖着发</h3>'+
       '<p>拖入视频，自己选主角。原片保留，处理在本机完成。</p>'+btn('local','选择本机视频','class="rf-main"')+
@@ -170,11 +170,13 @@ window.Reframe=(()=>{
       '<div class="rf-sliders">'+slider('X','左右',0,100,1)+slider('Y','上下',0,100,1)+slider('Z','放大',100,225,1)+'</div></section>'+
       '<div class="rf-line"><h3>截取范围 · 秒</h3>'+btn('restart','前 60 秒')+'</div><div class="rf-times">'+time('Start','开始')+time('End','结束')+'</div>'+
       '<div class="rf-line"><label><input id="rfAudio" type="checkbox" checked>保留原声</label><small id="rfInfo"></small></div></section></main>'+
-      '<footer><p role="status" id="rfMsg"></p>'+btn('cancel','取消','hidden')+btn('save','下载 MP4','class="rf-main" hidden')+'</footer>';
+      '<footer><p role="status" id="rfMsg"></p>'+btn('cancel','取消','hidden')+btn('save','下载 MP4','class="rf-main" hidden')+'</footer>'+
+      '<dialog id="rfSwap" aria-labelledby="rfSwapTitle"><div class="rf-line"><h3 id="rfSwapTitle">换一条视频</h3>'+btn('back','返回编辑')+'</div>'+
+      '<p id="rfSwapMsg" role="status"></p>'+btn('replace-local','选择本机视频','class="rf-main"')+'</dialog>';
     const q=s=>d.querySelector(s),all=s=>[...d.querySelectorAll(s)],button=k=>q('[data-rf="'+k+'"]');
-    const message=s=>q('#rfMsg').textContent=s;
+    const swap=q('#rfSwap'),message=s=>q(swap.open?'#rfSwapMsg':'#rfMsg').textContent=s;
     const input=q('.rf-in'),work=q('.rf-work'),canvas=q('canvas'),paint=painter(canvas);
-    const video=document.createElement('video');video.playsInline=true;video.preload='auto';
+    let video=document.createElement('video');
     const initial=document.activeElement,assets=(ctx.assets||[]).filter(r=>r.kind==='video'&&allowed(r.url)).map(r=>({name:String(r.name||'未命名视频'),id:r.id,url:r.url}));
     const current=ctx.output?.result?.video_url;
     if(allowed(current))assets.unshift({name:'作品成片',url:current});
@@ -237,51 +239,69 @@ window.Reframe=(()=>{
       });
       if(!list.children.length)list.textContent='没有找到视频，可选择本机文件。';
     }
+    function dispose(v,u){
+      v.removeEventListener('seeked',render);v.pause();v.removeAttribute('src');v.load();
+      if(u)URL.revokeObjectURL(u);
+    }
     function release(){
-      stop();video.removeAttribute('src');video.load();
-      if(url)URL.revokeObjectURL(url);url=blob=null;drag=null;
+      stop();dispose(video,url);url=blob=null;drag=null;
+    }
+    function back(){
+      if(action){action.abort();return;}
+      swap.close();button('choose').focus({preventScroll:true});
     }
     function close(){
       if(closed)return;
-      closed=true;observer.disconnect();action?.abort();release();d.close();d.remove();
+      closed=true;observer.disconnect();action?.abort();release();if(swap.open)swap.close();d.close();d.remove();
       if(initial?.isConnected)initial.focus({preventScroll:true});
     }
     function busy(v){
       input.inert=work.inert=v;button('choose').disabled=v;button('cancel').hidden=!v;
       button('save').hidden=v||work.hidden;
+      q('#rfLibrary').inert=button('replace-local').disabled=v;
+      button('back').textContent=v?'取消读取':'返回编辑';
     }
     async function load(item){
       if(action||!item)return;
       const controller=action=new AbortController(),{signal}=controller;
       busy(true);message('正在本机读取视频…');
+      const candidate=document.createElement('video');
+      candidate.playsInline=true;candidate.preload='auto';
+      let candidateUrl;
       const timer=setTimeout(()=>controller.abort('timeout'),60000);
       try{
         const file=item instanceof Blob?item:await readVideo(item.url,signal);
         if(!file.size||file.size>cap)throw Error('请选一个 240 MB 以内的视频。');
         signal.throwIfAborted();
-        blob=file;url=URL.createObjectURL(file);name=String(item.name||'视频');
+        candidateUrl=URL.createObjectURL(file);
         await new Promise((resolve,reject)=>{
-          video.onloadeddata=resolve;video.onerror=()=>reject(Error('无法播放这个文件，试试 H.264 编码的 MP4。'));
-          signal.addEventListener('abort',()=>reject(signal.reason),{once:true});video.src=url;
+          candidate.onloadeddata=resolve;candidate.onerror=()=>reject(Error('无法播放这个文件，试试 H.264 编码的 MP4。'));
+          signal.addEventListener('abort',()=>reject(signal.reason),{once:true});candidate.src=candidateUrl;
         });
-        if(!(video.videoWidth&&video.videoHeight&&duration()>=.2&&duration()<=300))throw Error('请选择 0.2 秒至 5 分钟的视频。');
+        const len=fixed(candidate.duration);
+        if(!(candidate.videoWidth&&candidate.videoHeight&&len>=.2&&len<=300))throw Error('请选择 0.2 秒至 5 分钟的视频。');
         let hasAudio=true,checkInput;
         try{
           const lib=await library();
-          checkInput=new lib.Input({source:new lib.BlobSource(blob),formats:lib.ALL_FORMATS});
+          checkInput=new lib.Input({source:new lib.BlobSource(file),formats:lib.ALL_FORMATS});
           hasAudio=!!await checkInput.getPrimaryAudioTrack();
         }finally{checkInput?.dispose();}
         signal.throwIfAborted();if(!live())return;
+        // Keep the current clip and crop settings until both the decoder and container checks succeed.
+        release();video=candidate;url=candidateUrl;blob=file;name=String(item.name||'视频');
+        video.addEventListener('seeked',render);
+        if(swap.open)swap.close();
         q('#rfAudio').checked=hasAudio;q('#rfAudio').disabled=!hasAudio;video.muted=!hasAudio;
         q('#rfFile').textContent=name+' · '+video.videoWidth+' × '+video.videoHeight;
         q('#rfPlayhead').max=duration();resetRange();q('#rfInfo').textContent='';
         a=neutral();b=neutral();last=fit=q('#rfPan').checked=false;ratio='9:16';
         input.hidden=true;work.hidden=false;button('choose').hidden=false;sync();q('.rf-panel').scrollTop=0;
       }catch(e){
-        if(live()){release();message(signal.aborted?signal.reason==='timeout'?'读取超时，请重新选择。':'已取消。':e.message||'读不到这个文件，请换一个视频。');}
+        if(live()){message(signal.aborted?signal.reason==='timeout'?'读取超时，请重新选择。':'已取消。':e.message||'读不到这个文件，请换一个视频。');}
       }finally{
-        clearTimeout(timer);video.onloadeddata=null;video.onerror=null;action=null;
-        if(live()){busy(false);if(!work.hidden)button('play').focus({preventScroll:true});}
+        clearTimeout(timer);candidate.onloadeddata=candidate.onerror=null;action=null;
+        if(candidate!==video)dispose(candidate,candidateUrl);
+        if(live()){busy(false);button(swap.open?'replace-local':work.hidden?'local':'play').focus({preventScroll:true});}
       }
     }
     async function save(){
@@ -303,12 +323,15 @@ window.Reframe=(()=>{
     async function click(key,target){
       if(!live()||key==='close'){close();return;}
       if(key==='cancel'){action?.abort();return;}
+      if(key==='back')return back();
       if(action)return;
-      if(key==='local')return q('#rfPicker').click();
+      if(key==='local'||key==='replace-local')return q('#rfPicker').click();
       if(key==='asset')return load(assets[target.dataset.index]);
       if(key==='choose'){
-        release();q('#rfFile').textContent='';work.hidden=true;input.hidden=false;
-        button('choose').hidden=true;button('save').hidden=true;button('local').focus();message('');return;
+        stop();
+        if(!swap.contains(q('#rfLibrary')))swap.append(q('#rfLibrary'),q('#rfPicker'));
+        swap.showModal();message('选好新视频才会替换。返回编辑会保留原来的画幅和时间。');
+        button('replace-local').focus({preventScroll:true});return;
       }
       if(key==='play'){
         if(playing){stop();return;}
@@ -346,6 +369,9 @@ window.Reframe=(()=>{
       if(el.type==='number'){stop();if(pan()&&!fit&&el.value&&validate())focusEnd();}
       sync();
     });
+    swap.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();back();});
+    swap.addEventListener('dragover',e=>e.preventDefault());
+    swap.addEventListener('drop',e=>{e.preventDefault();if(swap.open)void load(e.dataTransfer.files[0]);});
     input.addEventListener('dragover',e=>e.preventDefault());
     input.addEventListener('drop',e=>{e.preventDefault();if(!input.hidden)void load(e.dataTransfer.files[0]);});
     canvas.addEventListener('pointerdown',e=>{
@@ -361,7 +387,6 @@ window.Reframe=(()=>{
       sync();
     });
     canvas.addEventListener('lostpointercapture',()=>{drag=null;});
-    video.addEventListener('seeked',render);
     const observer=new MutationObserver(()=>{if(!valid())close();});
     for(const el of [document.body,document.documentElement])observer.observe(el,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     document.body.append(d);libraryList();d.showModal();

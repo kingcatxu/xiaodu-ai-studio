@@ -129,7 +129,7 @@ window.FrameFinder=(()=>{
       return rows;
     }finally{release(video);}
   }
-  function open({asset,file,valid,confirm,picked,upload,use}){
+  function open({asset,file,valid,confirm,upload,use}){
     if(!valid()||document.getElementById('frameFinder'))return;
     if(file&&(!/\.(mp4|mov|webm)$/i.test(file.name)||!file.size||file.size>512*1024*1024))
       throw Error('请选一段不超过 512 MB 的 MP4、MOV 或 WebM 视频。');
@@ -145,7 +145,7 @@ window.FrameFinder=(()=>{
         '<div class="ff-stage"><video controls playsinline muted preload="auto" aria-label="选帧播放器"></video></div>'+
         '<div class="ff-adjust">'+btn('prev','−0.1 秒','','aria-label="往前调 0.1 秒"')+'<output>00:00.00</output>'+btn('next','+0.1 秒','','aria-label="往后调 0.1 秒"')+'</div>'+
         '<div class="ff-info"><small id="ffSize"></small></div>'+
-        '<div class="ff-actions">'+btn('png','下载单帧','download')+btn('post','做图文','image','class="ff-primary"')+'</div>'+
+        '<div class="ff-actions">'+btn('png','下载单帧','download')+btn('post','做图文','image','class="ff-primary" aria-haspopup="dialog"')+'</div>'+
         '<small>单帧保留原片画面。做图文时确认后才上传这张图片。</small>'+
       '</section><section class="ff-right" aria-label="抽样画面">'+
         '<div class="ff-row"><div class="ff-tabs">'+btn('all','全部')+btn('changes','只看变化')+'</div>'+
@@ -232,6 +232,9 @@ window.FrameFinder=(()=>{
     }
     async function exportFrame(action){
       video.pause();
+      if(action==='post'&&document.getElementById('postStudio')?.open){
+        notice('已有图文窗口。请先返回图文窗口处理原稿，再选新封面。',true);return;
+      }
       let fileToUpload=null,stored=null;
       saving=true;update();
       try{
@@ -250,14 +253,15 @@ window.FrameFinder=(()=>{
         if(action==='png'){
           download(blob,filename);notice('已导出 '+w+' × '+h+' 的 PNG 图片。');return;
         }
-        if(!await confirm('用这一帧做图文？','会把 '+time+' 的图片上传到本空间素材库，作为新图文的封面。不会上传本机原片或调用模型。'+
-          (picked?'离开后将清空素材库的勾选。':''),'上传单帧并排版')||!live())return;
+        if(!await confirm('用这一帧做图文？','会把 '+time+' 的图片上传到本空间素材库，作为新图文的封面。不会上传本机原片或调用模型。关闭图文后回到这里。','上传单帧并排版')||!live())return;
         fileToUpload=new File([blob],filename,{type:'image/png'});
         notice('正在上传选中的一帧…');
         stored=await upload(fileToUpload);
       }finally{saving=false;if(live())update();}
       if(stored&&live()){
-        close();await use(stored.id).catch(e=>toast('图片已存入素材库。'+e.message));
+        notice('这一帧已存入素材库。');button('post').focus({preventScroll:true});
+        try{await use(stored.id);}
+        catch(e){if(live())notice('图片已存入素材库。'+e.message,true);}
       }
     }
     async function act(b){
@@ -303,7 +307,8 @@ window.FrameFinder=(()=>{
     d.addEventListener('close',close,{once:true});
     video.addEventListener('timeupdate',mark);
     video.addEventListener('seeked',mark);
-    document.body.append(d);d.showModal();watch.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    document.body.append(d);d.showModal();
+    for(const el of [document.body,document.documentElement])watch.observe(el,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     update();button('close').focus({preventScroll:true});
     q('#ffProgress').textContent='正在读取视频…';
     video.src=url;

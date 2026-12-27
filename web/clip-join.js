@@ -315,6 +315,7 @@ window.ClipJoin=(()=>{
         '<h3 id="cjProjectTitle"></h3><p id="cjProjectInfo"></p>'+
         '<label class="cj-project-name">工程名称<span><input id="cjProjectName" maxlength="72" autocomplete="off" spellcheck="false">.xdcut</span></label>'+
         '<p id="cjProjectHelp"></p><div class="cj-project-buttons">'+btn('project-back','返回剪辑')+btn('project-confirm','下载 .xdcut')+'</div></dialog>'+
+      '<dialog id="cjLibrary" aria-labelledby="cjLibraryTitle"><div class="cj-line"><h3 id="cjLibraryTitle">追加空间视频</h3>'+btn('back','返回剪辑')+'</div></dialog>'+
       '<input type="file" id="cjPick" multiple accept="video/*,.mp4,.mov,.webm,.m4v" hidden>'+
       '<main class="cj-empty"><section class="cj-in"><div class="cj-art" aria-hidden="true"><i></i><i>'+icon('play')+'</i><i></i></div>'+
       '<h3>把几段视频拼成一条</h3><p>按顺序选片，或直接拖进来。<br>每段都能单独剪掉开头和结尾。</p>'+
@@ -333,9 +334,9 @@ window.ClipJoin=(()=>{
       '<div class="cj-options">'+btn('fit','完整显示')+btn('fill','铺满取景')+'<label><input id="cjSound" type="checkbox"><span>保留原声</span></label></div>'+
       '<label class="cj-focus" hidden><span></span><input type="range" min="0" max="100" step="1" id="cjFocus"><output></output></label></section>'+
       '<section class="cj-list"><div class="cj-line"><h3>片段顺序 <small id="cjCount"></small></h3>'+
-      btn('more','空间视频')+btn('add',icon('plus')+'加视频')+'</div><div id="cjStrip"></div></section></main>'+
+      btn('more','空间视频','aria-haspopup="dialog" aria-controls="cjLibrary"')+btn('add',icon('plus')+'加视频')+'</div><div id="cjStrip"></div></section></main>'+
       '<footer><div><strong id="cjTotal"></strong><p id="cjMsg" role="status"></p></div>'+
-      btn('undo','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l6-6M4 10l6 6M4 10h9a7 7 0 0 1 7 7v2"/></svg>撤销','title="撤销上一步 (Ctrl / ⌘ + Z)" aria-keyshortcuts="Control+z Meta+z" hidden')+btn('back','返回剪辑','hidden')+btn('cancel','取消','hidden')+btn('save',icon('download')+'导出 MP4','class="cj-save" hidden')+'</footer>';
+      btn('undo','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l6-6M4 10l6 6M4 10h9a7 7 0 0 1 7 7v2"/></svg>撤销','title="撤销上一步 (Ctrl / ⌘ + Z)" aria-keyshortcuts="Control+z Meta+z" hidden')+btn('cancel','取消','hidden')+btn('save',icon('download')+'导出 MP4','class="cj-save" hidden')+'</footer>';
     const assets=(options.assets||[]).filter(a=>a.kind==='video'&&/^\/media\/(?:uploads|outputs|seed)\/[^\\?#%]+$/.test(a.url)&&!a.url.includes('..'));
     const clips=[],work=q('.cj-work'),empty=q('.cj-empty'),canvas=q('canvas'),ctx=canvas.getContext('2d',{alpha:false});
     const start=q('#cjstart'),end=q('#cjend'),seek=q('#cjSeek'),sound=q('#cjSound');
@@ -546,7 +547,7 @@ window.ClipJoin=(()=>{
     function update(){
       const used=!!clips.length&&!work.hidden;
       empty.inert=work.inert=!!action;
-      button('cancel').hidden=!action;button('save').hidden=!!action||!used;button('back').hidden=!!action||used||!clips.length;
+      button('cancel').hidden=!action;button('save').hidden=!!action||!used;
       button('project-open').disabled=!!action;
       button('project-save').hidden=!clips.length;
       button('project-save').disabled=!!action;
@@ -676,6 +677,20 @@ window.ClipJoin=(()=>{
       });
       if(!grid.children.length)grid.textContent='没有匹配的视频，试试本机文件。';
     }
+    const picker=q('#cjLibrary'),filesPanel=q('.cj-files');
+    let libraryPosition=0;
+    function showLibrary(){
+      if(picker.open)return;
+      stop();picker.append(filesPanel);picker.showModal();
+      q('.cj-files input').focus({preventScroll:true});q('.cj-files div').scrollTop=libraryPosition;
+    }
+    function dismissLibrary(){
+      if(!picker.open)return;
+      libraryPosition=q('.cj-files div').scrollTop;
+      picker.close();empty.append(filesPanel);
+      if(live())button('more').focus({preventScroll:true});
+    }
+    picker.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();dismissLibrary();});
     function back(){
       empty.hidden=true;work.hidden=false;sync();
     }
@@ -874,7 +889,7 @@ window.ClipJoin=(()=>{
     }
     function close(){
       if(closed)return;
-      closed=true;dismissTransition();dismissProject();watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
+      closed=true;dismissLibrary();dismissTransition();dismissProject();watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
       if(d.open)d.close();d.remove();
       if(prior?.isConnected)prior.focus({preventScroll:true});
     }
@@ -894,12 +909,11 @@ window.ClipJoin=(()=>{
       if(action)return;
       if(k==='undo')return undo();
       if(k==='local'||k==='add'){stop();return q('#cjPick').click();}
-      if(k==='asset')return append([assets[el.dataset.index]]);
-      if(k==='back')return back();
-      if(k==='more'){
-        stop();work.hidden=true;empty.hidden=false;msg('选择要追加的视频。');update();
-        q('.cj-files input').value='';library();q('.cj-files input').focus();return;
+      if(k==='asset'){
+        dismissLibrary();return append([assets[el.dataset.index]]);
       }
+      if(k==='back')return dismissLibrary();
+      if(k==='more')return showLibrary();
       if(k==='save')return save();
       if(k==='play'||k==='all'){
         if(k===playing)return stop();
@@ -964,7 +978,7 @@ window.ClipJoin=(()=>{
     d.addEventListener('dragend',dragEnd);
     d.addEventListener('drop',e=>{
       e.preventDefault();e.stopPropagation();
-      const from=drag;dragEnd();if(action||!live()||project.open||panel.open)return;
+      const from=drag;dragEnd();if(action||!live()||project.open||panel.open||picker.open)return;
       const target=tile(e.target);
       if(from>=0&&target)return move(from,Number(target.dataset.index));
       if(e.dataTransfer.files.length)void local(e.dataTransfer.files);
@@ -972,7 +986,7 @@ window.ClipJoin=(()=>{
     d.addEventListener('focusout',()=>{editing=null;});
     d.addEventListener('keydown',e=>{
       e.stopPropagation();
-      if(e.key.toLowerCase()==='z'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&!project.open&&!action&&
+      if(e.key.toLowerCase()==='z'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&!project.open&&!picker.open&&!action&&
           !e.target.matches('input:not([type=range])')){
         e.preventDefault();void undo();
       }

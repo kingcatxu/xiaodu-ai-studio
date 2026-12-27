@@ -100,18 +100,20 @@ window.VideoCards=(()=>{
       '<label for="vcTime">取画面 <output id="vcAt" for="vcTime"></output></label>'+
       '<div class="vc-row">'+btn('prev','−0.1 秒')+'<input type="range" min="0" step="0.001" id="vcTime" aria-label="取画面时间">'+btn('next','+0.1 秒')+'</div>'+
       '<label class="vc-shift">调取景<input type="range" min="0" max="100" id="vcFocus" value="50" aria-label="调整裁切位置"></label>'+
-      '<div class="vc-section"><label for="vcTitle">图片标题</label>'+btn('subtitle','导入字幕')+btn('choose','挑台词','hidden')+btn('sync','跟随字幕','hidden')+'</div>'+
+      '<div class="vc-section"><label for="vcTitle">图片标题</label>'+btn('subtitle','导入字幕')+btn('choose','挑台词','hidden aria-haspopup="dialog" aria-controls="vcPicker"')+btn('sync','跟随字幕','hidden')+'</div>'+
       '<textarea id="vcTitle" rows="2" maxlength="48" placeholder="写一句标题，留空只出画面"></textarea>'+
       '<div id="vcInfo"></div><h3>整组样式</h3><div class="vc-row vc-themes">'+themes.map(([name,bg,fg],i)=>btn('theme','<i aria-hidden="true" style="background:'+bg+';color:'+fg+'">字</i>'+name,'data-style="'+i+'"')).join('')+'</div>'+
-      '</section><section id="vcPicker" hidden><div class="vc-section"><h3>挑一句，取画面</h3>'+btn('back','返回编辑')+'</div>'+
-      '<input id="vcSearch" type="search" aria-label="搜索台词" placeholder="搜一个词，找到那句话"><div id="vcHits"></div><p>选一句就能跳到对应画面，手写的标题会保留。</p></section></main><footer><div id="vcStatus" role="status"></div><div id="vcSave" hidden>'+btn('one','下载本页')+btn('zip',icon('download')+'整组下载','class="vc-go"')+'</div></footer>';
+      '</section><dialog id="vcPicker" aria-labelledby="vcPickTitle"><div class="vc-section"><h3 id="vcPickTitle">挑一句，取画面</h3>'+btn('back','返回编辑')+'</div>'+
+      '<input id="vcSearch" type="search" aria-label="搜索台词" placeholder="搜一个词，找到那句话"><div id="vcHits"></div><p>选一句就能跳到对应画面，手写的标题会保留。</p></dialog></main><footer><div id="vcStatus" role="status"></div><div id="vcSave" hidden>'+btn('one','下载本页')+btn('zip',icon('download')+'整组下载','class="vc-go"')+'</div></footer>';
     const canvas=q('canvas'),seek=q('#vcTime'),title=q('#vcTitle'),slide=q('#vcFocus'),rail=q('#vcRail');
+    const picker=q('#vcPicker'),find=q('#vcSearch'),hits=q('#vcHits');
+    let resultCues=null,listTop=0;
     let pages=[],cues=[],pos=0,theme=0,video,url,name,busy=false,closed=false,undo,abort;
     const live=()=>!closed&&d.open&&valid();
     const report=(m,error=false)=>{q('#vcStatus').textContent=m;q('#vcStatus').classList.toggle('vc-error',error);};
     function close(){
       if(closed)return;
-      closed=true;observer.disconnect();abort?.();
+      closed=true;observer.disconnect();abort?.();if(picker.open)picker.close();
       if(d.open)d.close();d.remove();
       if(video)dispose(video,url);
       pages=[];cues=[];undo=null;
@@ -155,7 +157,6 @@ window.VideoCards=(()=>{
     function render(){
       if(!pages.length)return;
       const item=at();
-      q('#vcPicker').hidden=true;q('.vc-edit').hidden=false;
       q('#vcIntro').hidden=true;q('main').hidden=false;b('change').hidden=false;q('#vcSave').hidden=false;
       q('#vcCount').textContent=pages.length+' 张 · 3:4';
       q('#vcPage').textContent='第 '+(pos+1)+' / '+pages.length+' 页';
@@ -279,8 +280,8 @@ window.VideoCards=(()=>{
       });
     }
     function search(){
-      const term=q('#vcSearch').value.trim().toLowerCase(),hits=q('#vcHits');
-      hits.replaceChildren();
+      const term=find.value.trim().toLowerCase();
+      hits.replaceChildren();hits.scrollTop=0;
       cues.forEach(({start,text},i)=>{
         if(start>=video.duration||!text.toLowerCase().includes(term))return;
         const row=document.createElement('button'),stamp=document.createElement('time');
@@ -289,20 +290,28 @@ window.VideoCards=(()=>{
       });
       if(!hits.childElementCount)hits.textContent='没找到这句台词，换个词试试。';
     }
-    q('#vcSearch').oninput=search;
+    function showPicker(){
+      if(picker.open||!cues.length)return;
+      if(cues!==resultCues){find.value='';listTop=0;search();resultCues=cues;}
+      picker.showModal();find.focus({preventScroll:true});hits.scrollTop=listTop;
+    }
+    function hidePicker(){
+      if(!picker.open)return;
+      listTop=hits.scrollTop;picker.close();
+      if(live())b('choose').focus({preventScroll:true});
+    }
+    find.oninput=search;
+    picker.oncancel=e=>{e.preventDefault();e.stopPropagation();hidePicker();};
     function click(el){
       const k=el.dataset.vc;
       if(k==='close')return close();
       if(busy||!live())return;
       if(k==='pick'||k==='change')return q('#vcFiles').click();
       if(!pages.length)return;
-      if(k==='choose'){
-        q('#vcPicker').hidden=false;q('.vc-edit').hidden=true;
-        q('#vcSearch').value='';search();q('#vcSearch').focus();return;
-      }
-      if(k==='back'){render();b('choose').focus();return;}
+      if(k==='choose')return showPicker();
+      if(k==='back')return hidePicker();
       if(k==='cue'){
-        const c=cues[Number(el.dataset.i)];
+        const c=cues[Number(el.dataset.i)];hidePicker();
         return jump((c.start+Math.min(c.end,video.duration))/2);
       }
       if(k==='subtitle')return q('#vcSubs').click();
@@ -330,10 +339,10 @@ window.VideoCards=(()=>{
     }
     const observer=new MutationObserver(()=>{if(!valid())close();});
     d.onclick=e=>{e.stopPropagation();const el=e.target.closest('[data-vc]');if(el)click(el);};
-    d.oncancel=e=>{e.preventDefault();if(!busy&&!q('#vcPicker').hidden){render();b('choose').focus();}else close();};d.onclose=close;
+    d.oncancel=e=>{e.preventDefault();if(picker.open)hidePicker();else close();};d.onclose=close;
     d.onkeydown=e=>e.stopPropagation();
     d.ondragover=e=>{e.stopPropagation();e.preventDefault();};
-    d.ondrop=e=>{e.stopPropagation();e.preventDefault();if(!busy)pick(e.dataTransfer.files);};
+    d.ondrop=e=>{e.stopPropagation();e.preventDefault();if(!busy&&!picker.open)pick(e.dataTransfer.files);};
     for(const el of [q('#vcFiles'),q('#vcSubs')])el.onchange=()=>{if(el.files.length)pick(el.files);el.value='';};
     title.oninput=()=>{if(!busy&&live()){at().text=title.value;at().manual=true;repaint();}};
     seek.oninput=()=>q('#vcAt').textContent=time(Number(seek.value))+' / '+time(video.duration);

@@ -147,7 +147,7 @@ window.LaunchPad=(()=>{
       const pad=tab.closest('#launchPad');pad.dataset.mode=mode;
       for(const b of pad.querySelectorAll('[data-lp-mode]'))b.setAttribute('aria-pressed',String(tab===b));
     });
-    const home=()=>!document.querySelector('dialog[open]')&&document.querySelector('#launchPad');
+    const home=()=>!document.querySelector('dialog[open]:not(.studio-page-layer)')&&document.querySelector('#launchPad');
     // Leave native text drops, uploads in the composer and other editors alone.
     const accept=e=>home()&&e.target.closest?.('.creative-workspace.is-welcome')&&!e.target.closest('#simpleChatForm,input,textarea,select')&&Array.from(e.dataTransfer?.types||[]).includes('Files');
     let touched,expiry;
@@ -177,7 +177,7 @@ window.LaunchPad=(()=>{
       '<div id="lpOptions" aria-label="可以接着做什么"></div>'+
       '<div id="lpHints"><p>工程　.xdcut 拼接 / .xdmotion 动效</p><p>照片　JPG / PNG / WebP</p><p>视频　MP4 / MOV / WebM / M4V</p>'+
       '<p>声音　MP3 / M4A / WAV / AAC / FLAC / OGG</p><p>文稿　UTF-8 的 TXT / MD / SRT / VTT</p></div></div>';
-    let choices=[],version=0,leaving=false;
+    let choices=[],version=0,leaving=false,opening=false;
     const observer=new MutationObserver(()=>{if(!valid())close();});
     const alive=()=>d.open&&valid()&&!leaving;
     function close(){leaving=true;choices=[];version++;observer.disconnect();if(d.open)d.close();d.remove();}
@@ -192,7 +192,7 @@ window.LaunchPad=(()=>{
         note.textContent=selected[0].name+(selected.length>1?' 等 '+selected.length+' 个文件':'')+'　·　已在本机读取';
         choices.forEach(([k],i)=>{
           const [label,help,img]=next[i][1]?.motionFile?['打开动效工程','恢复原片、叠加视频、贴图与字幕','folder']:next[i][1]?.extraFile?['两条视频同框','第一条做主片，第二条叠在上面','video']:next[i][1]?.projectFile?['打开拼接工程','恢复片段、顺序和剪辑设置','folder']:options[k],b=document.createElement('button');
-          b.type='button';b.dataset.lp='open';b.dataset.index=i;
+          b.type='button';b.dataset.lp='open';b.dataset.index=i;b.setAttribute('aria-haspopup','dialog');
           b.innerHTML=icon(img)+'<span><strong>'+label+'</strong><small>'+help+'</small></span>'+icon('forward');
           list.append(b);
         });
@@ -204,9 +204,12 @@ window.LaunchPad=(()=>{
       if(b.dataset.lp==='close'||!alive())return close();
       if(b.dataset.lp==='pick')return $('input').click();
       const chosen=choices[Number(b.dataset.index)];
-      if(!chosen)return;
-      close();
-      try{if(valid())await carry(...chosen);}catch(err){if(valid())fail(err.message);}
+      if(!chosen||opening)return;
+      // Keep this picker and its File objects alive until the user closes it.
+      opening=true;b.focus({preventScroll:true});
+      try{await carry(...chosen);}
+      catch(err){if(alive())fail(err.message);}
+      finally{opening=false;}
     });
     d.addEventListener('keydown',e=>e.stopPropagation());
     d.addEventListener('cancel',e=>{e.preventDefault();close();});

@@ -95,7 +95,12 @@
  #videoCards #vcIntro{flex:none;height:calc(100dvh - 114px)}
 }
 
-#videoCards #vcPicker{min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+#videoCards #vcPicker{width:min(540px,94vw);max-height:min(690px,90dvh);margin:auto;padding:17px;overflow:auto;background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:18px;box-shadow:0 22px 95px #080b363f}
+#videoCards #vcPicker[open]{display:flex;flex-direction:column;gap:12px}
+#videoCards #vcPicker::backdrop{background:#0b102887;backdrop-filter:blur(4px)}
+#videoCards #vcPicker :is(.vc-section,input,p){flex:none}
+#videoCards #vcPicker input{min-width:0}
+#videoCards #vcHits{min-height:56px}
 #videoCards #vcPicker p{color:var(--text-secondary);font-size:13px}
 #videoCards #vcSearch{padding:10px 12px;cursor:text;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-input);color:inherit;font-size:14px}
 #videoCards #vcHits{overflow:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;padding:3px}
@@ -103,6 +108,8 @@
 #videoCards #vcHits time{font-size:12px;font-weight:400;color:var(--text-secondary);flex:none;font-variant-numeric:tabular-nums}
 @media(max-width:728px) and (min-height:481px),(max-width:510px){
  #videoCards #vcHits{max-height:45dvh}
+ #videoCards #vcSearch{font-size:16px}
+ #videoCards #vcPicker{padding:12px}
 }
 @media(max-width:365px){
  #videoCards .vc-section button{padding-inline:4px;font-size:12px}

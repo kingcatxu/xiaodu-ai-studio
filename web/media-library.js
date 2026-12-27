@@ -67,13 +67,16 @@ window.MediaShelf=(()=>{
     return '';
   }
   function open(initial='',{videos=false,sets=false}={}){
-    if(document.querySelector('dialog[open]'))return;
+    if(document.getElementById('mediaShelf'))throw Error('素材库已在下层打开，关闭当前窗口就能回去。');
+    const nested=window.StudioLayers?.hasOther()??!!document.activeElement?.closest?.('dialog[open]');
     const identity=workspaceIdentity(),user=state.current_user?.id;
     const key=!user||user===identity?scopedKey('xiaodu-media-stars'):scopedKey('xiaodu-media-stars:'+user);
     const ui=window.MediaSets,tool=ui.button;
     const fromActor=state.view==='actors'&&state.actorsFromCreate;
     const pid=(state.view==='create'||fromActor)&&!state.advancedEditor?state.project?.id:null;
-    const attached=()=>pid?state.chatReferences[pid]||[]:state.homeReferences||[];
+    // A source tool can sit above the home composer. Do not replace or obscure its draft.
+    const separate=!pid&&(state.view!=='home'||nested);
+    const attached=()=>separate?[]:pid?state.chatReferences[pid]||[]:state.homeReferences||[];
     const stars=new Set(),picked=new Set(),newFrames=new Set();
     try{const ids=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(ids))ids.forEach(id=>stars.add(id));}catch{}
     let type=videos?'video':'all',page=0,active=null,pending=false,reading=null,originButton=null,refreshing=true;
@@ -94,7 +97,7 @@ window.MediaShelf=(()=>{
       '<div id="msLocal" hidden>'+btn('local-video','本机视频找画面','video')+'<small><span>也可拖入一个视频。</span>不上传原片</small><input id="msMovie" type="file" aria-label="选择本机视频" accept="video/mp4,video/webm,video/quicktime,.mov" hidden></div>'+
       '<div id="msGrid"></div><div class="ms-count"><small id="msSummary" aria-live="polite"></small>'+arrow('prev','上一页')+arrow('next','下一页')+'</div></section></div>'+
       '<section id="msPreview" hidden></section>'+
-      '<footer id="msPick">'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+film()+btn('attach',pid?'加入本片':'带到首页','plus')+'</footer>'+
+      '<footer id="msPick">'+btn('clear','清空选择')+'<span id="msSelection" role="status"></span>'+film()+btn('attach',pid?'加入本片':separate?'用于新创作':'带到首页','plus',separate?'aria-haspopup="dialog"':'')+'</footer>'+
       '<footer id="msOrganize" hidden>'+tool('page','全选本页')+tool('clear','清空')+'<span id="msMarked" role="status"></span>'+film()+tool('remove','移出')+tool('assign','加入分组')+'</footer>';
     document.body.append(dialog);dialog.showModal();
     const note=(msg='',error=false)=>{const box=q('#msNote');box.textContent=msg;box.hidden=!msg;box.classList.toggle('warn',error);};
@@ -167,7 +170,7 @@ window.MediaShelf=(()=>{
       box.innerHTML='<div class="ms-toolbar">'+btn('back','返回列表','chevron-right')+star(a)+
         '<a href="'+url+'" download="'+name+'">'+icon('download')+'下载</a></div><div class="ms-frame">'+el+'</div>'+
         '<div class="ms-meta"><b>'+name+'</b><small>'+esc(info(a))+'</small><small id="msGroups">'+esc(catalog.groupsOf(a).join('、'))+'</small></div>'+
-        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','做图文','image')+btn('film','做视频','video','aria-label="用这张图片做视频" aria-haspopup="dialog"'):(a.kind==='video'?finder(a)+btn('cut-suite','接着剪','scissors','aria-haspopup="dialog"')+btn('reframe','改画幅','video','aria-haspopup="dialog"'):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
+        '<div class="ms-toolbar">'+(!catalog.mark()?tool('assign','加入分组','data-id="'+esc(a.id)+'"'):'')+(a.kind==='image'?btn('post','做图文','image','aria-haspopup="dialog"')+btn('film','做视频','video','aria-label="用这张图片做视频" aria-haspopup="dialog"'):(a.kind==='video'?finder(a)+btn('cut-suite','接着剪','scissors','aria-haspopup="dialog"')+btn('reframe','改画幅','video','aria-haspopup="dialog"'):'')+btn('voice-lab','人声精修','audio'))+select(a)+'</div>';
       box.querySelector('.ms-frame>*').onerror=()=>{if(active===a.id&&live())note('浏览器未能预览，可以下载原文件查看。',true);};
       update();q('[data-media=back]').focus({preventScroll:true});
     }
@@ -193,14 +196,25 @@ window.MediaShelf=(()=>{
       if(refreshing)newFrames.add(row.id);
       state.assets=[row,...state.assets.filter(a=>a.id!==row.id)];return row;
     }
+    function refreshOnReturn(){
+      const ids=state.assets.map(a=>a.id).join(',');
+      window.StudioLayers?.returning(dialog,()=>{
+        if(!live()||ids===state.assets.map(a=>a.id).join(','))return;
+        const grid=q('#msGrid'),top=grid.scrollTop;
+        const focused=grid.contains(document.activeElement)?document.activeElement.dataset:null;
+        render();grid.scrollTop=top;
+        if(focused)all('#msGrid button').find(b=>b.dataset.media===focused.media&&b.dataset.id===focused.id)?.focus({preventScroll:true});
+      });
+    }
     function findFrame(asset,file){
       check();
       if(!file&&asset?.kind!=='video')throw Error('这段视频已不在素材库，请重新选择。');
       if(!window.FrameFinder)throw Error('找画面还未加载，请刷新后重试。');
       q('#msPreview video')?.pause();
+      refreshOnReturn();
       window.FrameFinder.open({asset,file,valid:()=>live()&&(!pid||pid===state.project?.id),
         confirm:confirmAction,picked:picked.size,upload:uploadOne,
-        use:async imageId=>{check();close();await handleSimpleAction('post-studio',{dataset:{imageId}});}
+        use:async imageId=>{check();await handleSimpleAction('post-studio',{dataset:{imageId}});}
       });
     }
     async function upload(files){
@@ -325,20 +339,20 @@ window.MediaShelf=(()=>{
       if(action==='post'){
         if(!assetById(active))throw Error('图片不可用，请重新选择。');
         const imageId=active;
-        close();return handleSimpleAction('post-studio',{dataset:{imageId}});
+        refreshOnReturn();return handleSimpleAction('post-studio',{dataset:{imageId}});
       }
       if(action==='attach'){
         if(state.chatSending||state.homeSending||state.chatUploadBusy)throw Error('请等当前操作结束再添加。');
-        const ids=[...picked];add(attached(),ids,state.assets);
+        const ids=[...picked],result=add(attached(),ids,state.assets);
+        if(separate)return openStudioComposer({assetIds:ids});
         close();
-        if(pid&&state.view!=='create')await openView('create');
-        if(!pid&&state.view!=='home')await goHome();
-        if(identity!==workspaceIdentity()||document.body.hasAttribute('data-space-changed')||
-          (pid?state.view!=='create'||state.project?.id!==pid:state.view!=='home'))return;
-        const result=add(attached(),ids,state.assets);
-        if(pid){state.chatReferences[pid]=result;window.StudioLayout?.panel('chat');}
+        if(pid)state.chatReferences[pid]=result;
         else state.homeReferences=result;
-        refreshChatFragments();document.querySelector('#simpleChatInput')?.focus();
+        if(state.view==='create'||state.view==='home'){
+          if(pid)window.StudioLayout?.panel('chat');
+          refreshChatFragments();
+          if(!nested)document.querySelector('#simpleChatInput')?.focus({preventScroll:true});
+        }
         toast('已加入 '+ids.length+' 份参考，还没有发送。');
       }
     }

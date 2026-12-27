@@ -2,6 +2,9 @@
 window.CutLibrary=(()=>{
   'use strict';
   const mb=1024*1024;
+  // Each editor creates its own live() closure. A search is scoped to that
+  // one editor session and holds no reference to a video or its file data.
+  const positions=new WeakMap();
   const safe=s=>String(s||'').replace(/[<>:"/\\|?*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/gu,' ').trim();
   const text=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e;};
   function entry(a){
@@ -24,17 +27,21 @@ window.CutLibrary=(()=>{
     return {filename:series+' · '+label+'.'+ext,version:{series,label}};
   }
   function open({row,ctx,pool,live,saved,take,compare}){
+    if(!live())return;
     const saving=!!row,{esc,icon}=ctx;
     const d=document.createElement('dialog');d.id=saving?'ctSave':'ctLibrary';d.className='cv-dialog';
     const heading=saving?'存到空间':'站内视频';
     d.setAttribute('aria-label',heading);
     const q=s=>d.querySelector(s), all=s=>[...d.querySelectorAll(s)];
     const btn=(k,v,attr='')=>'<button type="button" data-ct="'+k+'" '+attr+'>'+v+'</button>';
-    d.innerHTML='<header><h2>'+heading+'</h2>'+btn('back',icon('close'),'aria-label="返回剪辑台"')+'</header>';
+    d.innerHTML='<header><h2>'+heading+'</h2>'+btn('back',icon('close'),'aria-label="返回上一级"')+'</header>';
     const abort=new AbortController();
-    let pending=false,kind='',limit=30,selected=[];
+    let pending=false,kind='',limit=30,selected=[],remember;
     const current=()=>live()&&d.open&&!abort.signal.aborted;
-    function close(){abort.abort();if(d.open)d.close();d.remove();}
+    function close(){
+      if(current())remember?.();
+      abort.abort();if(d.open)d.close();d.remove();
+    }
     const note=(value,bad=false)=>{const el=q('.cv-status');el.textContent=value;el.classList.toggle('cv-error',bad);};
     const stop=()=>{if(!pending)close();};
     function start(){
@@ -94,6 +101,12 @@ window.CutLibrary=(()=>{
       '<div class="ct-choices"></div><div class="cv-tail"><span class="cv-status" role="status"></span>'+btn('compare-pair',icon('layout')+'对比两条','disabled')+'</div>');
     if(!compare)q('[data-ct=compare-pair]').remove();
     const field=q('[type=search]'),box=q('.ct-choices');
+    const prior=positions.get(live);
+    if(prior){
+      field.value=prior.query;kind=prior.kind;limit=prior.limit;
+      if(compare)selected=prior.urls.map(url=>items.find(item=>item.url===url)).filter(Boolean);
+    }
+    remember=()=>positions.set(live,{query:field.value,kind,limit,top:box.scrollTop,urls:selected.map(item=>item.url)});
     const render=()=>{
       const filtered=matches(items,kind,field.value);
       for(const tab of all('[data-kind]'))tab.setAttribute('aria-pressed',String(tab.dataset.kind===kind));
@@ -119,7 +132,10 @@ window.CutLibrary=(()=>{
       const b=e.target.closest('button');if(!b||!current())return;
       const k=b.dataset.ct,o=items[Number(b.dataset.index)];
       if(k==='kind'){kind=b.dataset.kind;field.oninput();}
-      else if(k==='more'){limit+=30;render();}
+      else if(k==='more'){
+        const count=limit;limit+=30;render();
+        box.children[count]?.querySelector('[data-ct=take]')?.focus({preventScroll:true});
+      }
       else if(k==='select-version'&&o){
         if(selected.includes(o))selected=selected.filter(v=>v!==o);
         else if(selected.length<2)selected.push(o);
@@ -128,7 +144,7 @@ window.CutLibrary=(()=>{
       }else if(k==='take'&&o){close();take(o);}
       else if(k==='compare-pair'&&selected.length===2){close();compare(selected);}
     };
-    render();start();field.focus();return d;
+    render();start();field.focus({preventScroll:true});box.scrollTop=prior?.top||0;return d;
   }
   return {entry,matches,prepare,open};
 })();

@@ -29,8 +29,9 @@ window.OpeningStudio=(()=>{
     return [plan.slice(0,end).map(s=>s.ch).join(''),plan.slice(end).map(s=>s.ch).join('')];
   }
   async function open(ctx){
-    if(document.getElementById('openingStudio'))return;
+    if(document.getElementById('openingStudio'))throw Error('开头对比已在下层打开，关闭当前窗口就能回去。');
     const {esc,icon,space,api,ask,ready,valid}=ctx,T=window.OpeningTools;
+    const desk=document.activeElement?.closest?.('#reworkDesk[open]');
     if(!T)throw Error('开头工具还没加载好，请刷新页面。');
     if(memory?.space!==space)memory=null;
     if(ctx.restore||ctx.seed){
@@ -64,6 +65,7 @@ window.OpeningStudio=(()=>{
     }
     const watch=new MutationObserver(()=>{if(!valid()){if(memory===m)memory=null;close();}});
     watch.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     async function run(label,fn){
       if(busy||!live())return;
       busy=true;stop();
@@ -339,7 +341,12 @@ window.OpeningStudio=(()=>{
       if(k==='use'){
         const r=full();
         if(!r.title)throw Error('先填写标题，再继续。');
-        close();return ctx.carry(r);
+        stop();
+        if(r.format!=='图文'&&desk?.open&&desk.useOpening){
+          if(await desk.useOpening(r)&&live())close();
+          return;
+        }
+        return ctx.carry(r);
       }
     }
     function input(el){

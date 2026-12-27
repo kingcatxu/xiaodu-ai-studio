@@ -72,7 +72,8 @@ window.SpeechEdit=(()=>{
     return {text,title:(s.title||'').slice(0,80),format:s.format==='口播'?'口播':window.OpeningTools.infer(text),tone:tones[0],rows:[],key:'',ai:false};
   };
   async function open(ctx){
-    if(document.querySelector('#speechEdit')||!ctx.valid())return;
+    if(!ctx.valid())return;
+    if(document.querySelector('#speechEdit'))throw Error('逐句改稿已打开，关闭当前窗口就能回去。');
     if(!window.OpeningTools)throw Error('文字工具还没加载好，请刷新页面。');
     const {space,valid,esc,icon,ask}=ctx;
     if(memory?.space!==space)memory=null;
@@ -106,6 +107,7 @@ window.SpeechEdit=(()=>{
     }
     const watch=new MutationObserver(()=>{if(!valid())close();});
     watch.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     const guard=e=>{if(busy||m.text.trim()||changed()){e.preventDefault();e.returnValue='';}};
     window.addEventListener('beforeunload',guard);
     const tone=()=>'<label class="se-tone">语气<select id="seTone">'+tones.map(t=>'<option'+(m.tone===t?' selected':'')+'>'+t+'</option>').join('')+'</select></label>';
@@ -275,7 +277,7 @@ window.SpeechEdit=(()=>{
       }
       if(k==='carry'){
         const original={format:m.format,title:m.title.trim()||text.trim().slice(0,22).split(/[\r\n]/u)[0],text};
-        close();return ctx.carry(original);
+        stop();return ctx.carry(original);
       }
     }
     function error(e){if(live())say(e.message||'没能完成，请稍后再试。',true);else if(valid())ctx.fail(e.message);}

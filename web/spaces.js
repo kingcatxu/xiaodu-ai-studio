@@ -132,21 +132,34 @@ window.XiaoduSpaces = (() => {
     const close = button('×','space-close',()=>leave(true));
     close.setAttribute('aria-label','关闭用户管理');
     frame.append(heading,close);
-    const pane = element('div','space-pane');
+    let pane = element('div','space-pane');
     const message = element('p','space-message');
     message.setAttribute('role','status');
     const error = element('p','space-error');
     error.setAttribute('role','alert');
-    const content = element('div','space-content');
+    let content = element('div','space-content');
     pane.append(message,error,content);
     dialog.append(frame,pane);
     const controller = new AbortController();
     const pageSize = 8;
     let users = [], sending = false, filter = '', status = '', editing = null, page = 0;
     const alive = () => !controller.signal.aborted;
+    const directory={pane,content};
+    let editor;
+    function closeEditor(){
+      if(!editor)return;
+      const child=editor;
+      editor=null;
+      editing=null;
+      pane=directory.pane;content=directory.content;
+      error.textContent='';
+      pane.insertBefore(error,content);
+      if(child.open)child.close();
+      child.remove();
+    }
     function leave(exit) {
       if (sending || !alive()) return;
-      const next = exit ? dispose : ()=>list('',editing?.targetId,editing?.action);
+      const next = exit ? dispose : closeEditor;
       if (!editing?.changed()) return next();
       if (editing.warning) return editing.warning.focus();
       const warning = element('div','space-unsaved');
@@ -167,12 +180,14 @@ window.XiaoduSpaces = (() => {
     function dispose() {
       if (!alive()) return;
       controller.abort();
+      closeEditor();
       content.replaceChildren();
       manager = null;
       if (dialog.open) dialog.close();
       dialog.remove();
     }
     function screen(title, note = '') {
+      closeEditor();
       editing = null;
       heading.textContent = title;
       message.textContent = note;
@@ -353,9 +368,23 @@ window.XiaoduSpaces = (() => {
       }
     }
     function edit(action,target) {
-      if (sending || target?.role === 'admin' || target?.id === current.id) return;
+      if (sending || editor || target?.role === 'admin' || target?.id === current.id) return;
       const title = {create:'创建用户',rename:'修改公司名',reset:'重置密码',disable:'停用账号',enable:'启用账号'}[action];
-      screen(title);
+      const child=editor=element('dialog','space-manager space-editor');
+      child.setAttribute('aria-labelledby','spaceEditorHeading');
+      const bar=element('header'),label=element('h2','',title);
+      label.id='spaceEditorHeading';
+      const dismiss=button('×','space-close',()=>leave(false));
+      dismiss.setAttribute('aria-label','返回用户名单');
+      bar.append(label,dismiss);
+      pane=element('div','space-pane');
+      content=element('div','space-content');
+      error.textContent='';
+      pane.append(error,content);
+      child.append(bar,pane);
+      bindWindow(child);
+      child.addEventListener('close',()=>{if(editor===child)closeEditor();});
+      dialog.parentElement.insertBefore(child,dialog);
       const hints = {
         create:'这个账号会有独立的创作空间。就算公司同名，不同账号也不能互看作品。',
         rename:'只改公司显示名称。登录账号、原来的演员和作品都会保留。',
@@ -421,7 +450,7 @@ window.XiaoduSpaces = (() => {
         if (body.has('password') && !body.get('password').trim()) return invalid('password','密码不能全是空格。');
         if (body.get('confirm') !== body.get('password')) return invalid('confirm','两次输入的密码不一致。');
         sending = true;
-        const buttons = [close,back,save,...controls.values()];
+        const buttons = [dismiss,back,save,...controls.values()];
         buttons.forEach(el=>{el.disabled=true;});
         const previous = save.textContent;
         save.textContent = '正在保存…';
@@ -467,6 +496,7 @@ window.XiaoduSpaces = (() => {
           sending = false;
         }
       });
+      child.showModal();
       (controls.values().next().value||back).focus();
     }
     manager = {dispose};
@@ -476,15 +506,17 @@ window.XiaoduSpaces = (() => {
       if(editing?.warning)return editing.warning.click();
       leave(!editing);
     }
-    dialog.addEventListener('cancel',cancel);
-    // Chrome may make a later dialog cancel non-cancellable after repeated
-    // Esc presses. Handle the edit screen before the native close runs.
-    dialog.addEventListener('keydown',event=>{
-      event.stopPropagation();
-      if(event.key==='Escape'&&!event.isComposing&&(editing||event.repeat))cancel(event);
-    });
+    function bindWindow(target){
+      target.addEventListener('cancel',cancel);
+      // Handle repeated Esc before the browser bypasses the unsaved-form guard.
+      target.addEventListener('keydown',event=>{
+        event.stopPropagation();
+        if(event.key==='Escape'&&!event.isComposing&&(editing||event.repeat))cancel(event);
+      });
+      for (const type of ['click','change','input']) target.addEventListener(type,event=>event.stopPropagation());
+    }
+    bindWindow(dialog);
     dialog.addEventListener('close',dispose);
-    for (const type of ['click','change','input']) dialog.addEventListener(type,event=>event.stopPropagation());
     document.body.append(dialog);
     dialog.showModal();
     load();

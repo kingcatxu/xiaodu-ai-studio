@@ -48,11 +48,11 @@
   <link rel="stylesheet" href="/moment-cuts.css?v=23.0.0">
   <link rel="stylesheet" href="/editor-desk.css?v=23.0.0">
   <link rel="stylesheet" href="/photo-film.css?v=24.0.0">
-  <link rel="stylesheet" href="/reframe.css?v=24.0.0">
+  <link rel="stylesheet" href="/reframe.css?v=33.0.0">
   <link rel="stylesheet" href="/source-check.css?v=24.0.0">
   <link rel="stylesheet" href="/launchpad.css?v=32.0.0">
   <link rel="stylesheet" href="/showroom.css?v=24.0.0">
-  <link rel="stylesheet" href="/clip-join.css?v=29.0.0">
+  <link rel="stylesheet" href="/clip-join.css?v=33.0.0">
   <link rel="stylesheet" href="/subtitle-film.css?v=25.0.0">
   <link rel="stylesheet" href="/voice-over.css?v=25.0.0">
   <link rel="stylesheet" href="/cut-suite.css?v=29.0.0">
@@ -61,12 +61,13 @@
   <link rel="stylesheet" href="/cut-library.css?v=26.0.0">
   <link rel="stylesheet" href="/cue-picker.css?v=27.0.0">
   <link rel="stylesheet" href="/transcript-cut.css?v=27.0.0">
-  <link rel="stylesheet" href="/video-cards.css?v=27.0.0">
+  <link rel="stylesheet" href="/video-cards.css?v=33.0.0">
   <link rel="stylesheet" href="/motion-studio.css?v=29.0.1">
   <link rel="stylesheet" href="/motion-overlay.css?v=30.0.0">
   <link rel="stylesheet" href="/pace-studio.css?v=32.0.0">
   <link rel="stylesheet" href="/accent-studio.css?v=32.0.0">
   <link rel="stylesheet" href="/motion-guide.css?v=29.0.0">
+  <link rel="stylesheet" href="/studio-layers.css?v=33.0.0">
 </head>
 <body data-theme="dark">
   <a class="skip-link" href="#pageScroll">跳到工作区</a>
@@ -82,7 +83,7 @@
       <button type="button" data-action="quick-jump" class="top-find" aria-label="快速查找作品、演员和功能" aria-haspopup="dialog"><svg data-icon="search"></svg><span>快速查找</span><kbd>Ctrl K</kbd></button>
       <button type="button" class="icon-btn" data-action="studio-look" id="studioLook" title="工作台外观和常用工具" aria-label="工作台外观和常用工具" aria-haspopup="dialog"><svg data-icon="pigment"></svg></button>
       <button type="button" class="icon-btn" id="studioTheme" data-action="theme-studio" aria-label="切换主题"></button>
-      <button type="button" class="compact-settings" data-view="settings"><svg data-icon="settings"></svg>模型设置</button>
+      <button type="button" class="compact-settings" data-view="settings" aria-haspopup="dialog"><svg data-icon="settings"></svg>模型设置</button>
     </header>
 
     <nav class="sidebar" id="workspaceSidebar" aria-label="创作与历史对话">
@@ -97,10 +98,10 @@
       <button type="button" class="nav-item" data-action="content-calendar" aria-haspopup="dialog"><svg data-icon="calendar"></svg><span>内容日历</span></button>
       <button type="button" class="nav-item" data-action="studio-library" aria-haspopup="dialog"><svg data-icon="layout"></svg><span>作品与复盘</span></button>
       <button type="button" class="nav-item" data-action="media-library" aria-haspopup="dialog"><svg data-icon="folder"></svg><span>素材库</span></button>
-      <button type="button" class="nav-item" data-view="actors"><svg data-icon="users"></svg><span>演员与试音</span></button>
+      <button type="button" class="nav-item" data-view="actors" aria-haspopup="dialog"><svg data-icon="users"></svg><span>演员与试音</span></button>
       <div class="sidebar-recents"><div class="sidebar-section-title"><span>历史对话</span></div><label class="work-search" id="workSearchLabel" hidden><svg data-icon="search"></svg><input id="workSearch" type="search" placeholder="搜标题或台词" aria-label="搜索作品标题或台词" maxlength="80" autocomplete="off"></label><div id="recentConversations"></div><p class="history-empty" id="workSearchEmpty" role="status" hidden>没找到，换几个字试试。</p></div>
       <div class="sidebar-bottom">
-        <button type="button" class="nav-item" data-view="settings"><svg data-icon="settings"></svg><span>模型设置</span></button>
+        <button type="button" class="nav-item" data-view="settings" aria-haspopup="dialog"><svg data-icon="settings"></svg><span>模型设置</span></button>
         <button type="button" class="nav-item" id="privateAccount" data-action="account-open" aria-haspopup="dialog" aria-controls="accountDialog" hidden><svg data-icon="account"></svg><span>账号设置</span></button>
       </div>
     </nav>
@@ -198,33 +199,33 @@
   <script src="/delivery-kit.js?v=23.0.0" defer></script>
   <script src="/version-compare.js?v=14.0.0" defer></script>
   <script src="/local-cut.js?v=12.0.0" defer></script>
-  <script src="/speech-edit.js?v=23.0.0" defer></script>
+  <script src="/speech-edit.js?v=33.0.0" defer></script>
   <script src="/moment-cuts.js?v=23.0.0" defer></script>
   <script src="/editor-desk.js?v=23.0.0" defer></script>
   <script src="/paper-cut.js?v=23.0.0" defer></script>
-  <script src="/spaces.js?v=17.0.0" defer></script>
+  <script src="/spaces.js?v=33.0.0" defer></script>
   <script src="/reference-link.js?v=15.0.0" defer></script>
   <script src="/tempo.js?v=14.0.0" defer></script>
   <script src="/people14.js?v=14.0.0" defer></script>
   <script src="/locator.js?v=16.0.0" defer></script>
-  <script src="/workspace-ui.js?v=16.0.0" defer></script>
+  <script src="/workspace-ui.js?v=33.0.0" defer></script>
   <script src="/brand-colors.js?v=22.0.0" defer></script>
   <script src="/post-art.js?v=24.0.0" defer></script>
   <script src="/post-table.js?v=21.0.0" defer></script>
   <script src="/photo-encoder.js?v=24.0.0" defer></script>
   <script src="/photo-film.js?v=25.0.0" defer></script>
-  <script src="/reframe.js?v=30.0.0" defer></script>
+  <script src="/reframe.js?v=33.0.0" defer></script>
   <script src="/join-project.js?v=29.0.0" defer></script>
   <script src="/range-export.js?v=26.0.0" defer></script>
   <script src="/pause-cut.js?v=29.0.0" defer></script>
   <script src="/scene-split.js?v=27.0.0" defer></script>
-  <script src="/cut-library.js?v=29.0.0" defer></script>
-  <script src="/clip-join.js?v=29.0.0" defer></script>
+  <script src="/cut-library.js?v=33.0.0" defer></script>
+  <script src="/clip-join.js?v=33.0.0" defer></script>
   <script src="/subtitle-film.js?v=25.0.0" defer></script>
   <script src="/voice-over.js?v=25.0.0" defer></script>
   <script src="/cue-picker.js?v=27.0.0" defer></script>
-  <script src="/transcript-cut.js?v=27.0.0" defer></script>
-  <script src="/video-cards.js?v=27.0.0" defer></script>
+  <script src="/transcript-cut.js?v=33.0.0" defer></script>
+  <script src="/video-cards.js?v=33.0.0" defer></script>
   <script src="/motion-render.js?v=29.0.0" defer></script>
   <script src="/motion-blend.js?v=30.0.0" defer></script>
   <script src="/motion-media.js?v=30.0.0" defer></script>
@@ -244,22 +245,23 @@
   <script src="/motion-track.js?v=29.0.0" defer></script>
   <script src="/motion-guide.js?v=30.0.0" defer></script>
   <script src="/motion-studio.js?v=30.0.0" defer></script>
-  <script src="/cut-suite.js?v=32.0.0" defer></script>
-  <script src="/source-check.js?v=24.0.0" defer></script>
-  <script src="/launchpad.js?v=32.0.0" defer></script>
-  <script src="/showroom.js?v=25.0.0" defer></script>
-  <script src="/post-studio.js?v=24.0.0" defer></script>
-  <script src="/frame-finder.js?v=20.0.0" defer></script>
+  <script src="/cut-suite.js?v=33.0.0" defer></script>
+  <script src="/source-check.js?v=33.0.0" defer></script>
+  <script src="/launchpad.js?v=33.0.0" defer></script>
+  <script src="/showroom.js?v=33.0.0" defer></script>
+  <script src="/post-studio.js?v=33.0.0" defer></script>
+  <script src="/frame-finder.js?v=33.0.0" defer></script>
   <script src="/media-sets.js?v=22.0.0" defer></script>
-  <script src="/media-library.js?v=25.0.0" defer></script>
-  <script src="/content-calendar.js?v=23.0.0" defer></script>
+  <script src="/media-library.js?v=33.0.0" defer></script>
+  <script src="/content-calendar.js?v=33.0.0" defer></script>
   <script type="module" src="/shot-rhythm.js?v=19.0.0"></script>
-  <script src="/rework.js?v=22.0.0" defer></script>
-  <script src="/today.js?v=22.0.0" defer></script>
+  <script src="/rework.js?v=33.0.0" defer></script>
+  <script src="/today.js?v=33.0.0" defer></script>
   <script type="module" src="/opening-tools.js?v=21.0.0"></script>
-  <script src="/openings.js?v=21.0.0" defer></script>
-  <script src="/shot-wall.js?v=22.0.0" defer></script>
+  <script src="/openings.js?v=33.0.0" defer></script>
+  <script src="/shot-wall.js?v=33.0.0" defer></script>
   <script src="/studio-look.js?v=22.0.0" defer></script>
-  <script src="/app.js?v=32.0.0" defer></script>
+  <script src="/studio-layers.js?v=33.0.0" defer></script>
+  <script src="/app.js?v=33.0.0" defer></script>
 </body>
 </html>

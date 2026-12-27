@@ -97,12 +97,12 @@ window.CutSuite=(()=>{
     const btn=(key,txt,glyph='',props='')=>'<button type="button" data-ct="'+key+'" '+props+'>'+(glyph?icon(glyph):'')+txt+'</button>';
     const ctl=k=>q('[data-ct="'+k+'"]');
     const active=()=>list.find(t=>t.id===pick), live=()=>ctx.valid()&&valid()&&d.open;
-    const options=tools.map(([key,name,desc,ic])=>btn(key,'<i>'+icon(ic)+'</i><span><strong>'+name+'</strong><small>'+desc+'</small></span>'+icon('chevron-right'))).join('');
+    const options=tools.map(([key,name,desc,ic])=>btn(key,'<i>'+icon(ic)+'</i><span><strong>'+name+'</strong><small>'+desc+'</small></span>'+icon('chevron-right'),'',key==='compare'?'':'aria-haspopup="dialog"')).join('');
     d.innerHTML='<header><div><i>'+icon('scissors')+'</i><h2 id="ctTitle">剪辑台</h2></div>'+
-      '<div>'+btn('library','站内视频','folder')+btn('add','加视频','plus')+btn('close','','close','aria-label="关闭剪辑台"')+'</div></header>'+
+      '<div>'+btn('library','站内视频','folder','aria-haspopup="dialog"')+btn('add','加视频','plus')+btn('close','','close','aria-label="关闭剪辑台"')+'</div></header>'+
       '<input hidden type="file" accept=".xdcut" id="ctProject"><input hidden type="file" multiple id="ctFiles" accept=".mp4,.mov,.webm,.m4v,.srt,.vtt">'+
       '<div class="ct-body"><section class="ct-left"><div class="ct-stage"></div>'+
-      '<div class="ct-head"><h3>本页暂存 <small id="ctTotal"></small></h3><div>'+btn('cloud','存到空间','upload')+btn('save','下载','download')+btn('remove','移出')+btn('clear','清空')+'</div></div>'+
+      '<div class="ct-head"><h3>本页暂存 <small id="ctTotal"></small></h3><div>'+btn('cloud','存到空间','upload','aria-haspopup="dialog"')+btn('save','下载','download')+btn('remove','移出')+btn('clear','清空')+'</div></div>'+
       '<div class="ct-reel"></div></section>'+
       '<aside><h3>剪辑工具</h3><div class="ct-tools">'+options+'</div>'+
       '<p>暂存刷新后清空。存到空间只存视频，字幕请另行下载。</p></aside></div>'+
@@ -228,6 +228,7 @@ window.CutSuite=(()=>{
       ctl('side').onclick=()=>{side=!side;layout();note((side?'左右并排。':'拖动分界线看细节。')+'对比时长 '+clock(until)+'。');};
     }
     function showLibrary(row){
+      if(chooser?.open)return;
       const pool=ctx.pool().filter(t=>allowed(t.url));
       chooser=window.CutLibrary.open({row,pool,ctx,live,take:load,compare:items=>load(items),saved:item=>{
         if(!live()||!list.includes(row))return;
@@ -350,8 +351,13 @@ window.CutSuite=(()=>{
     view={close,refresh,series:()=>active()?.series||active()?.file.name.replace(/\.[^.]+$/,'')||''};
     document.body.append(d);d.showModal();refresh();
     for(const el of [document.documentElement,document.body])watch.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
-    if(ctx.files?.length)importFiles(ctx.files);
-    else if(ctx.start)load(ctx.start);
+    if(ctx.files?.length){
+      // The import window can launch the same set of File objects again.
+      // Keep already staged originals and exports instead of adding duplicates.
+      const missing=Array.from(ctx.files).filter(f=>!list.some(row=>row.file===f));
+      if(missing.length)importFiles(missing);
+      else note('选中的视频已在暂存栏，直接选一条就能接着剪。');
+    }else if(ctx.start)load(ctx.start);
     ctl('close').focus({preventScroll:true});
   }
   return {init,open,keep,readVideo,validate,stage,allowed,reset,badge};

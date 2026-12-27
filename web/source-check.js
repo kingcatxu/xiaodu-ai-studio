@@ -70,7 +70,8 @@ window.SourceCheck=(()=>{
   }
   const clean=r=>r.use?r.next.trim():r.text;
   function open(ctx){
-    if(document.querySelector('#sourceCheck')||!ctx.valid())return;
+    if(!ctx.valid())return;
+    if(document.querySelector('#sourceCheck'))throw Error('原文核对已打开，关闭当前窗口就能回去。');
     if(!window.SpeechEdit||!window.OpeningTools)throw Error('文字工具还没准备好，请刷新再试。');
     const {valid,icon,esc,ask}=ctx;
     const refs=ctx.scripts||[];
@@ -94,6 +95,7 @@ window.SourceCheck=(()=>{
     }
     const observer=new MutationObserver(()=>{if(!valid())close();});
     observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     window.addEventListener('beforeunload',guard);
     const changeOK=async()=>!dirty||await ask('换掉当前输入？','未下载的修改会丢失。已保存的作品不受影响。','继续替换');
     function shell(head,content,footer){
@@ -286,7 +288,7 @@ window.SourceCheck=(()=>{
         if(remaining()&&!await ask('要带去分镜吗？','还有 '+remaining()+' 句待核。带入后可以继续修改，原作品保留。','带入稿件'))return;
         if(!live())return;
         const original={title:m.title||text.trim().split('\n')[0].slice(0,25),format:m.format,text};
-        close();return ctx.carry(original);
+        return ctx.carry(original);
       }
     }
     const error=e=>{if(live())say(e.name==='TypeError'?'请检查文件是否为 UTF-8 编码，或直接粘贴文字。':e.message,true);else if(valid())ctx.fail(e.message);};

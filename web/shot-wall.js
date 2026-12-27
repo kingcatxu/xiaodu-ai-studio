@@ -96,7 +96,7 @@ window.ShotWall=(()=>{
       (over?actor(20,93,1.9):'')+'</g></svg>';
   }
   function open(ctx){
-    if(document.getElementById('shotWall'))return;
+    if(document.getElementById('shotWall'))throw Error('分镜墙已在下层打开，请先回去完成这次试排。');
     const {valid,ask,esc,icon}=ctx;
     const data=source(ctx),{cast}=data;
     if(!valid())return;
@@ -112,7 +112,9 @@ window.ShotWall=(()=>{
     const active=key=>q('[data-sw="'+key+'"]');
     const speaker=l=>cast.get(l.actor_id)?.name||'待选角';
     const stamp=()=>JSON.stringify([title,lines]);
-    const touched=()=>initial!==stamp();
+    let savedStamp='',savedId='';
+    const saved=()=>savedId&&savedStamp===stamp();
+    const touched=()=>initial!==stamp()&&!saved();
     const message=(text='',error=false)=>{
       if(!current())return;
       const n=q('#swNotice');n.hidden=!text;n.classList.toggle('sw-error',error);n.textContent=text;
@@ -163,6 +165,7 @@ window.ShotWall=(()=>{
       q('.sw-cues p').textContent=cue.action;
     }
     function header(){
+      if(active('save'))active('save').lastChild.textContent=saved()?'打开新版':'另建作品';
       q('#swTotal').textContent=map.format+' · '+lines.length+' 镜 · 约 '+map.total.toFixed(1)+' 秒';
       active('undo').disabled=!history.length;active('redo').disabled=!future.length;
       active('left').disabled=!index;active('right').disabled=index===lines.length-1;
@@ -289,6 +292,7 @@ window.ShotWall=(()=>{
       if(!busy&&(!touched()||await ask('关闭这次试排？','未另建作品的改动会丢失，原作品保持不变。','放弃并关闭'))&&d.open)close();
     }
     async function save(){
+      if(saved())return ctx.openProject(savedId);
       const body=prepare(title,lines,cast),key=JSON.stringify(body);
       if(!await ask('另建一部'+body.format+'？','将用当前顺序、台词和演员重新生成 '+lines.length+' 个分镜。保留原作，不带入原画面、音轨和剪辑。无需调用模型。','另建作品'))return;
       if(!current())return;
@@ -298,11 +302,12 @@ window.ShotWall=(()=>{
         const r=await ctx.api('/rework/board',{method:'POST',data:{...body,request_id:tickets.get(key)},signal:window.AbortSignal?.timeout?.(40000)});
         if(!current())return;
         if(!r?.id||r.count!==body.lines.length)throw Error('没收到完整的回执，请先在作品里核对。');
-        close();await ctx.openProject(r.id);
+        savedId=r.id;savedStamp=stamp();header();
       }finally{
         busy=false;
-        if(current()){q('.sw-inner').inert=false;q('#swWait').hidden=true;active('save').focus();}
+        if(current()){q('.sw-inner').inert=false;q('#swWait').hidden=true;active('save').focus({preventScroll:true});}
       }
+      if(current())await ctx.openProject(savedId);
     }
     async function act(k,n){
       if(!current()){close();return;}
@@ -402,6 +407,7 @@ window.ShotWall=(()=>{
       mini('undo','撤销','undo')+mini('redo','重做','redo')+mini('close','关闭分镜墙','close')+'</header>'+
       '<div id="swNotice" role="status" hidden></div><div id="swBody"></div></div><div id="swWait" role="status" hidden>正在另建作品…</div>';
     document.body.append(d);watch.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    watch.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     window.addEventListener('beforeunload',guard);document.addEventListener('visibilitychange',hidden);
     compact.addEventListener('change',resized);d.showModal();wall();
   }

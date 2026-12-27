@@ -1,0 +1,57 @@
+/* Page-sized tasks share the native dialog stack with smaller tools. */
+body:has(dialog[open]){overscroll-behavior:none}
+body:has(.studio-page-layer[open]){overflow:hidden}
+body[data-theme] .app dialog.studio-page-layer{
+ --sl-panel:var(--bg-surface,#fff);--sl-base:var(--bg-base,#f5f6fc);--sl-ink:var(--text-primary,#252942);
+ --sl-fade:var(--text-secondary,#63687e);--sl-line:var(--border-subtle,#dde0eb);
+ position:fixed;inset:0;margin:auto;max-width:none;max-height:none;width:min(1280px,94vw);height:min(920px,92dvh);
+ padding:0;border-radius:19px;border:1px solid var(--sl-line);background:var(--sl-base);color:var(--sl-ink);
+ box-shadow:0 24px 100px #070d2659;overflow:hidden;isolation:isolate;color-scheme:inherit
+}
+body[data-theme] .app dialog.studio-page-layer[open]{display:flex;flex-direction:column}
+.studio-page-layer::backdrop{background:#0b11299e;backdrop-filter:blur(5px)}
+body[data-theme] .app .studio-page-layer[data-kind=create],
+body[data-theme] .app .studio-page-layer[data-kind=home]{width:min(1710px,96vw);height:95dvh}
+body[data-theme] .app .studio-page-layer.sl-full{height:100dvh;width:100vw;border-radius:0;border:0}
+.sl-bar{
+ display:flex;flex:none;align-items:center;gap:11px;min-width:0;min-height:59px;padding:10px 16px;
+ background:var(--sl-panel);border-bottom:1px solid var(--sl-line);position:relative;z-index:5
+}
+.sl-bar .sl-title{min-width:0;flex:1;font-size:16px;line-height:1.5;letter-spacing:normal;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:670;color:inherit}
+.sl-bar button{
+ display:inline-flex;justify-content:center;align-items:center;min-width:36px;min-height:36px;flex:none;
+ background:var(--sl-panel);color:var(--sl-ink);padding:7px;cursor:pointer;gap:6px;font-size:13px;
+ border:1px solid var(--sl-line);border-radius:10px;font-weight:600
+}
+.sl-bar button[data-layer-back]{color:var(--accent,#5940c9);padding-inline:9px 13px;background:color-mix(in srgb,var(--accent,#624acb) 8%,var(--sl-panel));border-color:transparent}
+.sl-bar button:is(:hover,:focus-visible){border-color:var(--accent,#6149cf);color:var(--accent,#6149cf)}
+.sl-bar button:focus-visible{outline:2px solid var(--accent,#6149cf);outline-offset:2px}
+.sl-bar svg{fill:none;stroke:currentColor;width:18px;height:18px;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sl-icon{display:flex;color:var(--sl-fade);padding-left:16px;border-left:1px solid var(--sl-line)}
+body[data-theme] .app .studio-page-layer>.page-scroll{
+ flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;margin:0;
+ padding:16px clamp(14px,2vw,28px) 28px;scrollbar-gutter:stable;background:var(--sl-base)
+}
+body[data-theme] .app .studio-page-layer:is([data-kind=create],[data-kind=home])>.page-scroll{padding:4px 12px 10px}
+body[data-theme] .app .studio-page-layer[data-kind=create] #pageContent:has(.creative-workspace.has-session){
+ height:100%;max-width:none;min-height:0;padding:0
+}
+body[data-theme] .app .studio-page-layer[data-kind=create] #pageContent>.creative-workspace.has-session{
+ height:100%;min-height:0;max-height:none
+}
+body[data-theme] .app .studio-page-layer[data-kind=home] #pageContent:has(.is-welcome){padding:10px;max-height:none}
+.studio-held{pointer-events:none}
+@media(max-width:780px),(max-height:540px){
+ body[data-theme] .app dialog.studio-page-layer[open]{width:100vw;height:100dvh;border:none;border-radius:0}
+ .sl-bar{padding:calc(6px + env(safe-area-inset-top)) 10px 6px;min-height:48px;gap:8px}
+ .sl-bar .sl-title{font-size:14px}
+ .sl-bar button[data-layer-back]{font-size:12px;padding-inline:5px 8px;gap:2px}
+ .sl-bar button[data-layer-back] span{max-width:7em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .sl-icon,.sl-bar button[data-layer-expand]{display:none}
+ body[data-theme] .app .studio-page-layer>.page-scroll{padding:10px 10px calc(14px + env(safe-area-inset-bottom));scrollbar-gutter:auto}
+ body[data-theme] .app .studio-page-layer:is([data-kind=create],[data-kind=home])>.page-scroll{padding:0}
+}
+@media(prefers-reduced-motion:no-preference){
+ .studio-page-layer[open]{animation:sl-arrive .16s cubic-bezier(.22,.77,.24,1)}
+ @keyframes sl-arrive{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:none}}
+}

@@ -111,3 +111,11 @@
  #reframeLab .rf-times input{padding-inline:4px;font-size:14px}
  #reframeLab .rf-times button{padding-inline:4px}
 }
+
+#reframeLab #rfSwap{margin:auto;width:min(530px,94vw);max-height:min(670px,90dvh);overflow:auto;overscroll-behavior:contain;padding:16px;color:var(--text-primary);background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:18px;box-shadow:0 20px 80px #070d2740}
+#reframeLab #rfSwap[open]{display:flex;flex-direction:column;gap:12px}
+#rfSwap::backdrop{background:#08142c85;backdrop-filter:blur(3px)}
+#rfSwapMsg{margin:0;color:var(--text-secondary);line-height:1.65}
+#rfSwap #rfLibrary input{flex:none}
+#rfSwap #rfLibrary div{min-height:58px;overscroll-behavior:contain}
+@media(max-width:520px){#reframeLab #rfSwap input[type=search]{font-size:16px}}

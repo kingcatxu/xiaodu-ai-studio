@@ -247,7 +247,7 @@
     }
   });
   document.addEventListener('keydown',e=>{
-    if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||q('dialog[open]')||state.historyOpen)return;
+    if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||(window.StudioLayers?window.StudioLayers.hasOther():q('dialog[open]'))||state.historyOpen)return;
     const key=e.key,tab=e.target.closest?.('.chat-result-tabs button');
     if(tab&&['ArrowRight','ArrowLeft','Home','End'].includes(key)){
       const buttons=[...tab.parentElement.querySelectorAll('button')],i=buttons.indexOf(tab);

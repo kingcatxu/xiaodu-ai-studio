@@ -239,3 +239,12 @@
  #clipJoin .cj-t-screen{height:calc(96dvh - 128px)}
  #clipJoin .cj-t-bottom .cj-save{min-height:34px;padding-block:6px}
 }
+
+#clipJoin #cjLibrary{width:min(520px,94vw);max-height:min(660px,90dvh);padding:18px;margin:auto;border:1px solid var(--border-subtle);border-radius:18px;color:var(--text-primary);background:var(--bg-surface);box-shadow:0 22px 96px #080b363d;overflow:auto}
+#clipJoin #cjLibrary[open]{display:flex;flex-direction:column;gap:14px}
+#clipJoin #cjLibrary::backdrop{background:#0b102887;backdrop-filter:blur(4px)}
+#clipJoin #cjLibrary>.cj-line{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#clipJoin #cjLibrary .cj-files h3{display:none}
+#clipJoin #cjLibrary .cj-files input{flex:none;min-width:0}
+#clipJoin #cjLibrary .cj-files div{overscroll-behavior:contain;min-height:60px}
+@media(max-width:520px){#clipJoin #cjLibrary{padding:12px}#clipJoin #cjLibrary input{font-size:16px}}

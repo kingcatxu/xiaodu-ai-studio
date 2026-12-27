@@ -93,7 +93,7 @@ window.TranscriptCut=(()=>{
       '<label>两侧各留<select id="tcPad"><option value="0">不留</option><option value="0.12" selected>0.12 秒</option><option value="0.25">0.25 秒</option><option value="0.5">0.5 秒</option></select></label></div>'+
       '<div id="tcList"></div><p id="tcEmpty" hidden>没找到这句话，换个关键词试试。</p></div></div>'+
       '<footer><div><strong id="tcSummary"></strong><p role="status" id="tcStatus"></p></div>'+
-      '<div id="tcOut" hidden>'+btn('srt','下载 SRT')+btn('join','去拼视频')+btn('export','导出 MP4','class="tc-go"')+'</div>'+btn('cancel','取消','hidden')+'</footer>';
+      '<div id="tcOut" hidden>'+btn('srt','下载 SRT')+btn('join','去拼视频','aria-haspopup="dialog"')+btn('export','导出 MP4','class="tc-go"')+'</div>'+btn('cancel','取消','hidden')+'</footer>';
     const video=q('video'),list=q('#tcList'),find=q('#tcSearch'),pad=q('#tcPad'),seek=q('#tcSeek');
     let cues=[],file,url,duration,selected=new Set(),history=[],visible=[],result,closed=false,busy,revision=0;
     let mode='',run=0,frame,now=-1,anchor=null,connecting=false,first=null;
@@ -305,6 +305,10 @@ window.TranscriptCut=(()=>{
         resetSpan(!connecting);
         say(connecting?'依次点开头和结尾两句，选中中间所有台词。':'已取消连选。');return;
       }
+      if(key==='join'&&result.joinable&&opts.onJoin){
+        el.focus({preventScroll:true});
+        return opts.onJoin({file,ranges:result.ranges.map(r=>({...r}))});
+      }
       resetSpan();anchor=null;
       if(key==='undo'&&history.length){selected=history.pop();revision++;update('已撤销上次选择。');return;}
       if(key==='all'||key==='invert'){
@@ -326,9 +330,6 @@ window.TranscriptCut=(()=>{
         const data=window.CaptionLab.encode(result.subtitles);
         download(new Blob([data],{type:'text/plain;charset=utf-8'}),'按字幕剪-'+selected.size+'句.srt');
         say('已请求下载按新时间排好的字幕。');return;
-      }
-      if(key==='join'&&result.joinable&&opts.onJoin){
-        const ranges=result.ranges;close();if(valid())return opts.onJoin({file,ranges});
       }
       if(key==='export')return save();
     }

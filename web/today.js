@@ -49,7 +49,8 @@ window.StudioToday=(()=>{
     }catch{if(valid())draw('内容日历','打开后重试','today');}
   }
   function open(ctx,init={}){
-    if(document.querySelector('#dayDesk'))return;
+    if(!ctx.valid())return;
+    if(document.querySelector('#dayDesk'))throw Error('工作台已在下层打开，关闭当前窗口就能回去。');
     const {api,icon,esc}=ctx;
     const d=document.createElement('dialog');d.id='dayDesk';d.setAttribute('aria-labelledby','dayTitle');
     document.body.append(d);
@@ -63,7 +64,35 @@ window.StudioToday=(()=>{
     function close(){observer.disconnect();d.close();d.remove();ctx.finished();}
     const observer=new MutationObserver(()=>{if(!ctx.valid())close();});
     observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
-    const handoff=(type,value,extra)=>{if(!live())return;close();return ctx.open(type,value,extra);};
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
+    let activity=0;
+    async function handoff(type,value,extra){
+      if(!live())return;
+      const ticket=++activity,section=tab;
+      const before=JSON.stringify(section==='agenda'?plans:section==='drafts'?drafts:ctx.works);
+      const returned=async()=>{
+        const current=()=>ticket===activity&&section===tab&&live()&&!busy;
+        if(!current())return;
+        try{
+          const rows=section==='tools'?ctx.works:(await request(section==='agenda'?'/plans':'/desks')).items;
+          if(!current()||JSON.stringify(rows)===before)return;
+          if(section==='agenda')plans=rows;
+          else if(section==='drafts')drafts=rows;
+          const body=q('.dy-main'),top=body.scrollTop;
+          const focused=d.contains(document.activeElement)?document.activeElement:null;
+          const target=focused?.dataset;
+          paint();
+          if(target?.dy&&!focused.isConnected){
+            const next=all('[data-dy]').find(el=>el.dataset.dy===target.dy&&el.dataset.id===target.id&&el.dataset.rev===target.rev);
+            (next||q('#dyFind')).focus({preventScroll:true});
+          }
+          body.scrollTop=top;
+        }catch{if(current())note('没能刷新，列表仍保留着。可点右上角刷新再试。',true);}
+      };
+      const cancel=window.StudioLayers?.returning(d,returned);
+      try{await ctx.open(type,value,extra);}
+      catch(e){cancel?.();throw e;}
+    }
     function note(s,bad=false){
       const n=q('#dyNote');if(!n)return;n.hidden=!s;n.textContent=s;n.classList.toggle('danger',bad);
     }
@@ -176,6 +205,7 @@ window.StudioToday=(()=>{
     async function act(b){
       if(busy)return;if(!live())return close();
       const {dy:a,id,rev}=b.dataset;
+      activity++;
       if(a==='close')return close();
       if(a==='undo'&&retry)return change(retry.record,'undo');
       note('');
@@ -197,17 +227,18 @@ window.StudioToday=(()=>{
       }else if(tab==='drafts'){
         const r=drafts?.find(row=>row.id===id);if(!r)return;
         if(a==='versions'){history=history===id?'':id;paint();all('.dy-history button')[0]?.focus();return;}
-        if(a==='draft')return run('正在打开草稿…',async()=>{
-          const item=await request('/desks/'+id+(rev?'?revision='+rev:''));
-          return handoff('draft',item);
-        });
+        if(a==='draft'){
+          let item;
+          await run('正在打开草稿…',async()=>{item=await request('/desks/'+id+(rev?'?revision='+rev:''));});
+          if(item)return handoff('draft',item);
+        }
         if(a==='trash'||a==='restore')return change(r,a);
       }else if(a==='work'||a==='use'){
-        return run('正在打开作品…',async()=>{
+        await run('正在打开作品…',async()=>{
           const p=await request('/projects/'+encodeURIComponent(id));
           if(p.id!==id||p.deleted_at)throw Error('这份作品已不在当前列表。');
-          await handoff('work',id,a==='use'?tool:'');
         });
+        return handoff('work',id,a==='use'?tool:'');
       }
     }
     const onError=e=>{

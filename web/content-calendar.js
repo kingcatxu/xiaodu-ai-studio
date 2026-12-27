@@ -97,7 +97,8 @@ window.ContentCalendar=(()=>{
     return {patch:{date,time},revert:{date:item.date,time:item.time}};
   }
   function open(ctx){
-    if(document.querySelector('dialog[open]'))return;
+    if(!ctx.valid())return;
+    if(document.getElementById('planner'))throw Error('日历已在下层打开，关闭当前窗口就能回去。');
     const {esc,icon,api,ask}=ctx;
     const dialog=document.createElement('dialog');
     dialog.id='planner';dialog.setAttribute('aria-labelledby','plTitle');
@@ -112,7 +113,8 @@ window.ContentCalendar=(()=>{
     const check=()=>{if(!live())throw Error('空间已切换，请重新打开内容日历。');};
     const changed=()=>mode==='edit'&&JSON.stringify(values(draft))!==original;
     const row=id=>records.find(r=>r.id===id);
-    const btn=(action,label,img='',props='')=>'<button type="button" data-pl="'+action+'" '+props+'>'+(img?icon(img):'')+label+'</button>';
+    const btn=(action,label,img='',props='')=>'<button type="button" data-pl="'+action+'" '+props+
+      (['make','source','arrange'].includes(action)?' aria-haspopup="dialog"':'')+'>'+(img?icon(img):'')+label+'</button>';
     const tool=(action,label,img)=>btn(action,'',img,'class="pl-icon" aria-label="'+label+'" title="'+label+'"');
     const option=(id,name,value)=>'<option value="'+esc(id)+'"'+(id===value?' selected':'')+'>'+esc(name)+'</option>';
     const options=(dict,value)=>Object.entries(dict).map(([k,t])=>option(k,t,value)).join('');
@@ -131,12 +133,15 @@ window.ContentCalendar=(()=>{
     async function run(label,fn){
       if(busy||!live())return;
       busy=true;
-      const wait=q('#plWait'),locked=all('.pl-top,#plBody');
+      const wait=q('#plWait'),locked=all('.pl-top,#plBody'),focus=document.activeElement;
       for(const el of locked)el.inert=true;
       wait.textContent=label;wait.hidden=false;
       try{await fn();}
       catch(e){if(live())notice(e.name==='TimeoutError'?'没有及时收到结果，请刷新核对后再决定是否重试。':e.message,true);}
-      finally{busy=false;wait.hidden=true;for(const el of locked)el.inert=false;}
+      finally{
+        busy=false;wait.hidden=true;for(const el of locked)el.inert=false;
+        if(live()&&focus?.isConnected&&dialog.contains(focus)&&!dialog.contains(document.activeElement))focus.focus({preventScroll:true});
+      }
     }
     const group=()=>filtered(records,{view,term,stage,kind});
     const badge=r=>'<span class="pl-badge" data-stage="'+r.status+'">'+stages[r.status]+'</span>';
@@ -312,7 +317,25 @@ window.ContentCalendar=(()=>{
         '<small class="pl-tip">'+(monthly?'选日期查看计划，电脑上可拖动改期。':'可搜索、编辑计划，或继续创作。')+' 排期不会自动发布。</small></aside>';
       main.dataset.view=view;main.innerHTML=html;
     }
+    let boardAnchor=null;
+    const scrollRegions=()=>all('#plBody,#plItems,.pl-month,.pf-deck');
+    function rememberBoard(){
+      if(mode!=='board')return;
+      const origin=document.activeElement?.closest?.('[data-pl]');
+      boardAnchor={action:origin?.dataset.pl,id:origin?.dataset.id,
+        positions:scrollRegions().map(n=>[n.scrollLeft,n.scrollTop])};
+    }
+    function backToBoard(){
+      const anchor=boardAnchor;boardAnchor=null;
+      board();
+      if(!anchor)return;
+      scrollRegions().forEach((n,i)=>{
+        const pos=anchor.positions[i];if(pos){n.scrollLeft=pos[0];n.scrollTop=pos[1];}
+      });
+      all('[data-pl]').find(b=>b.dataset.pl===anchor.action&&b.dataset.id===anchor.id)?.focus({preventScroll:true});
+    }
     function edit(item=null,seed={}){
+      rememberBoard();
       mode='edit';conflict=false;
       draft=item?{...item}:{...blank(),date:view==='month'?selected:'',...seed};
       original=JSON.stringify(values(draft));
@@ -334,6 +357,7 @@ window.ContentCalendar=(()=>{
       if(!item&&!draft.title)q('#plName').focus({preventScroll:true});
     }
     function inspiration(){
+      rememberBoard();
       mode='ideas';draft=null;ideaIndex=-1;
       frame('AI 想选题','',
         '<section class="pl-ideas"><div class="pl-question"><h2>同一个题材，换三个角度讲</h2>'+
@@ -346,13 +370,20 @@ window.ContentCalendar=(()=>{
     }
     const markDirty=()=>changed()||ideaDirty||ideas.some(item=>!item.saved);
     const guard=e=>{if(busy||markDirty()){e.preventDefault();e.returnValue='';}};
-    const close=()=>{window.removeEventListener('beforeunload',guard);dialog.close();dialog.remove();ctx.finished?.();};
+    const observer=new MutationObserver(()=>{if(!ctx.valid())close();});
+    const close=()=>{
+      observer.disconnect();window.removeEventListener('beforeunload',guard);
+      if(dialog.open)dialog.close();
+      dialog.remove();if(ctx.valid())ctx.finished?.();
+    };
+    observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     async function leave(exit){
       if(busy)return;
       const end=exit||mode==='board';
       if((end?markDirty():changed())&&!await ask('放弃未保存的内容？',end?'还没保存的编辑和备选题会丢失。':'这条计划的修改还没存。','放弃修改'))return;
       if(end)return close();
-      if(mode==='edit'&&returnMode==='ideas')inspiration();else board();
+      if(mode==='edit'&&returnMode==='ideas')inspiration();else backToBoard();
     }
     const reset=()=>{term=stage=kind=period=activeLane='';limits={};page=0;};
     function showRow(r){
@@ -419,7 +450,7 @@ window.ContentCalendar=(()=>{
         const saved=await mutate(item,item?'edit':'create',values(draft));
         if(ideaIndex>=0)ideas[ideaIndex].saved=true;
         const remaining=ideas.filter(r=>!r.saved).length;
-        showRow(saved);
+        if(item&&boardAnchor)backToBoard();else showRow(saved);
         notice('计划已保存。'+(remaining?'点「AI 想选题」还能继续挑选 '+remaining+' 条。':''));
       });
     }
@@ -510,7 +541,7 @@ window.ContentCalendar=(()=>{
       }
       if(a==='remove'){
         if(conflict||!draft.id||!await ask('删除这条计划？','已保存的版本可以恢复。未保存的改动会丢失，原作品不受影响。','删除计划'))return;
-        return run('正在删除…',async()=>{await mutate(draft,'remove');board();notice('已移到「已删除」。');});
+        return run('正在删除…',async()=>{await mutate(draft,'remove');backToBoard();notice('已移到「已删除」。');});
       }
       if(a==='restore'&&r?.deleted_at)return run('正在恢复…',async()=>{showRow(await mutate(r,'restore'));notice('计划已恢复。');});
       if(a==='ideas'){if(!ideaText&&!ideas.length)ideaText=ctx.homeText||'';return inspiration();}
@@ -546,8 +577,7 @@ window.ContentCalendar=(()=>{
           if(!available||!live())return;
         }
         if(a==='make'&&r.kind==='video'&&text.length>2000)throw Error('标题和要求合计超过 2000 字，请点编辑精简后再写稿。');
-        if(markDirty()&&!await ask('离开内容日历？','未保存的备选题和材料会丢失。已保存的计划随时能打开。','继续'))return;
-        check();close();
+        check();
         if(a==='source')return ctx.openSource(source);
         if(a==='arrange')return ctx.arrange({title:r.title,text:r.brief});
         if(r.kind==='post')return ctx.post({title:r.title,text});

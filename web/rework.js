@@ -110,7 +110,7 @@ window.ReworkStudio=(()=>{
   let memory=null;
   const discard=()=>{memory=null;};
   async function open(ctx){
-    if(document.getElementById('reworkDesk'))return;
+    if(document.getElementById('reworkDesk'))throw Error('一稿多用已在下层打开，请关闭当前窗口后继续。');
     const {esc,icon,api,ask,space}=ctx;
     if(memory?.space!==space)discard();
     const hasContent=m=>!!(m&&(m.result||m.text||m.board?.text||m.board?.title||m.purpose||m.audience));
@@ -162,6 +162,7 @@ window.ReworkStudio=(()=>{
     const close=()=>{observer.disconnect();window.removeEventListener('beforeunload',guard);d.close();d.remove();};
     const observer=new MutationObserver(()=>{if(!ctx.valid()){discard();close();}});
     observer.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     async function run(label,fn){
       if(!live()||busy)return;
       const curtain=q('#rwWait'),old=q('.rw-content'),focus=document.activeElement;
@@ -315,8 +316,13 @@ window.ReworkStudio=(()=>{
       if(m.board.text&&m.board.text!==text&&m.board.text!==m.text&&boardKey()!==m.savedBoard&&
         !await ask('换一份台词？','将替换原稿分镜里暂存的文字，已建作品不受影响。','换成这份'))return;
       check();if(text!==m.board.text||format!==m.board.format)m.board=boardDraft(text,title,format);
-      mode='board';render();
+      mode='board';render();return true;
     }
+    // 一稿多用 → 开头对比 → 分镜 reuses this desk so the three drafts survive the round-trip.
+    d.useOpening=async row=>{
+      if(!live()||busy)return false;
+      return toBoard(row.text,row.title,row.format);
+    };
     async function chooseSource(row){
       const current=mode==='write'?m.text:m.board.text;
       if(current&&current!==row.text&&!await ask('换成这份内容？','输入框里的文字会被替换，原作品会保留。','替换'))return;
@@ -336,8 +342,9 @@ window.ReworkStudio=(()=>{
           const result=await api('/rework/board',{method:'POST',data:{request_id:b.request,title:b.title.trim(),format:b.format,lines},signal:window.AbortSignal?.timeout?.(40000)});
           check();m.savedBoard=key;m.savedId=result.id;
         }
-        check();close();await ctx.openProject(m.savedId);
+        check();q('[data-rw=save]').lastChild.textContent='打开作品';
       });
+      check();await ctx.openProject(m.savedId);
     }
     function chosen(){
       const r=m.result[m.active];
@@ -350,7 +357,6 @@ window.ReworkStudio=(()=>{
       if(action==='openings'){
         const row=m.result[m.active];
         if(!row.body.trim())throw Error('先写几句正文。');
-        close();
         return ctx.openings({title:row.title,text:row.body,format:{video:'口播',post:'图文',follow:'短剧'}[m.active]});
       }
       if(action==='cloud')return offerSave();
@@ -398,7 +404,7 @@ window.ReworkStudio=(()=>{
         return;
       }
       if(action==='next'){
-        if(m.active==='post'){close();return ctx.post({title:r.title,text:r.body});}
+        if(m.active==='post')return ctx.post({title:r.title,text:r.body});
         return toBoard(r.body,r.title,m.active==='follow'?'短剧':'口播');
       }
     }

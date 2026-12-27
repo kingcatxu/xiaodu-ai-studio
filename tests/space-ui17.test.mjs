@@ -56,6 +56,24 @@ test('company directory pages, jumps and counts matching users locally with case
   assert.equal(requests.length,1);
 });
 
+test('closing a nested company editor returns to the same list, search, page and scroll position',async()=>{
+  const {find,all,fire,requests,search}=await directory();
+  search('corp');
+  fire(all('.space-pager button')[1]);
+  const rows=find('.space-rows'),input=find('.space-search');
+  rows.scrollTop=148;
+  fire(find('.space-actions button'));
+  assert.equal(all('.space-manager').length,2);
+  fire(find('.space-editor .space-close'));
+  assert.equal(all('.space-manager').length,1);
+  assert.equal(find('.space-rows'),rows);
+  assert.equal(rows.scrollTop,148);
+  assert.equal(find('.space-search'),input);
+  assert.equal(input.value,'corp');
+  assert.equal(find('.space-page').value,'1');
+  assert.equal(requests.length,1);
+});
+
 test('renaming a user on page two keeps query, position and stable id on save and refresh',async()=>{
   const {find,all,fire,requests,search}=await directory();
   search('ＣＯＲＰ');

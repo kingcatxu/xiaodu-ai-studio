@@ -90,7 +90,10 @@ window.PostStudio=(()=>{
   }
   let root;
   async function open(ctx){
-    if(root?.open)return;
+    if(!ctx.valid())return;
+    if(root?.open)throw Error('图文编辑已在下层打开，关闭当前窗口就能回去。');
+    const fromParent=!!document.querySelector('dialog[open]');
+    const direct=fromParent&&!!(ctx.postId||ctx.imageId||ctx.source);
     const {esc,icon,api}=ctx,dialog=document.createElement('dialog');
     root=dialog;dialog.id='postStudio';dialog.setAttribute('aria-labelledby','psName');
     document.body.append(dialog);
@@ -123,7 +126,7 @@ window.PostStudio=(()=>{
       rev++;
       $('#psVideo')?.pause();
       dialog.dataset.view=view;
-      dialog.innerHTML='<header class="ps-top">'+tool(doc?'back':'exit',view==='formats'?'回到编辑':doc?'返回图文库':'返回工作台','chevron-right','data-back')+
+      dialog.innerHTML='<header class="ps-top">'+tool(doc?'back':'exit',view==='formats'?'回到编辑':doc&&!direct?'返回图文库':fromParent?'返回上一步':'返回工作台','chevron-right','data-back')+
         '<h1 id="psName">'+esc(title)+'</h1>'+side+'</header><div id="psNotice" role="status" hidden><span></span>'+tool('dismiss','关闭提示','close')+'</div>'+body+
         '<div class="ps-wait" hidden role="status"><span></span></div>';
       $('#psName').tabIndex=-1;$('#psName').focus({preventScroll:true});
@@ -215,7 +218,7 @@ window.PostStudio=(()=>{
         '<div class="ps-mode">'+[['guide','实用清单'],['story','讲个故事'],['opinion','聊个观点']].map(([id,name])=>btn('mode',name,'','','data-id="'+id+'" aria-pressed="'+(id===mode)+'"')).join('')+
         '<select aria-label="AI 生成页数" id="psCount">'+Array.from({length:9},(_,i)=>'<option value="'+(i+2)+'"'+(count===i+2?' selected':'')+'>'+(i+2)+' 页</option>').join('')+'</select></div>'+
         '<div class="ps-actions">'+btn('auto','AI 写图文','spark','ps-primary')+btn('local','原文排版','file')+tableButton+'</div>'+
-        '<p class="ps-note">'+(ctx.ready()?'AI 写稿按模型用量计费，原文排版免费。':'原文排版免费。用 AI 写稿前，先连接文案模型。'+btn('settings','去设置','','ps-link'))+'</p></section>'+
+        '<p class="ps-note">'+(ctx.ready()?'AI 写稿按模型用量计费，原文排版免费。':'原文排版免费。用 AI 写稿前，先连接文案模型。'+btn('settings','去设置','','ps-link','aria-haspopup="dialog"'))+'</p></section>'+
         '<aside class="ps-demo"><div class="ps-stack"><canvas data-demo="2"></canvas><canvas data-demo="1"></canvas><canvas data-demo="0"></canvas></div>'+
         btn('sample','打开示例，试着改一改','edit','ps-plain')+'</aside></div>'+
         '<section class="ps-collection"><div class="ps-bar"><h2>我的图文</h2><small id="psTotal"></small>'+
@@ -227,7 +230,8 @@ window.PostStudio=(()=>{
       cards();
     }
     function begin(item,fromBrief=false,origin=''){
-      libraryAnchor=origin?{id:origin,top:$('.ps-home')?.scrollTop||0}:null;
+      const library=$('.ps-home');
+      libraryAnchor=library?{id:origin,action:document.activeElement?.dataset?.ps,top:library.scrollTop}:null;
       chosenRatios=new Set(ratios);
       pageSearch='';pageIssues=false;
       usesBrief=fromBrief;
@@ -504,21 +508,25 @@ window.PostStudio=(()=>{
       home();
       if(libraryAnchor){
         $('.ps-home').scrollTop=libraryAnchor.top;
-        const card=$$('.ps-cover').find(b=>b.dataset.id===libraryAnchor.id);
-        (card||$('#psFind')).focus({preventScroll:true});
-        (card||$('.ps-collection')).scrollIntoView({block:'nearest'});
+        const {id,action}=libraryAnchor;
+        const origin=$$('[data-ps]').find(b=>b.dataset.ps===action&&(b.dataset.id||'')===id);
+        const card=id&&$$('.ps-cover').find(b=>b.dataset.id===id);
+        (origin||card||$('#psBrief')||$('#psFind'))?.focus({preventScroll:true});
       }
     }
     function guard(e){if(busy||dirty()||briefChanged()){e.preventDefault();e.returnValue='';}}
+    const watchSpace=new MutationObserver(()=>{if(!ctx.valid())close();});
+    watchSpace.observe(document.body,{attributes:true,attributeFilter:['data-space-changed']});
+    watchSpace.observe(document.documentElement,{attributes:true,attributeFilter:['data-space-id']});
     function close(){
-      $('#psVideo')?.pause();observer?.disconnect();window.removeEventListener('beforeunload',guard);
+      watchSpace.disconnect();$('#psVideo')?.pause();observer?.disconnect();window.removeEventListener('beforeunload',guard);
       cache.clear();dialog.close();dialog.remove();root=null;
     }
     const ask=(title,note,label)=>ctx.confirm(title,note,label);
     async function leave(exit){
       if(busy)return;
       if(dirty()&&!await ask(doc?'放弃未保存的图文？':'离开图文创作？',doc?'本次未保存的编辑会丢失。请先保存，或者选择放弃。':'输入框里的文字不会留在这里。','放弃并返回'))return;
-      if(exit||!doc)close();else back();
+      if(exit||!doc||direct)close();else back();
     }
     async function save(){
       if(!ctx.valid())return close();
@@ -602,8 +610,14 @@ window.PostStudio=(()=>{
       if(a==='back'||a==='exit')return leave(a==='exit');
       if(a==='reload')return reload();
       if(a==='settings'){
-        if(brief.trim()&&!await ask('先去连接文案模型？','离开后这段原文不会保留。','去设置'))return;
-        close();return ctx.settings();
+        // The original textarea (including selection and undo history) stays mounted.
+        window.StudioLayers?.returning(dialog,()=>{
+          if(!live()||!ctx.ready()||!b.isConnected)return;
+          const note=b.closest('.ps-note');
+          if(note)note.textContent='文案模型已连接。AI 写稿按用量计费，原文排版免费。';
+          $('#psBrief')?.focus({preventScroll:true});
+        });
+        return ctx.settings();
       }
       if(a==='mode'){mode=id;$$('[data-ps=mode]').forEach(node=>node.setAttribute('aria-pressed',String(node===b)));return;}
       if(a==='import-home'){
@@ -877,7 +891,7 @@ window.PostStudio=(()=>{
       return reload();
     }
     if(ctx.source){
-      try{begin(local(brief,sourceTitle),true);notify('已按原剧本排版，未调用模型。返回图文库可以继续调整原文。');}
+      try{begin(local(brief,sourceTitle),true);notify('已按原剧本排版，未调用模型。'+(direct?'返回上一步可以继续调整原文。':'返回图文库可以继续调整原文。'));}
       catch(e){fail(e);}
     }else if(ctx.planBrief){
       notify(brief.length>4000?'计划原文超过 4000 字，已完整保留。请先精简。':'已带入计划，确认内容后可直接排版或让 AI 写稿。',brief.length>4000);
