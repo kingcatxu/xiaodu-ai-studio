@@ -177,3 +177,65 @@
  #clipJoin .cj-left{height:clamp(188px,calc(100dvh - 108px),320px)}
  #clipJoin .cj-bar{padding:6px 8px}
 }
+
+/* Transition inspector. The draft changes only on Apply. */
+#clipJoin .cj-splice [data-cj=transition]{margin-left:auto;background:#39365a;border-color:#ad9fff9e;color:#f8f6ff}
+#clipJoin #cjStrip em{position:absolute;top:3px;right:3px;background:#332967df;color:white;font-size:11px;font-style:normal;font-weight:600;padding:1px 4px;border-radius:4px}
+#cjTransition{margin:auto;width:min(744px,96vw);max-width:100vw;max-height:96dvh;overflow:auto;border:1px solid var(--border-subtle);background:var(--bg-surface);border-radius:19px;box-shadow:0 22px 96px #080b363d;color:var(--text-primary);padding:0}
+#cjTransition::backdrop{background:#0d0d24b3;backdrop-filter:blur(6px)}
+#clipJoin #cjTransition :is(.cj-t-head,.cj-t-bottom,.cj-t-bar){display:flex;gap:10px;align-items:center}
+#clipJoin .cj-t-head{padding:13px 18px;border-bottom:1px solid var(--border-subtle)}
+#clipJoin .cj-t-head select{background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:10px;padding:8px;font:inherit}
+#clipJoin [data-cj=transition-back]{font-size:21px;min-height:36px;width:36px;margin-left:auto;padding:0}
+#clipJoin .cj-t-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:19px;padding:17px}
+#clipJoin .cj-t-screen{display:grid;grid-template-rows:minmax(0,1fr) auto;height:330px;background:#11172a;border-radius:14px;overflow:hidden;color:#fff}
+#clipJoin .cj-t-screen>div:first-child{display:grid;grid-template:100%/100%;place-items:center;padding:11px 7px 0}
+#clipJoin .cj-t-bar{padding:9px}
+#clipJoin #cjTransition .cj-t-bar button{background:#ffffff1c;padding:5px 10px;border-color:#ffffff35;color:#fff;min-height:35px}
+#clipJoin #cjTSeek{min-width:0;flex:1;width:100%;accent-color:#bdb0ff;padding:0;margin:0}
+#clipJoin .cj-t-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#clipJoin .cj-t-grid button{padding:5px;flex-direction:column;gap:4px;font-size:13px}
+#clipJoin .cj-t-grid canvas{width:100%;height:auto;border-radius:7px;box-shadow:none;background:var(--bg-elevated)}
+#clipJoin .cj-t-options label{font-weight:630;display:flex;align-items:center;justify-content:space-between;margin-top:19px}
+#clipJoin #cjTValue{color:var(--accent);font-variant-numeric:tabular-nums}
+#clipJoin #cjTLength{display:block;width:100%;padding:0;margin:10px 0 12px;accent-color:var(--action)}
+#clipJoin #cjTHelp{font-size:13px;color:var(--text-secondary)}
+#clipJoin .cj-t-bottom{justify-content:flex-end;padding:13px 17px;border-top:1px solid var(--border-subtle)}
+#clipJoin [data-cj=transition-cancel]{margin-right:auto}
+@media(max-width:680px) and (min-height:481px),(max-width:539px){
+ #clipJoin .cj-t-layout{grid-template-columns:minmax(0,1fr);padding:11px;gap:11px}
+ #clipJoin .cj-t-screen{height:clamp(160px,31dvh,278px)}
+ #clipJoin .cj-t-options label{margin-top:10px}
+ #clipJoin .cj-t-head,#clipJoin .cj-t-bottom{padding:10px 11px}
+ #clipJoin .cj-t-bottom button{padding:7px 8px}
+ #clipJoin .cj-t-bottom{position:sticky;bottom:0;background:var(--bg-surface)}
+ #clipJoin #cjTransition .cj-t-bottom{gap:6px}
+ #clipJoin .cj-t-grid canvas{max-height:65px;object-fit:cover}
+}
+@media(max-height:620px){
+ #clipJoin .cj-t-head,#clipJoin .cj-t-bottom{padding:5px 10px}
+ #clipJoin .cj-t-layout{padding:9px;gap:9px}
+ #clipJoin .cj-t-grid{gap:5px}
+ #clipJoin .cj-t-grid button{gap:1px;padding:3px;font-size:12px}
+ #clipJoin .cj-t-grid canvas{height:clamp(29px,10dvh,51px);object-fit:cover}
+ #clipJoin .cj-t-options label{margin-top:6px}
+ #clipJoin #cjTLength{margin:4px 0}
+ #clipJoin #cjTHelp{font-size:12px}
+ #clipJoin .cj-t-screen{height:clamp(148px,calc(96dvh - 124px),220px)}
+}
+@media(max-width:380px){
+ #clipJoin .cj-splice{gap:5px}
+ #clipJoin .cj-splice button{font-size:12px;padding:6px 8px}
+ #clipJoin #cjStrip em{padding:1px 2px;right:2px}
+}
+
+@media(max-height:620px) and (max-width:539px){
+ #clipJoin .cj-t-screen{height:clamp(135px,calc(96dvh - 346px),199px)}
+ #clipJoin .cj-t-grid canvas{height:38px}
+ #clipJoin #cjTHelp{font-size:11px}
+}
+@media(max-height:350px) and (min-width:540px){
+ #clipJoin .cj-t-grid canvas{height:27px}
+ #clipJoin .cj-t-screen{height:calc(96dvh - 128px)}
+ #clipJoin .cj-t-bottom .cj-save{min-height:34px;padding-block:6px}
+}

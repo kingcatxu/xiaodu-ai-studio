@@ -3,11 +3,12 @@ window.CutSuite=(()=>{
   'use strict';
   const mb=1024*1024, maxFiles=8, budget=360*mb;
   const tools=[
+    ['motion-studio','动效剪辑','特效、运镜、调色、动态文字','spark'],
     ['transcript-cut','按字幕剪','勾台词，出短片','scissors'],
     ['video-cards','视频转图文','取画面，做套图','image'],
     ['scene-split','智能拆镜','找切点，选镜头','slate'],
     ['pause-cut','剪停顿','试听低音量片段','audio'],
-    ['clip-join','拼视频','排顺序，剪掉不要的头尾','scissors'],
+    ['clip-join','拼视频','剪头尾，加转场','scissors'],
     ['voice-over','配旁白','边看边录，或导入录音','audio'],
     ['subtitle-film','加字幕','导入 SRT，把字幕压进画面','script'],
     ['reframe','改画幅','横竖转换，保留主角','video'],
@@ -311,6 +312,7 @@ window.CutSuite=(()=>{
         }
         return window.ClipJoin.open({...opts,files});
       }
+      if(k==='motion-studio')return window.MotionStudio.open(opts);
       if(k==='transcript-cut')return window.TranscriptCut.open(opts);
       if(k==='video-cards')return window.VideoCards.open(opts);
       if(k==='subtitle-film'&&row?.subtitleText){

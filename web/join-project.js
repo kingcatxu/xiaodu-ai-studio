@@ -1,21 +1,27 @@
 'use strict';
-// XDCUT001 / XDCUT002 + 4-byte little-endian header length + UTF-8 edit list + source blobs.
+// XDCUT001 / XDCUT002 / XDCUT003 + 4-byte little-endian header length + UTF-8 edit list + source blobs.
 // v1 stores each clip inline. v2 references the first clip with the same source.
+// v3 adds an explicit transition into each clip and keeps v2 compact references.
 // Files are sliced from the original blob. The JSON must never contain paths or links.
 window.JoinProject=(()=>{
-  const magic='XDCUT001',shared='XDCUT002',prefix=12,headerLimit=65536,mb=1048576,limit=360*mb+headerLimit;
+  const magic='XDCUT001',shared='XDCUT002',edited='XDCUT003',prefix=12,headerLimit=65536,mb=1048576,limit=360*mb+headerLimit;
   const keys=(o,list)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join(' ')===list;
   const disallowed=/[<>:"/\\|?*%\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/gu;
   const plain=name=>Array.from(String(name||'').replace(disallowed,'_').replace(/^[.\s]+/u,'')).slice(0,140).join('').trimEnd();
   const safeName=name=>Array.from(plain(name).replace(/\.xdcut$/i,'')).slice(0,72).join('').trim()||'拼视频';
   const check=(ok,why='工程文件不完整或格式不对。请使用拼视频保存的 .xdcut 文件。')=>{if(!ok)throw Error(why);};
   const validSeconds=n=>Number.isFinite(n)&&n===Math.round(n*1000)/1000;
-  function manifest(data,remaining,compact){
+  const transitions=Object.freeze({cut:'直切',blend:'叠化',dip:'过黑',slide:'横推',wipe:'擦除',zoom:'变焦'});
+  const validTransition=t=>t===null||keys(t,'duration kind')&&typeof t.kind==='string'&&
+    Object.hasOwn(transitions,t.kind)&&t.kind!=='cut'&&validSeconds(t.duration)&&t.duration>=.2&&t.duration<=1.2;
+  function manifest(data,remaining,compact,effects){
     check(keys(data,'clips index ratio')&&Array.isArray(data.clips)&&data.clips.length>=1&&data.clips.length<=8);
     check(['9:16','16:9','3:4','1:1'].includes(data.ratio)&&Number.isInteger(data.index)&&data.index>=0&&data.index<data.clips.length);
     let sum=0;
     for(const [i,c] of data.clips.entries()){
-      check(keys(c,compact?'duration end fill focus name size sound source start':'duration end fill focus name size sound start'));
+      const fields=compact?'duration end fill focus name size sound source start':'duration end fill focus name size sound start';
+      check(keys(c,fields+(effects?' transition':'')));
+      if(effects)check(validTransition(c.transition)&&(i>0||c.transition===null),'工程中的转场参数无效。');
       check(typeof c.name==='string'&&c.name&&plain(c.name)===c.name);
       check(Number.isSafeInteger(c.size)&&c.size>=12&&c.size<=240*mb);
       check([c.start,c.end,c.duration].every(validSeconds)&&c.start>=0&&c.end<=c.duration&&c.duration<=300&&c.end-c.start>=.19999,
@@ -64,17 +70,19 @@ window.JoinProject=(()=>{
     check(Array.isArray(clips)&&clips.length>=1&&clips.length<=8);
     const sources=[];
     for(const clip of clips)sources.push(await intern(clip.file,sources,signal));
-    const files=[...new Set(sources)],compact=files.length<sources.length;
+    const effects=clips.some((c,i)=>i>0&&c.transition!=null);
+    const files=[...new Set(sources)],compact=effects||files.length<sources.length;
     const info={ratio,index,clips:clips.map(({file,name,duration,start,end,fill,focus,sound},i)=>({
       size:file.size,name:plain(name)||'片段 '+(i+1),duration,start,end,fill,focus,sound
     }))};
     if(compact)info.clips.forEach((c,i)=>c.source=sources.indexOf(sources[i]));
-    manifest(info,files.reduce((n,s)=>n+s.size,0),compact);
+    if(effects)info.clips.forEach((c,i)=>c.transition=i===0?null:clips[i].transition??null);
+    manifest(info,files.reduce((n,s)=>n+s.size,0),compact,effects);
     for(const file of files)await kind(file,signal);
     const json=new TextEncoder().encode(JSON.stringify(info));
     check(json.length<=headerLimit-prefix);
     const head=new Uint8Array(prefix);
-    head.set(new TextEncoder().encode(compact?shared:magic));
+    head.set(new TextEncoder().encode(effects?edited:compact?shared:magic));
     new DataView(head.buffer).setUint32(8,json.length,true);
     return new Blob([head,json,...files],{type:'application/octet-stream'});
   }
@@ -83,7 +91,7 @@ window.JoinProject=(()=>{
     check(file instanceof Blob&&/\.xdcut$/i.test(file.name||'')&&file.size>=prefix&&file.size<=limit);
     const head=new Uint8Array(await file.slice(0,prefix).arrayBuffer());
     signal?.throwIfAborted();
-    const version=String.fromCharCode(...head.subarray(0,8)),compact=version===shared;
+    const version=String.fromCharCode(...head.subarray(0,8)),effects=version===edited,compact=effects||version===shared;
     check(version===magic||compact);
     let pos=prefix+new DataView(head.buffer).getUint32(8,true);
     check(pos>prefix&&pos<=headerLimit&&pos<file.size);
@@ -92,7 +100,7 @@ window.JoinProject=(()=>{
     let data;
     try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}
     catch{throw Error('工程信息无法读取，请重新选择完整文件。');}
-    manifest(data,file.size-pos,compact);
+    manifest(data,file.size-pos,compact,effects);
     const seen=[];
     for(const [i,item] of data.clips.entries()){
       if(compact&&item.source!==i){
@@ -109,8 +117,8 @@ window.JoinProject=(()=>{
     check(Math.abs(clip.duration-stored.duration)<.002&&stored.end<=clip.duration&&(!stored.sound||clip.audio),
       '视频时长或原声不匹配，请换回原来剪辑时用的浏览器试试。');
     const {start,end,fill,focus,sound}=stored;
-    Object.assign(clip,{start,end,fill,focus,sound});
+    Object.assign(clip,{start,end,fill,focus,sound,transition:stored.transition??null});
     clip.player.muted=!sound;clip.player.currentTime=start;
   }
-  return {pack,read,apply,safeName,limit,intern};
+  return {pack,read,apply,safeName,limit,intern,transitions};
 })();

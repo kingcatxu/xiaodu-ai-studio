@@ -1,0 +1,188 @@
+/* The playback surface remains dark in both workspace themes. */
+#motionStudio{
+ --line:var(--border-subtle);--tile:var(--bg-elevated);--ink:var(--text-primary);--dim:var(--text-secondary);
+ --violet:var(--accent,#6956e5);--panel:var(--bg-surface);--mix:color-mix(in srgb,var(--violet) 12%,var(--panel));
+ position:fixed;inset:0;width:min(1430px,97vw);height:min(960px,95dvh);max-width:100vw;max-height:100dvh;
+ background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:21px;
+ padding:0;margin:auto;overflow:hidden;box-shadow:0 30px 100px #06082160;font-size:14px;line-height:1.5
+}
+#motionStudio[open]{display:flex;flex-direction:column}
+#motionStudio::backdrop{background:#080f25a8;backdrop-filter:blur(7px)}
+#motionStudio [hidden]{display:none!important}
+#motionStudio :is(header,header>div,h2,.mx-row,.mx-pair,button,.mx-deck,.mx-key,.mx-range,#mxTitleRow,.mx-slider,#mxCompact){display:flex;align-items:center;gap:8px;min-width:0}
+#motionStudio :is(h2,h3,p){margin:0;letter-spacing:normal;line-height:1.5}
+#motionStudio svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;fill:none;flex:none}
+#motionStudio :is(input,select,button){font:inherit;color:inherit;min-width:0;cursor:pointer;border:1px solid var(--line);padding:7px 10px;border-radius:9px;background:var(--panel)}
+#motionStudio :is(button,select){white-space:nowrap;font-weight:560;justify-content:center;min-height:34px;line-height:1.35;gap:6px}
+#motionStudio input:not([type=range],[type=checkbox]){display:block;width:100%;cursor:auto;margin-top:4px;background:var(--tile);padding:7px 8px;font-size:14px}
+#motionStudio input[type=color]{height:37px;min-width:42px;cursor:pointer}
+#motionStudio input[type=range]{height:19px;display:block;width:100%;padding:0;margin:0;border:0;flex:1;accent-color:var(--violet);background:transparent}
+#motionStudio button:disabled{opacity:.44;cursor:default}
+#motionStudio button:not(:disabled):is(:hover,[aria-pressed=true]){color:var(--violet);background:var(--mix);border-color:var(--violet)}
+#motionStudio :is(input,button,select):focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+#motionStudio button.mx-primary{color:#fff;background:var(--action);border-color:transparent;font-weight:670}
+#motionStudio button.mx-primary:hover{color:white;background:var(--action-hover)}
+#motionStudio header{padding:12px 18px;flex:none;border-bottom:1px solid var(--line);gap:15px}
+#motionStudio h2{white-space:nowrap;flex:none;font-size:19px;font-weight:700}
+#motionStudio h2 svg{width:31px;height:31px;color:white;background:linear-gradient(140deg,#4e40d0,#ac60da);border-radius:10px;padding:6px}
+#mxFile{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:13px}
+#motionStudio header>div{margin-left:auto;flex:none}
+#motionStudio header button{min-height:37px;padding:8px 14px}
+#motionStudio header [data-mx=close]{padding:8px;border-color:transparent;background:var(--tile)}
+#motionStudio main{
+ min-height:0;min-width:0;flex:1;display:grid;grid-template-columns:clamp(256px,22%,318px) minmax(0,1fr) clamp(241px,21%,304px);
+ grid-template-areas:"bank stage adjust" "timeline timeline timeline";grid-template-rows:minmax(0,1fr) clamp(160px,24dvh,240px)
+}
+#motionStudio .mx-bank,#motionStudio aside{padding:15px;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:12px}
+#motionStudio .mx-bank{grid-area:bank}
+#motionStudio aside{grid-area:adjust}
+#motionStudio .mx-row>strong{font-size:15px}
+#motionStudio aside>.mx-row{justify-content:space-between}
+#motionStudio aside button,#motionStudio .mx-pair button{font-size:13px;padding-inline:7px}
+#motionStudio .mx-pair>button,#motionStudio .mx-range>label{flex:1;min-width:0}
+#motionStudio .mx-bank>.mx-pair{margin-top:auto}
+#motionStudio .mx-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--tile);padding:4px;border-radius:12px}
+#motionStudio .mx-tabs button{padding:5px 0;min-height:30px;border-color:transparent;background:none;font-size:13px}
+#motionStudio .mx-tabs button[aria-pressed=true]{background:var(--panel);border-color:var(--line);box-shadow:0 2px 5px #080f2a0d;color:var(--violet);font-weight:660}
+#mxGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#motionStudio #mxGrid button{flex-direction:column;gap:4px;background:var(--tile);padding:0 0 6px;border-radius:11px;overflow:hidden;position:relative;white-space:normal;font-size:13px}
+#motionStudio #mxGrid button:hover{border-color:var(--violet);color:var(--violet)}
+#mxGrid canvas{display:block;width:100%;height:auto;aspect-ratio:16/9}
+#mxGrid i{display:grid;place-items:center;position:absolute;top:4px;right:4px;color:white;background:#101531a6;border-radius:5px;padding:3px}
+#motionStudio #mxGrid i svg{width:14px;height:14px}
+#motionStudio #mxGrid [data-id=photo]{grid-column:1/-1;min-height:132px;border:1px dashed var(--violet);color:var(--violet);background:var(--mix)}
+#motionStudio #mxGrid [data-id=photo]>svg{width:34px;height:34px;margin-bottom:5px}
+#motionStudio :is(#mxTip,#mxExplain,#mxBlank span){font-size:13px;color:var(--dim);line-height:1.65}
+#mxBlank{background:var(--tile);border-radius:14px;padding:17px}
+#motionStudio #mxBlank p{color:var(--ink);font-weight:680;margin-bottom:6px}
+#mxControls{display:flex;flex-direction:column;gap:14px}
+#mxControls label,#mxSheet label{color:var(--dim);font-size:13px;font-weight:560}
+#motionStudio :is(#mxControls,#mxSheet) input:not([type=range]){color:var(--ink)}
+#motionStudio #mxTitleRow label:first-child{flex:1;min-width:0}
+#motionStudio .mx-key{padding-top:12px;border-top:1px solid var(--line);gap:4px}
+#motionStudio .mx-key button{flex:1;padding-inline:4px}
+#motionStudio .mx-key button:last-child{flex:1.75}
+#motionStudio .mx-slider{gap:8px}
+#motionStudio .mx-slider output{width:36px;text-align:right;font-variant-numeric:tabular-nums}
+#motionStudio [data-mx=delete]{color:var(--danger,#c03946)}
+#motionStudio [data-mx=playOne]{background:var(--mix);color:var(--violet)}
+#motionStudio #mxCompact{display:none}
+#motionStudio .mx-player{grid-area:stage;display:flex;flex-direction:column;min-width:0;min-height:0;background:#10111a;color:white}
+#motionStudio .mx-glass{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;position:relative;padding:9px;background:radial-gradient(ellipse at 50% 60%,#2d3044,transparent 65%)}
+#mxMonitor{position:relative;display:block;max-width:100%;max-height:100%;width:auto;height:auto;cursor:crosshair;touch-action:none;background:black;box-shadow:0 6px 25px #02041748}
+#mxDemo{position:absolute;top:14px;left:14px;padding:4px 9px;border-radius:7px;background:#0b10289e;color:#f4f1ff;font-size:12px;backdrop-filter:blur(5px);pointer-events:none}
+#motionStudio .mx-deck{padding:8px 11px;gap:9px;background:#151621;flex:none}
+#motionStudio .mx-deck button{padding:5px 7px;color:white;background:#ffffff10;border-color:#ffffff0a;min-height:32px;font-size:12px;flex:none}
+#motionStudio .mx-deck button:not(:disabled):is(:hover,[aria-pressed=true]){color:#fff;background:#6951d5}
+#motionStudio #mxSeek{accent-color:#ac98ff;min-width:20px}
+#mxTime{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#motionStudio .mx-timeline{grid-area:timeline;display:flex;flex-direction:column;min-height:0;padding:0 15px 9px;border-top:1px solid var(--line)}
+#motionStudio .mx-timeline>.mx-row{padding:7px 0;gap:6px}
+#motionStudio .mx-row .mx-fill{flex:1}
+#motionStudio .mx-timeline strong{margin-right:6px}
+#motionStudio .mx-timeline button{font-size:12px;min-height:27px;padding:4px 9px;background:var(--tile)}
+#mxN{font-size:12px;color:var(--dim);margin-left:5px}
+#mxTracks{min-height:0;flex:1;overflow:auto;position:relative;scrollbar-width:thin;overscroll-behavior:contain}
+#mxRoll{position:relative;min-height:100%}
+#mxRule,#mxStrip{display:flex;cursor:ew-resize;touch-action:none;user-select:none}
+#mxRule{height:21px;background:linear-gradient(90deg,var(--line) 1px,transparent 1px) bottom left/2% 4px repeat-x}
+#mxRule span{flex:1;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+#mxStrip{height:clamp(32px,4.6dvh,54px);gap:1px;position:relative;background:#13152c;border-radius:7px;overflow:hidden}
+#mxStrip img{pointer-events:none;flex:1;min-width:0;object-fit:cover;height:100%;opacity:.86}
+#mxLanes>div{margin-top:4px;border-radius:6px;position:relative;height:25px;background:var(--tile)}
+#motionStudio #mxLanes button{position:absolute;top:0;padding:0;min-height:25px;height:25px;border:1px solid color-mix(in srgb,var(--tint) 74%,var(--ink));border-radius:6px;gap:0;background:color-mix(in srgb,var(--tint) 45%,var(--panel));color:var(--ink);overflow:hidden;min-width:7px;justify-content:space-between;touch-action:pan-y;cursor:grab;user-select:none}
+#motionStudio #mxLanes button[aria-pressed=true]{background:var(--tint);color:#1a1429;border-color:#46366a;box-shadow:inset 0 0 0 1px #fff6}
+#mxLanes button.mx-dim{opacity:.48}
+#mxLanes button:active{cursor:grabbing}
+#mxLanes span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none;font-size:12px;font-weight:650}
+#mxLanes i{border-inline:2px solid transparent;background:currentColor;background-clip:content-box;cursor:ew-resize;flex:0 0 8px;height:13px;opacity:.55}
+#mxHead{position:absolute;top:11px;bottom:0;background:#eb455c;width:2px;box-shadow:0 0 1px #fff8;pointer-events:none;transform:translateX(-1px)}
+#mxHead:before{content:"";position:absolute;width:10px;height:10px;border-radius:2px;background:#eb455c;transform:translate(-4px,-6px) rotate(45deg)}
+#motionStudio footer{border-top:1px solid var(--line);padding:8px 16px;color:var(--dim);font-size:13px;overflow-wrap:anywhere}
+#mxStatus.mx-error{color:var(--danger,#d34040);font-weight:600}
+#mxSheet{position:absolute;inset:0;display:grid;place-items:safe center;padding:16px;background:#080d2699;overflow:auto;z-index:5}
+#mxSheet>div{background:var(--panel);border:1px solid var(--line);padding:22px;border-radius:18px;width:min(406px,100%);min-width:0;display:grid;gap:16px;box-shadow:0 18px 50px #080a2255}
+#mxSheet h3{font-size:20px}
+#mxSheet p{color:var(--dim);overflow-wrap:anywhere}
+#mxSheet .mx-row{margin-top:12px;justify-content:space-between}
+#mxSheet select{margin-left:6px}
+#mxBar{width:100%;accent-color:var(--violet)}
+@media(max-width:1050px){
+ #motionStudio{width:100vw;height:100dvh;border-radius:12px}
+ #motionStudio main{grid-template-columns:227px minmax(0,1fr) 222px}
+ #motionStudio .mx-bank,#motionStudio aside{padding:11px;gap:10px}
+ #motionStudio .mx-deck{gap:4px;padding:6px}
+ #mxControls{gap:9px}
+}
+@media(max-width:850px),(max-height:558px){
+ #motionStudio main{grid-template-columns:minmax(0,1fr) 248px;grid-template-rows:42px minmax(0,1fr) clamp(140px,23dvh,205px);grid-template-areas:"stage mode" "stage pane" "timeline timeline"}
+ #motionStudio .mx-bank,#motionStudio aside{grid-area:pane}
+ #motionStudio #mxCompact{grid-area:mode;display:flex;padding:6px 10px 0}
+ #motionStudio #mxCompact button{flex:1}
+ #motionStudio[data-panel=adjust] .mx-bank,#motionStudio[data-panel=bank] aside{display:none}
+ #motionStudio header{padding:8px 10px}
+ #motionStudio .mx-timeline{padding-inline:10px}
+ #motionStudio footer{font-size:12px;padding:6px 10px}
+}
+@media(max-height:558px) and (min-width:610px){
+ #motionStudio main{grid-template-rows:39px minmax(0,1fr) 111px;grid-template-areas:"stage mode" "stage pane" "timeline pane"}
+ #motionStudio h2{font-size:16px}
+ #motionStudio header{padding:5px 10px}
+ #motionStudio header button{min-height:32px;padding:5px 8px}
+ #motionStudio .mx-timeline>.mx-row{padding:4px 0}
+ #mxN{display:none}
+ #mxStrip{height:23px}
+ #mxRule{height:16px}
+}
+@media(max-width:609px){
+ #motionStudio header{gap:5px;padding:7px 9px}
+ #motionStudio h2{font-size:16px;gap:5px}
+ #motionStudio h2 svg{width:24px;height:24px;padding:4px;border-radius:8px}
+ #mxFile{display:none}
+ #motionStudio header>div{gap:4px}
+ #motionStudio header button{font-size:12px;padding:6px 8px;min-height:33px;gap:4px}
+ #motionStudio header button svg{width:15px;height:15px}
+ #motionStudio main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(125px,1.35fr) 134px 42px minmax(122px,1fr);grid-template-areas:"stage" "timeline" "mode" "pane";overflow:auto}
+ #motionStudio .mx-deck{gap:6px}
+ #mxTime{font-size:11px}
+ #motionStudio .mx-timeline>.mx-row{gap:4px;padding:5px 0}
+ #motionStudio .mx-timeline strong{font-size:13px;margin-right:2px}
+ #motionStudio .mx-timeline button{padding-inline:7px}
+ #mxN{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #mxStrip{height:30px}
+ #mxRule{height:17px}
+ #motionStudio .mx-tabs{grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+ #motionStudio .mx-tabs button{font-size:12px;padding-inline:0}
+ #mxGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ #motionStudio #mxGrid button{font-size:12px}
+ #motionStudio #mxGrid [data-id=photo]{grid-column:1/-1}
+ #motionStudio .mx-bank,#motionStudio aside{padding:8px 10px}
+ #motionStudio #mxControls{gap:9px}
+ #motionStudio #mxSheet{padding:10px}
+ #motionStudio #mxSheet>div{padding:16px}
+ #motionStudio #mxSheet select{font-size:12px;padding-inline:5px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #motionStudio #mxGrid canvas{transition:transform .22s ease}
+ #motionStudio #mxGrid button:hover canvas{transform:scale(1.05)}
+}
+
+#mxCueBox{display:grid;gap:14px;min-width:0}
+#mxCueBox label{display:grid;gap:5px;min-width:0}
+#mxCueBox select{width:100%;margin-left:0;text-overflow:ellipsis}
+#mxWarning{color:var(--dim);font-size:13px}
+#mxMsg{max-height:24dvh;overflow:auto}
+#motionStudio [data-mx=cue]{color:var(--violet);background:var(--mix);font-size:12px}
+#mxRule{position:sticky;top:0;z-index:1;background-color:var(--panel)}
+#mxHead{z-index:2}
+#motionStudio .mx-bank>.mx-pair{position:sticky;bottom:-1px;background:var(--panel);padding-block:3px;box-shadow:0 9px 0 var(--panel)}
+@media(max-width:560px),(max-height:558px){
+ #mxN{display:none}
+ #motionStudio .mx-bank>.mx-pair{position:static;padding:0;box-shadow:none}
+}
+@media(max-width:365px){#motionStudio .mx-timeline strong{display:none}}
+@media(min-width:851px) and (max-height:900px){
+ #motionStudio .mx-bank{gap:9px;padding:12px}
+ #motionStudio #mxGrid canvas{max-height:7dvh;object-fit:cover}
+ #motionStudio #mxGrid{gap:7px}
+}

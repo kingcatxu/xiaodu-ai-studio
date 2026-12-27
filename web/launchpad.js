@@ -3,12 +3,13 @@ window.LaunchPad=(()=>{
   'use strict';
   const mb=1024*1024;
   const options={
+    'motion-studio':['动效剪辑','调色、特效、动态文字','spark'],
     'transcript-cut':['按字幕剪','选台词出短片，字幕跟着走','scissors'],
     'video-cards':['视频转图文','挑画面，加标题，导出套图','image'],
     'scene-split':['智能拆镜','找出画面切换点','slate'],
     'pause-cut':['剪停顿','把长停顿剪短','audio'],
     'cut-suite':['视频剪辑','拼片、配音、加字幕','scissors'],
-    'clip-join':['拼视频','剪头尾、换顺序','scissors'],
+    'clip-join':['拼视频','剪头尾、加转场','scissors'],
     'voice-over':['配旁白','录音、调原声','audio'],
     'subtitle-film':['加字幕','调样式、压进视频','script'],
     'photo-film':['照片成片','把照片排成一条视频','image'],
@@ -25,7 +26,8 @@ window.LaunchPad=(()=>{
       '<h1>一条片子，多种发法</h1><p>按台词剪短片，选画面做图文。</p>'+
       '<div class="lp-links"><button type="button" data-action="transcript-cut" aria-haspopup="dialog">'+icon('scissors')+'按字幕剪</button>'+
       '<button type="button" data-action="video-cards" aria-haspopup="dialog">'+icon('image')+'视频转图文</button></div></div>'+
-      '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b></div></section>';
+      '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b></div></section>'+
+      '<section class="lp-director lp-movie"><div><h1>给画面加点戏</h1><p>调色、推镜、动效字，先试再导出。</p><div class="lp-links"><button type="button" data-action="motion-studio" aria-haspopup="dialog">'+icon('spark')+'打开动效剪辑</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
   }
   let mode='main';
   function markup(icon){
@@ -42,11 +44,11 @@ window.LaunchPad=(()=>{
       'subtitle-film':'<i></i><b>字</b>'
     };
     const tab=(key,label)=>'<button type="button" data-lp-mode="'+key+'" aria-pressed="'+(mode===key)+'">'+label+'</button>';
-    return '<nav id="launchPad" data-mode="'+mode+'" aria-label="快捷创作"><div class="lp-switch" role="group" aria-label="选择工具组">'+tab('main','常用')+tab('edit','剪片')+'</div>'+Object.keys(art).map((k,i)=>{
+    return '<nav id="launchPad" data-mode="'+mode+'" aria-label="快捷创作"><div class="lp-switch" role="group" aria-label="选择工具组">'+tab('main','常用')+tab('edit','剪片')+tab('fx','动效')+'</div>'+Object.keys(art).map((k,i)=>{
       const [label,desc]=options[k];
       return '<button type="button" data-action="'+k+'" data-bank="'+(i<5?'main':'edit')+'" aria-haspopup="dialog">'+
         '<span class="lp-art" aria-hidden="true">'+art[k]+'</span><span><strong>'+(k==='reframe'?'改画幅':k==='import-file'?'导入文件':label)+'</strong><small>'+desc+'</small></span></button>';
-    }).join('')+'</nav>';
+    }).join('')+[ ['look','调色','选电影色调',''],['camera','运镜','推进、拉远','video'],['effect','特效','漏光、聚光','spark'],['title','动效字','输入标题',''],['photo','画中图','加图片、调位置','image'] ].map(([key,label,help,glyph])=>'<button type="button" data-bank="fx" data-fx="'+key+'" data-action="motion-studio" aria-haspopup="dialog"><span class="lp-art" aria-hidden="true"><i>'+(glyph?icon(glyph):'')+'</i></span><span><strong>'+label+'</strong><small>'+help+'</small></span></button>').join('')+'</nav>';
   }
   function kind(f){
     const ext=String(f.name||'').split('.').pop().toLowerCase();
@@ -81,7 +83,7 @@ window.LaunchPad=(()=>{
       const file=files.find(f=>kind(f)==='film'),extra=files.find(f=>f!==file);
       if(extra&&kind(extra)==='captions'){
         classify([file]);const [[,{cues,titleText}]]=await plan([extra]);
-        return [['subtitle-film',{file,cues,titleText}],['transcript-cut',{file,subtitleFile:extra}],['video-cards',{file,subtitleFile:extra}]];
+        return [['subtitle-film',{file,cues,titleText}],['transcript-cut',{file,subtitleFile:extra}],['video-cards',{file,subtitleFile:extra}],['motion-studio',{file,subtitleFile:extra}]];
       }
       if(extra&&kind(extra)==='voice'){
         classify([file]);classify([extra]);
@@ -96,7 +98,7 @@ window.LaunchPad=(()=>{
     if(type==='voice')return [['voice-lab',{file}]];
     if(type==='clips')return [['clip-join',{files}],['cut-suite',{files}]];
     if(type==='film'){
-      const routes=[['cut-suite',{files}],['reframe',{file}],['subtitle-film',{file}]];
+      const routes=[['cut-suite',{files}],['motion-studio',{file}],['reframe',{file}],['subtitle-film',{file}]];
       routes.push(['scene-split',{file}],['transcript-cut',{file}],['video-cards',{file}]);
       if(file.size<=160*mb)routes.push(['pause-cut',{file}]);
       if(file.size<=180*mb)routes.push(['voice-over',{file}]);

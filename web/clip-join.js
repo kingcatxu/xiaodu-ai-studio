@@ -45,6 +45,7 @@ window.ClipJoin=(()=>{
       seconds=sec(seconds+end-start);
       return {file,start,end,offset,sound,fill,focus,length:sec(seconds-offset),frames:Math.ceil((seconds-offset)*fps-1e-6)};
     });
+    for(let i=1;i<clips.length;i++)clips[i].transition=effective(clips[i-1],clips[i],items[i].transition);
     if(seconds>120)throw Error('总长 '+seconds+' 秒，拼好后最多 120 秒，请缩短选段。');
     return {clips,seconds};
   }
@@ -90,6 +91,92 @@ window.ClipJoin=(()=>{
     ctx.fillStyle='#090c15';ctx.fillRect(0,0,width,height);
     if(frame.draw)frame.draw(ctx,...box);else ctx.drawImage(frame,...box);
   }
+  // A transition straddles the cut. The far side holds its nearest selected
+  // frame, never footage outside a trim. Two adjacent effects cannot overlap.
+  function effective(before,after,transition){
+    if(!before||!after||!transition)return null;
+    return {kind:transition.kind,duration:sec(Math.min(before.length,after.length,transition.duration))};
+  }
+  function phase(clips,i,elapsed){
+    const clip=clips[i],next=clips[i+1]?.transition,previous=clip.transition;
+    if(previous&&elapsed<previous.duration/2)
+      return {incoming:true,kind:previous.kind,p:.5+Math.max(0,elapsed)/previous.duration};
+    if(next&&clip.length-elapsed<next.duration/2)
+      return {incoming:false,kind:next.kind,p:.5-Math.max(0,clip.length-elapsed)/next.duration};
+    return null;
+  }
+  function blend(ctx,a,b,kind,t){
+    const w=ctx.canvas.width,h=ctx.canvas.height,p=t*t*(3-2*t);
+    ctx.save();
+    if(kind==='dip'){
+      ctx.fillStyle='#06070c';ctx.fillRect(0,0,w,h);
+      ctx.globalAlpha=Math.abs(2*p-1);
+      ctx.drawImage(p<.5?a:b,0,0,w,h);
+    }else if(kind==='slide'){
+      const x=Math.round(p*w);
+      ctx.drawImage(a,-x,0,w,h);
+      ctx.drawImage(b,w-x,0,w,h);
+    }else if(kind==='zoom'){
+      const z=(img,scale)=>ctx.drawImage(img,(1-scale)*w/2,(1-scale)*h/2,scale*w,scale*h);
+      z(a,1+.36*p);ctx.globalAlpha=p;z(b,1+.22*(1-p));
+    }else{
+      ctx.drawImage(a,0,0,w,h);
+      if(kind==='wipe'){
+        ctx.beginPath();ctx.rect(0,0,Math.round(w*p),h);ctx.clip();
+      }else ctx.globalAlpha=p;
+      ctx.drawImage(b,0,0,w,h);
+    }
+    ctx.restore();
+  }
+  const screen=(w,h)=>{
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    return c.getContext('2d',{alpha:false});
+  };
+  // Decode either the two edge frames for full playback/export, or the short
+  // strips around a single cut for the seekable transition inspector.
+  async function framesAt(lib,c,indices,width,height,signal){
+    const input=openFile(lib,c.file);
+    const cancel=()=>input.dispose();
+    signal.addEventListener('abort',cancel,{once:true});
+    try{
+      signal.throwIfAborted();
+      const track=await input.getPrimaryVideoTrack();
+      if(!track||!await track.canDecode())throw Error('无法读取转场画面。');
+      const first=await track.getFirstTimestamp(),last=await track.computeDuration();
+      const times=indices.map(j=>Math.max(first,Math.min(c.start+j/fps,last-.000001)));
+      const images=[];
+      for await(const frame of new lib.VideoSampleSink(track).samplesAtTimestamps(times)){
+        if(!frame)throw Error('转场处没有可用画面，请调整片段起止点。');
+        try{
+          signal.throwIfAborted();
+          const ctx=screen(width,height);paint(ctx,frame,c.fill,c.focus);images.push(ctx.canvas);
+        }finally{frame.close();}
+      }
+      if(images.length!==indices.length)throw Error('未读到完整转场，请重试。');
+      return images;
+    }finally{
+      signal.removeEventListener('abort',cancel);input.dispose();
+    }
+  }
+  async function prepareEdges(lib,clips,width,height,signal){
+    if(!clips.some(c=>c.transition))return null;
+    const edges={live:screen(width,height),left:[],right:[]};
+    for(const [i,c] of clips.entries()){
+      const first=!!c.transition,last=!!clips[i+1]?.transition;
+      if(!first&&!last)continue;
+      const frames=await framesAt(lib,c,[...(first?[0]:[]),...(last?[c.frames-1]:[])],width,height,signal);
+      if(first)edges.right[i]=frames[0];
+      if(last)edges.left[i+1]=frames.at(-1);
+    }
+    return edges;
+  }
+  function drawFrame(ctx,frame,clips,i,elapsed,edges){
+    const c=clips[i],effect=edges&&phase(clips,i,elapsed);
+    if(!effect){paint(ctx,frame,c.fill,c.focus);return;}
+    paint(edges.live,frame,c.fill,c.focus);
+    const image=edges.live.canvas;
+    blend(ctx,effect.incoming?edges.left[i]:image,effect.incoming?image:edges.right[i+1],effect.kind,effect.p);
+  }
   async function encode(plan,size,signal,progress){
     const lib=await loadLib(),[width,height]=sizes[size],bitrate=4200000;
     const {clips,seconds}=plan;
@@ -118,6 +205,8 @@ window.ClipJoin=(()=>{
           catch(e){throw Error('第 '+(i+1)+' 段原声'+(/[\u4e00-\u9fff]/u.test(e.message)?'，'+e.message:'无法读取，请取消这段原声后再试。'));}
         }
       }
+      if(clips.some(c=>c.transition))progress('读取转场画面…');
+      const edges=await prepareEdges(lib,clips,width,height,signal);
       signal.throwIfAborted();await out.start();
       if(audio){await audio.add(mix);audio.close();mix=null;}
       for(const [i,c] of clips.entries()){
@@ -136,7 +225,7 @@ window.ClipJoin=(()=>{
             const {value:frame}=await itr.next();
             if(!frame)throw Error('第 '+(i+1)+' 段出现空帧，请调整截取范围。');
             try{
-              signal.throwIfAborted();paint(ctx,frame,c.fill,c.focus);
+              signal.throwIfAborted();drawFrame(ctx,frame,clips,i,j/fps,edges);
               const t=c.offset+j/fps;
               await source.add(t,Math.min(1/fps,c.length-j/fps));
               if(j%5===0){progress('拼第 '+(i+1)+' 段 · '+Math.floor(100*t/seconds)+'%');await new Promise(r=>setTimeout(r,0));}
@@ -235,7 +324,7 @@ window.ClipJoin=(()=>{
       '<div class="cj-bar">'+btn('play','播放')+'<input id="cjSeek" type="range" aria-label="原片播放进度" min="0" step=".001">'+
       '<time></time>'+btn('all','连播')+'</div>'+
       '<div class="cj-splice">'+btn('split','<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l13 13M8 16L21 3"/></svg>在这里拆开')+
-      btn('duplicate','复制本段')+'</div></section>'+
+      btn('duplicate','复制本段')+btn('transition','转场','aria-haspopup="dialog"')+'</div></section>'+
       '<section class="cj-panel"><h3>成片比例</h3><div class="cj-ratios">'+Object.keys(sizes).map(k=>btn('ratio','<i style="aspect-ratio:'+k.replace(':','/')+'"></i>'+k,'data-value="'+k+'"')).join('')+'</div>'+
       '<h3 class="cj-line"><span id="cjNum"></span><span id="cjName"></span></h3>'+
       '<div class="cj-tools">'+btn('prev','前移')+btn('next','后移')+btn('remove','移除')+btn('reset','选整段')+'</div>'+
@@ -253,13 +342,140 @@ window.ClipJoin=(()=>{
     const msg=(t,error=false)=>{q('#cjMsg').textContent=t;q('#cjMsg').classList.toggle('cj-error',error);};
     let index=0,ratio='9:16',action=null,closed=false,playing='',raf=0,drag=-1;
     const live=()=>!closed&&d.open&&valid(),current=()=>clips[index];
+    const transitions=window.JoinProject.transitions;
+    const panel=document.createElement('dialog');
+    panel.id='cjTransition';panel.setAttribute('aria-labelledby','cjTTitle');
+    panel.innerHTML='<div class="cj-t-head"><h3 id="cjTTitle">片段转场</h3>'+
+      '<select id="cjTSeam" aria-label="选择片段之间的切口"></select>'+btn('transition-back','×','aria-label="关闭转场"')+'</div>'+
+      '<div class="cj-t-layout"><section class="cj-t-screen"><div><canvas id="cjTCanvas" aria-label="静音转场预览"></canvas></div>'+
+      '<div class="cj-t-bar">'+btn('transition-play','试看')+'<input type="range" id="cjTSeek" min="0" step="1" aria-label="拖动试看转场"><small>静音</small></div></section>'+
+      '<section class="cj-t-options"><div class="cj-t-grid">'+Object.entries(transitions).map(([kind,label])=>
+      btn('transition-style','<canvas width="128" height="76" aria-hidden="true"></canvas>'+label,'data-effect="'+kind+'"')).join('')+'</div>'+
+      '<label for="cjTLength">转场时长 <output id="cjTValue"></output></label><input id="cjTLength" type="range" min="0.2" max="1.2" step="0.1">'+
+      '<p role="status" id="cjTHelp"></p></section></div>'+
+      '<div class="cj-t-bottom">'+btn('transition-cancel','取消')+btn('transition-every','全部切口')+btn('transition-apply','只用这里','class="cj-save"')+'</div>';
+    d.append(panel);
+    const monitor=q('#cjTCanvas'),slider=q('#cjTSeek'),length=q('#cjTLength'),seam=q('#cjTSeam'),help=q('#cjTHelp');
+    const monitorCtx=monitor.getContext('2d',{alpha:false});
+    let draft=null,loop=0;
+    function endLoop(){
+      cancelAnimationFrame(loop);loop=0;button('transition-play').textContent='试看';
+    }
+    function dismissTransition(){
+      endLoop();
+      draft?.ctl.abort();draft=null;
+      if(panel.open)panel.close();
+    }
+    function drawPreview(j){
+      if(!draft?.frames)return;
+      const {frames,cut,clips}=draft;
+      slider.value=j;
+      const i=j<cut?0:1,p=clips[i];
+      const time=i===0?(j-cut+p.frames)/fps:(j-cut)/fps;
+      const fx=phase(clips,i,time);
+      if(fx)blend(monitorCtx,i?frames[cut-1]:frames[j],i?frames[j]:frames[cut],fx.kind,fx.p);
+      else monitorCtx.drawImage(frames[j],0,0);
+    }
+    function loopPreview(){
+      endLoop();
+      if(!draft?.frames)return;
+      const start=performance.now();
+      button('transition-play').textContent='暂停';
+      const tick=now=>{
+        if(!draft?.frames||!live()||!panel.open)return endLoop();
+        drawPreview(Math.floor(Math.max(0,now-start)*fps/1000)%draft.frames.length);
+        loop=requestAnimationFrame(tick);
+      };
+      tick(start);
+    }
+    function showSelection(){
+      const {kind,clips,pair}=draft;
+      const value=kind==='cut'?null:{kind,duration:length.valueAsNumber};
+      const actual=effective(clips[0],clips[1],value);
+      clips[1].transition=actual;
+      q('#cjTValue').textContent=actual?value.duration.toFixed(1)+' 秒':'无';
+      length.disabled=!value;
+      for(const el of all('[data-effect]'))el.setAttribute('aria-pressed',String(el.dataset.effect===kind));
+      help.textContent=actual&&actual.duration<value.duration?'段落较短，这里按 '+actual.duration+' 秒过渡。':kind==='cut'?'直接切换画面，保留原时长和声音。':'切口前后各用一半时间。总时长和原声不变。';
+      button('transition-apply').textContent='用于 '+pair+' → '+(pair+1);
+      if(draft.frames)drawPreview(Number(slider.value));
+    }
+    async function inspectCut(pair){
+      endLoop();draft?.ctl.abort();
+      const plan=schedule(clips);
+      const a=plan.clips[pair-1],b=plan.clips[pair];
+      const choice=clips[pair].transition;
+      a.transition=null;
+      const ctl=new AbortController();
+      const next=draft={pair,ctl,kind:choice?.kind||'cut',clips:[a,b]};
+      seam.value=String(pair);length.value=choice?.duration||.6;
+      const [w,h]=sizes[ratio];monitor.width=w/2;monitor.height=h/2;
+      slider.value=0;slider.disabled=button('transition-play').disabled=true;
+      for(const el of all('[data-effect] canvas'))el.width=el.width;
+      showSelection();help.textContent='正在读取切口前后的画面…';
+      try{
+        const lib=await loadLib();
+        const countL=Math.min(a.frames,24),countR=Math.min(b.frames,24);
+        const take=(c,n,from)=>framesAt(lib,c,Array.from({length:n},(_,i)=>i+from),w/2,h/2,ctl.signal);
+        const left=await take(a,countL,a.frames-countL),right=await take(b,countR,0);
+        if(!live()||draft!==next||ctl.signal.aborted)return;
+        next.frames=left.concat(right);next.cut=countL;
+        slider.max=next.frames.length-1;slider.value=countL;
+        slider.disabled=button('transition-play').disabled=false;
+        // Crop two real stills to fill each thumbnail, without stretching faces.
+        const still=img=>{
+          const p=screen(128,76);p.drawImage(img,...rect(128,76,img.width,img.height,true));return p.canvas;
+        };
+        const before=still(left.at(-1)),after=still(right[0]);
+        for(const el of all('[data-effect]')){
+          const ctx=el.querySelector('canvas').getContext('2d');
+          const k=el.dataset.effect;
+          if(k==='cut'){
+            ctx.drawImage(before,0,0);ctx.drawImage(after,65,0,63,76,65,0,63,76);
+            ctx.fillStyle='white';ctx.fillRect(63,0,2,76);
+          }else blend(ctx,before,after,k,k==='dip'?.32:k==='zoom'?.68:.5);
+        }
+        showSelection();
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)loopPreview();
+      }catch(e){
+        if(live()&&draft===next)help.textContent=human(e,'无法读取试看画面，请检查视频。');
+      }
+    }
+    function openTransition(pair){
+      if(!live()||action||clips.length<2||!validate())return;
+      stop();seam.replaceChildren();
+      for(let i=1;i<clips.length;i++)seam.add(new Option('第 '+i+' 段 → 第 '+(i+1)+' 段',String(i)));
+      panel.showModal();void inspectCut(pair);
+    }
+    function editTransition(el){
+      if(!draft)return;
+      const k=el.dataset.cj;
+      if(k==='transition-back'||k==='transition-cancel')return dismissTransition();
+      if(k==='transition-style'){draft.kind=el.dataset.effect;showSelection();return;}
+      if(k==='transition-play')return loop?endLoop():loopPreview();
+      if(k!=='transition-every'&&k!=='transition-apply')return;
+      const {pair,kind}=draft,allCuts=k==='transition-every';
+      const value=kind==='cut'?null:{kind,duration:length.valueAsNumber};
+      remember();
+      for(let i=1;i<clips.length;i++)if(allCuts||pair===i)clips[i].transition=value;
+      dismissTransition();sync();
+      msg((allCuts?'所有切口':'第 '+pair+' 段之后')+'已改为'+transitions[kind]+'，点「连播」看效果。');
+    }
+    panel.addEventListener('cancel',e=>{e.preventDefault();e.stopPropagation();dismissTransition();});
+    panel.addEventListener('keydown',e=>e.stopPropagation());
+    panel.addEventListener('input',e=>{
+      e.stopPropagation();if(!live()||!draft)return;
+      if(e.target===seam)void inspectCut(Number(seam.value));
+      if(e.target===length)showSelection();
+      if(e.target===slider){endLoop();drawPreview(Number(slider.value));}
+    });
     const history=[];
     let editing=null;
     function remember(field){
       if(!clips.length||field&&field===editing)return;
       editing=field||null;
       // Keep edit data and shared source references, never live video decoders.
-      const items=clips.map(({file,name,duration,start,end,fill,focus,sound})=>({file,name,duration,start,end,fill,focus,sound}));
+      const items=clips.map(({file,name,duration,start,end,fill,focus,sound,transition})=>({file,name,duration,start,end,fill,focus,sound,transition}));
       history.push({items,index,ratio,projectName});
       trimHistory();
       button('undo').hidden=false;
@@ -311,16 +527,20 @@ window.ClipJoin=(()=>{
         }
       };
     }
+    let playback=null;
     const view=()=>{
       const clip=current();
       if(!clip)return;
       const v=clip.player;
-      if(v.readyState>=2)paint(ctx,v,clip.fill,clip.focus);
+      if(v.readyState>=2){
+        if(playback)drawFrame(ctx,v,playback.clips,index,v.currentTime-clip.start,playback.edges);
+        else paint(ctx,v,clip.fill,clip.focus);
+      }
       seek.value=v.currentTime;
       q('time').textContent=clock(v.currentTime)+' / '+clock(clip.duration);
     };
     function stop(){
-      playing='';current()?.player.pause();cancelAnimationFrame(raf);
+      playback=null;playing='';current()?.player.pause();cancelAnimationFrame(raf);
       button('play').textContent='播放';button('all').textContent='连播';
     }
     function update(){
@@ -344,6 +564,8 @@ window.ClipJoin=(()=>{
       }catch(e){invalid=true;hint=e.message;total.textContent='请调整选段';msg(hint,true);}
       button('save').disabled=invalid;
       button('all').disabled=button('save').disabled||clips.length<2;
+      button('transition').hidden=clips.length<2;
+      button('transition').disabled=invalid;
       button('play').disabled=!(clip.start>=0&&clip.end<=clip.duration&&clip.end-clip.start>=.19999);
       button('split').disabled=button('duplicate').disabled=clips.length>=8||button('play').disabled;
       const bar=q('#cjRange i');
@@ -366,6 +588,11 @@ window.ClipJoin=(()=>{
         const t=document.createElement('span');
         t.textContent=(clip.start>=0&&clip.end<=clip.duration&&clip.end>clip.start)?clock(clip.end-clip.start):'待调整';
         el.append(img,n,t);list.append(el);
+        if(i&&clip.transition){
+          const tag=document.createElement('em');
+          tag.textContent=transitions[clip.transition.kind];
+          el.append(tag);el.setAttribute('aria-label',el.getAttribute('aria-label')+'，开头'+tag.textContent);
+        }
       });
     }
     function sync(){
@@ -396,12 +623,28 @@ window.ClipJoin=(()=>{
     }
     function move(from,to){
       if(from===to||from<0||to<0||from>=clips.length||to>=clips.length)return;
-      stop();remember();clips.splice(to,0,clips.splice(from,1)[0]);select(to);
+      stop();remember();
+      const choices=clips.map(c=>c.transition);
+      clips.splice(to,0,clips.splice(from,1)[0]);
+      clips.forEach((c,i)=>c.transition=choices[i]);select(to);
     }
-    async function run(mode,i){
+    async function run(mode,i,ready=null){
       if(!live()||action)return;
       if(mode==='all'&&!validate())return;
-      if(mode==='all')select(i);
+      if(mode==='all'&&!ready&&clips.some(c=>c.transition)){
+        const plan=schedule(clips),ctl=action=new AbortController();
+        update();msg('准备转场画面…');
+        try{
+          const lib=await loadLib();
+          const edges=await prepareEdges(lib,plan.clips,canvas.width,canvas.height,ctl.signal);
+          if(!live()||ctl.signal.aborted)return;
+          ready={clips:plan.clips,edges};
+        }catch(e){
+          if(live())msg(ctl.signal.aborted?'已取消连播。':human(e,'无法读取转场，请调整片段。'),true);
+          return;
+        }finally{action=null;if(live())update();}
+      }
+      if(mode==='all'){select(i);playback=ready;}
       const c=current(),v=c.player;
       if(v.currentTime<c.start||v.currentTime>=c.end-.02)v.currentTime=c.start;
       button(mode).textContent='暂停';playing=mode;
@@ -415,7 +658,7 @@ window.ClipJoin=(()=>{
         view();
         if(v.ended||v.currentTime>=c.end){
           stop();
-          if(mode==='all'&&index+1<clips.length)void run(mode,index+1);
+          if(mode==='all'&&index+1<clips.length)void run(mode,index+1,ready);
           else{v.currentTime=Math.max(c.start,c.end-.04);view();}
           return;
         }
@@ -565,6 +808,7 @@ window.ClipJoin=(()=>{
         watchClip(copy);port.apply(copy,halves?{...source,...halves[1]}:source);
         remember();
         if(halves)source.end=halves[0].end;
+        copy.transition=null;
         clips.splice(index+1,0,pending.pop());select(index+1);
         if(!q('#cjMsg').classList.contains('cj-error'))msg(split?'已在 '+sec(point)+' 秒拆开，选中了后半段。':'已在原片段后面插入副本。');
       }catch(e){
@@ -630,13 +874,15 @@ window.ClipJoin=(()=>{
     }
     function close(){
       if(closed)return;
-      closed=true;dismissProject();watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
+      closed=true;dismissTransition();dismissProject();watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
       if(d.open)d.close();d.remove();
       if(prior?.isConnected)prior.focus({preventScroll:true});
     }
     function click(el){
       const k=el.dataset.cj;
       if(k==='close'||!live())return close();
+      if(panel.open)return editTransition(el);
+      if(k==='transition')return openTransition(Math.max(1,index));
       if(k==='project-back')return dismissProject();
       if(k==='project-confirm'&&project.open){
         const file=candidate;dismissProject();return file?loadProject(file):storeProject();
@@ -667,6 +913,7 @@ window.ClipJoin=(()=>{
       if(['ratio','fit','fill','remove','reset','start','end'].includes(k))remember();
       if(k==='remove'){
         dispose(clip);clips.splice(index,1);
+        if(clips.length)clips[0].transition=null;
         if(clips.length)return select(Math.min(index,clips.length-1));
         q('header span').textContent='本机剪辑 · 原片保留';projectName='';
         strip();work.hidden=true;empty.hidden=false;msg('片段已移除，点撤销可找回。');update();button('local').focus();return;
@@ -717,7 +964,7 @@ window.ClipJoin=(()=>{
     d.addEventListener('dragend',dragEnd);
     d.addEventListener('drop',e=>{
       e.preventDefault();e.stopPropagation();
-      const from=drag;dragEnd();if(action||!live()||project.open)return;
+      const from=drag;dragEnd();if(action||!live()||project.open||panel.open)return;
       const target=tile(e.target);
       if(from>=0&&target)return move(from,Number(target.dataset.index));
       if(e.dataTransfer.files.length)void local(e.dataTransfer.files);
@@ -732,7 +979,7 @@ window.ClipJoin=(()=>{
     });
     d.addEventListener('cancel',e=>{e.preventDefault();if(action)action.abort();else close();});
     d.addEventListener('close',close);
-    const onVisibility=()=>{if(document.hidden&&playing)stop();};
+    const onVisibility=()=>{if(document.hidden){if(playing)stop();endLoop();}};
     document.addEventListener('visibilitychange',onVisibility);
     const watch=new MutationObserver(()=>{if(!valid())close();});
     for(const n of [document.body,document.documentElement])watch.observe(n,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
@@ -745,5 +992,5 @@ window.ClipJoin=(()=>{
     else if(options.file)void local([options.file]);
     else button('local').focus({preventScroll:true});
   }
-  return {open,schedule,rect,checkFiles,clock,rangesFor,divide};
+  return {open,schedule,rect,checkFiles,clock,rangesFor,divide,effective,phase,blend};
 })();
