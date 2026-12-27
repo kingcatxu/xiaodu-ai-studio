@@ -3,6 +3,7 @@ window.LaunchPad=(()=>{
   'use strict';
   const mb=1024*1024;
   const options={
+    'pace-studio':['节奏剪辑','分段调速、卡时长、动态字幕','audio'],
     'motion-studio':['动效剪辑','调色、特效、动态文字','spark'],
     'transcript-cut':['按字幕剪','选台词出短片，字幕跟着走','scissors'],
     'video-cards':['视频转图文','挑画面，加标题，导出套图','image'],
@@ -23,11 +24,11 @@ window.LaunchPad=(()=>{
   };
   function editHero(icon){
     return '<section class="lp-director" aria-label="从成片开始"><div>'+
-      '<h1>一条片子，多种发法</h1><p>按台词剪短片，选画面做图文。</p>'+
-      '<div class="lp-links"><button type="button" data-action="transcript-cut" aria-haspopup="dialog">'+icon('scissors')+'按字幕剪</button>'+
+      '<h1>快慢有度，句句有戏</h1><p>铺垫加快，重点慢半拍。</p>'+
+      '<div class="lp-links"><button type="button" data-action="pace-studio" aria-haspopup="dialog">'+icon('audio')+'节奏剪辑</button><button type="button" data-action="transcript-cut" aria-haspopup="dialog">'+icon('scissors')+'按字幕剪</button>'+
       '<button type="button" data-action="video-cards" aria-haspopup="dialog">'+icon('image')+'视频转图文</button></div></div>'+
-      '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b></div></section>'+
-      '<section class="lp-director lp-movie"><div><h1>让两个镜头同框</h1><p>边讲边演，重点切个特写。</p></p><div class="lp-links"><button type="button" data-action="motion-studio" data-fx="director" aria-haspopup="dialog">'+icon('spark')+'智能编排</button><button type="button" data-action="motion-studio" data-fx="overlay" aria-haspopup="dialog">'+icon('video')+'叠视频</button><button type="button" data-action="motion-studio" aria-haspopup="dialog">自己调</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
+      '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b><svg class="lp-tempo" viewBox="0 0 180 56"><path d="M0 30 C25 30 26 6 45 6 S76 49 93 49 S120 16 143 16 S164 26 180 26"/><circle cx="93" cy="49" r="4"/></svg></div></section>'+
+      '<section class="lp-director lp-movie"><div><h1>让两个镜头同框</h1><p>边讲边演，重点切个特写。</p><div class="lp-links"><button type="button" data-action="motion-studio" data-fx="director" aria-haspopup="dialog">'+icon('spark')+'智能编排</button><button type="button" data-action="motion-studio" data-fx="overlay" aria-haspopup="dialog">'+icon('video')+'叠视频</button><button type="button" data-action="motion-studio" aria-haspopup="dialog">自己调</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
   }
   let mode='main';
   function markup(icon){
@@ -85,7 +86,7 @@ window.LaunchPad=(()=>{
       const file=files.find(f=>kind(f)==='film'),extra=files.find(f=>f!==file);
       if(extra&&kind(extra)==='captions'){
         classify([file]);const [[,{cues,titleText}]]=await plan([extra]);
-        return [['subtitle-film',{file,cues,titleText}],['transcript-cut',{file,subtitleFile:extra}],['video-cards',{file,subtitleFile:extra}],['motion-studio',{file,subtitleFile:extra}]];
+        return [['subtitle-film',{file,cues,titleText}],['transcript-cut',{file,subtitleFile:extra}],['video-cards',{file,subtitleFile:extra}],['motion-studio',{file,subtitleFile:extra}],['pace-studio',{file,subtitleFile:extra}]];
       }
       if(extra&&kind(extra)==='voice'){
         classify([file]);classify([extra]);
@@ -110,6 +111,7 @@ window.LaunchPad=(()=>{
       if(file.size<=160*mb)routes.push(['pause-cut',{file}]);
       if(file.size<=180*mb)routes.push(['voice-over',{file}]);
       if(file.size<=160*mb)routes.push(['voice-lab',{file}]);
+      routes.push(['pace-studio',{file}]);
       return routes;
     }
     let text;

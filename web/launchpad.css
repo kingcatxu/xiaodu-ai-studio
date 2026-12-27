@@ -277,3 +277,29 @@ body[data-theme] .app .is-welcome #launchPad[data-mode=fx]{grid-template-columns
  .is-welcome .lp-director.lp-movie .lp-links button{padding-inline:7px}
  .lp-movie .lp-shots i:nth-child(2){width:55%;height:38%;border-radius:6px}
 }
+
+/* Lead with pacing in the editing view. The rest of the home composer stays live. */
+.is-welcome:has(#launchPad[data-mode=edit]) .reel .lp-director:not(.lp-movie){
+ background:radial-gradient(ellipse at top left,#1e574d9e,transparent 67%),linear-gradient(95deg,#081820 5%,#121a2eda 43%,#13112925 93%),url(/creative/talk-studio.webp) right 34% /cover
+}
+.is-welcome .lp-director:not(.lp-movie) [data-action=pace-studio]{background:#98f5ce;border-color:transparent;color:#112d26}
+.is-welcome .lp-director .lp-frames .lp-tempo{
+ display:block;position:absolute;bottom:3%;left:5%;width:86%;height:44%;stroke:#a3ffda;fill:none;stroke-width:2.8;
+ padding:3% 4%;border:1px solid #cbfbf65e;border-radius:13px;background:#0c152cbb;backdrop-filter:blur(12px);box-shadow:0 8px 18px #080c2730
+}
+.lp-tempo circle{fill:#153a39;stroke:#f5dd91}
+@media(prefers-reduced-motion:no-preference){.lp-tempo path{stroke-dasharray:245;animation:pc-trace .84s ease-out}}
+@media(max-width:940px){
+ .lp-director:not(.lp-movie) .lp-links button{padding-inline:9px;gap:4px}
+ .lp-director:not(.lp-movie) .lp-links button svg{display:none}
+}
+@media(max-width:570px){
+ .lp-director:not(.lp-movie) .lp-links button{padding-inline:8px;font-size:12px}
+ .lp-director:not(.lp-movie) .lp-links{gap:5px}
+ .lp-director:not(.lp-movie) .lp-frames{height:52%;top:6%}
+ .lp-director:not(.lp-movie) h1{font-size:18px}
+}
+@media(max-width:377px){
+ .lp-director:not(.lp-movie) .lp-links button{padding-inline:6px}
+ .lp-director:not(.lp-movie) .lp-frames{width:26%}
+}

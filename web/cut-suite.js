@@ -3,6 +3,7 @@ window.CutSuite=(()=>{
   'use strict';
   const mb=1024*1024, maxFiles=8, budget=360*mb;
   const tools=[
+    ['pace-studio','节奏剪辑','调快慢、动态字幕、卡时长','audio'],
     ['motion-studio','动效剪辑','智能编排、目标跟踪、特效','spark'],
     ['transcript-cut','按字幕剪','勾台词，出短片','scissors'],
     ['video-cards','视频转图文','取画面，做套图','image'],
@@ -317,6 +318,7 @@ window.CutSuite=(()=>{
         }
         return window.ClipJoin.open({...opts,files});
       }
+      if(k==='pace-studio')return window.PaceStudio.open(opts);
       if(k==='motion-studio')return window.MotionStudio.open(opts);
       if(k==='transcript-cut')return window.TranscriptCut.open(opts);
       if(k==='video-cards')return window.VideoCards.open(opts);

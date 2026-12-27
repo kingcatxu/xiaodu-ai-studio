@@ -96,7 +96,7 @@ test('dropping film with VTT or SRT offers all compatible exits in either order'
     const sub={name:'test.'+ext,size:125,arrayBuffer:async()=>Buffer.from((ext==='vtt'?'WEBVTT\n\n':'')+'1\n00:00:00.000 --> 00:00:02.000\n第一句话')};
     for(const pair of [[sub,movie],[movie,sub]]){
       const list=await window.LaunchPad.plan(pair);
-      assert.deepEqual(Array.from(list,r=>r[0]),['subtitle-film','transcript-cut','video-cards','motion-studio']);
+      assert.deepEqual(Array.from(list,r=>r[0]),['subtitle-film','transcript-cut','video-cards','motion-studio','pace-studio']);
       assert.equal(list[3][1].subtitleFile,sub);
       assert.equal(list[0][1].cues[0].end,2000);
       assert.equal(list[1][1].file,movie);
