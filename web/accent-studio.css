@@ -1,0 +1,97 @@
+/* Voice-led editing: preview stays fixed while the inspector scrolls. */
+#paceStudio nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+#paceStudio nav [data-page="3"]:before{content:"";width:13px;height:13px;background:currentColor;clip-path:polygon(0 45%,12% 45%,12% 60%,0 60%,0 45%,22% 45%,22% 22%,35% 22%,35% 76%,22% 76%,22% 45%,44% 45%,44% 0,56% 0,56% 100%,44% 100%,44% 45%,66% 45%,66% 15%,78% 15%,78% 82%,66% 82%,66% 45%,88% 45%,88% 34%,100% 34%,100% 65%,88% 65%,88% 45%)}
+#paceStudio #pcAccent,#acCompose,#acMix{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);font-size:13px}
+#paceStudio #pcAccent button{font-size:13px;gap:5px;padding:6px 8px;min-height:33px}
+#paceStudio #pcAccent .ac-switch{display:flex;gap:15px;border-bottom:1px solid var(--pc-line)}
+#paceStudio #pcAccent [data-mix]{border:0;border-radius:0;padding:0 0 6px;color:var(--pc-dim);border-bottom:2px solid transparent;background:transparent}
+#paceStudio #pcAccent [data-mix][aria-pressed=true]{border-color:var(--pc-purple);color:var(--pc-purple);font-weight:700}
+#acCompose .ac-auto{display:grid;gap:5px;grid-template-columns:1.35fr .86fr 1.14fr}
+#paceStudio .ac-auto select{padding:5px 2px;font-size:13px}
+#paceStudio #pcAccent .ac-auto button{padding:6px 4px}
+#acLooks{display:grid;gap:7px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#paceStudio #acLooks button[data-kind]{position:relative;isolation:isolate;overflow:hidden;height:66px;padding:4px;flex-direction:column;gap:0;color:#f5f6ff;border-radius:11px;background:radial-gradient(ellipse at 50% -10%,color-mix(in srgb,var(--tint) 35%,#1a2036),#151a2d 95%);border:1px solid #ffffff1c;font-size:12px;font-weight:550;line-height:1.45}
+#paceStudio #acLooks svg{height:33px;width:45px;color:var(--tint);stroke-width:2.65;filter:drop-shadow(0 0 6px var(--tint))}
+#paceStudio #acLooks [aria-pressed=true]{outline:2px solid var(--pc-purple);outline-offset:1px}
+#paceStudio #acLooks [aria-pressed=true]:after{content:"✓";font-size:10px;position:absolute;top:4px;right:5px;color:#11192b;background:var(--tint);height:15px;width:15px;border-radius:50%}
+#paceStudio #acLooks [data-kind]:hover{border-color:var(--tint)}
+#paceStudio .ac-title,#paceStudio .ac-choice{display:flex;align-items:center;gap:7px}
+#paceStudio .ac-title{justify-content:space-between;min-height:24px}
+#paceStudio #acJump{flex:1;width:0;font-size:13px;font-weight:620;padding:4px 6px;min-height:30px;text-overflow:ellipsis}
+#paceStudio .ac-title b{font-size:13px;overflow-wrap:anywhere}
+#paceStudio #pcAccent [data-pc=ac-sub]{border:none;background:none;color:var(--pc-purple);padding:0;flex:none;font-size:12px;min-height:24px}
+#paceStudio #acHint{font-size:12px;line-height:1.45}
+#paceStudio #pcAccent output{width:38px;text-align:right;font-variant-numeric:tabular-nums}
+#paceStudio #pcAccent .pc-sliders{display:grid;gap:6px}
+#paceStudio .ac-track{background:linear-gradient(124deg,#192f39,#262040);color:white;display:grid;gap:4px;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+#pcBody .ac-track small{color:#b4ffe0}
+#paceStudio #acOffset{width:85px;font-size:13px}
+#paceStudio #acDuck,#paceStudio #acExport{accent-color:var(--pc-purple)}
+#paceStudio #acPoint{align-self:center;justify-content:center;max-width:100%;font:600 12px/1.3 system-ui;white-space:nowrap;font-variant-numeric:tabular-nums}
+#paceStudio #acPoint input{width:80px;background:#090b17;border-color:#ffffff2b;padding:5px;color:white;font-size:13px}
+#paceStudio #acPoint button[aria-pressed=true]{color:#9af5dd;background:#183839;border-color:#72fbc470}
+#paceStudio #acPoint [data-pc=ac-play]{background:#95efd3;color:#152535;font-weight:670}
+#acGuide{display:none;color:#c5cfe7;font-size:12px}
+#paceStudio.pc-accents #pcNotes{display:none}
+#paceStudio.pc-accents #acGuide{display:block}
+#paceStudio.pc-accents #pcHead{top:22px}
+@media(max-width:799px) and (min-height:640px){
+ #paceStudio.pc-accents main{grid-template-rows:minmax(150px,1fr) 160px minmax(190px,1.25fr)}
+}
+@media(max-height:635px) and (min-width:600px){
+ #paceStudio.pc-accents #pcHead{top:17px;bottom:10px}
+ #paceStudio.pc-accents main{grid-template-rows:minmax(110px,1fr) minmax(151px,37dvh)}
+ #paceStudio.pc-accents #acPoint input{height:29px}
+ #paceStudio.pc-accents #pcGraph{min-height:60px}
+}
+#paceStudio.pc-accents #pcPlot{cursor:ew-resize}
+#paceStudio.pc-accents .pc-screen{background:radial-gradient(ellipse at 18% 32%,#192c3c,#0b0e1b 52%,#1b1635)}
+#paceStudio.pc-accents #pcGraph{background:linear-gradient(135deg,#101528,#101520);box-shadow:inset 0 0 0 1px #ffffff0e}
+#paceStudio.pc-welcome-accent #pcStart{background:linear-gradient(105deg,#101323 4%,#161835e0 40%,#11142627),url(/creative/brand-film.webp) center 35%/cover}
+#paceStudio.pc-welcome-accent .pc-illus{transform:rotate(-5deg);background:#171f36d9}
+.is-welcome:has(#launchPad[data-mode=edit]) .reel .lp-director:not(.lp-movie){
+ background:linear-gradient(98deg,#101629 2%,#201d40e8 40%,#14374666 90%),url(/creative/brand-film.webp) center 34%/cover
+}
+.lp-director button.lp-accent{
+ position:absolute;right:4%;top:13%;width:31%;height:58%;display:flex;flex-direction:column;justify-content:center;gap:11px;
+ background:linear-gradient(148deg,#33375cdc,#131a32c9);backdrop-filter:blur(10px);padding:10px 16px;color:white;
+ border:1px solid #d4e1ff57;border-radius:17px;box-shadow:0 11px 20px #13172953;cursor:pointer;transform:rotate(-4deg);z-index:2
+}
+.lp-accent span{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:14px;font-weight:620}
+.lp-accent i{position:relative;display:flex;width:100%;height:50%;gap:1px;align-items:center}
+.lp-accent i b{flex:1;min-width:0;border-radius:2px;background:#8bf8d2}
+.lp-accent i b:nth-child(n+24){background:#c4acff}
+.lp-accent i:after{content:"";position:absolute;inset:-3% auto -5% 51%;width:2px;border-radius:3px;background:white;box-shadow:0 0 10px #ffffffcf}
+.lp-director button.lp-accent:is(:hover,:focus-visible){border-color:#a6f6dd;transform:none}
+@media(prefers-reduced-motion:no-preference){
+ #acLooks button svg,.lp-director button.lp-accent{transition:transform .18s ease-out}
+ #acLooks button:hover svg{transform:scale(1.11)}
+ .lp-accent:hover b{animation:ac-eq .8s ease-in-out}
+ .lp-accent:hover b:nth-child(3n){animation-delay:.14s}
+ @keyframes ac-eq{45%{transform:scaleY(.34)}75%{transform:scaleY(1.12)}}
+}
+@media(max-width:1220px){
+ .lp-director button.lp-accent{width:28%;height:51%;top:11%}
+}
+@media(max-width:850px),(max-height:630px){
+ #paceStudio.pc-accents #acGuide{display:none}
+ #paceStudio #acLooks button[data-kind]{height:57px}
+ #paceStudio #acLooks svg{height:29px}
+ #paceStudio #pcAccent,#acCompose,#acMix{gap:7px}
+ #paceStudio #acPoint{gap:5px}
+}
+@media(max-width:660px){
+ .lp-director button.lp-accent{padding:9px;width:27%;gap:5px;top:9%;right:3%;height:45%;border-radius:12px}
+ .lp-accent span{font-size:12px}
+ .lp-accent span svg{width:13px}
+ .lp-director:not(.lp-movie) p{max-width:15em}
+}
+@media(max-width:389px),(max-height:635px) and (min-width:600px){
+ #paceStudio #pcAccent button,#paceStudio .ac-auto select{font-size:12px}
+ #paceStudio #acPoint{font-size:11px;gap:4px}
+ #paceStudio #acPoint input{width:58px;padding:4px 2px}
+ #paceStudio #acPoint button{padding:5px}
+ #paceStudio #pcAccent .ac-auto svg,#paceStudio nav [data-page="3"]:before,.lp-accent span svg{display:none}
+ .lp-director:not(.lp-movie) h1{font-size:17px}
+ .lp-director:not(.lp-movie) p{max-width:13em}
+}

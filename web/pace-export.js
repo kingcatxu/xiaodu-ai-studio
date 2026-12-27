@@ -150,7 +150,7 @@ window.PaceExport=(()=>{
     return result;
   }
 
-  async function encode(file,{map,mute=false,quality=720,paint,progress=()=>{},signal=new AbortController().signal}={}){
+  async function encode(file,{map,mute=false,quality=720,paint,mix,progress=()=>{},signal=new AbortController().signal}={}){
     signal.throwIfAborted();
     validateFile(file);
     const times=schedule(map);
@@ -176,12 +176,14 @@ window.PaceExport=(()=>{
         throw Error('这台设备不支持 H.264 编码，请试试桌面版 Chrome 或 Edge。');
       update(1);
       const audio=mute?null:await input.getPrimaryAudioTrack();
-      let pcm;
+      let pcm=null;
       if(audio){
         const original=await decode(lib,audio,map.duration,signal);
         update(4);
         pcm=await timeStretch(original,map,signal);
       }
+      // Foley and imported audio stay on the output clock, even on silent clips.
+      if(mix)pcm=await mix(pcm,map,signal);
       update(8);
       canvas=document.createElement('canvas');
       source=document.createElement('canvas');

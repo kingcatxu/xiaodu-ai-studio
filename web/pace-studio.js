@@ -25,14 +25,14 @@ window.PaceStudio=(()=>{
     const inp=(id,label,min,max,step)=>'<label>'+label+'<input aria-label="'+label+'" type="range" id="pc'+id+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output></label>';
     d.innerHTML='<header><h2 id="pcTitle">'+icon('audio')+'节奏剪辑</h2><span id="pcFile"></span><div class="pc-actions">'+
       btn('change','换视频')+btn('library',icon('folder')+'站内视频')+btn('export',icon('download')+'导出','class="pc-primary"')+glyph('exit','close','关闭节奏剪辑')+'</div></header>'+
-      '<input type="file" hidden id="pcInput" accept=".mp4,.webm,.m4v,.mov,.srt,.vtt" multiple><input type="file" hidden id="pcSub" accept=".srt,.vtt"><input type="file" hidden id="pcData" accept=".json">'+
+      '<input type="file" hidden id="pcInput" accept=".mp4,.webm,.m4v,.mov,.srt,.vtt,.mp3,.wav,.aac,.flac,.ogg,.m4a" multiple><input type="file" hidden id="pcSub" accept=".srt,.vtt"><input type="file" hidden id="pcData" accept=".json">'+
       '<section id="pcStart"><div class="pc-intro"><span>'+icon('audio')+'节奏剪辑</span><h3>铺垫快一点<br>重点慢半拍</h3><p>选一条视频，拖动曲线调快慢。<br>带上字幕，还能单独调一句话。</p>'+
       '<div>'+btn('pick',icon('plus')+'选本机视频','class="pc-primary"')+btn('shelf',icon('folder')+'站内视频')+'</div>'+
       '<small>支持拖入视频和 SRT / VTT · 最长 120 秒 · 最大 240 MB</small></div>'+
       '<div class="pc-illus" aria-hidden="true">'+mini([{t:0,rate:1},{t:.22,rate:2.25},{t:.6,rate:.65},{t:.87,rate:1.65},{t:1,rate:1.4}],1)+'</div></section>'+
       '<main hidden><section class="pc-screen"><div class="pc-frame"><canvas id="pcVideo" aria-label="编辑效果预览"></canvas><span id="pcLive"></span></div>'+
-      '<div class="pc-bar">'+glyph('play','play','播放')+'<time></time><input id="pcSeek" aria-label="预览进度" type="range" min="0" step=".001">'+glyph('sound','volume','原声开关')+btn('raw','看原片','aria-pressed="false"')+'</div></section>'+
-      '<aside><nav aria-label="剪辑选项">'+['节奏','动效','台词'].map((v,i)=>btn('tab',v,'data-page="'+i+'"')).join('')+'</nav>'+
+      '<div class="pc-bar">'+glyph('play','play','播放')+'<time></time><input id="pcSeek" aria-label="预览进度" type="range" min="0" step=".001">'+glyph('sound','volume','试听声音开关')+btn('raw','看原片','aria-pressed="false"')+'</div></section>'+
+      '<aside><nav aria-label="剪辑选项">'+['节奏','动效','台词','卡点'].map((v,i)=>btn('tab',v,'data-page="'+i+'"')).join('')+'</nav>'+
       '<div id="pcBody"><section id="pcTempo"><div class="pc-delta"><div>原片<b id="pcOld"></b></div>'+icon('forward')+'<div>剪完<b id="pcNew"></b></div><span id="pcGain"></span></div>'+
       '<div id="pcCards">'+plan.presets.map(([id,name,detail])=>btn('preset',mini(pm.preset(id,8,[],[{start:1.2,end:3},{start:4.9,end:6.4}]),8)+'<span><b>'+name+'</b><small>'+detail+'</small></span>','data-style="'+id+'"')).join('')+'</div>'+
       '<div class="pc-target"><label>想剪到<input type="number" id="pcTarget" aria-label="目标时长（秒）" inputmode="decimal" step=".01" value="45">秒</label>'+btn('fit','调整时长')+'</div>'+
@@ -43,14 +43,14 @@ window.PaceStudio=(()=>{
       '<p id="pcSubTip"></p><div id="pcLines"><div class="pc-subcontrols"><label>字幕样式'+sel('Caption',paint.captions)+'</label>'+
       '<label>强调色<input id="pcColor" type="color"></label></div><div class="pc-sliders">'+inp('Position','位置',15,85,1)+'</div>'+
       '<small id="pcWordHint"></small><label>选一句台词<select id="pcLine"></select></label><p id="pcSentence"></p>'+
-      '<div class="pc-tools">'+btn('listen','试听这句')+btn('slow','慢一点')+btn('quick','快一点')+'</div></div></section></div></aside>'+
-      '<section class="pc-editor"><div class="pc-tools pc-top"><strong>变速曲线</strong><small id="pcNotes"></small>'+
+      '<div class="pc-tools">'+btn('listen','试听这句')+btn('slow','慢一点')+btn('quick','快一点')+'</div></div></section>'+window.AccentStudio.markup(btn,inp,icon)+'</div></aside>'+
+      '<section class="pc-editor"><div class="pc-tools pc-top"><strong>变速曲线</strong><small id="pcNotes"></small><small id="acGuide"></small>'+
       btn('zoom','放大','aria-label="放大播放位置附近的曲线" title="点一次放大，再点回到全片"')+glyph('undo','chevron-left','撤销')+glyph('redo','chevron-right','重做')+btn('add','＋ 加点')+btn('remove','删点')+btn('reset','还原')+'</div>'+
       '<div id="pcGraph"><canvas id="pcPlot" role="img" aria-label="速度曲线。横向是原片时间，纵向是倍速。点选圆点或用下面的控件调整。"></canvas><i id="pcHead"></i></div>'+
       '<div class="pc-tools pc-point">'+glyph('prev','chevron-left','上一个变速点')+'<span id="pcIndex"></span>'+glyph('next','chevron-right','下一个变速点')+
-      '<input type="number" id="pcAt" step=".01" inputmode="decimal" aria-label="变速点秒数"><span>秒</span><input id="pcRate" type="range" min=".5" max="2.5" step=".01" aria-label="变速点倍速"><output id="pcSpeed"></output></div></section></main>'+
+      '<input type="number" id="pcAt" step=".01" inputmode="decimal" aria-label="变速点秒数"><span>秒</span><input id="pcRate" type="range" min=".5" max="2.5" step=".01" aria-label="变速点倍速"><output id="pcSpeed"></output></div>'+window.AccentStudio.controls(btn,icon)+'</section></main>'+
       '<footer><span id="pcStatus" role="status"></span>'+btn('cloud','保存到空间','hidden')+'</footer>'+
-      '<div id="pcModal" hidden><div role="group" aria-labelledby="pcHeading"><h3 id="pcHeading"></h3><p id="pcMsg"></p><div id="pcOutput" hidden><label>清晰度<select id="pcQuality"><option value="720">720p</option><option value="1080">1080p</option></select></label><label><input type="checkbox" id="pcAudio" checked>保留主片声音</label></div><progress id="pcProgress" max="100" hidden></progress><div class="pc-tools">'+btn('cancel','取消')+btn('ok','确认','class="pc-primary"')+'</div></div></div>';
+      '<div id="pcModal" hidden><div role="group" aria-labelledby="pcHeading"><h3 id="pcHeading"></h3><p id="pcMsg"></p><div id="pcOutput" hidden><label>清晰度<select id="pcQuality"><option value="720">720p</option><option value="1080">1080p</option></select></label><label><input type="checkbox" id="pcAudio" checked>保留主片声音</label><label id="acMixChoice" hidden><input type="checkbox" id="acExport" checked>保留音效和伴音</label></div><progress id="pcProgress" max="100" hidden></progress><div class="pc-tools">'+btn('cancel','取消')+btn('ok','确认','class="pc-primary"')+'</div></div></div>';
     let video=document.createElement('video');
     const canvas=q('#pcVideo'),g=canvas.getContext('2d',{alpha:false}),plot=q('#pcPlot'),cursor=q('#pcSeek');
     let zoom=1,left=0,playId=0;
@@ -60,12 +60,28 @@ window.PaceStudio=(()=>{
     const live=()=>!closed&&d.open&&opts.valid();
     const note=(s,bad=false)=>{q('#pcStatus').textContent=s;q('#pcStatus').classList.toggle('bad',bad);};
     const error=e=>{if(live())note(/[\u3400-\u9fff]/.test(e?.message||'')?e.message:'没有处理成功。请检查文件和浏览器支持。',true);};
+    let waveReady,openAccent=!!(opts.accent||opts.audioFile);
+    const ac=window.AccentStudio.open({q,all,b,d,note,show,run,live,pause,play,seek,update,error,graph,pane,
+      snapshot:()=>({state,map,video,tab,t,muted,raw,playing}),waitWave:()=>waveReady,
+      tap:marks=>{
+        // A live marker never pauses the video or invalidates the original clock.
+        remember();last=null;b('cloud').hidden=true;
+        state={...state,marks};point();
+        ac.prepare();ac.start(map.outputAt(video.currentTime));
+      },
+      edited:()=>{raw=false;point();}});
+    if(openAccent){
+      d.classList.add('pc-welcome-accent');
+      q('.pc-intro h3').innerHTML='让镜头<br>跟着声音走';
+      q('.pc-intro p').innerHTML='按台词或节拍加效果。<br>拖入视频，还能带上字幕和伴音。';
+    }
     function pause(){
+      ac.stop();
       playId++;playing=false;cancelAnimationFrame(frame);video.pause();b('play').innerHTML=icon('play');b('play').setAttribute('aria-label','播放');
     }
     function close(){
       if(closed)return;
-      closed=true;task?.abort();waveController?.abort();observer.disconnect();resize.disconnect();pause();chooser?.close();chooser?.remove();
+      closed=true;task?.abort();waveController?.abort();observer.disconnect();resize.disconnect();pause();ac.close();chooser?.close();chooser?.remove();
       video.onseeked=null;video.removeAttribute('src');video.load();if(src)URL.revokeObjectURL(src);
       undo.length=redo.length=0;file=last=map=state=null;
       if(d.open)d.close();d.remove();
@@ -109,6 +125,9 @@ window.PaceStudio=(()=>{
       plot.width=Math.round(w*scale);plot.height=Math.round(h*scale);
       const c=plot.getContext('2d');c.scale(scale,scale);
       c.font='11px system-ui';c.textBaseline='middle';c.lineWidth=1;
+      if(tab===3){
+        ac.draw(c,graphSize(),left,peaks);head();return;
+      }
       const bar=(a,b,r,s,stroke)=>{c.strokeStyle=stroke;c.beginPath();c.moveTo(a,b);c.lineTo(r,s);c.stroke();};
       const columns=w<570?4:8;
       c.fillStyle='#a2aec9';c.textAlign='center';
@@ -189,10 +208,15 @@ window.PaceStudio=(()=>{
         if(t>=until||video.ended){pause();seek(until);return;}
         const r=raw?1:map.speedAt(t);
         if(now-prior>66&&Math.abs(r-video.playbackRate)>.014){video.playbackRate=r;prior=now;}
-        draw();frame=requestAnimationFrame(tick);
+        ac.tick(map.outputAt(t));draw();frame=requestAnimationFrame(tick);
       }
       playing=true;b('play').innerHTML=icon('pause');b('play').setAttribute('aria-label','暂停');
-      try{await video.play();if(playing&&id===playId)frame=requestAnimationFrame(tick);}
+      try{
+        ac.prepare();await video.play();
+        if(playing&&id===playId){
+          ac.start(map.outputAt(video.currentTime));frame=requestAnimationFrame(tick);
+        }
+      }
       catch{if(playing&&id===playId){pause();note('浏览器无法播放这个视频，请换 H.264 编码的 MP4。',true);}}
     }
     function point(){
@@ -207,7 +231,7 @@ window.PaceStudio=(()=>{
       q('#pcGain').textContent=Math.abs(diff)<.01?'等长':(diff>=0?'省 ':'多 ')+Math.abs(diff).toFixed(1)+' 秒';
       for(const el of all('[data-style]'))el.setAttribute('aria-pressed',String(el.dataset.style===state.preset));
       b('raw').textContent=raw?'看新版':'看原片';b('raw').setAttribute('aria-pressed',String(raw));b('undo').disabled=!undo.length;b('redo').disabled=!redo.length;
-      graph();draw();
+      ac.sync();graph();draw();
     }
     function sentence(){
       const r=state.cues[line];if(!r)return;
@@ -245,19 +269,19 @@ window.PaceStudio=(()=>{
         const k=Math.max(tile.width/video.videoWidth,tile.height/video.videoHeight);
         const src=document.createElement('canvas');src.width=tile.width;src.height=tile.height;
         src.getContext('2d').drawImage(video,(tile.width-video.videoWidth*k)/2,(tile.height-video.videoHeight*k)/2,video.videoWidth*k,video.videoHeight*k);
-        paint.render(p,src,t,map.outputAt(t),{...state,intensity:85,fx:el.dataset.fx,map,subtitle:'none'});
+        paint.render(p,src,t,map.outputAt(t),{...state,marks:[],intensity:85,fx:el.dataset.fx,map,subtitle:'none'});
       }
     }
     function pane(index){
       tab=index;
       for(const el of all('[data-page]'))el.setAttribute('aria-pressed',String(+el.dataset.page===tab));
-      ['Tempo','Fx','Words'].forEach((name,i)=>q('#pc'+name).hidden=i!==tab);
+      ['Tempo','Fx','Words','Accent'].forEach((name,i)=>q('#pc'+name).hidden=i!==tab);
       q('#pcBody').scrollTop=0;
       if(tab===1)thumbs();
       if(tab===2&&state?.cues.length){
         const i=state.cues.findIndex(r=>r.end>t);line=i<0?state.cues.length-1:i;sentence();
       }
-      graph();
+      point();
     }
     function remember(){
       undo.push({state,selPoint,dirty});if(undo.length>48)undo.shift();
@@ -269,6 +293,15 @@ window.PaceStudio=(()=>{
       if(!coalesce)remember();
       last=null;b('cloud').hidden=true;
       raw=false;state={...state,...changes};if(i!=null)selPoint=i;
+      // Only one companion recording may be retained besides the current recording.
+      if('bed' in changes){
+        const retained=new Set(state.bed?[state.bed]:[]);
+        for(let j=undo.length-1;j>=0;j--){
+          const track=undo[j].state.bed;
+          if(track)retained.add(track);
+          if(retained.size>2){undo.splice(0,j+1);break;}
+        }
+      }
       sync();
     }
     function restore(take,put){
@@ -288,7 +321,9 @@ window.PaceStudio=(()=>{
     }
     plot.onpointerdown=e=>{
       if(!live()||task||!e.isPrimary||e.button!==0||!map)return;
-      pause();const {x,y,time,rate}=graphSize(),box=plot.getBoundingClientRect();
+      pause();
+      if(tab===3){drag=ac.pointer(e,plot,graphSize());return;}
+      const {x,y,time,rate}=graphSize(),box=plot.getBoundingClientRect();
       const here=e.clientX-box.left;
       const nearest=map.points.reduce((a,p,i)=>{
         const dist=Math.hypot(x(p.t)-here,y(p.rate)-e.clientY+box.top);
@@ -343,7 +378,7 @@ window.PaceStudio=(()=>{
         const sound=await window.PaceExport.readAudio(f,signal);
         if(signal.aborted||!live())return;
         if(!sound){q('#pcNotes').textContent='无原声 · 横轴是原片时间';return;}
-        pauses=pm.silences(sound);
+        ac.voice(sound);pauses=pm.silences(sound);
         const data=sound.getChannelData(0),right=sound.numberOfChannels>1?sound.getChannelData(1):data,bins=1400,a=new Float32Array(bins);
         for(let i=0;i<data.length;i+=3){
           const k=Math.floor(i/data.length*bins);
@@ -386,10 +421,12 @@ window.PaceStudio=(()=>{
         q('#pcTarget').value=n>=70?60:n>=52?45:n>=36?30:Math.max(.25,Math.round(n*.85*100)/100);
         video.onseeked=()=>{draw();if(tab===1&&!playing)thumbs();};
         video.onended=()=>{pause();t=duration;draw();};
-        state={points,cues,preset:'normal',fx:'none',intensity:55,subtitle:'none',color:'#ffe16d',position:78};
+        ac.reset();
+        state={points,cues,bed:null,original:100,volume:24,duck:true,offset:0,marks:[],preset:'normal',fx:'none',intensity:55,subtitle:'none',color:'#ffe16d',position:78};
         peaks=[];pauses=[];waveController?.abort();waveController=new AbortController();
         for(const el of all('[data-style]'))el.disabled=['talk','punch'].includes(el.dataset.style);
-        sync();pane(0);wave(f,waveController.signal);
+        sync();pane(openAccent?3:0);waveReady=wave(f,waveController.signal);
+        if(openAccent){note('点「帮我排」找重点，也可以在播放位置按 M 加一处效果。');return;}
         note((cues.length?cues.length+' 句台词已对齐。':'')+'先选节奏，再拖动圆点。按空格播放。');
       }finally{if(src!==url)release(v,url);}
     }
@@ -397,9 +434,14 @@ window.PaceStudio=(()=>{
       if(dirty)show('换视频？','这条视频的编辑不会自动保存，原片不变。','换视频',action);
       else return action();
     }
-    function load(f,sub){
+    function load(f,sub,audio){
       if(!f||!live()||task)return;
-      return replace(()=>run('打开视频',signal=>install(f,sub,signal)));
+      return replace(async()=>{
+        openAccent=!!(audio||openAccent||tab===3);
+        const old=src;
+        await run('打开视频',signal=>install(f,sub,signal));
+        if(audio&&live()&&src!==old)await ac.attach(audio);
+      });
     }
     function library(save=false){
       if(!opts.pool||task||!live()||chooser?.open)return;
@@ -419,19 +461,22 @@ window.PaceStudio=(()=>{
     function intake(list){
       if(!list.length||!live()||task||!q('#pcModal').hidden)return;
       const f=list.find(v=>/\.(mp4|m4v|mov|webm)$/i.test(v.name)),sub=list.find(v=>/\.(srt|vtt)$/i.test(v.name));
-      if(f&&list.length===(sub?2:1))return load(f,sub);
+      const audio=list.find(v=>/\.(mp3|m4a|wav|aac|ogg|flac)$/i.test(v.name));
+      if(f&&list.length===1+Number(!!sub)+Number(!!audio))return load(f,sub,audio);
+      if(file&&list.length===1&&audio)return ac.attach(audio);
       if(file&&list.length===1&&sub)return run('核对台词',async signal=>{
         const cues=await cuesOf(sub,duration);
         if(!live()||signal.aborted)return;
-        update({cues,subtitle:'none'});pane(2);
+        update({cues,subtitle:'none'});pane(tab===3?3:2);
         note('已读入 '+cues.length+' 句。保留当前曲线，重选口播或反转可以按台词重排。');
       });
-      note('一次选一条视频，可以再配一份 SRT 或 VTT 字幕。',true);
+      note('选一条视频，可再配一份字幕和一条伴音。',true);
     }
     function exportMenu(){
       if(map.length>150.000001)throw Error('调完速度超过 150 秒了。请提高速度，或设定更短的目标时长。');
       raw=false;point();
-      q('#pcAudio').checked=!muted;
+      q('#pcAudio').checked=q('#acExport').checked=!muted;
+      q('#acMixChoice').hidden=!state.bed&&!state.marks.some(m=>m.gain>0);
       show('导出 MP4',map.length.toFixed(2)+' 秒 · '+(state.subtitle==='none'?'不加新字幕':'字幕会写进画面')+'。保留原声时会尽量保持人声的音调。请保持页面打开。','开始导出',encode,true);
     }
     function encode(){
@@ -439,12 +484,13 @@ window.PaceStudio=(()=>{
         const mute=!q('#pcAudio').checked,quality=Number(q('#pcQuality').value),style={...state,map};
         const text=state.cues.length?plan.srt(map,state.cues):'';
         const blob=await window.PaceExport.encode(file,{map,mute,quality,signal,progress,
-          paint:style.fx==='none'&&style.subtitle==='none'?undefined:(c,src,t,s)=>paint.render(c,src,t,s,style)});
+          mix:ac.mix(q('#acExport').checked?style:{...style,bed:null,marks:[]},mute),
+          paint:style.fx==='none'&&style.subtitle==='none'&&!style.marks.some(m=>m.power)?undefined:(c,src,t,s)=>paint.render(c,src,t,s,style)});
         if(!live()||signal.aborted)return;
-        const name=title(file)+'-节奏版.mp4';
+        const label=state.marks.length||state.bed?'卡点版':'节奏版',name=title(file)+'-'+label+'.mp4';
         download(blob,name);
         const saved=window.CutSuite?.keep?.(blob,name,'pace-studio',text);
-        last=blob.size<=40*1048576&&opts.saveVersion?{file:new File([blob],name,{type:'video/mp4'}),name:'节奏版',series:title(file)}:null;
+        last=blob.size<=40*1048576&&opts.saveVersion?{file:new File([blob],name,{type:'video/mp4'}),name:label,series:title(file)}:null;
         b('cloud').hidden=!last;
         note('已导出 '+map.length.toFixed(2)+' 秒。'+(saved?'已放入剪辑台暂存。':'')+(text?'新时间轴的字幕可在「台词」下载。':''));
       });
@@ -464,17 +510,20 @@ window.PaceStudio=(()=>{
         pause();zoom=zoom>1?1:Math.min(8,Math.max(2,Math.round(duration/7)));center();graph();
         note(zoom>1?'曲线已放大 '+zoom+' 倍。拖动视频进度条，可以跳到别的地方。':'已显示整条曲线。');return;
       }
+      if(k.startsWith('ac-')||tab===3&&['add','remove','reset'].includes(k))return ac.handle(k,el);
       if(k==='tab')return pane(+el.dataset.page);
       if(k==='cloud'&&last)return library(true);
       if(k==='export')return exportMenu();
       if(k==='sub'){pause();q('#pcSub').click();return;}
       if(k==='play')return play();
       if(k==='sound'){
-        video.muted=muted=!muted;
+        const resume=playing;pause();video.muted=muted=!muted;
+        if(resume)play();
         b('sound').innerHTML=icon(muted?'mute':'volume');b('sound').setAttribute('aria-pressed',String(!muted));return;
       }
       if(k==='raw'){
-        raw=!raw;video.playbackRate=raw?1:map.speedAt(t);
+        const resume=playing;pause();raw=!raw;video.playbackRate=raw?1:map.speedAt(t);
+        if(resume)play();
         b('raw').setAttribute('aria-pressed',String(raw));b('raw').textContent=raw?'看新版':'看原片';draw();return;
       }
       if(k==='preset'||k==='reset'){
@@ -520,7 +569,7 @@ window.PaceStudio=(()=>{
       }
       if(k==='plan'){
         download(new Blob([plan.pack(map,state)],{type:'application/json'}),title(file)+'-节奏曲线.json');
-        note('已保存速度和效果参数。曲线文件不含原片、字幕正文，也不会自动开启字幕。');return;
+        note('已保存速度、画面和卡点，不含视频、字幕、伴音及混音设置。');return;
       }
       if(k==='apply'){pause();q('#pcData').click();}
     }
@@ -534,7 +583,7 @@ window.PaceStudio=(()=>{
           if(!data.size||data.size>32768)throw Error('请选择 32 KB 以内的 JSON 节奏方案。');
           const result=plan.read(await data.text(),duration);
           if(!live()||signal.aborted)return;
-          update({...result,preset:''},0);note('已按当前片长套用速度和效果，字幕开关保持不变。');
+          update({marks:[],...result,preset:''},0);note('已套用速度、效果和 '+state.marks.length+' 处卡点。伴音和字幕开关保持不变。');
         });
       };
     }
@@ -564,8 +613,11 @@ window.PaceStudio=(()=>{
     };
     d.onkeydown=e=>{
       e.stopPropagation();
-      if(!map||!q('#pcModal').hidden||e.target.closest('input,select,textarea'))return;
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+      if(!map||!q('#pcModal').hidden||e.target.closest('input:not([type=range]),select,textarea'))return;
+      if(tab===3&&e.code==='KeyM'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat){
+        e.preventDefault();try{ac.handle('add');}catch(err){error(err);}
+      }else if(e.target.closest('input'))return;
+      else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
         e.preventDefault();if(e.shiftKey)restore(redo,undo);else restore(undo,redo);
       }else if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();play().catch(error);}
       else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
@@ -586,7 +638,7 @@ window.PaceStudio=(()=>{
     document.body.append(d);d.showModal();resize.observe(plot);
     b('shelf').hidden=b('library').hidden=!opts.pool;
     note('在本机处理，不自动上传。');b('pick').focus();
-    if(opts.file)load(opts.file,opts.subtitleFile||opts.subtitleText);
+    if(opts.file)load(opts.file,opts.subtitleFile||opts.subtitleText,opts.audioFile);
     return {close};
   }
   return {open,mini,stamp};

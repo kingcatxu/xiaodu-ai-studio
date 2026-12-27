@@ -3397,7 +3397,7 @@ function openJump(initialScope='all'){
   const input=$('#jumpText'),box=$('#jumpRows'),rows=studioShelfEntries(),actors=state.actors;
   const space=workspaceIdentity();
   let pos=0,posts=[],loadingPosts=true,failed=false;
-  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['pace-studio','节奏剪辑 · 分段变速、语速、动态字幕、高光慢放、目标时长','audio'],['motion-studio','动效剪辑 · 画中画、叠视频、绿幕、按台词穿插、动效工程、智能编排、目标跟踪、画面特效、调色、运镜、动态文字、画中图','spark'],['transcript-cut','按字幕剪 · 看台词选片段、AI 挑句','scissors'],['video-cards','视频转图文 · 抽帧、加标题、下载套图','image'],['scene-split','智能拆镜 · 自动找切点、选片段','slate'],['pause-cut','剪停顿 · 识别低音量、试听并精简','audio'],['cut-suite','视频剪辑台 · 站内版本、对比和暂存','scissors'],['clip-join','拼视频 · 连播、调顺序和截取','video'],['voice-over','给视频配音 · 录旁白、混音','audio'],['subtitle-film','加字幕 · 字幕压进视频','script'],['photo-film','照片成片 · 照片转视频','image'],['reframe','视频改画幅 · 横竖转换','video'],['source-check','对照原文 · 查数字和出处','search'],['import-file','从文件开始 · 本机导入','folder'],['speech-edit','口语精修 · 逐句改稿','edit'],['caption-lab','字幕精修 · 改时间和断句','script'],['plan-board','选题看板 · 安排进度','layout'],['openings','开头对比 · 试试前三秒','spark'],['post-table','批量图文 · 从表格排版','layout'],['brand-colors','品牌配色 · 从图片取色','image'],['wall-picker','分镜墙 · 调整镜头顺序','slate'],['media-sets','素材分组 · 整理素材','folder'],['voice-lab','人声精修 · 截取与导出录音','audio'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
+  const actions=[['home','新的创作','plus'],['today','我的工作台 · 今天的安排、草稿、提词录制、审片笔记','calendar'],['accent-studio','声画卡点 · 台词、节拍、音效、伴音、混音、卡点特效','audio'],['pace-studio','节奏剪辑 · 分段变速、语速、动态字幕、高光慢放、目标时长','audio'],['motion-studio','动效剪辑 · 画中画、叠视频、绿幕、按台词穿插、动效工程、智能编排、目标跟踪、画面特效、调色、运镜、动态文字、画中图','spark'],['transcript-cut','按字幕剪 · 看台词选片段、AI 挑句','scissors'],['video-cards','视频转图文 · 抽帧、加标题、下载套图','image'],['scene-split','智能拆镜 · 自动找切点、选片段','slate'],['pause-cut','剪停顿 · 识别低音量、试听并精简','audio'],['cut-suite','视频剪辑台 · 站内版本、对比和暂存','scissors'],['clip-join','拼视频 · 连播、调顺序和截取','video'],['voice-over','给视频配音 · 录旁白、混音','audio'],['subtitle-film','加字幕 · 字幕压进视频','script'],['photo-film','照片成片 · 照片转视频','image'],['reframe','视频改画幅 · 横竖转换','video'],['source-check','对照原文 · 查数字和出处','search'],['import-file','从文件开始 · 本机导入','folder'],['speech-edit','口语精修 · 逐句改稿','edit'],['caption-lab','字幕精修 · 改时间和断句','script'],['plan-board','选题看板 · 安排进度','layout'],['openings','开头对比 · 试试前三秒','spark'],['post-table','批量图文 · 从表格排版','layout'],['brand-colors','品牌配色 · 从图片取色','image'],['wall-picker','分镜墙 · 调整镜头顺序','slate'],['media-sets','素材分组 · 整理素材','folder'],['voice-lab','人声精修 · 截取与导出录音','audio'],['post-studio','图文创作 · 卡片排版','image'],['media-library','素材库 · 图片、视频、音频','folder'],['content-calendar','内容日历 · 排期与选题','calendar'],['rework','一稿多用 · 同时写口播、图文、双人短剧','layers19'],['script-board','原稿分镜 · 台词选角','slate'],['library','作品与复盘','layout'],['actors','演员与试音','users'],['settings','模型设置','settings']];
   if(state.view==='home')actions.push(['delivery-style','节奏与情绪 · 语速','clock'],['outline','填几句，搭个故事','script'],['shoot-collection','我的拍法','book'],['studio-sample','分镜示范','play']);
   if(state.view==='create'&&state.project?.script?.body){
     for(const [key,name]of [['delivery-style','节奏与情绪 · 语速'],['paper-cut','按台词粗剪'],['read-lines','读稿排练'],['delivery-kit','发布资料'],['shot-preview','分镜试映']]){
@@ -3743,15 +3743,15 @@ async function handleSimpleAction(action,button){
   }
   if(action==='post-table')return handleSimpleAction('post-studio',{dataset:{table:'1'}});
   if(action==='plan-board')return handleSimpleAction('content-calendar',{dataset:{view:'flow'}});
-  if(['pace-studio','motion-studio','transcript-cut','video-cards','scene-split','pause-cut','cut-suite','clip-join','voice-over','subtitle-film','photo-film','source-check','reframe','import-file','speech-edit','caption-lab','openings','voice-lab'].includes(action)){
+  if(['accent-studio','pace-studio','motion-studio','transcript-cut','video-cards','scene-split','pause-cut','cut-suite','clip-join','voice-over','subtitle-film','photo-film','source-check','reframe','import-file','speech-edit','caption-lab','openings','voice-lab'].includes(action)){
     if(state.historyOpen)toggleHistory(false);
     if(state.dialogView==='studio-library')await closeDialog(true);
     if(state.dialogView||state.browserExport||state.homeSending||state.chatUploadBusy||state.chatSending||state.simpleBusy)throw Error('请先等当前操作结束。');
     const space=workspaceIdentity(),valid=()=>space===workspaceIdentity()&&!document.body.hasAttribute('data-space-changed');
     pause();
     const tools=editTools(valid);
-    if(action==='pace-studio'){
-      window.PaceStudio.open({...editVideoContext(valid),file:button.file,subtitleFile:button.subtitleFile,subtitleText:button.subtitleText});return true;
+    if(action==='pace-studio'||action==='accent-studio'){
+      window.PaceStudio.open({...editVideoContext(valid),accent:action==='accent-studio',audioFile:button.audioFile,file:button.file,subtitleFile:button.subtitleFile,subtitleText:button.subtitleText});return true;
     }
     if(action==='motion-studio'){
       window.MotionStudio.open({...editVideoContext(valid),file:button.file,subtitleFile:button.subtitleFile,motionFile:button.motionFile,extraFile:button.extraFile,tab:button.extraFile?'overlay':button.dataset?.fx});return true;

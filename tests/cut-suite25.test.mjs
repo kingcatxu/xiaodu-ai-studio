@@ -35,10 +35,10 @@ test('intake recognises subtitle or audio companion in either order without uplo
     assert.equal(kind,'voice-over');
     assert.equal(row.audioFile,voice);assert.equal(row.file,video);
   }
-  await assert.rejects(plan([mp4(181),voice]));
+  assert.deepEqual(await keys([mp4(181),voice]),['accent-studio']);
   await assert.rejects(plan([video,fake('bad.wav',31*mb)]));
   await assert.rejects(plan([video,fake('bad.srt',64,'missing')]));
-  await assert.rejects(plan([video,voice,srt]));
+  assert.deepEqual(await keys([video,voice,srt]),['accent-studio']);
 });
 test('clip size and count limits agree between drop targets',async()=>{
   for(const items of [[],[mp4(0)],[mp4(241)],[mp4(200),mp4(161)],Array(9).fill(mp4(1)),[mp4(1),fake('case.exe')]]){

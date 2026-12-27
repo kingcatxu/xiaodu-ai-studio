@@ -253,6 +253,7 @@ window.PacePaint=(()=>{
       ctx.save();
       try{frame(ctx,source,w,h,fx,power,t,elapsed,map,cue);}
       finally{ctx.restore();}
+      if(options.marks?.length)window.AccentFX?.render(ctx,elapsed,map,options.marks);
       if(cue?.text&&subtitle!=='none'&&captions.some(k=>k.id===subtitle))
         caption(ctx,w,h,cue,t,subtitle,color,pos);
     }finally{ctx.restore();}

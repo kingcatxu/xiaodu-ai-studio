@@ -3,6 +3,7 @@ window.LaunchPad=(()=>{
   'use strict';
   const mb=1024*1024;
   const options={
+    'accent-studio':['声画卡点','跟着台词和节拍加音效、动效','audio'],
     'pace-studio':['节奏剪辑','分段调速、卡时长、动态字幕','audio'],
     'motion-studio':['动效剪辑','调色、特效、动态文字','spark'],
     'transcript-cut':['按字幕剪','选台词出短片，字幕跟着走','scissors'],
@@ -24,10 +25,10 @@ window.LaunchPad=(()=>{
   };
   function editHero(icon){
     return '<section class="lp-director" aria-label="从成片开始"><div>'+
-      '<h1>快慢有度，句句有戏</h1><p>铺垫加快，重点慢半拍。</p>'+
+      '<h1>让镜头跟着声音走</h1><p>对白说到重点，镜头和音效一起到。</p>'+
       '<div class="lp-links"><button type="button" data-action="pace-studio" aria-haspopup="dialog">'+icon('audio')+'节奏剪辑</button><button type="button" data-action="transcript-cut" aria-haspopup="dialog">'+icon('scissors')+'按字幕剪</button>'+
       '<button type="button" data-action="video-cards" aria-haspopup="dialog">'+icon('image')+'视频转图文</button></div></div>'+
-      '<div class="lp-frames" aria-hidden="true"><i></i><i></i><i></i><b></b><svg class="lp-tempo" viewBox="0 0 180 56"><path d="M0 30 C25 30 26 6 45 6 S76 49 93 49 S120 16 143 16 S164 26 180 26"/><circle cx="93" cy="49" r="4"/></svg></div></section>'+
+      '<button type="button" class="lp-accent" data-action="accent-studio" aria-haspopup="dialog"><span>声画卡点 '+icon('forward')+'</span><i aria-hidden="true">'+Array.from({length:44},(_,i)=>'<b style="height:'+Math.round(15+78*Math.pow(Math.abs(Math.sin(i*.24+.33)*Math.cos(i*.73)),.72))+'%"></b>').join('')+'</i></button></section>'+
       '<section class="lp-director lp-movie"><div><h1>让两个镜头同框</h1><p>边讲边演，重点切个特写。</p><div class="lp-links"><button type="button" data-action="motion-studio" data-fx="director" aria-haspopup="dialog">'+icon('spark')+'智能编排</button><button type="button" data-action="motion-studio" data-fx="overlay" aria-haspopup="dialog">'+icon('video')+'叠视频</button><button type="button" data-action="motion-studio" aria-haspopup="dialog">自己调</button></div></div><div class="lp-shots" aria-hidden="true"><i></i><i></i><i></i></div></section>';
   }
   let mode='main';
@@ -82,6 +83,13 @@ window.LaunchPad=(()=>{
     return type;
   }
   async function plan(files){
+    if(files.length===3&&['voice','film','captions'].every(k=>files.some(f=>kind(f)===k))){
+      const pick=k=>files.find(f=>kind(f)===k);
+      const file=pick('film'),audioFile=pick('voice'),subtitleFile=pick('captions');
+      classify([file]);classify([audioFile]);await plan([subtitleFile]);
+      if(audioFile.size>30*mb)throw Error('伴音最大 30 MB。');
+      return [['accent-studio',{file,audioFile,subtitleFile}]];
+    }
     if(files.length===2&&files.some(f=>kind(f)==='film')){
       const file=files.find(f=>kind(f)==='film'),extra=files.find(f=>f!==file);
       if(extra&&kind(extra)==='captions'){
@@ -90,8 +98,9 @@ window.LaunchPad=(()=>{
       }
       if(extra&&kind(extra)==='voice'){
         classify([file]);classify([extra]);
-        if(file.size>180*mb||extra.size>30*mb)throw Error('配旁白时视频最多 180 MB，录音最多 30 MB。');
-        return [['voice-over',{file,audioFile:extra}]];
+        if(extra.size>30*mb)throw Error('录音或伴音最大 30 MB。');
+        const item={file,audioFile:extra};
+        return [...(file.size<=180*mb?[['voice-over',item]]:[]),['accent-studio',item]];
       }
     }
     const type=classify(files),file=files[0];
@@ -162,7 +171,7 @@ window.LaunchPad=(()=>{
     const $=s=>d.querySelector(s);
     d.innerHTML='<header><h2 id="lpTitle">从文件开始</h2><button type="button" data-lp="close" aria-label="关闭导入">'+icon('close')+'</button></header>'+
       '<div class="lp-body"><button type="button" data-lp="pick">'+icon('folder')+'<strong>选择文件或拖到这里</strong>'+
-      '<span>可选 12 张照片、8 条视频，或视频搭配 SRT / VTT 字幕或录音</span></button>'+
+      '<span>可选 12 张照片、8 条视频，或给视频配上字幕、录音或两者</span></button>'+
       '<input type="file" hidden multiple accept="'+types+'">'+
       '<p id="lpNote" role="status">打开文件只在本机读取，不会自动生成或上传。</p>'+
       '<div id="lpOptions" aria-label="可以接着做什么"></div>'+

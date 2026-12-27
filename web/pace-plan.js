@@ -56,6 +56,7 @@ window.PacePlan=(()=>{
   }
   function pack(map,style){
     return JSON.stringify({format:'xiaodu-pace-1',duration:map.duration,points:map.points.map(({t,rate})=>[t,rate]),
+      ...(style.marks?.length?{accents:window.AccentPlan.pack(style.marks,map.duration)}:{}),
       fx:style.fx,intensity:style.intensity,position:style.position,color:style.color});
   }
   function read(text,duration){
@@ -72,7 +73,9 @@ window.PacePlan=(()=>{
     window.PaceMap.create(obj.duration,points);
     const scaled=points.map(({t,rate},i)=>({t:i===points.length-1?duration:t/obj.duration*duration,rate}));
     const {fx,intensity,color,position}=obj;
-    return {points:window.PaceMap.create(duration,scaled).points,fx,intensity,color,position};
+    if('accents' in obj&&obj.accents?.duration!==obj.duration)fail();
+    const marks='accents' in obj?window.AccentPlan.read(obj.accents,duration):[];
+    return {points:window.PaceMap.create(duration,scaled).points,fx,intensity,color,position,marks};
   }
   function srt(map,cues){
     return window.CaptionLab.encode(window.PaceMap.retime(map,cues).map(r=>({...r,start:Math.round(r.start*1000),end:Math.round(r.end*1000)})));
