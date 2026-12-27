@@ -282,3 +282,7 @@
  #motionStudio.mx-entry #mxEntry>div{margin:4px 0}
  #motionStudio.mx-entry #mxEntry>span{max-width:29em}
 }
+
+#motionStudio #mxLanes .mx-mark-only span{position:absolute;inset:0;display:grid;place-items:center;text-overflow:clip;font-size:10px;line-height:1;pointer-events:none}
+#motionStudio #mxLanes .mx-mark-only{container-type:inline-size}
+@container (max-width:25px){#mxLanes .mx-mark-only i{opacity:.22;flex-basis:5px}}

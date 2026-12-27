@@ -115,6 +115,13 @@ window.MotionStudio=(()=>{
       ctx.drawImage(l.img,w*l.x/100-W/2,h*l.y/100-H/2,W,H);
     }
   }
+  function laneLabel(l,width){
+    const name=find(l.id).label;
+    const mark=l.path?'◎':l.to?'◆':'';
+    if(mark&&width<56)return mark;
+    const label=width<75?({push:'慢推',punch:'快推',pull:'拉远',pan:'横摇',bloom:'柔光',spot:'聚光',leak:'漏光'}[l.id]||name.slice(-2)):name;
+    return (mark?mark+' ':'')+label+(width>=75&&l.text?' · '+l.text:'');
+  }
   function open(opts={}){
     const identity=document.documentElement.dataset.spaceId;
     const valid=()=>identity===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!opts.valid||opts.valid());
@@ -364,6 +371,15 @@ window.MotionStudio=(()=>{
         const el=document.createElement('span');el.textContent=stamp(duration*i/count).slice(0,-1);rule.append(el);
       }
     }
+    function labelTracks(){
+      const available=roll.clientWidth;
+      for(const el of list.querySelectorAll('button')){
+        const width=parseFloat(el.style.width)*available/100;
+        const l=layers[Number(el.dataset.index)];
+        el.classList.toggle('mx-mark-only',width<56&&!!(l.path||l.to));
+        el.querySelector('span').textContent=laneLabel(l,width);
+      }
+    }
     function tracks(){
       ticks();list.replaceChildren();
       const rows=packed?window.MotionGuide.lanes(layers):layers.map((_,i)=>i);
@@ -371,28 +387,20 @@ window.MotionStudio=(()=>{
       for(let n=0;n<count;n++)list.append(document.createElement('div'));
       b('pack').textContent=packed?'展开':'收紧';
       b('pack').setAttribute('aria-pressed',String(packed));
-      const available=roll.clientWidth;
       layers.forEach((l,i)=>{
         const row=list.children[rows[i]],el=document.createElement('button'),txt=document.createElement('span');
         el.type='button';el.dataset.mx='layer';el.dataset.index=i;
         el.style.setProperty('--tint',tones[group(l)]);el.setAttribute('aria-pressed',String(idx===i));
         el.classList.toggle('mx-dim',l.hidden);geometry(el,l);
-        txt.textContent=find(l.id).label+(l.path?' ◎':l.to?' ◆':'')+(l.text?' · '+l.text:'');
-        el.setAttribute('aria-label','第 '+(i+1)+' 层 '+txt.textContent+'，'+el.title);
+        const mode=l.path?'跟随目标，':l.to?'有关键帧，':'';
+        el.setAttribute('aria-label','第 '+(i+1)+' 层 '+mode+el.title+(l.text?'，'+l.text:''));
         for(const side of ['start','end']){
           const h=document.createElement('i');h.dataset.side=side;el.append(h);
           if(side==='start')el.append(txt);
         }
         row.append(el);
       });
-      for(const el of list.querySelectorAll('button')){
-        const width=parseFloat(el.style.width)*available/100;
-        const l=layers[Number(el.dataset.index)];
-        if(width<75&&!l.text){
-          const name=find(l.id).label;
-          el.querySelector('span').textContent=({push:'慢推',punch:'快推',pull:'拉远',pan:'横摇',bloom:'柔光',spot:'聚光',leak:'漏光'}[l.id]||name.slice(-2));
-        }
-      }
+      labelTracks();
       q('#mxN').textContent=layers.length?'共 '+layers.length+' 层'+(count<layers.length?' · '+count+' 行':''):'点缩略图加效果';
       b('minus').disabled=b('fit').disabled=zoom<=1;b('zoom').disabled=zoom>=8;
       b('undo').disabled=!undo.length;b('redo').disabled=!redo.length;
@@ -851,7 +859,7 @@ window.MotionStudio=(()=>{
       (/\.(srt|vtt)$/i.test(f.name)?readSub:/\.json$/i.test(f.name)?importPlan:/^image\//.test(f.type)?photo:load)(f).catch(report);
     };
     q('#mxPick').oncancel=()=>{wantGuide=!q('#mxEntry').hidden;};
-    const resize=new ResizeObserver(()=>{if(live()){ticks();reveal();}});
+    const resize=new ResizeObserver(()=>{if(live()){ticks();labelTracks();reveal();}});
     document.body.append(d);d.showModal();resize.observe(rail);
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     panel('bank');initMonitor();
@@ -868,5 +876,5 @@ window.MotionStudio=(()=>{
     if(opts.file)load(opts.file).catch(report);
     b(wantGuide?'start':'pick').focus({preventScroll:true});
   }
-  return {open,captionRows,captionSlice,range,pose,layer,pack,unpack,paint};
+  return {open,laneLabel,captionRows,captionSlice,range,pose,layer,pack,unpack,paint};
 })();

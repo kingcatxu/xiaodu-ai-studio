@@ -167,3 +167,12 @@ test('align effects to dialogue and clip the sidecar to exactly the exported int
   assert.throws(()=>captionRows(text,2.89),/时长/);
   assert.throws(()=>captionRows('没有时间码',10));
 });
+
+test('narrow motion lanes retain their keyframe or follow marker after restoring a plan',()=>{
+  const key={...layer('push',12,0),to:{x:20,y:25,strength:64}};
+  const [saved]=unpack(pack([key],12),12);
+  assert.equal(studio.laneLabel(saved,38),'◆');
+  assert.equal(studio.laneLabel({...saved,path:[{}]},12),'◎');
+  assert.match(studio.laneLabel(saved,120),/^◆ /);
+  assert.equal(studio.laneLabel(layer('push',12,0),44),'慢推');
+});
