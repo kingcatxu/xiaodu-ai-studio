@@ -797,11 +797,11 @@ export const CloudJobs = (() => {
     const meta=raw._generation||{};result._generation={...CloudReasoning.metadata(meta),model:clean(meta.model,200),request_id:meta.request_id?clean(meta.request_id,300):null,usage:isObject(meta.usage)?Object.fromEntries(Object.entries(meta.usage).filter(([key,value])=>/^[a-zA-Z_]{1,60}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>=0)):null};
     return result;
   }
-  async function llmJSON(env,requestPayload,prompt=systemPrompt,{onContent,profile='chat'}={}) {
+  async function llmJSON(env,requestPayload,prompt=systemPrompt,{onContent,profile='chat',includeWorkspace=true}={}) {
     const config=(await rawSettings(env)).llm;
     if(!config.api_key||!config.model)fail('请先保存文本服务密钥并获取模型列表。');
     serviceUrl(config.base_url,'llm',env);
-    const workspace=CloudWorkspaceWriting.current(env);
+    const workspace=includeWorkspace?CloudWorkspaceWriting.current(env):null;
     if(workspace){
       requestPayload={...requestPayload,workspace};
       prompt+='\n'+CloudWorkspaceWriting.guide;

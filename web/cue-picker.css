@@ -1,0 +1,38 @@
+#cuePicker{width:min(672px,96vw);max-width:100vw;max-height:94dvh;overflow:auto;border-radius:22px;border:1px solid var(--border-subtle);background:var(--bg-surface);color:var(--text-primary);font-size:14px;line-height:1.55;box-shadow:0 22px 90px #07061b40;margin:auto;padding:0 22px}
+#cuePicker::backdrop{background:#080b2099;backdrop-filter:blur(5px)}
+#cuePicker [hidden]{display:none!important}
+#cuePicker :is(button,h2,header,footer,.cp-info,#cpList strong){display:flex;align-items:center;gap:8px}
+#cuePicker :is(header,footer,.cp-info,#cpList strong){justify-content:space-between}
+#cuePicker h2{font-weight:670;font-size:20px;margin:0}
+#cuePicker h2 svg{color:var(--accent)}
+#cuePicker svg{width:18px;height:18px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;fill:none}
+#cuePicker :is(header,footer){padding:14px 0;background:var(--bg-surface)}
+#cuePicker footer{position:sticky;bottom:0;border-top:1px solid var(--border-subtle);z-index:1}
+#cuePicker .cp-query{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:12px;padding:16px;margin-bottom:14px;background:linear-gradient(125deg,var(--accent-soft),var(--bg-elevated));border-radius:15px}
+#cuePicker :is(label,.cp-info strong){font-weight:650;min-width:0}
+#cuePicker :is(input,select,button){font:inherit;font-weight:500;cursor:pointer;background:var(--bg-elevated);border:1px solid transparent;color:inherit;border-radius:10px;min-height:36px;padding:7px 12px}
+#cuePicker :is(input,select){display:block;width:100%;margin-top:6px;background:var(--bg-surface);border-color:var(--border-strong)}
+#cuePicker input{cursor:text}
+#cuePicker button:is(:hover,:focus-visible){border-color:var(--accent)}
+#cuePicker button:disabled{opacity:.55;cursor:default}
+#cuePicker button:is([data-cp=confirm],[data-cp=apply]){font-weight:660;color:#fff;background:var(--action);flex-shrink:0;min-height:41px;padding-inline:17px}
+#cuePicker [data-cp=ai]{background:var(--accent-soft);color:var(--accent);font-weight:630}
+#cuePicker #cpConsent{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:14px;border-radius:12px;background:var(--bg-elevated);margin-top:8px}
+#cuePicker #cpConsent p{margin:0}
+#cuePicker small,#cpNote{font-size:13px;color:var(--text-secondary);margin:0}
+#cuePicker #cpNote.cp-error{color:var(--danger,#cc4343)}
+#cuePicker #cpList{display:grid;gap:10px;margin-block:12px 16px}
+#cuePicker #cpList button{padding:12px 15px;display:grid;gap:6px;align-items:start;text-align:left;background:var(--bg-surface);border-color:var(--border-strong)}
+#cuePicker #cpList button[aria-pressed=true]{background:color-mix(in srgb,var(--accent-soft) 67%,var(--bg-surface));border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+#cuePicker #cpList strong{font-size:14px;color:var(--accent)}
+#cuePicker #cpList strong span{font-weight:540;font-size:13px}
+#cuePicker .cp-line{display:block;line-height:1.72;overflow-wrap:anywhere;white-space:normal;word-break:normal}
+#cuePicker time{background:var(--bg-elevated);color:var(--text-secondary);font-size:12px;padding:3px 6px;border-radius:6px;margin-right:7px;font-variant-numeric:tabular-nums}
+@media(max-width:550px){
+ #cuePicker{padding:0 12px}
+ #cuePicker .cp-query{grid-template-columns:minmax(0,1fr) 83px;gap:7px;padding:11px}
+ #cuePicker :is(input,select){padding:6px;font-size:14px}
+ #cuePicker #cpList button{padding:9px 11px}
+ #cuePicker :is(small,#cpNote,#cpList strong span){font-size:12px}
+ #cuePicker :is(header,footer){padding:10px 0}
+}

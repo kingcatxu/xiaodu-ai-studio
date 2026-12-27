@@ -141,7 +141,7 @@ window.SceneSplit=(()=>{
       '<div class="ss-actions">'+btn('toggle','全选')+btn('merge','并入前一镜')+btn('undo','撤销')+btn('preview','连播已选')+'</div>'+
       '<div id="ssClips"></div></aside></main>'+
       '<footer><div class="ss-summary"><strong id="ssTotal"></strong><p role="status" id="ssStatus"></p></div>'+
-      '<div class="ss-out" hidden><label><input id="ssSound" type="checkbox">原声</label>'+btn('one','导出本镜')+btn('export',icon('download')+'导出已选','class="ss-go"')+'</div>'+
+      '<div class="ss-out" hidden>'+btn('join','去拼视频')+btn('cards','做图文')+'<label><input id="ssSound" type="checkbox">原声</label>'+btn('one','导出本镜')+btn('export',icon('download')+'导出已选','class="ss-go"')+'</div>'+
       btn('cancel','取消','hidden')+'</footer>';
     const video=q('video'),seek=q('#ssSeek'),mode=q('#ssMode'),sound=q('#ssSound'),list=q('#ssClips');
     let rows=[],index=0,duration=0,source,scan,prior=[],url,step=0,busy,playing='',closed=false,task=0;
@@ -166,6 +166,7 @@ window.SceneSplit=(()=>{
       q('#ssTotal').textContent=rows.length?'已选 '+kept.length+' / '+rows.length+' 镜 · '+kept.reduce((a,b)=>a+b.end-b.start,0).toFixed(2)+' 秒':'';
       button('toggle').textContent=kept.length===rows.length?'全不选':'全选';
       button('preview').disabled=button('export').disabled=!kept.length;
+      button('join').disabled=button('cards').disabled=!kept.length;
       button('undo').disabled=!prior.length;button('merge').disabled=!index;
       q('.ss-out').hidden=!!busy||!rows.length;
       q('main').inert=!!busy;
@@ -292,6 +293,16 @@ window.SceneSplit=(()=>{
       pause();
       if(k==='pick'||k==='change')return q('#ssPick').click();
       if(k==='export'||k==='one')return save(k==='one');
+      if(k==='join'||k==='cards'){
+        const picked=rows.filter(r=>r.keep),join=k==='join',limit=join?8:12;
+        if(!picked.length||picked.length>limit)return say((join?'拼视频':'做图文')+'可带入 1 至 '+limit+' 镜，当前已选 '+picked.length+' 镜。',true);
+        if(join&&picked.some(r=>r.end-r.start<.19999))return say('拼视频每段至少 0.2 秒，请合并太短的镜头。',true);
+        const ranges=picked.map(r=>({start:r.start,end:r.end,name:'镜头 '+String(rows.indexOf(r)+1).padStart(2,'0')}));
+        const args={...ctx,valid:live,file:source,ranges};
+        if(join)window.ClipJoin.open(args);
+        else window.VideoCards.open(args);
+        return;
+      }
       if(k==='select')return position(i);
       const t=video.currentTime;
       if(k==='prev'||k==='next'){

@@ -1,0 +1,109 @@
+#videoCards{margin:auto;padding:0;overflow:hidden;border-radius:22px;border:1px solid var(--border-subtle);width:min(1040px,96vw);height:min(790px,94dvh);max-width:100vw;max-height:100dvh;color:var(--text-primary);background:var(--bg-surface);font-size:14px;line-height:1.48;box-shadow:0 24px 90px #0b0f304a}
+#videoCards::backdrop{background:#090e24a1;backdrop-filter:blur(5px)}
+#videoCards[open]{display:flex;flex-direction:column}
+#videoCards [hidden]{display:none!important}
+#videoCards :is(button,h2,h3,p,header,footer,label){margin:0;line-height:1.45}
+#videoCards :is(button,h2,header,footer,.vc-row,.vc-section,.vc-shift,#vcSave){display:flex;align-items:center;gap:8px;min-width:0}
+#videoCards :is(header,footer){flex:none;padding:13px 20px;background:var(--bg-surface)}
+#videoCards header{border-bottom:1px solid var(--border-subtle)}
+#videoCards h2{font-size:20px}
+#videoCards h3{font-size:16px}
+#videoCards :is(button,textarea){border:1px solid var(--border-subtle);border-radius:10px;color:inherit;background:var(--bg-input);font-family:inherit;font-size:14px}
+#videoCards :is(button,input){cursor:pointer}
+#videoCards button{padding:7px 12px;min-height:38px;flex:none;justify-content:center;line-height:1.35;font-weight:570}
+#videoCards svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#videoCards h2 svg{color:var(--accent);width:23px;height:23px}
+#videoCards button:disabled{cursor:default;opacity:.44}
+#videoCards button:enabled:hover,#videoCards button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+#videoCards button.vc-go{color:white;border-color:transparent;background:var(--action)}
+#videoCards button.vc-go:enabled:hover{color:white;background:var(--action-hover)}
+#videoCards :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#videoCards #vcCount{flex:1;font-size:13px;color:var(--text-secondary);margin-left:6px}
+#videoCards #vcIntro{min-height:0;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;gap:16px;overflow:auto;padding:22px 14px;background:radial-gradient(ellipse at 50% 32%,var(--accent-soft),transparent 70%)}
+#videoCards .vc-art{display:flex;align-items:center;margin:20px 0 25px}
+#videoCards .vc-art i{width:clamp(80px,min(16vw,17dvh),158px);aspect-ratio:3/4;border:5px solid #fff;border-radius:12px;box-shadow:0 12px 28px #17212936;background:center/cover url(/creative/noodles.jpg);transform:rotate(-10deg) translate(12%,4%)}
+#videoCards .vc-art i:nth-child(2){background-image:url(/creative/shop-story.webp);transform:translateY(-3%);z-index:1}
+#videoCards .vc-art i:last-child{background-image:url(/creative/commission.jpg);transform:rotate(10deg) translate(-12%,4%)}
+#videoCards #vcIntro h3{font-size:24px}
+#videoCards #vcIntro :is(small,p){font-size:14px;line-height:1.7;color:var(--text-secondary)}
+#videoCards #vcIntro button{padding:12px 24px;font-size:16px}
+#videoCards main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(372px,1fr)}
+#videoCards .vc-show{min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 68% 0,var(--accent-soft),transparent 53%),var(--bg-input);padding:22px;background-color:color-mix(in srgb,var(--accent) 6%,var(--bg-surface))}
+#videoCards canvas{display:block;width:auto;height:auto;max-height:100%;max-width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:5px;box-shadow:0 10px 26px #10203624}
+#videoCards .vc-edit{overflow:auto;min-width:0;padding:16px 22px;overscroll-behavior:contain;border-left:1px solid var(--border-subtle)}
+#videoCards .vc-edit>*+*{margin-top:10px}
+#videoCards :is(.vc-section h3,.vc-section label,#vcStatus){flex:1}
+#videoCards .vc-section button{font-size:13px;min-height:34px;padding:6px 10px}
+#videoCards #vcRail{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:2px}
+#videoCards #vcRail button{width:100%;border:2px solid transparent;background:none;padding:2px;overflow:hidden;border-radius:9px;position:relative}
+#videoCards #vcRail button[aria-pressed=true],#videoCards #vcRail button:hover{border-color:var(--accent)}
+#videoCards #vcRail img{width:100%;border-radius:5px;aspect-ratio:3/4}
+#videoCards #vcRail span{font-size:11px;font-variant-numeric:tabular-nums;line-height:19px;min-width:19px;padding-inline:3px;border-radius:5px;background:#07091eae;color:white;position:absolute;bottom:5px;left:5px}
+#videoCards label{font-size:14px;font-weight:620}
+#videoCards label[for=vcTime]{display:flex;justify-content:space-between;border-top:1px solid var(--border-subtle);margin-top:15px;padding-top:15px}
+#videoCards output{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+#videoCards input[type=range]{accent-color:var(--action);background:none;flex:1;min-width:0;height:28px;padding:0;margin:0;border:0}
+#videoCards .vc-row button{padding:6px 9px;font-size:13px;min-height:36px}
+#videoCards .vc-row:not(:has(input)) button{flex:1}
+#videoCards .vc-shift{margin-block:8px 14px;border-bottom:1px solid var(--border-subtle);padding-bottom:12px}
+#videoCards .vc-shift input{margin-left:9px}
+#videoCards textarea{display:block;box-sizing:border-box;width:100%;line-height:1.55;padding:10px 12px;resize:vertical;min-height:68px;max-height:160px}
+#videoCards #vcInfo{font-size:13px;color:var(--text-secondary);margin:6px 0 12px}
+#videoCards .vc-themes button{padding:8px;font-size:14px;gap:6px}
+#videoCards .vc-themes i{font:700 16px/26px system-ui;width:26px;border-radius:6px;box-shadow:inset 0 0 0 1px #7588a13d}
+#videoCards footer{border-top:1px solid var(--border-subtle);min-height:60px}
+#videoCards #vcStatus{font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere}
+#videoCards #vcStatus.vc-error{color:var(--danger,#ce4733)}
+#videoCards [inert]{opacity:.68}
+@media(max-width:910px){
+ #videoCards .vc-edit{padding:14px}
+ #videoCards .vc-show{padding:14px}
+ #videoCards .vc-row button{padding-inline:7px}
+}
+@media(max-width:728px),(max-height:480px){
+ #videoCards{border:0;width:100vw;height:100dvh;border-radius:0}
+ #videoCards :is(header,footer){padding:9px 12px}
+ #videoCards header{gap:6px}
+ #videoCards h2{font-size:17px}
+ #videoCards :is(header,footer) button{font-size:13px;padding:6px 9px;min-height:35px}
+ #videoCards main{display:block;overflow:auto;overscroll-behavior:contain}
+ #videoCards .vc-show{height:clamp(224px,41dvh,410px);padding:13px}
+ #videoCards .vc-edit{overflow:visible;border:none;padding:12px}
+ #videoCards .vc-row{gap:5px}
+ #videoCards .vc-row button{padding:6px 5px;font-size:13px}
+ #videoCards .vc-section button{padding:6px;font-size:13px}
+ #videoCards #vcRail{gap:1px}
+ #videoCards .vc-themes button{gap:4px}
+ #videoCards .vc-art i{width:clamp(72px,25vw,130px)}
+ #videoCards #vcCount{margin:0;font-size:12px}
+ #videoCards #vcStatus{font-size:12px}
+ #videoCards footer{min-height:0;padding-bottom:max(9px,env(safe-area-inset-bottom))}
+}
+@media(max-width:510px){
+ #videoCards footer:has(#vcSave:not([hidden])){display:block}
+ #videoCards #vcSave{margin-top:5px}
+ #videoCards #vcSave button{flex:1}
+}
+@media(max-width:365px){
+ #videoCards #vcCount{visibility:hidden;width:0;overflow:hidden;white-space:nowrap}
+ #videoCards .vc-row button{font-size:12px}
+}
+@media(max-height:480px) and (min-width:511px){
+ #videoCards main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,52%);overflow:hidden}
+ #videoCards .vc-show{height:auto;min-height:0}
+ #videoCards .vc-edit{overflow:auto}
+ #videoCards #vcIntro{flex:none;height:calc(100dvh - 114px)}
+}
+
+#videoCards #vcPicker{min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+#videoCards #vcPicker p{color:var(--text-secondary);font-size:13px}
+#videoCards #vcSearch{padding:10px 12px;cursor:text;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-input);color:inherit;font-size:14px}
+#videoCards #vcHits{overflow:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain;padding:3px}
+#videoCards #vcHits button{font-size:14px;justify-content:flex-start;overflow-wrap:anywhere;text-align:left;white-space:normal;padding:12px}
+#videoCards #vcHits time{font-size:12px;font-weight:400;color:var(--text-secondary);flex:none;font-variant-numeric:tabular-nums}
+@media(max-width:728px) and (min-height:481px),(max-width:510px){
+ #videoCards #vcHits{max-height:45dvh}
+}
+@media(max-width:365px){
+ #videoCards .vc-section button{padding-inline:4px;font-size:12px}
+}

@@ -12,10 +12,27 @@ window.ClipJoin=(()=>{
     const n=Math.max(0,Math.round(t*10));
     return Math.floor(n/600)+':'+(n%600/10).toFixed(1).padStart(4,'0');
   };
+  const fileBytes=files=>[...new Set(files)].reduce((n,file)=>n+file.size,0);
   function checkFiles(items){
     if(!items.length||items.length>8)throw Error('最多拼 8 段，请减少文件数。');
     if(items.some(f=>!Number.isFinite(f?.size)||f.size<=0||f.size>240*MB))throw Error('文件要有内容，每段不超过 240 MB。');
-    if(items.reduce((a,f)=>a+f.size,0)>360*MB)throw Error('原片合计不超过 360 MB，请先删减几段。');
+    if(fileBytes(items)>360*MB)throw Error('原片合计不超过 360 MB，请先删减几段。');
+  }
+  function rangesFor(file,ranges){
+    if(!Array.isArray(ranges)||ranges.length<1||ranges.length>8)throw Error('请选择 1 至 8 段，再送到拼视频。');
+    checkFiles([file]);
+    return ranges.map((r,i)=>{
+      if(!Number.isFinite(r?.start)||!Number.isFinite(r?.end)||r.start<0||sec(r.end)-sec(r.start)<.19999)
+        throw Error('第 '+(i+1)+' 段至少保留 0.2 秒。');
+      const name=typeof r.name==='string'&&r.name.trim()?r.name.trim().slice(0,140):'片段 '+(i+1);
+      return {file,name,start:sec(r.start),end:sec(r.end)};
+    });
+  }
+  function divide(clip,point){
+    const {start,end,duration}=clip,at=sec(point);
+    if(!Number.isFinite(start+end+at)||start<0||end>duration||at-start<.19999||end-at<.19999)
+      throw Error('拖动播放进度到要拆的位置，两边各留至少 0.2 秒。');
+    return [{start,end:at},{start:at,end}];
   }
   // Every boundary is absolute. Rounding frames within a clip must not shift later audio.
   function schedule(items){
@@ -139,6 +156,7 @@ window.ClipJoin=(()=>{
   }
   function dispose(item){
     const v=item.player;
+    item.preview?.abort();clearTimeout(item.posterTimer);
     v.pause();v.onseeked=null;v.removeAttribute('src');v.load();URL.revokeObjectURL(item.url);
   }
   async function getBlob(asset,signal){
@@ -159,6 +177,13 @@ window.ClipJoin=(()=>{
     }
     return new Blob(chunks,{type:res.headers.get('Content-Type')||'video/mp4'});
   }
+  function thumbnail(clip,frame=clip.player){
+    const thumbnail=document.createElement('canvas');
+    thumbnail.width=168;thumbnail.height=98;
+    paint(thumbnail.getContext('2d'),frame,true);
+    clip.thumb=thumbnail.toDataURL('image/jpeg',.8);
+    clip.thumbAt=clip.start;
+  }
   async function inspect(file,name,signal){
     const v=document.createElement('video'),url=URL.createObjectURL(file);
     const clip={player:v,name,file,url,start:0,fill:false,focus:.5};
@@ -177,10 +202,9 @@ window.ClipJoin=(()=>{
       input=openFile(lib,file);
       const audio=!!await input.getPrimaryAudioTrack();
       const duration=sec(v.duration);
-      const thumb=document.createElement('canvas');thumb.width=168;thumb.height=98;
-      paint(thumb.getContext('2d'),v,true);
       signal.throwIfAborted();v.muted=!audio;
-      return Object.assign(clip,{duration,end:duration,sound:audio,audio,thumb:thumb.toDataURL('image/jpeg',.78)});
+      thumbnail(clip);
+      return Object.assign(clip,{duration,end:duration,sound:audio,audio});
     }catch(e){dispose(clip);throw e;}
     finally{input?.dispose();}
   }
@@ -209,7 +233,9 @@ window.ClipJoin=(()=>{
       '<section class="cj-files"><h3>从当前空间选</h3><input type="search" aria-label="查找空间视频" placeholder="输入片名查找" maxlength="72"><div></div></section></main>'+
       '<main class="cj-work" hidden><section class="cj-left"><div class="cj-stage"><canvas aria-label="拼接预览"></canvas></div>'+
       '<div class="cj-bar">'+btn('play','播放')+'<input id="cjSeek" type="range" aria-label="原片播放进度" min="0" step=".001">'+
-      '<time></time>'+btn('all','连播')+'</div></section>'+
+      '<time></time>'+btn('all','连播')+'</div>'+
+      '<div class="cj-splice">'+btn('split','<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l13 13M8 16L21 3"/></svg>在这里拆开')+
+      btn('duplicate','复制本段')+'</div></section>'+
       '<section class="cj-panel"><h3>成片比例</h3><div class="cj-ratios">'+Object.keys(sizes).map(k=>btn('ratio','<i style="aspect-ratio:'+k.replace(':','/')+'"></i>'+k,'data-value="'+k+'"')).join('')+'</div>'+
       '<h3 class="cj-line"><span id="cjNum"></span><span id="cjName"></span></h3>'+
       '<div class="cj-tools">'+btn('prev','前移')+btn('next','后移')+btn('remove','移除')+btn('reset','选整段')+'</div>'+
@@ -220,13 +246,71 @@ window.ClipJoin=(()=>{
       '<section class="cj-list"><div class="cj-line"><h3>片段顺序 <small id="cjCount"></small></h3>'+
       btn('more','空间视频')+btn('add',icon('plus')+'加视频')+'</div><div id="cjStrip"></div></section></main>'+
       '<footer><div><strong id="cjTotal"></strong><p id="cjMsg" role="status"></p></div>'+
-      btn('back','返回剪辑','hidden')+btn('cancel','取消','hidden')+btn('save',icon('download')+'导出 MP4','class="cj-save" hidden')+'</footer>';
+      btn('undo','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l6-6M4 10l6 6M4 10h9a7 7 0 0 1 7 7v2"/></svg>撤销','title="撤销上一步 (Ctrl / ⌘ + Z)" aria-keyshortcuts="Control+z Meta+z" hidden')+btn('back','返回剪辑','hidden')+btn('cancel','取消','hidden')+btn('save',icon('download')+'导出 MP4','class="cj-save" hidden')+'</footer>';
     const assets=(options.assets||[]).filter(a=>a.kind==='video'&&/^\/media\/(?:uploads|outputs|seed)\/[^\\?#%]+$/.test(a.url)&&!a.url.includes('..'));
     const clips=[],work=q('.cj-work'),empty=q('.cj-empty'),canvas=q('canvas'),ctx=canvas.getContext('2d',{alpha:false});
     const start=q('#cjstart'),end=q('#cjend'),seek=q('#cjSeek'),sound=q('#cjSound');
     const msg=(t,error=false)=>{q('#cjMsg').textContent=t;q('#cjMsg').classList.toggle('cj-error',error);};
     let index=0,ratio='9:16',action=null,closed=false,playing='',raf=0,drag=-1;
     const live=()=>!closed&&d.open&&valid(),current=()=>clips[index];
+    const history=[];
+    let editing=null;
+    function remember(field){
+      if(!clips.length||field&&field===editing)return;
+      editing=field||null;
+      // Keep edit data and shared source references, never live video decoders.
+      const items=clips.map(({file,name,duration,start,end,fill,focus,sound})=>({file,name,duration,start,end,fill,focus,sound}));
+      history.push({items,index,ratio,projectName});
+      trimHistory();
+      button('undo').hidden=false;
+    }
+    function trimHistory(){
+      const files=clips.map(c=>c.file);
+      for(let i=history.length-1;i>=0;i--){
+        files.push(...history[i].items.map(c=>c.file));
+        if(history.length-i>20||fileBytes(files)>360*MB){history.splice(0,i+1);break;}
+      }
+    }
+    // Chromium may still paint the previous video frame during the seeked event.
+    // Ask for the actual sample at the edit point, independent of subsequent scrubbing.
+    async function poster(clip){
+      const at=clip.start;
+      if(clip.thumbAt===at||!(at>=0&&at<clip.duration))return;
+      clip.preview?.abort();
+      const ctrl=clip.preview=new AbortController();
+      const validFrame=()=>live()&&!ctrl.signal.aborted&&clip.start===at;
+      let input,frame;
+      try{
+        const lib=await loadLib();
+        if(!validFrame())return;
+        input=openFile(lib,clip.file);
+        ctrl.signal.addEventListener('abort',()=>input.dispose(),{once:true});
+        const track=await input.getPrimaryVideoTrack();
+        frame=await new lib.VideoSampleSink(track).getSample(at);
+        if(!frame||!validFrame())return;
+        thumbnail(clip,frame);
+      }catch{
+        if(!validFrame()||Math.abs(clip.player.currentTime-at)>.001||clip.player.readyState<2)return;
+        thumbnail(clip);
+      }finally{
+        frame?.close();input?.dispose();if(clip.preview===ctrl)clip.preview=null;
+      }
+      const img=q('[data-cj=select][data-index="'+clips.indexOf(clip)+'"] img');
+      if(img)img.src=clip.thumb;
+    }
+    function watchClip(clip){
+      clip.player.onseeked=()=>{
+        if(!live())return;
+        if(clip.thumbAt!==clip.start){
+          clearTimeout(clip.posterTimer);
+          clip.posterTimer=setTimeout(()=>void poster(clip),90);
+        }
+        if(current()===clip){
+          view();
+          clip.player.requestVideoFrameCallback?.(()=>{if(live()&&current()===clip)view();});
+        }
+      };
+    }
     const view=()=>{
       const clip=current();
       if(!clip)return;
@@ -246,27 +330,29 @@ window.ClipJoin=(()=>{
       button('project-open').disabled=!!action;
       button('project-save').hidden=!clips.length;
       button('project-save').disabled=!!action;
+      button('undo').hidden=!!action||!history.length;
       q('#cjTotal').hidden=!used;
     }
     function validate(){
-      let hint='';
+      let hint='',invalid=false;
       const clip=current(),total=q('#cjTotal'),[w,h]=sizes[ratio];
       try{
         const plan=schedule(clips);
         total.textContent=plan.seconds+' 秒 · '+w+' × '+h;
-        if(clips.length<2)hint='再加一段就能拼了。';
+        if(clips.length===1&&!clip.start&&clip.end===clip.duration)hint='拖动播放进度就能拆开，或再加一段。';
         msg(hint||(clips.some(c=>c.sound)?'保留勾选的原声 · 最长 120 秒':'将导出无声视频 · 最长 120 秒'));
-      }catch(e){hint=e.message;total.textContent='请调整选段';msg(hint,true);}
-      button('save').disabled=!!hint;
-      button('all').disabled=!!hint;
+      }catch(e){invalid=true;hint=e.message;total.textContent='请调整选段';msg(hint,true);}
+      button('save').disabled=invalid;
+      button('all').disabled=button('save').disabled||clips.length<2;
       button('play').disabled=!(clip.start>=0&&clip.end<=clip.duration&&clip.end-clip.start>=.19999);
+      button('split').disabled=button('duplicate').disabled=clips.length>=8||button('play').disabled;
       const bar=q('#cjRange i');
       bar.hidden=button('play').disabled;
       if(!bar.hidden){
         bar.style.left=(clip.start/clip.duration*100)+'%';
         bar.style.width=((clip.end-clip.start)/clip.duration*100)+'%';
       }
-      return !hint;
+      return !button('save').disabled;
     }
     function strip(){
       const list=q('#cjStrip');list.replaceChildren();
@@ -304,13 +390,13 @@ window.ClipJoin=(()=>{
       strip();validate();view();
     }
     function select(i,focus=false){
-      stop();index=i;const c=current();
+      stop();editing=null;index=i;const c=current();
       c.player.currentTime=Number.isFinite(c.start)&&c.start>=0&&c.start<c.duration?c.start:0;
       sync();if(focus)all('[data-cj=select]')[i]?.focus({preventScroll:true});
     }
     function move(from,to){
       if(from===to||from<0||to<0||from>=clips.length||to>=clips.length)return;
-      stop();clips.splice(to,0,clips.splice(from,1)[0]);select(to);
+      stop();remember();clips.splice(to,0,clips.splice(from,1)[0]);select(to);
     }
     async function run(mode,i){
       if(!live()||action)return;
@@ -362,15 +448,20 @@ window.ClipJoin=(()=>{
         for(const item of items){
           msg('读取第 '+(pending.length+1)+' / '+items.length+' 段…');
           signal.throwIfAborted();
-          const file=await getBlob(item,signal);
+          const source=await getBlob(item,signal);
+          const file=await port.intern(source,[...clips,...pending].map(c=>c.file),signal);
           signal.throwIfAborted();
           checkFiles([...clips,...pending].map(c=>c.file).concat(file));
           const clip=await inspect(file,String(item.name||'视频'),signal);
-          clip.player.onseeked=()=>{if(live()&&current()===clip)view();};
-          pending.push(clip);
+          pending.push(clip);watchClip(clip);
+          if(item.start!==undefined){
+            if(item.end>clip.duration)throw Error('结束点不能超过视频时长。');
+            clip.start=item.start;clip.end=item.end;clip.player.currentTime=item.start;
+          }
         }
         signal.throwIfAborted();if(!live())return;
-        index=clips.length;clips.push(...pending.splice(0));
+        remember();
+        index=clips.length;clips.push(...pending.splice(0));trimHistory();
         if(!index){
           const v=current().player,aspect=v.videoWidth/v.videoHeight;
           ratio=Object.keys(sizes).sort((a,b)=>Math.abs(aspect-sizes[a][0]/sizes[a][1])-Math.abs(aspect-sizes[b][0]/sizes[b][1]))[0];
@@ -378,7 +469,7 @@ window.ClipJoin=(()=>{
         back();
       }catch(e){
         if(live())msg(signal.aborted?signal.reason==='timeout'?'读取超时，原列表不变。':'已取消添加。':
-          '第 '+(pending.length+1)+' 段，'+human(e,'读不到文件，请检查格式或大小。')+' 本次没有添加。',true);
+          '第 '+Math.min(pending.length+1,items.length)+' 段，'+human(e,'读不到文件，请检查格式或大小。')+' 本次没有添加。',true);
       }finally{
         clearTimeout(timeout);pending.forEach(dispose);action=null;
         if(live()){update();if(!work.hidden)button('play').focus({preventScroll:true});}
@@ -394,10 +485,10 @@ window.ClipJoin=(()=>{
       if(!live()||action||project.open)return;
       stop();candidate=file||null;
       const opening=!!file;
-      const bytes=clips.reduce((n,c)=>n+c.file.size,0);
+      const originals=[...new Set(clips.map(c=>c.file))],bytes=fileBytes(originals);
       q('#cjProjectTitle').textContent=opening?'打开另一份工程？':'保存拼视频工程';
       q('#cjProjectInfo').textContent=opening?'打开「'+port.safeName(file.name)+'」会替换正在剪的 '+clips.length+' 段。想保留现在的改动，请先返回并保存工程。':
-        clips.length+' 段原片 · 约 '+(bytes/MB).toFixed(1)+' MB · '+ratio;
+        clips.length+' 段剪辑 · '+originals.length+' 份原片 · 约 '+(bytes/MB).toFixed(1)+' MB · '+ratio;
       q('#cjProjectHelp').textContent=opening?'只会替换当前页面的剪辑，不会改动已下载的文件。':
         '文件含完整原片，包括剪掉的画面和关闭的原声。请妥善保管。下次点「打开工程」就能继续剪。';
       q('.cj-project-name').hidden=opening;
@@ -442,12 +533,12 @@ window.ClipJoin=(()=>{
           msg('核对原片 '+(pending.length+1)+' / '+data.clips.length+'…');
           const clip=await inspect(item.file,item.name,signal);
           pending.push(clip);
-          clip.player.onseeked=()=>{if(live()&&current()===clip)view();};
-          port.apply(clip,item);
+          watchClip(clip);port.apply(clip,item);
         }
         signal.throwIfAborted();if(!live())return;
         // Commit only after *all* slices have been decoded and matched to the edit list.
         clips.forEach(dispose);clips.splice(0,clips.length,...pending.splice(0));
+        history.length=0;editing=null;
         index=data.index;ratio=data.ratio;
         projectName=port.safeName(file.name);q('header span').textContent=projectName;
         back();work.scrollTop=0;
@@ -457,6 +548,59 @@ window.ClipJoin=(()=>{
       }finally{
         clearTimeout(timeout);pending.forEach(dispose);action=null;
         if(live())update();
+      }
+    }
+    async function duplicate(split){
+      const source=current();
+      if(!source||clips.length>=8)return;
+      const point=source.player.currentTime;
+      const ctrl=action=new AbortController(),pending=[];
+      const timer=setTimeout(()=>ctrl.abort('timeout'),30000);
+      update();
+      try{
+        const halves=split?divide(source,point):null;
+        const copy=await inspect(source.file,source.name,ctrl.signal);
+        pending.push(copy);
+        if(!live()||ctrl.signal.aborted)return;
+        watchClip(copy);port.apply(copy,halves?{...source,...halves[1]}:source);
+        remember();
+        if(halves)source.end=halves[0].end;
+        clips.splice(index+1,0,pending.pop());select(index+1);
+        if(!q('#cjMsg').classList.contains('cj-error'))msg(split?'已在 '+sec(point)+' 秒拆开，选中了后半段。':'已在原片段后面插入副本。');
+      }catch(e){
+        if(live())msg(ctrl.signal.aborted?'操作已取消。':human(e,'无法复制，请检查原片。'),!ctrl.signal.aborted);
+      }finally{
+        clearTimeout(timer);pending.forEach(dispose);action=null;
+        if(live()){update();button('play').focus({preventScroll:true});}
+      }
+    }
+    async function undo(){
+      const previous=history.at(-1);
+      if(!previous||action||!live())return;
+      stop();editing=null;
+      const ctrl=action=new AbortController(),pending=[];
+      const timer=setTimeout(()=>ctrl.abort('timeout'),90000);
+      update();msg('正在撤销…');
+      try{
+        for(const item of previous.items){
+          if(!live())return;
+          const clip=await inspect(item.file,item.name,ctrl.signal);
+          pending.push(clip);watchClip(clip);
+          // The previous state can be a draft with partially entered time fields.
+          Object.assign(clip,item);clip.player.muted=!clip.sound;
+          if(clip.start>=0&&clip.start<clip.duration)clip.player.currentTime=clip.start;
+        }
+        if(!live()||ctrl.signal.aborted)return;
+        clips.forEach(dispose);clips.splice(0,clips.length,...pending.splice(0));
+        history.pop();index=previous.index;ratio=previous.ratio;projectName=previous.projectName;
+        q('header span').textContent=projectName||'本机剪辑 · 原片保留';
+        back();
+        if(!q('#cjMsg').classList.contains('cj-error'))msg('已撤销上一步。');
+      }catch(e){
+        if(live())msg(ctrl.signal.aborted?'已取消撤销。':human(e,'无法撤销，原剪辑保留。'),!ctrl.signal.aborted);
+      }finally{
+        clearTimeout(timer);pending.forEach(dispose);action=null;
+        if(live()){update();button('play').focus({preventScroll:true});}
       }
     }
     function chooseProject(file){
@@ -502,6 +646,7 @@ window.ClipJoin=(()=>{
       if(k==='project-save'&&clips.length)return promptProject();
       if(k==='cancel')return action?.abort();
       if(action)return;
+      if(k==='undo')return undo();
       if(k==='local'||k==='add'){stop();return q('#cjPick').click();}
       if(k==='asset')return append([assets[el.dataset.index]]);
       if(k==='back')return back();
@@ -518,11 +663,13 @@ window.ClipJoin=(()=>{
       const clip=current();if(!clip)return;
       if(k==='select')return select(+el.dataset.index,true);
       if(k==='prev'||k==='next')return move(index,index+(k==='prev'?-1:1));
+      if(k==='duplicate'||k==='split')return duplicate(k==='split');
+      if(['ratio','fit','fill','remove','reset','start','end'].includes(k))remember();
       if(k==='remove'){
         dispose(clip);clips.splice(index,1);
         if(clips.length)return select(Math.min(index,clips.length-1));
         q('header span').textContent='本机剪辑 · 原片保留';projectName='';
-        work.hidden=true;empty.hidden=false;msg('');update();button('local').focus();return;
+        strip();work.hidden=true;empty.hidden=false;msg('片段已移除，点撤销可找回。');update();button('local').focus();return;
       }
       if(k==='reset'){clip.start=0;clip.end=clip.duration;clip.player.currentTime=0;}
       if(k==='start'||k==='end')clip[k]=sec(clip.player.currentTime);
@@ -546,13 +693,14 @@ window.ClipJoin=(()=>{
       if(!clip)return;
       stop();
       if(t===seek){clip.player.currentTime=seek.valueAsNumber;view();return;}
-      if(t.id==='cjFocus'){clip.focus=t.valueAsNumber/100;q('.cj-focus output').textContent=t.value+'%';view();return;}
+      if(t.id==='cjFocus'){remember(t);clip.focus=t.valueAsNumber/100;q('.cj-focus output').textContent=t.value+'%';view();return;}
       if(t===start||t===end){
+        remember(t);
         clip[t===start?'start':'end']=Number.isFinite(t.valueAsNumber)?sec(t.valueAsNumber):NaN;
         if(t.valueAsNumber>=0&&t.valueAsNumber<=clip.duration)clip.player.currentTime=t===end?Math.max(0,t.valueAsNumber-.04):t.valueAsNumber;
         strip();validate();return;
       }
-      if(t===sound){clip.sound=t.checked;clip.player.muted=!t.checked;validate();}
+      if(t===sound){remember();clip.sound=t.checked;clip.player.muted=!t.checked;validate();}
     });
     const tile=t=>t.closest?.('[data-cj=select]');
     d.addEventListener('dragstart',e=>{
@@ -574,7 +722,14 @@ window.ClipJoin=(()=>{
       if(from>=0&&target)return move(from,Number(target.dataset.index));
       if(e.dataTransfer.files.length)void local(e.dataTransfer.files);
     });
-    d.addEventListener('keydown',e=>e.stopPropagation());
+    d.addEventListener('focusout',()=>{editing=null;});
+    d.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if(e.key.toLowerCase()==='z'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&!project.open&&!action&&
+          !e.target.matches('input:not([type=range])')){
+        e.preventDefault();void undo();
+      }
+    });
     d.addEventListener('cancel',e=>{e.preventDefault();if(action)action.abort();else close();});
     d.addEventListener('close',close);
     const onVisibility=()=>{if(document.hidden&&playing)stop();};
@@ -583,7 +738,12 @@ window.ClipJoin=(()=>{
     for(const n of [document.body,document.documentElement])watch.observe(n,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     document.body.append(d);library();d.showModal();update();msg('本机文件不会上传。');
     if(options.projectFile)void chooseProject(options.projectFile);
-    else if(options.files?.length)void local(options.files);else button('local').focus({preventScroll:true});
+    else if(options.ranges!==undefined){
+      try{void append(rangesFor(options.file,options.ranges));}catch(e){msg(e.message,true);}
+    }
+    else if(options.files?.length)void local(options.files);
+    else if(options.file)void local([options.file]);
+    else button('local').focus({preventScroll:true});
   }
-  return {open,schedule,rect,checkFiles,clock};
+  return {open,schedule,rect,checkFiles,clock,rangesFor,divide};
 })();

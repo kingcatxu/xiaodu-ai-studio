@@ -154,3 +154,26 @@
  #clipJoin #cjProjectHelp{margin:12px 0;padding:8px 12px;font-size:13px}
  #clipJoin .cj-project-name{margin-top:5px}
 }
+
+/* Keep split and duplicate beside the playhead on narrow screens. */
+#clipJoin .cj-splice{display:flex;align-items:center;gap:8px;padding:0 14px 12px}
+#clipJoin .cj-splice button{font-size:13px;min-height:36px;padding:6px 12px;border-color:#ffffff30;background:#ffffff0d;color:#fff}
+#clipJoin .cj-splice button:hover:enabled{background:#ffffff27;color:#fff;border-color:#ffffff70}
+#clipJoin .cj-splice [data-cj=split]{background:#e1e4ff;color:#232342;border-color:transparent}
+#clipJoin .cj-splice [data-cj=split]:hover:enabled{background:#fff;color:#17182e}
+#clipJoin footer>div{flex:1;min-width:0;overflow-wrap:anywhere}
+#clipJoin [data-cj=undo]{border-color:transparent;background:var(--bg-elevated);font-size:13px}
+@media(max-width:830px),(max-height:550px){
+ #clipJoin .cj-splice{padding:0 8px 8px;justify-content:center}
+ #clipJoin .cj-splice button{min-height:34px}
+ #clipJoin .cj-left{height:clamp(262px,39dvh,420px)}
+}
+@media(max-width:435px){
+ #clipJoin[open]>footer:has([data-cj=undo]:not([hidden])){display:grid;grid-template-columns:auto 1fr;gap:6px}
+ #clipJoin footer>div{grid-column:1/-1}
+ #clipJoin [data-cj=undo],#clipJoin .cj-save{min-height:36px}
+}
+@media(max-height:550px) and (min-width:560px){
+ #clipJoin .cj-left{height:clamp(188px,calc(100dvh - 108px),320px)}
+ #clipJoin .cj-bar{padding:6px 8px}
+}

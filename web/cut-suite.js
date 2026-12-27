@@ -3,6 +3,8 @@ window.CutSuite=(()=>{
   'use strict';
   const mb=1024*1024, maxFiles=8, budget=360*mb;
   const tools=[
+    ['transcript-cut','按字幕剪','勾台词，出短片','scissors'],
+    ['video-cards','视频转图文','取画面，做套图','image'],
     ['scene-split','智能拆镜','找切点，选镜头','slate'],
     ['pause-cut','剪停顿','试听低音量片段','audio'],
     ['clip-join','拼视频','排顺序，剪掉不要的头尾','scissors'],
@@ -49,19 +51,19 @@ window.CutSuite=(()=>{
     for(const el of [document.documentElement,document.body])watch.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     window.addEventListener('pagehide',reset);
   }
-  function add(files,name='本机',texts=[],series=''){
+  function add(files,name='本机',texts=[],series='',subtitleText=''){
     validate(files);
     key=owner();
-    const items=files.map((file,i)=>({id:++seq,file,name,series,script:texts[i]||''}));
+    const items=files.map((file,i)=>({id:++seq,file,name,series,subtitleText,script:texts[i]||''}));
     const len=list.length+items.length;
     list=stage(list,items);pick=items.at(-1).id;
     const message=len>list.length?'暂存已满，已移出最早的 '+(len-list.length)+' 条记录。原文件不变。':'';
     badge();view?.refresh(message);
   }
-  function keep(blob,filename,kind){
+  function keep(blob,filename,kind,subtitleText=''){
     if(!valid()||!blob?.size||blob.size>240*mb)return false;
     const next=new File([blob],title(filename).replace(/\.mp4$/i,'')+'.mp4',{type:'video/mp4'});
-    add([next],label(kind),[],kind==='photo-film'?'':view?.series()||'');return true;
+    add([next],label(kind),[],kind==='photo-film'?'':view?.series()||'',subtitleText);return true;
   }
 
   function open(ctx){
@@ -76,12 +78,12 @@ window.CutSuite=(()=>{
     const options=tools.map(([key,name,desc,ic])=>btn(key,'<i>'+icon(ic)+'</i><span><strong>'+name+'</strong><small>'+desc+'</small></span>'+icon('chevron-right'))).join('');
     d.innerHTML='<header><div><i>'+icon('scissors')+'</i><h2 id="ctTitle">剪辑台</h2></div>'+
       '<div>'+btn('library','站内视频','folder')+btn('add','加视频','plus')+btn('close','','close','aria-label="关闭剪辑台"')+'</div></header>'+
-      '<input hidden type="file" accept=".xdcut" id="ctProject"><input hidden type="file" multiple id="ctFiles" accept=".mp4,.mov,.webm,.m4v">'+
+      '<input hidden type="file" accept=".xdcut" id="ctProject"><input hidden type="file" multiple id="ctFiles" accept=".mp4,.mov,.webm,.m4v,.srt,.vtt">'+
       '<div class="ct-body"><section class="ct-left"><div class="ct-stage"></div>'+
       '<div class="ct-head"><h3>本页暂存 <small id="ctTotal"></small></h3><div>'+btn('cloud','存到空间','upload')+btn('save','下载','download')+btn('remove','移出')+btn('clear','清空')+'</div></div>'+
       '<div class="ct-reel"></div></section>'+
       '<aside><h3>剪辑工具</h3><div class="ct-tools">'+options+'</div>'+
-      '<p>暂存只在本页保留。刷新前请下载，或把视频存到空间。</p></aside></div>'+
+      '<p>暂存刷新后清空。存到空间只存视频，字幕请另行下载。</p></aside></div>'+
       '<footer><span id="ctNotice" role="status"></span>'+btn('stop','取消读取','','hidden')+'</footer>';
     const original=document.activeElement;
     let compare=false,peer=0,side=false,sound='B',blend=50,serial=0,reader,urls=[],frames=0,busy=false,chooser=null;
@@ -114,7 +116,7 @@ window.CutSuite=(()=>{
         const b=document.createElement('button');b.type='button';b.dataset.ct='select';b.dataset.id=row.id;
         b.setAttribute('aria-pressed',String(row===current));
         b.title=row.file.name;
-        b.innerHTML='<span>'+icon('video')+'</span><span><strong>'+esc(row.file.name)+'</strong><small>'+(row.cloud?'已保存 · ':'')+esc(row.name)+' · '+(row.file.size/mb).toFixed(1)+' MB</small></span>';
+        b.innerHTML='<span>'+icon('video')+'</span><span><strong>'+esc(row.file.name)+'</strong><small>'+(row.cloud?'已保存 · ':'')+(row.subtitleText?'含字幕 · ':'')+esc(row.name)+' · '+(row.file.size/mb).toFixed(1)+' MB</small></span>';
         el.append(b);
       }
       if(!current)el.innerHTML='<p>添加的视频和刚导出的版本会出现在这里。</p>';
@@ -130,7 +132,7 @@ window.CutSuite=(()=>{
       const area=q('.ct-stage'),row=active();
       ctl('compare').setAttribute('aria-pressed',String(compare));
       if(!row){
-        area.innerHTML='<div class="ct-empty"><div><h3>从一段素材开始</h3><p>拖入视频，或打开上次保存的拼接工程。</p>'+
+        area.innerHTML='<div class="ct-empty"><div><h3>从一段素材开始</h3><p>可一起拖入视频和字幕，或打开上次拼接的工程。</p>'+
           '<div class="ct-openers">'+btn('choose','选择视频','plus')+btn('project','打开工程','folder')+'</div>'+'</div><div class="ct-art" aria-hidden="true"><i></i><i></i><i></i><b></b></div></div>';
         return;
       }
@@ -251,10 +253,25 @@ window.CutSuite=(()=>{
       }catch(e){if(live())note(ctlRead.signal.aborted?'已取消读取。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'读取失败，请重新选择视频。',true);}
       finally{ctlRead.abort();busy=false;reader=null;ctl('stop').hidden=true;}
     }
-    function importFiles(files){
+    async function importFiles(files){
       if(!live()||busy)return;
       if(files.length===1&&/\.xdcut$/i.test(files[0].name)){pause();return window.ClipJoin.open({...ctx,files:[],valid:live,projectFile:files[0]});}
-      try{add(files);}
+      try{
+        const sub=files.find(f=>/\.(srt|vtt)$/i.test(f.name));
+        if(!sub){add(files);return;}
+        const video=files.filter(f=>f!==sub);
+        if(video.length!==1)throw Error('请一起选择一条视频和对应的字幕。');
+        validate(video);
+        if(sub.size>mb||!sub.size)throw Error('请选 1 MB 以内的 SRT 或 VTT 字幕。');
+        busy=true;
+        try{
+          const text=await sub.text();
+          if(!live())return;
+          window.TranscriptCut.parse(text);
+          add(video,'本机',[],'',text);
+          note('字幕已配对。点「按字幕剪」挑片段，或点「视频转图文」用台词做标题。');
+        }finally{busy=false;}
+      }
       catch(e){note(e.message,true);}
     }
     async function handle(b){
@@ -284,7 +301,7 @@ window.CutSuite=(()=>{
       }
       if(!tools.some(t=>t[0]===k))return;
       pause();const valid=()=>live();
-      const opts={...ctx,files:undefined,file:row?.file,title:row?.file.name,text:row?.script,url:undefined,valid};
+      const opts={...ctx,files:undefined,file:row?.file,subtitleText:row?.subtitleText||undefined,title:row?.file.name,text:row?.script,url:undefined,valid};
       if(k==='clip-join'){
         let files=row?[row.file]:[];
         if(list.length>1){
@@ -293,6 +310,11 @@ window.CutSuite=(()=>{
           files=list.map(r=>r.file);
         }
         return window.ClipJoin.open({...opts,files});
+      }
+      if(k==='transcript-cut')return window.TranscriptCut.open(opts);
+      if(k==='video-cards')return window.VideoCards.open(opts);
+      if(k==='subtitle-film'&&row?.subtitleText){
+        opts.cues=window.TranscriptCut.parse(row.subtitleText).map(r=>({text:r.text,start:Math.round(r.start*1000),end:Math.round(r.end*1000)}));
       }
       if(k==='scene-split')return window.SceneSplit.open(opts);
       if(k==='pause-cut')return window.PauseCut.open(opts);
