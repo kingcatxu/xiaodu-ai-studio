@@ -2104,7 +2104,11 @@ case 'reviewForm':await saveNow();await api(`/projects/${encodeURIComponent(stat
 case 'exportForm':{const [width,height]=value('resolution').split(',').map(Number),options={width,height,fps:Number(value('fps'))||25,engine:'frame'};state.dialogDirty=false;const source=!state.dirty&&!state.saving&&!state.conflict?pendingPipelineRender():null;return source?continuePipelineRender(source.id,options):startBrowserExport(options);}
 case 'topicSetupForm':await saveNow();return makeVideo();
 }}
-async function poll(){if(state.polling||state.projectActionBusy||!state.project)return;state.polling=true;const epoch=state.dataEpoch;try{const response=await api('/jobs');if(epoch!==state.dataEpoch)return;const jobs=response.filter(j=>!state.deletedProjectIds.has(j.project_id));state.connected=true;let terminalChange=false,reviewChange=false;for(const j of jobs){if(j.server_managed===true||['completed','failed','cancelled'].includes(j.status))state.advanceErrors.delete(j.id);const old=state.seenJobs.get(j.id);if(old&&old!==j.status&&['completed','failed','cancelled'].includes(j.status)){if(j.project_id===state.project.id){terminalChange=true;reviewChange=j.kind==='review';}if(j.status==='completed')toast(awaitingRender(j)?'视频已生成，正在准备导出':`${jobNames[j.kind]||'任务'}已完成`);if(j.status==='failed'&&!j.script_recovery&&!j.drama_requires_rewrite)toast(`${jobNames[j.kind]||'任务'}：${voicePaddingState(j)?voicePaddingMessage(j,voicePaddingState(j)):j.error||j.message}`,'error',8000);if(['failed','cancelled'].includes(j.status)){state.autoExportJobs.delete(j.id);forgetSimpleExport(j.id);const context=state.pipelineAudio.get(j.id);if(context){void context.close().catch(()=>{});state.pipelineAudio.delete(j.id);}}}state.seenJobs.set(j.id,j.status);}state.jobs=jobs;if(terminalChange){if(!state.dirty&&!state.saving){await refreshState(true);if(hasNativeOutput()&&!activeProduction()&&!isDirectorProject())state.step='finish';if(state.view==='create')renderCreatePage();if(reviewChange&&state.dialogView==='review'&&!state.dialogDirty)renderReviewDialog();}else{await refreshState(false);showError('生成任务有新结果，请先保存当前编辑再载入。');}}rememberJobDetails();renderHeader();renderStatus();if(state.view==='works'&&state.worksFilter==='tasks'){refreshWorksJobs();}if(state.view==='create'&&!state.advancedEditor){refreshSimpleTask();refreshChatFragments();syncChatStream();}if(state.view==='create'&&state.step==='generate'&&state.advancedEditor){const task=$('#currentTask'),j=currentJobs().find(j=>['pipeline','voice','video'].includes(j.kind));if(task&&j){const html=jobCard(j);if(task.innerHTML!==html)task.innerHTML=html;}}await handleScriptFollowups();}catch(e){state.connected=false;renderStatus();}finally{state.polling=false;}void advanceQueue();void maybeAutoExport();void maybeSimpleAutoExport();void handleCreativeFollowups();}
+async function poll(){
+  if(state.polling||state.projectActionBusy||!state.project)return;
+  // The visibilitychange handler performs a fresh read on return. Keep active productions moving.
+  if(document.hidden&&!state.browserExport&&!state.jobs.some(j=>['queued','running'].includes(j.status)||awaitingRender(j)))return;
+  state.polling=true;const epoch=state.dataEpoch;try{const response=await api('/jobs');if(epoch!==state.dataEpoch)return;const jobs=response.filter(j=>!state.deletedProjectIds.has(j.project_id));state.connected=true;const shelfChanged=jobs.length!==state.jobs.length||jobs.some((j,i)=>state.jobs[i]?.id!==j.id||state.jobs[i]?.status!==j.status||state.jobs[i]?.result?.video_url!==j.result?.video_url);let terminalChange=false,reviewChange=false;for(const j of jobs){if(j.server_managed===true||['completed','failed','cancelled'].includes(j.status))state.advanceErrors.delete(j.id);const old=state.seenJobs.get(j.id);if(old&&old!==j.status&&['completed','failed','cancelled'].includes(j.status)){if(j.project_id===state.project.id){terminalChange=true;reviewChange=j.kind==='review';}if(j.status==='completed')toast(awaitingRender(j)?'视频已生成，正在准备导出':`${jobNames[j.kind]||'任务'}已完成`);if(j.status==='failed'&&!j.script_recovery&&!j.drama_requires_rewrite)toast(`${jobNames[j.kind]||'任务'}：${voicePaddingState(j)?voicePaddingMessage(j,voicePaddingState(j)):j.error||j.message}`,'error',8000);if(['failed','cancelled'].includes(j.status)){state.autoExportJobs.delete(j.id);forgetSimpleExport(j.id);const context=state.pipelineAudio.get(j.id);if(context){void context.close().catch(()=>{});state.pipelineAudio.delete(j.id);}}}state.seenJobs.set(j.id,j.status);}state.jobs=jobs;if(terminalChange){if(!state.dirty&&!state.saving){await refreshState(true);if(hasNativeOutput()&&!activeProduction()&&!isDirectorProject())state.step='finish';if(state.view==='create')renderCreatePage();if(reviewChange&&state.dialogView==='review'&&!state.dialogDirty)renderReviewDialog();}else{await refreshState(false);showError('生成任务有新结果，请先保存当前编辑再载入。');}}if(shelfChanged&&state.dialogView==='studio-library')$('#studioShelf')?.dispatchEvent?.(new Event('shelf-jobs'));rememberJobDetails();renderHeader();renderStatus();if(state.view==='works'&&state.worksFilter==='tasks'){refreshWorksJobs();}if(state.view==='create'&&!state.advancedEditor){refreshSimpleTask();refreshChatFragments();syncChatStream();}if(state.view==='create'&&state.step==='generate'&&state.advancedEditor){const task=$('#currentTask'),j=currentJobs().find(j=>['pipeline','voice','video'].includes(j.kind));if(task&&j){const html=jobCard(j);if(task.innerHTML!==html)task.innerHTML=html;}}await handleScriptFollowups();}catch(e){state.connected=false;renderStatus();}finally{state.polling=false;}void advanceQueue();void maybeAutoExport();void maybeSimpleAutoExport();void handleCreativeFollowups();}
 function bindWorkspaceDialog(dialog){
   dialog?.addEventListener('cancel',e=>{e.preventDefault();void closeDialog();});
   dialog?.addEventListener('keydown',e=>{
@@ -3225,11 +3229,11 @@ function simpleTopicsMarkup(){
 }
 function simpleBriefMarkup(){
   const p=state.project,editable=canEditCurrent(),locked=activeProduction()||state.browserExport;
-  return `<div class="simple-intro"><span class="section-kicker">先做一条，让客户认识你</span><h2>这条视频想讲什么？</h2><p>写一句想法就行，选题角度、文案和画面交给 AI。</p></div><div id="simpleTask">${simpleTaskMarkup(simpleVisibleTask(['topics','script']))}</div>${!editable&&!locked?'<div class="simple-history-note">这是以前保存的作品。继续修改时会自动另存一份。</div>':''}<form id="simpleBriefForm"><label class="sr-only" for="simpleBrief">这条视频想讲什么？</label><textarea id="simpleBrief" rows="4" maxlength="1000" placeholder="例如：我做财税代理，想让刚开公司的小老板了解，找代理记账前要问清哪些事。"${locked?' disabled':''}>${esc(p.settings?.production_brief||'')}</textarea><div class="simple-examples"><span>没想好？试试</span>${['新老板常问的问题','客户沟通小故事','介绍我的服务'].map((label,index)=>`<button type="button" data-action="simple-example" data-id="${index}"${locked?' disabled':''}>${label}</button>`).join('')}</div><div class="simple-choices" role="group" aria-label="视频内容形式">${simpleKinds.map(kind=>`<button type="button" class="simple-choice" data-action="simple-kind" data-id="${kind.id}" aria-pressed="${simpleKind()===kind.id}"${locked?' disabled':''}>${icon(kind.icon)}${kind.label}${simpleKind()===kind.id?icon('check'):''}</button>`).join('')}</div><div class="simple-start-actions"><label class="simple-duration">视频时长<select id="simpleDuration" aria-label="视频时长" data-project-setting="planned_duration"${locked?' disabled':''}>${durationChoices(p).map(seconds=>`<option value="${seconds}"${Number(p.settings?.planned_duration||30)===seconds?' selected':''}>约 ${seconds} 秒</option>`).join('')}</select></label><button class="btn" type="button" data-action="simple-topics"${locked||!providerReady('llm')?' disabled':''}>${icon('spark')} 帮我想选题</button><button class="btn primary" type="button" data-action="simple-write"${locked||!providerReady('llm')?' disabled':''}>生成文案</button></div></form>${!providerReady('llm')?'<p class="simple-connection-note">先在<button class="text-btn" data-view="settings">设置</button>连接文案模型，即可开始。</p>':''}${simpleTopicsMarkup()}`;
+  return `<div class="simple-intro"><span class="section-kicker">先做一条，让客户认识你</span><h2>这条视频想讲什么？</h2><p>写一句想法就行，选题角度、文案和画面交给 AI。</p></div><div id="simpleTask">${simpleTaskMarkup(simpleVisibleTask(['topics','script']))}</div>${!editable&&!locked?'<div class="simple-history-note">这是以前保存的作品。继续修改时会自动另存一份。</div>':''}<div role="group" aria-label="选题和文案"><label class="sr-only" for="simpleBrief">这条视频想讲什么？</label><textarea id="simpleBrief" rows="4" maxlength="1000" placeholder="例如：我做财税代理，想让刚开公司的小老板了解，找代理记账前要问清哪些事。"${locked?' disabled':''}>${esc(p.settings?.production_brief||'')}</textarea><div class="simple-examples"><span>没想好？试试</span>${['新老板常问的问题','客户沟通小故事','介绍我的服务'].map((label,index)=>`<button type="button" data-action="simple-example" data-id="${index}"${locked?' disabled':''}>${label}</button>`).join('')}</div><div class="simple-choices" role="group" aria-label="视频内容形式">${simpleKinds.map(kind=>`<button type="button" class="simple-choice" data-action="simple-kind" data-id="${kind.id}" aria-pressed="${simpleKind()===kind.id}"${locked?' disabled':''}>${icon(kind.icon)}${kind.label}${simpleKind()===kind.id?icon('check'):''}</button>`).join('')}</div><div class="simple-start-actions"><label class="simple-duration">视频时长<select id="simpleDuration" aria-label="视频时长" data-project-setting="planned_duration"${locked?' disabled':''}>${durationChoices(p).map(seconds=>`<option value="${seconds}"${Number(p.settings?.planned_duration||30)===seconds?' selected':''}>约 ${seconds} 秒</option>`).join('')}</select></label><button class="btn" type="button" data-action="simple-topics"${locked||!providerReady('llm')?' disabled':''}>${icon('spark')} 帮我想选题</button><button class="btn primary" type="button" data-action="simple-write"${locked||!providerReady('llm')?' disabled':''}>生成文案</button></div></div>${!providerReady('llm')?'<p class="simple-connection-note">先在<button class="text-btn" data-view="settings">设置</button>连接文案模型，即可开始。</p>':''}${simpleTopicsMarkup()}`;
 }
 function simpleScriptMarkup(){
   const p=state.project,lines=authoredReading(p).lines,speakers=new Set(lines.map(row=>row.speaker).filter(Boolean)),multi=speakers.size>1,locked=activeProduction()||state.browserExport,hasText=lines.length>0;
-  return `<div class="simple-intro"><span class="section-kicker">文案先看满意，再做视频</span><h2>${hasText?'这条就这样讲':'先让 AI 写一稿'}</h2><p>${hasText?'读起来顺不顺，像不像你会说的话？想怎么改，直接告诉 AI。':'回到“说需求”写一句想法，AI 会把文案和画面一起准备好。'}</p></div><div id="simpleTask">${simpleTaskMarkup(simpleVisibleTask(['script','storyboard']))}</div>${needsScriptRewrite()?'<div class="simple-history-note">想法已经更新。重新写文案后，就能按新想法制作。</div>':''}${hasText?`<article class="simple-script-paper"><div class="simple-paper-meta"><span>${esc(simpleKind()==='story'?'小故事':'口播文案')}</span><span>${storyTiming(p)}</span></div><h3>${esc(p.script?.title||p.name)}</h3><div class="simple-script-copy">${lines.map(row=>`<p>${multi&&row.speaker?`<span class="simple-speaker">${esc(row.speaker)}：</span>`:''}${esc(row.text)}</p>`).join('')}</div></article><section class="simple-revise"><div class="row spread wrap"><h3>想再改改？</h3><span class="hint">改稿会保留上一版</span></div><div class="simple-revise-chips">${originalDramaButton(originalDramaForScript())}${dramaRewriteButton()}${[['口语一些，像与小老板面对面聊天，保留主题和关键事实。','更口语'],['精简重复铺垫，减少总字数，保留开头吸引力与实用信息。','短一点'],['只换一个更具体、更能让目标客户停下来看的开头，不用夸张或恐吓。','换个开头']].map(([note,label])=>`<button class="btn small" data-action="simple-revise" data-note="${esc(note)}"${locked?' disabled':''}>${label}</button>`).join('')}</div><form id="simpleRevisionForm"><label for="simpleFeedback" class="sr-only">告诉 AI 怎么改</label><div class="simple-feedback"><textarea id="simpleFeedback" rows="2" maxlength="1000" placeholder="例如：别一上来介绍公司，先讲客户最容易忽略的事。"${locked?' disabled':''}>${esc(state.simpleFeedback[p.id]||'')}</textarea><button class="btn" type="button" data-action="simple-revise"${locked||!providerReady('llm')?' disabled':''}>按我的意思改</button></div></form></section><div class="simple-next"><div><strong>文案可以了？</strong><p>画面、配音和剪辑由 AI 安排。生成会使用模型额度。${backgroundNotice()}</p></div><button class="btn primary" data-action="simple-video"${locked||needsScriptRewrite()?' disabled':''}>${icon('video')} 按这份文案生成视频</button></div>`:`<div class="simple-empty">${icon('script')}<button class="btn primary" data-step="topic">去说需求</button></div>`}${simpleModelMarkup()}`;
+  return `<div class="simple-intro"><span class="section-kicker">文案先看满意，再做视频</span><h2>${hasText?'这条就这样讲':'先让 AI 写一稿'}</h2><p>${hasText?'读起来顺不顺，像不像你会说的话？想怎么改，直接告诉 AI。':'回到“说需求”写一句想法，AI 会把文案和画面一起准备好。'}</p></div><div id="simpleTask">${simpleTaskMarkup(simpleVisibleTask(['script','storyboard']))}</div>${needsScriptRewrite()?'<div class="simple-history-note">想法已经更新。重新写文案后，就能按新想法制作。</div>':''}${hasText?`<article class="simple-script-paper"><div class="simple-paper-meta"><span>${esc(simpleKind()==='story'?'小故事':'口播文案')}</span><span>${storyTiming(p)}</span></div><h3>${esc(p.script?.title||p.name)}</h3><div class="simple-script-copy">${lines.map(row=>`<p>${multi&&row.speaker?`<span class="simple-speaker">${esc(row.speaker)}：</span>`:''}${esc(row.text)}</p>`).join('')}</div></article><section class="simple-revise"><div class="row spread wrap"><h3>想再改改？</h3><span class="hint">改稿会保留上一版</span></div><div class="simple-revise-chips">${originalDramaButton(originalDramaForScript())}${dramaRewriteButton()}${[['口语一些，像与小老板面对面聊天，保留主题和关键事实。','更口语'],['精简重复铺垫，减少总字数，保留开头吸引力与实用信息。','短一点'],['只换一个更具体、更能让目标客户停下来看的开头，不用夸张或恐吓。','换个开头']].map(([note,label])=>`<button class="btn small" data-action="simple-revise" data-note="${esc(note)}"${locked?' disabled':''}>${label}</button>`).join('')}</div><div role="group" aria-label="文案修改意见"><label for="simpleFeedback" class="sr-only">告诉 AI 怎么改</label><div class="simple-feedback"><textarea id="simpleFeedback" rows="2" maxlength="1000" placeholder="例如：别一上来介绍公司，先讲客户最容易忽略的事。"${locked?' disabled':''}>${esc(state.simpleFeedback[p.id]||'')}</textarea><button class="btn" type="button" data-action="simple-revise"${locked||!providerReady('llm')?' disabled':''}>按我的意思改</button></div></div></section><div class="simple-next"><div><strong>文案可以了？</strong><p>画面、配音和剪辑由 AI 安排。生成会使用模型额度。${backgroundNotice()}</p></div><button class="btn primary" data-action="simple-video"${locked||needsScriptRewrite()?' disabled':''}>${icon('video')} 按这份文案生成视频</button></div>`:`<div class="simple-empty">${icon('script')}<button class="btn primary" data-step="topic">去说需求</button></div>`}${simpleModelMarkup()}`;
 }
 function simpleVideoMarkup(){
   const p=state.project,out=currentOutput(),ready=currentTimelineReady(),active=activeProduction(),lines=simpleScriptLines(),latest=latestSimpleTask(['video','voice','pipeline']),portrait=projectActorPortrait('xiaodu');
@@ -3402,7 +3406,7 @@ function freshWorkMarkup(){
   if(!state.projects?.length)return '';
   const rows=studioShelfEntries().sort((a,b)=>Number(b.label==='制作中')-Number(a.label==='制作中')||b.updated-a.updated).slice(0,3);
   if(!rows.length)return '';
-  return '<section class="cut-recent" aria-label="最近在做"><div class="section-row"><h2>最近在做</h2><button class="text-btn" type="button" data-action="studio-library">全部作品 '+icon('forward')+'</button></div>'+
+  return '<section class="cut-recent" aria-label="最近在做"><div class="section-row"><h2>最近在做</h2><div class="sv-home-links"><button class="text-btn" type="button" data-action="studio-library" data-saved-views aria-haspopup="dialog">常用筛选</button><button class="text-btn" type="button" data-action="studio-library">全部作品 '+icon('forward')+'</button></div></div>'+
     '<div class="cut-list" data-count="'+rows.length+'">'+rows.map(({p,title,label,mode})=>{
       const first=p.scenes?.find(s=>s.actor_id),a=state.actors.find(a=>a.id===(first?.actor_id||p.settings?.presenter_actor_id));
       const thumbnail=(p.scenes||[]).map(s=>asset(s.asset_id)).find(a=>a?.kind==='image'&&safeUrl(a.url));
@@ -4012,7 +4016,7 @@ async function handleSimpleAction(action,button){
   if(action==='studio-library'){
     if(state.historyOpen)toggleHistory(false);
     if(window.StudioLayers?.overLibrary()&&!state.dialogView)await window.StudioLayers.dismiss();
-    else await openStudioLibrary();
+    else await openStudioLibrary({organize:button?.dataset?.savedViews!==undefined});
     return true;
   }
   if(action==='works-section'){
@@ -4924,12 +4928,18 @@ function compareOutcomes(others){
     <div><table><thead><tr><th scope="col">作品</th><th scope="col">累计播放</th><th scope="col">有效咨询</th><th scope="col">预约</th><th scope="col">签约</th></tr></thead>
     <tbody>${rows.map(row=>`<tr><th scope="row">${esc(projects.get(row.project_id))}</th><td>${esc(row.views)}</td>${outcomeFields.slice(1).map(([key])=>`<td>${esc(outcomeRate(row[key],row.views))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
+let outcomeOpenSequence=0;
 async function openProjectOutcomes(id){
   const project=state.projects.find(p=>p.id===id&&!p.deleted_at);
   if(!project||state.deletedProjectIds.has(id))throw new Error('作品已删除，请先恢复。');
   if(state.browserExport)throw new Error('请等待导出结束再打开作品复盘。');
   const epoch=state.dataEpoch,view=state.view,from=state.dialogView,owner=$('#workspaceDialog');
-  const report=await api('/projects/'+encodeURIComponent(id)+'/outcomes');
+  const sequence=++outcomeOpenSequence,shelf=$('#studioShelf'),space=workspaceIdentity();
+  const current=()=>sequence===outcomeOpenSequence&&shelf===$('#studioShelf')&&space===workspaceIdentity()&&!document.body.hasAttribute?.('data-space-changed');
+  let report;
+  try{report=await api('/projects/'+encodeURIComponent(id)+'/outcomes',{signal:globalThis.AbortSignal?.timeout?.(15000)});}
+  catch(error){if(current())throw error;return;}
+  if(!current())return;
   if(epoch!==state.dataEpoch||view!==state.view||state.dialogView!==from||owner!==$('#workspaceDialog')||
      (from&&from!=='studio-library')||state.deletedProjectIds.has(id)||state.browserExport)return;
   if(report.project_id!==id)throw new Error('复盘数据与作品不符，请重新打开。');
@@ -4957,8 +4967,8 @@ async function saveProjectOutcomes(form){
   const inputs=$$('input',form);
   inputs.forEach(input=>input.disabled=true);
   try{
-    await api('/projects/'+encodeURIComponent(id)+'/outcomes',{method:'PATCH',data:{...totals,expected_version:Number(form.dataset.version)}});
-    if(form===$('#outcomesForm')&&state.dialogView==='outcomes'){await closeDialog(true);if(state.dialogView==='studio-library'){const owner=$('#workspaceDialog');owner.dataset.reportSaved='1';owner.dispatchEvent(new Event('studio-resume'));}toast('已保存作品复盘');}
+    const saved=await api('/projects/'+encodeURIComponent(id)+'/outcomes',{method:'PATCH',data:{...totals,expected_version:Number(form.dataset.version)}});
+    if(form===$('#outcomesForm')&&state.dialogView==='outcomes'){await closeDialog(true);if(state.dialogView==='studio-library'){const owner=$('#workspaceDialog');owner.dispatchEvent(new CustomEvent('shelf-report',{detail:saved}));}toast('已保存作品复盘');}
   }finally{inputs.forEach(input=>input.disabled=false);}
 }
 function seriesFor(id){return state.series_catalog?.find(s=>s.id===id);}
@@ -5549,7 +5559,7 @@ function studioShelfCard(row,terms,reportState,sort){
   const note=studioShelfSnippet(lines,terms);
   const metrics=row.filled?`<small class="shelf-metrics">${marketCount(report.views)} 次播放 · ${marketCount(report.inquiries)} 次咨询</small>`:'';
   return `<article class="shelf-work" data-stage="${label}">
-    ${window.Showroom?.poster(row,projectArtwork,icon,esc)||''}
+    ${window.Showroom?.poster(row,projectArtwork,icon,esc,note)||''}
     <button type="button" class="shelf-stage" data-action="open-project" data-id="${id}" aria-label="打开${name}，${label}">${icon(symbol)}${label}</button>
     <div class="shelf-copy">
       <button type="button" class="studio-title" data-action="open-project" data-id="${id}" title="${name}">${name}</button>
@@ -5564,13 +5574,22 @@ function studioShelfCard(row,terms,reportState,sort){
       <button type="button" class="shelf-open" data-action="open-project" data-id="${id}">${download||label==='制作中'?'打开作品':'继续创作'}${icon('chevron-right')}</button>
     </div></article>`;
 }
-async function openStudioLibrary({resume=false}={}){
+async function openStudioLibrary({resume=false,organize=false}={}){
   if(state.dialogView&&!(window.StudioLayers&&state.dialogView==='jump')||state.browserExport||state.homeSending)return;
   const view=state.view,space=workspaceIdentity();
   let entries=studioShelfEntries(),reports=new Map(),reportState=entries.length?'loading':'ready';
   const options=items=>items.map(name=>'<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
   const body=`<div id="studioShelf" class="studio-library${entries.length?'':' no-works'}">
-    <div class="ms-links"><button type="button" data-action="content-calendar">${icon('calendar')}内容日历</button><button type="button" data-action="post-studio" data-collection="posts">${icon('image')}我的图文</button><button type="button" data-action="media-library">${icon('folder')}素材库</button></div>
+    <aside class="sv-rail" aria-label="作品导航">
+      <strong class="sv-heading">制作进度</strong>
+      <div id="shelfStages" class="shelf-stages" role="group" aria-label="按进度快速查看"></div>
+      <div class="sv-views">
+        <button type="button" data-sv="manage" aria-haspopup="dialog">${icon('folder')}常用筛选<span></span>${icon('chevron-right')}</button>
+        <div id="svSaved"></div>
+      </div>
+      <div class="ms-links"><button type="button" data-action="content-calendar">${icon('calendar')}内容日历</button><button type="button" data-action="post-studio" data-collection="posts">${icon('image')}我的图文</button><button type="button" data-action="media-library">${icon('folder')}素材库</button></div>
+    </aside>
+    <section class="sv-results" aria-label="查找作品">
     <div id="shelfHistory" hidden>
       <span id="shelfHistoryText"></span>
       <button type="button" id="shelfResume">${icon('history')}回到上次</button>
@@ -5582,19 +5601,19 @@ async function openStudioLibrary({resume=false}={}){
       <select id="studioFilter" aria-label="按制作阶段筛选"><option value="">全部进度</option>${options(['构思中','有剧本','有分镜','制作中','有成片','有旧版'])}<option data-needs-report disabled>已填复盘</option><option data-needs-report disabled>待填复盘</option></select>
       <select id="studioOrder" aria-label="作品排序"><option value="">置顶优先</option><option value="updated">最近修改</option><option value="created">最近创建</option><option value="views" data-needs-report disabled>播放最多</option><option value="inquiries" data-needs-report disabled>咨询最多</option></select>
     </div>
-    <div id="shelfStages" class="shelf-stages" role="group" aria-label="按进度快速查看"></div>
     <div class="shelf-controls">
       <button type="button" id="studioPins" aria-pressed="false">${icon('pin')}只看置顶 <span></span></button>
       ${window.Showroom?.selector(icon)||''}
       <span id="studioCount" role="status"></span><button type="button" id="studioClear" hidden>清空筛选</button>
+      <button type="button" data-sv="new" aria-haspopup="dialog" hidden>${icon('plus')}保存筛选</button>
     </div>
-    <div id="studioSummary"></div><div id="studioProjects"></div>
+    <div id="studioSummary"></div><div id="studioProjects"></div></section>
   </div>`;
   toggleHistory(false);
   const footer='<button type="button" class="btn" data-action="works-section" data-id="tasks">'+icon('clock')+'制作任务</button>'+
     '<button type="button" class="btn" data-action="works-section" data-id="deleted">'+icon('trash')+'已删除</button>'+
     '<button type="button" class="btn" data-action="close-dialog">关闭</button>';
-  showDialog('作品与复盘',body,footer,{view:'studio-library',iconName:'outcomes',width:1190});
+  showDialog('作品与复盘',body,footer,{view:'studio-library',iconName:'outcomes',width:1240});
   const shelf=$('#studioShelf'),search=$('#studioSearch'),filter=$('#studioFilter'),mode=$('#studioMode'),order=$('#studioOrder');
   const pins=$('#studioPins'),clear=$('#studioClear'),summary=$('#studioSummary'),projects=$('#studioProjects');
   const current=()=>state.dialogView==='studio-library'&&shelf===$('#studioShelf')&&view===state.view&&space===workspaceIdentity()&&!document.body.hasAttribute?.('data-space-changed');
@@ -5606,6 +5625,7 @@ async function openStudioLibrary({resume=false}={}){
     check:original=>handleSimpleAction('source-check',{dataset:{},original})});
   let page=1;
   const pageSize=18;
+  let savedViews;
   const render=anchor=>{
     const terms=workSearchTerms(search.value),kind=filter.value;
     const pinned=pins.getAttribute('aria-pressed')==='true';
@@ -5614,10 +5634,10 @@ async function openStudioLibrary({resume=false}={}){
     if(stages){
       const counts=new Map();
       for(const r of available)counts.set(r.label,(counts.get(r.label)||0)+1);
-      const stage=(label,value,n)=>'<button type="button" data-stage-filter="'+value+'" aria-pressed="'+(kind===value)+'">'+label+' <b>'+n+'</b></button>';
+      const stage=(label,value,n)=>'<button type="button" data-stage-filter="'+value+'" aria-pressed="'+(kind===value)+'">'+icon(({'构思中':'spark','有剧本':'script','有分镜':'slate','制作中':'clock','有成片':'play','有旧版':'history'})[value]||'layout')+label+' <b>'+n+'</b></button>';
       stages.innerHTML=stage('全部','',available.length)+['构思中','有剧本','有分镜','制作中','有成片','有旧版']
         .filter(name=>counts.has(name)||name===kind).map(name=>stage(name,name,counts.get(name)||0)).join('');
-      stages.hidden=entries.length<2;
+      stages.hidden=!entries.length;
     }
     const rows=available.map(r=>{
         const report=reports.get(r.p.id);
@@ -5629,6 +5649,7 @@ async function openStudioLibrary({resume=false}={}){
     $('span',pins).textContent=String(entries.filter(r=>r.p.pinned_at).length);
     $('#studioCount').textContent=rows.length===entries.length?'共 '+entries.length+' 部':'找到 '+rows.length+' / '+entries.length+' 部';
     clear.hidden=!(terms.length||kind||mode.value||pinned||order.value);
+    savedViews?.sync();
     for(const el of $$('[data-needs-report]',shelf))el.disabled=reportState!=='ready';
     summary.innerHTML=reportState==='loading'?'<span role="status">正在读取复盘…</span>':reportState==='error'?
       '<span role="status">暂时没读到复盘，作品仍可打开。</span> <button type="button" data-shelf-retry>重新读取</button>':
@@ -5643,18 +5664,23 @@ async function openStudioLibrary({resume=false}={}){
   const history=window.LibraryResume?.attach({shelf,projects,scroll:$('#dialogBody'),search,filter,mode,order,pins,
     current,space,entries:()=>entries,page:()=>page,status:()=>reportState,
     restore:(value,id)=>{page=value;render(id);},resume});
+  let reportPending=false,needsPaint=false;
   async function loadReports(){
-    if(!entries.length)return;
-    reportState='loading';render();
+    if(!entries.length||reportPending)return;
+    reportPending=true;reportState='loading';render();
     try{
-      const report=await api('/projects/'+encodeURIComponent(entries[0].p.id)+'/outcomes');
-      if(!current())return;
-      reports=new Map([report,...report.others].map(item=>[item.project_id,item]));
-      reportState='ready';
+      const result=await api('/outcomes',{signal:globalThis.AbortSignal?.timeout?.(15000)});
+      const items=result.reports||[result,...result.others];
+      const next=new Map(items.map(item=>[item.project_id,item]));
+      // A save can complete while an older aggregate is still in flight.
+      for(const [id,item] of reports)if(item.version>(next.get(id)?.version||0))next.set(id,item);
+      reports=next;reportState='ready';
     }catch{
-      if(!current())return;
       reportState='error';
+    }finally{
+      reportPending=false;
     }
+    if(!current()){needsPaint=true;return;}
     render();history?.ready();
   }
   const applyFilters=e=>{if(e?.isComposing)return;page=1;render();$('#dialogBody').scrollTop=0;history?.changed();};
@@ -5697,17 +5723,40 @@ async function openStudioLibrary({resume=false}={}){
     if(refocus)($$('[data-shelf-pin]',projects).find(el=>el.dataset.shelfPin===id)||pins).focus();
   });
   const owner=$('#workspaceDialog');
-  if(owner?._shelfResume)owner.removeEventListener('studio-resume',owner._shelfResume);
-  if(owner)owner.addEventListener?.('studio-resume',owner._shelfResume=()=>{
+  const refreshShelf=()=>{
     if(!current())return;
     const fresh=studioShelfEntries();
-    const changed=fresh.length!==entries.length||fresh.some((e,i)=>e.p.id!==entries[i]?.p.id||e.p.revision!==entries[i]?.p.revision);
-    if(changed){entries=fresh;render();}
-    if(reportState==='loading'||owner.dataset.reportSaved){
-      delete owner.dataset.reportSaved;
-      if(entries.length)void loadReports();
+    const changed=fresh.length!==entries.length||fresh.some((e,i)=>{
+      const old=entries[i];
+      return old.p.id!==e.p.id||old.p.revision!==e.p.revision||old.p.pinned_at!==e.p.pinned_at||
+        old.label!==e.label||old.title!==e.title||old.mode!==e.mode||old.download!==e.download||
+        old.updated!==e.updated||old.search!==e.search;
+    });
+    if(changed){
+      entries=fresh;
+      const prior=mode.value;
+      mode.innerHTML='<option value="">全部方向</option>'+options([...new Set([...entries.map(r=>r.mode),prior].filter(Boolean))]);
+      mode.value=prior;
+      shelf.classList.toggle('no-works',!entries.length);
     }
-  });
+    if(changed||needsPaint){
+      needsPaint=false;render();if(!reportPending)history?.ready();
+    }
+    savedViews?.sync();
+  };
+  shelf.addEventListener('shelf-jobs',refreshShelf);
+  if(owner?._shelfResume)owner.removeEventListener('studio-resume',owner._shelfResume);
+  if(owner?._shelfReport)owner.removeEventListener('shelf-report',owner._shelfReport);
+  if(owner){
+    owner.addEventListener?.('studio-resume',owner._shelfResume=refreshShelf);
+    owner.addEventListener?.('shelf-report',owner._shelfReport=({detail:item})=>{
+      if(!current()||!item?.project_id)return;
+      reports.set(item.project_id,item);render();
+      if(reportState==='error')void loadReports();
+    });
+  }
+  savedViews=window.ShelfViews?.attach({shelf,api,icon,esc,search,filter,order,mode,pins,applyFilters,current,
+    reportState:()=>reportState,loadReports,organize,entries:()=>entries,reports:()=>reports,terms:workSearchTerms});
   if(entries.length)await loadReports();else render();
 }
 function creativeInspirationMarkup(){

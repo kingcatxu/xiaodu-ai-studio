@@ -1,0 +1,33 @@
+/* Preserve full tool names when the card is narrower than its horizontal grid. */
+@container toolbox (max-width: 355px) or (590px <= width < 764px) {
+  body[data-theme][data-hue] .app .launcher:not(.ed-filtered) nav button {
+    flex-direction: column; justify-content: center; padding: 4px 0; min-height: 57px; gap: 4px;
+  }
+}
+@media (max-width:920px) {
+  @container toolbox (max-width: 589.99px) {
+    body[data-theme][data-hue] .app .launcher:not(.ed-filtered) nav button {
+      flex-direction: column; justify-content: center; padding: 4px 0; min-height: 57px; gap: 4px;
+    }
+  }
+  body[data-theme][data-hue] .app .launcher:not(.ed-filtered) nav {
+    grid-template-columns: repeat(auto-fit,minmax(max(65px,15%),1fr));
+  }
+  body[data-theme][data-hue] .app .launcher:not(.ed-filtered) nav button strong {
+    font-size: clamp(12px,3vw,14px);
+  }
+}
+
+/* Unlike the local draft picker, the video library has four filter buttons.
+   Give the search input and filters their own row, even in a nested dialog. */
+#ctLibrary .cv-tools { display: block; }
+#ctLibrary .cv-kinds button { white-space: nowrap; min-height: 40px; }
+#postStudio .ps-link { min-height: 34px; padding-inline: 6px; text-underline-offset: 3px; }
+#motionStudio .mx-timeline button:is([data-mx=minus],[data-mx=zoom]) {
+  flex: none; width: 32px; min-height: 32px; justify-content: center;
+}
+
+/* The mode switch is still in a 66px column down to 721px. */
+@media (720px < width <= 780px) {
+  #launchPad .lp-switch { grid-template-columns: 1fr; }
+}

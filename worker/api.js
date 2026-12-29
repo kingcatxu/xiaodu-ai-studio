@@ -19,6 +19,7 @@ import { CloudInspiration } from './inspiration.js';
 import { CloudPosts } from './posts.js';
 import { CloudPlans } from './plans.js';
 import { CloudDesks } from './desks.js';
+import { CloudShelfViews } from './shelf-views.js';
 import { CloudCuePicker } from './cue-picker.js';
 import { CloudSourceCheck } from './source-check.js';
 import { CloudSpeechEdit } from './speech-edit.js';
@@ -637,6 +638,7 @@ export const CloudAPI = (() => {
       const data=JSON.parse(row.payload);
       return {project_id:row.id,version:data.version,...outcomeTotals(data)};
     });
+    if(id===undefined)return {reports};
     const current=reports.find(row=>row.project_id===id)||
       {project_id:id,version:0,views:0,inquiries:0,appointments:0,contracts:0};
     return {...current,others:reports.filter(row=>row.project_id!==id)};
@@ -713,6 +715,8 @@ export const CloudAPI = (() => {
     const account=env.XIAODU_USER;
     const recipeRoute=/^\/api\/recipes(?:\/(recipe_[a-f0-9]{16}))?$/.exec(path);
     if(recipeRoute)return recipes(request,env,recipeRoute[1]);
+    const shelfRoute=/^\/api\/shelf-views(?:\/(view_[a-f0-9]{16}))?$/.exec(path);
+    if(shelfRoute)return json(await CloudShelfViews.route(env,method,shelfRoute[1],()=>body(request)),method==='POST'?201:200);
     if(path==='/api/space-profile'&&method==='PATCH')return json(await saveCompanyProfile(env,await body(request)));
     if(account?.role==='user'&&(method!=='GET'||path==='/api/bootstrap')){
       env={...env,XIAODU_USER:{...account,profile:await companyProfile(env)}};
@@ -812,7 +816,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'37.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'38.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -829,8 +833,7 @@ export const CloudAPI = (() => {
       state.projects = await projectListPresentation(env,state.projects.filter(project => !project.deleted_at));
       const requested = url.searchParams.get('project_id');
       state.project = state.projects.find(project => project.id === requested) || state.projects.find(p => p.settings?.video_engine === 'happywan' && p.settings?.happywan_mode === 'audio_track') || state.projects[0] || null;
-      const activeProjects = new Set(state.projects.map(project => project.id));
-      state.jobs = state.jobs.filter(job => activeProjects.has(job.project_id)).slice(0,100).map(CloudJobs.publicJob);
+      state.jobs = CloudJobs.shelfJobs(state.jobs,state.projects);
       state.reviews = state.project ? state.reviews.filter(row => row.project_id === state.project.id) : [];
       state.versions = state.project ? state.versions.filter(row => row.project_id === state.project.id) : [];
       [state.settings,state.capabilities] = await Promise.all([CloudJobs.settings(env),CloudJobs.capabilities(env)]);
@@ -875,6 +878,7 @@ export const CloudAPI = (() => {
     if(forkMatch&&method==='POST')return json(await projectPresentation(env,await forkProject(env,forkMatch[1],await body(request))),201);
     const episodeMatch=/^\/api\/projects\/([^/]+)\/next-episode$/.exec(path);
     if(episodeMatch&&method==='POST')return json(await projectPresentation(env,await nextEpisode(env,episodeMatch[1],await body(request))),201);
+    if(path==='/api/outcomes'&&method==='GET')return json(await projectOutcomes(env));
     const outcomesMatch=/^\/api\/projects\/([^/]+)\/outcomes$/.exec(path);
     if(outcomesMatch){
       if(!['GET','PATCH'].includes(method))return json({detail:'请使用 GET 或 PATCH。'},405,{Allow:'GET, PATCH'});

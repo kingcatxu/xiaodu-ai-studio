@@ -10,11 +10,14 @@ window.Showroom=(()=>{
       '<button type="button" data-room="covers">'+icon('layout')+'封面</button>'+
       '<button type="button" data-room="list">'+icon('script')+'列表</button></span>';
   }
-  function poster(row,cover,icon,esc){
+  function poster(row,cover,icon,esc,note=''){
     const {p,title,label,download}=row;
     const still=cover(p);
-    return '<button class="sr-poster" type="button" data-room="preview" data-work="'+esc(p.id)+'" aria-haspopup="dialog" aria-label="预览'+esc(title)+'">'+
+    const quote=note.trim().split(/(?<=[。！？!?])/u)[0];
+    const tone=[...title].reduce((n,c)=>n+c.codePointAt(0),0)%5;
+    return '<button class="sr-poster" data-tone="'+tone+'" type="button" data-room="preview" data-work="'+esc(p.id)+'" aria-haspopup="dialog" aria-label="预览'+esc(title)+'">'+
       (still?.url?'<img src="'+esc(still.url)+'" loading="lazy" alt=""'+(still.portrait?' data-portrait':'')+'>':'<span class="sr-fallback">'+icon('slate')+'</span>')+
+      (quote?'<span class="sv-quote" aria-hidden="true">'+esc(quote)+'</span>':'')+
       '<span class="sr-label">'+esc(label)+'</span><span class="sr-see">'+icon(download?'play':'expand')+(download?'看成片':'看稿')+'</span>'+
       (still?.portrait?'<small>人物参考</small>':still?.url?'<small>分镜参考</small>':'')+'</button>';
   }

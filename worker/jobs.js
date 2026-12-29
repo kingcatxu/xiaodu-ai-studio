@@ -1763,6 +1763,34 @@ export const CloudJobs = (() => {
     return result;
   }
   const unfinished=job=>['queued','running'].includes(job?.status);
+  // CloudDB.list is newest-created first. Keep that order for task history,
+  // but compare finish times just like currentOutputs() in the editor. A late
+  // render of an old revision must not displace the current download.
+  function shelfJobs(jobs, projects){
+    const active=new Map(projects.filter(p=>!p.deleted_at).map(p=>[p.id,p]));
+    const keep=new Set(),latest=new Map(),current=new Map();
+    const time=j=>String(j.completed_at||j.updated_at||j.created_at);
+    function newest(map,job){
+      const prior=map.get(job.project_id);
+      if(!prior||time(job).localeCompare(time(prior))>0)map.set(job.project_id,job);
+    }
+    let recent=0;
+    for(const job of jobs){
+      const project=active.get(job.project_id);
+      if(!project)continue;
+      const result=job.result;
+      const waiting=job.status==='completed'&&result?.awaiting_browser_render&&!result.final_render_job_id&&!result.stale;
+      if(++recent<=100||unfinished(job)||waiting)keep.add(job);
+      if(job.status!=='completed'||(job.kind!=='render'&&job.options?.video_engine!=='happywan'))continue;
+      const url=result?.video_url;
+      if(typeof url!=='string'||!(url.startsWith('/media/')||url.startsWith('/api/')))continue;
+      newest(latest,job);
+      if(!result.stale&&Number(result.output_revision)===Number(project.revision))newest(current,job);
+    }
+    for(const job of latest.values())keep.add(job);
+    for(const job of current.values())keep.add(job);
+    return jobs.filter(job=>keep.has(job)).map(publicJob);
+  }
   const isBProject=project=>project?.settings?.video_engine==='happywan'&&project?.settings?.happywan_mode==='audio_track';
   const isBJob=job=>job?.options?.video_engine==='happywan'&&job?.options?.happywan_mode==='audio_track';
   function contentScopeOverrides(project,options={}){
@@ -3189,5 +3217,5 @@ export const CloudJobs = (() => {
     if(match&&['POST','PATCH','DELETE'].includes(method))fail('外部发布入口已移除；历史记录仍保留。',410);
     return null;
   }
-  return {handle,settings,capabilities,llmJSON,checkProject,scriptText,storyboard,localTopics,localScript,subtitleText,makeZip,audioDuration,buildTimeline,assembleShots,withPerformance,publicJob,repairPausedVoice};
+  return {handle,settings,capabilities,llmJSON,checkProject,scriptText,storyboard,localTopics,localScript,subtitleText,makeZip,audioDuration,buildTimeline,assembleShots,withPerformance,publicJob,shelfJobs,repairPausedVoice};
 })();
