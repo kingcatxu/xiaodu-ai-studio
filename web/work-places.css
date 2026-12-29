@@ -1,0 +1,82 @@
+/* Resume where the editor was left. Keep the empty home layout unchanged. */
+body[data-theme] .app [data-places][hidden],#resumeRail[hidden]{display:none}
+body[data-theme] .app .sl-bar [data-places]{color:var(--accent);padding-inline:10px}
+body[data-theme] :is(#resumeRail,.wp-desk) svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+body[data-theme] .app #resumeRail:not([hidden]){
+ display:flex;align-items:stretch;min-width:0;gap:4px;margin:6px 0 14px;padding:4px;border-radius:14px;
+ color:var(--text-primary);background:linear-gradient(115deg,var(--accent-soft),var(--spot, var(--bg-input)));border:1px solid color-mix(in srgb,var(--accent) 18%,var(--border-subtle))
+}
+body[data-theme] .app #resumeRail button{
+ appearance:none;min-width:0;min-height:42px;display:flex;gap:11px;align-items:center;cursor:pointer;
+ font:inherit;background:none;color:inherit;border:0;border-radius:10px;padding:5px 9px 5px 5px;text-align:left
+}
+body[data-theme] .app #resumeRail button:hover{background:var(--bg-surface)}
+body[data-theme] .app #resumeRail button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#resumeLast{flex:1}
+body[data-theme] .app #resumeRail #resumeList{
+ flex-direction:column;gap:3px;padding-inline:12px;font-size:12px;font-weight:550;justify-content:center;
+ color:var(--accent);flex:none;position:relative
+}
+#resumeList:before{content:'';position:absolute;inset:12px auto 12px -1px;border-left:1px solid color-mix(in srgb,var(--accent) 22%,transparent)}
+#resumeLast>span,.wp-row [data-book-open]>span,.wp-here>div{display:grid;flex:1;min-width:0;gap:4px}
+#resumeLast strong,.wp-row strong,.wp-row small,.wp-here strong,#resumeLast small,.wp-meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#resumeLast strong,.wp-row strong,.wp-here strong{font-size:15px;line-height:1.42;font-weight:650}
+#resumeLast small,.wp-meta,.wp-row small,.wp-here small{font-size:12px;line-height:1.5;color:var(--text-secondary)}
+#resumeLast b,.wp-meta b{font-weight:620;color:var(--accent)}
+#resumeLast b{margin-right:9px}
+#resumeLast>svg,.wp-row [data-book-open]>svg{color:var(--accent)}
+.wp-thumb{
+ width:64px;height:46px;display:grid;place-items:center;background:var(--bg-elevated);
+ color:var(--accent);border-radius:9px;overflow:hidden;flex:none
+}
+.wp-thumb img{width:100%;height:100%;max-height:100%;object-fit:cover;object-position:center 20%}
+body[data-theme] .wp-thumb svg{width:23px;height:23px}
+body[data-theme] dialog.wp-desk{width:min(565px,calc(100vw - 24px))}
+.wp-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 19px 12px}
+.wp-here:not(:empty){display:flex;gap:10px;align-items:center;padding:13px 16px;margin-bottom:16px;background:var(--accent-soft);border-radius:14px}
+.wp-here>div{gap:3px;grid-template-columns:minmax(0,1fr)}
+body[data-theme] .wp-here select{
+ width:100%;min-width:0;min-height:40px;border:1px solid var(--border-subtle);
+ padding:5px 8px;background:var(--bg-surface);color:var(--text-primary);
+ border-radius:9px;font-size:14px;font-weight:600;text-overflow:ellipsis;cursor:pointer
+}
+.wp-here:has(select) #resumePin{align-self:flex-end}
+.wp-here button{flex:none;white-space:nowrap}
+body[data-theme] .wp-desk #resumePin{background:var(--action);color:var(--accent-ink);font-weight:600;min-height:40px}
+body[data-theme] .wp-desk #resumePin:disabled{background:var(--bg-surface);color:var(--accent);opacity:1;cursor:auto}
+.wp-switch{display:flex;align-items:center;gap:4px;background:var(--bg-input);padding:4px;border:1px solid var(--border-subtle);border-radius:13px;margin-bottom:7px}
+body[data-theme] .wp-switch button{flex:1;color:var(--text-secondary);padding:6px 8px;white-space:nowrap}
+body[data-theme] .wp-switch button[aria-pressed=true]{color:var(--accent);background:var(--bg-surface);box-shadow:0 2px 6px #0001;font-weight:650}
+.wp-switch b{font-size:12px;font-variant-numeric:tabular-nums}
+.wp-row{display:flex;gap:4px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border-subtle)}
+body[data-theme] .wp-desk [data-book-open]{flex:1;min-width:0;gap:12px;padding:10px;text-align:left}
+body[data-theme] .wp-desk [data-book-drop]{width:36px;padding:0;color:var(--text-tertiary)}
+body[data-theme] .wp-desk [data-book-drop]:hover{background:color-mix(in srgb,var(--danger) 8%,transparent);color:var(--danger)}
+.wp-desk .wp-thumb{height:56px;width:74px}
+.wp-note{margin:12px 3px 0;color:var(--text-secondary);font-size:12px;line-height:1.6}
+.wp-empty{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;line-height:1.5;padding:32px 8px;color:var(--text-secondary)}
+body[data-theme] .wp-library button{width:100%;justify-content:start;color:var(--accent);margin-top:10px}
+.wp-library button svg:last-child{margin-left:auto}
+body[data-theme] dialog.wp-desk footer{padding-block:9px}
+body[data-theme] .wp-desk footer button{font-size:13px;padding-inline:7px}
+.wp-desk button:disabled{cursor:default;opacity:.62}
+@media(max-width:780px),(max-height:540px){
+ body[data-theme] .app .sl-bar [data-places]{padding:5px;min-width:34px}
+ .sl-bar [data-places] span{display:none}
+ body[data-theme] dialog.wp-desk{width:100%}
+ .wp-body{padding:12px 14px}
+ body[data-theme] .wp-desk [data-book-open]{padding-inline:5px;gap:8px}
+ .wp-desk .wp-thumb{width:54px;height:54px}
+}
+@media(max-width:540px){
+ body[data-theme] .app #resumeRail:not([hidden]){margin:4px 0 7px;padding:3px}
+ body[data-theme] .app #resumeRail button{gap:8px}
+ #resumeLast strong,.wp-row strong,.wp-here strong{font-size:14px}
+ #resumeLast .wp-thumb{width:46px;height:43px}
+ body[data-theme] .app #resumeRail #resumeList{padding-inline:9px}
+}
+@media(max-width:389px){
+ body[data-theme] .app .studio-page-layer[data-kind=create] .sl-bar{gap:5px;padding-inline:6px}
+ .wp-row [data-book-open]>svg{display:none}
+ body[data-theme] .wp-desk .wp-switch button{font-size:13px}
+}

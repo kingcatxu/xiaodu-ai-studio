@@ -69,6 +69,8 @@ window.StudioLayers=(()=>{
     const frame=page();if(!frame)return;
     const kind=state.view;
     frame.d.dataset.kind=kind;
+    const places=frame.d.querySelector('[data-places]');
+    places.hidden=kind!=='create'||state.advancedEditor||!window.PlaceHistory?.space();
     frame.d.querySelector('.sl-title').textContent=kind==='create'&&state.project?conversationTitle(state.project):names[kind]||'创作空间';
     frame.d.querySelector('.sl-icon').innerHTML=icon(({home:'plus',create:'slate',actors:'users',settings:'settings',works:'layout'})[kind]||'layout');
     document.querySelector('.app').dataset.studio=kind;
@@ -76,6 +78,7 @@ window.StudioLayers=(()=>{
   function pop(frame){
     if(page()!==frame||!live(frame.space))return false;
     pause();stopChatStream();
+    window.WorkPlaces?.flush();
     const lastView=state.view;
     if(frame.composer&&state.homeInspiration!==frame.local.homeInspiration)discardHomeInspiration();
     // A -> B -> A may leave a freshly saved revision in the innermost editor.
@@ -148,6 +151,7 @@ window.StudioLayers=(()=>{
     }
   }
   function makeFrame(kind,composer){
+    window.WorkPlaces?.flush();
     const prior=$('#pageScroll'),d=document.createElement('dialog'),anchor=document.createComment('studio parent');
     const origin=front(),returnName=origin?.querySelector('h1,h2')?.textContent?.trim()||names[state.view]||'上一层';
     const frame={d,prior,anchor,space:workspaceIdentity(),restore:capture(prior),composer,
@@ -157,6 +161,7 @@ window.StudioLayers=(()=>{
     d.className='studio-page-layer';d.dataset.kind=kind;d.setAttribute('aria-labelledby',key);
     d.innerHTML='<div class="sl-bar"><button type="button" data-layer-back aria-label="返回上一层">'+icon('chevron-left')+'<span></span></button>'+
       '<span class="sl-icon"></span><h2 class="sl-title" id="'+key+'"></h2>'+
+      '<button type="button" data-places hidden title="记住当前位置，查看书签" aria-label="查看和添加位置书签" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z"/></svg><span>书签</span></button>'+
       '<button type="button" data-layer-expand title="放大窗口" aria-label="放大窗口" aria-pressed="false">'+icon('expand')+'</button>'+
       '<button type="button" data-layer-close aria-label="关闭并返回上一层" title="关闭并返回上一层">'+icon('close')+'</button></div>'+
       '<div class="page-scroll" id="pageScroll" tabindex="-1"><div class="page" id="pageContent"></div></div>';
@@ -165,6 +170,7 @@ window.StudioLayers=(()=>{
     backButton.dataset.short='返回'+(shortName||(returnName.length>3?'上层':returnName));
     backButton.setAttribute('aria-label','返回'+returnName);
     backButton.querySelector('span').textContent='返回'+(returnName.length>9?'上一层':returnName);
+    d.querySelector('[data-places]').onclick=()=>window.WorkPlaces?.open();
     const back=()=>void dismiss(frame);
     d.querySelector('[data-layer-back]').onclick=d.querySelector('[data-layer-close]').onclick=back;
     d.querySelector('[data-layer-expand]').onclick=e=>{
