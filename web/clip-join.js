@@ -298,6 +298,7 @@ window.ClipJoin=(()=>{
     finally{input?.dispose();}
   }
   function open(options={}){
+    if(window.CutDock?.reopen('clipJoin',options))return;
     const sourceSpace=document.documentElement.dataset.spaceId;
     const valid=()=>sourceSpace===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!options.valid||options.valid());
     if(!valid()||document.querySelector('#clipJoin'))return;
@@ -470,6 +471,17 @@ window.ClipJoin=(()=>{
       if(e.target===length)showSelection();
       if(e.target===slider){endLoop();drawPreview(Number(slider.value));}
     });
+    // Compare edit decisions, including source identity, so Undo can return
+    // to the downloaded project without keeping old File objects alive.
+    const sourceIds=new WeakMap();
+    let nextId=0,saved='',dock,guard;
+    function decisions(){
+      return JSON.stringify([ratio,clips.map(c=>{
+        if(!sourceIds.has(c.file))sourceIds.set(c.file,++nextId);
+        return [sourceIds.get(c.file),c.name,c.start,c.end,c.fill,c.focus,c.sound,c.transition];
+      })]);
+    }
+    const dirty=()=>!!(clips.length||history.length)&&saved!==decisions();
     const history=[];
     let editing=null;
     function remember(field){
@@ -550,6 +562,8 @@ window.ClipJoin=(()=>{
       button('cancel').hidden=!action;button('save').hidden=!!action||!used;
       button('project-open').disabled=!!action;
       button('project-save').hidden=!clips.length;
+      const park=d.querySelector('[data-cut-park]');
+      if(park)park.hidden=!clips.length;
       button('project-save').disabled=!!action;
       button('undo').hidden=!!action||!history.length;
       q('#cjTotal').hidden=!used;
@@ -724,6 +738,7 @@ window.ClipJoin=(()=>{
           const v=current().player,aspect=v.videoWidth/v.videoHeight;
           ratio=Object.keys(sizes).sort((a,b)=>Math.abs(aspect-sizes[a][0]/sizes[a][1])-Math.abs(aspect-sizes[b][0]/sizes[b][1]))[0];
         }
+        if(!index&&!history.length&&clips.length===1&&!items[0].start&&items[0].end===undefined)saved=decisions();
         back();
       }catch(e){
         if(live())msg(signal.aborted?signal.reason==='timeout'?'读取超时，原列表不变。':'已取消添加。':
@@ -772,6 +787,7 @@ window.ClipJoin=(()=>{
         projectName=port.safeName(field.value);
         link.href=url;link.download=projectName+'.xdcut';document.body.append(link);
         try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+        saved=decisions();editing=null;
         q('header span').textContent=projectName;
         msg('已发起工程下载 · '+(data.size/MB).toFixed(1)+' MB。请检查本机下载列表。');
       }catch(e){
@@ -797,7 +813,7 @@ window.ClipJoin=(()=>{
         // Commit only after *all* slices have been decoded and matched to the edit list.
         clips.forEach(dispose);clips.splice(0,clips.length,...pending.splice(0));
         history.length=0;editing=null;
-        index=data.index;ratio=data.ratio;
+        index=data.index;ratio=data.ratio;saved=decisions();
         projectName=port.safeName(file.name);q('header span').textContent=projectName;
         back();work.scrollTop=0;
         if(!q('#cjMsg').classList.contains('cj-error'))msg('已打开 '+clips.length+' 段，顺序、时间、取景和原声设置都在。');
@@ -889,13 +905,15 @@ window.ClipJoin=(()=>{
     }
     function close(){
       if(closed)return;
+      dock?.remove();guard?.remove();
       closed=true;dismissLibrary();dismissTransition();dismissProject();watch.disconnect();document.removeEventListener('visibilitychange',onVisibility);action?.abort();stop();clips.forEach(dispose);
       if(d.open)d.close();d.remove();
       if(prior?.isConnected)prior.focus({preventScroll:true});
     }
     function click(el){
       const k=el.dataset.cj;
-      if(k==='close'||!live())return close();
+      if(!live())return close();
+      if(k==='close')return leave();
       if(panel.open)return editTransition(el);
       if(k==='transition')return openTransition(Math.max(1,index));
       if(k==='project-back')return dismissProject();
@@ -991,13 +1009,24 @@ window.ClipJoin=(()=>{
         e.preventDefault();void undo();
       }
     });
-    d.addEventListener('cancel',e=>{e.preventDefault();if(action)action.abort();else close();});
-    d.addEventListener('close',close);
+    function leave(){return guard?guard.back():close();}
+    d.addEventListener('cancel',e=>{e.preventDefault();void leave();});
+    d.addEventListener('close',()=>{if(!d.open&&!dock?.parked())close();});
     const onVisibility=()=>{if(document.hidden){if(playing)stop();endLoop();}};
     document.addEventListener('visibilitychange',onVisibility);
     const watch=new MutationObserver(()=>{if(!valid())close();});
     for(const n of [document.body,document.documentElement])watch.observe(n,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
-    document.body.append(d);library();d.showModal();update();msg('本机文件不会上传。');
+    document.body.append(d);library();d.showModal();
+    guard=window.CutDock?.guard({d,title:'拼视频',dirty,busy:()=>!!action,close,pause:stop});
+    dock=window.CutDock?.attach({
+      d,valid,before:button('close'),title:'拼视频',pause:stop,dispose:close,dirty,
+      canPark:()=>live()&&!!current()&&!action&&!panel.open&&!project.open&&!picker.open&&drag<0,
+      info:()=>({name:projectName||current().name,canvas:current().player,
+        time:current().player.currentTime,duration:current().duration,
+        detail:'第 '+(index+1)+' 段 / '+clips.length+' 段 · '+ratio}),
+      refresh:()=>{if(live()&&current())view();}
+    });
+    update();msg('本机文件不会上传。');
     if(options.projectFile)void chooseProject(options.projectFile);
     else if(options.ranges!==undefined){
       try{void append(rangesFor(options.file,options.ranges));}catch(e){msg(e.message,true);}

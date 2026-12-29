@@ -130,6 +130,7 @@ window.MotionStudio=(()=>{
     return (mark?mark+' ':'')+label+(width>=75&&l.text?' · '+l.text:'');
   }
   function open(opts={}){
+    if(window.CutDock?.reopen('motionStudio',opts))return;
     const ov=window.MotionOverlay;
     const identity=document.documentElement.dataset.spaceId;
     const valid=()=>identity===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!opts.valid||opts.valid());
@@ -190,6 +191,7 @@ window.MotionStudio=(()=>{
     let file,video,src='',film=img,duration=6,t=0,layers=[],idx=-1,tab=groups[opts.tab]?opts.tab:'mix';
     let running=false,loop=0,stopAt=0,raw=false,editingEnd=false,zoom=1,dirty=false,busy=null,closed=false;
     let chooser,lastMovie,stopGuide,analysis,levels,packed=true,wantGuide=opts.tab==='director';
+    let reading=0,dragging=0,parkedWidth;
     let lastFocus,answer=null,focusPoint,thumbs=[],generation=0,pictures=0;
     const undo=[],redo=[],media=new Set();
     let design='inset',replaceLayer=null,subAction=null;
@@ -218,6 +220,7 @@ window.MotionStudio=(()=>{
     }
     function close(){
       if(closed)return;
+      dock?.remove();
       closed=true;generation++;chooser?.close();chooser?.remove();lastMovie=null;cancelAnimationFrame(hoverFrame);stopGuide?.();levels?.abort();pause();observer.disconnect();resize.disconnect();busy?.abort();dispose(video,src);
       undo.length=redo.length=layers.length=0;release();img.onload=null;
       if(d.open)d.close();d.remove();if(valid()&&origin?.isConnected)origin.focus({preventScroll:true});
@@ -236,8 +239,8 @@ window.MotionStudio=(()=>{
       answer=null;q('#mxSheet').hidden=true;q('main').inert=q('header').inert=false;
       if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});
     }
-    function back(){
-      if(busy){busy.abort();return;}
+    function back(cancel=false){
+      if(busy)return cancel?busy.abort():window.CutDock?.notice();
       if(!q('#mxSheet').hidden){hide();return;}
       if(!dirty)return close();
       prompt('退出动效剪辑？','未保存的效果和贴图会丢失，原视频不变。',close,'退出');
@@ -363,21 +366,30 @@ window.MotionStudio=(()=>{
         const el=document.createElement('img');el.alt='';el.src=thumbs[i]||thumbs[0]||img.src;box.append(el);
       }
     }
-    async function makeStrip(f,version){
+    // Thumbnail and waveform decoding are optional. Interrupt unfinished work
+    // while parked and finish it when the same source becomes visible again.
+    function timelinePreview(){
+      const ctl=levels=new AbortController(),wave=q('#mxWave');
+      Promise.all([
+        wave.hidden&&window.MotionGuide.waveform(file,duration,ctl.signal,wave),
+        thumbs.length<18&&makeStrip(file,generation,ctl.signal)
+      ]).finally(()=>{if(levels===ctl&&!ctl.signal.aborted)levels=null;});
+    }
+    async function makeStrip(f,version,signal){
       let input;
       try{
         const lib=window.Mediabunny||await import('/vendor/mediabunny.min.mjs');
-        if(!live()||version!==generation)return;
+        if(signal.aborted||!live()||version!==generation)return;
         input=new lib.Input({source:new lib.BlobSource(f),formats:lib.ALL_FORMATS});
         const track=await input.getPrimaryVideoTrack();
-        if(!track||!await track.canDecode())return;
+        if(!track||!await track.canDecode()||signal.aborted)return;
         const sink=new lib.VideoSampleSink(track),p=document.createElement('canvas');
         const times=Array.from({length:18},(_,i)=>(i+.42)/18*duration);
         p.width=108;p.height=60;
         let i=0;
         for await(const sample of sink.samplesAtTimestamps(times)){
           try{
-            if(!live()||version!==generation)return;
+            if(signal.aborted||!live()||version!==generation)return;
             if(sample){
               const f=Math.max(108/sample.displayWidth,60/sample.displayHeight);
               const w=sample.displayWidth*f,h=sample.displayHeight*f;
@@ -544,11 +556,10 @@ window.MotionStudio=(()=>{
           for(const l of clips())media.add(l.media);
         }
         video.onseeked=monitor;video.onended=pause;video.muted=!!project?.muted;b('audio').innerHTML=icon(video.muted?'mute':'volume');b('audio').setAttribute('aria-pressed',String(!video.muted));
-        analysis=null;levels?.abort();levels=new AbortController();
+        analysis=null;levels?.abort();
         q('#mxWave').hidden=true;
-        window.MotionGuide.waveform(file,duration,levels.signal,q('#mxWave'));
         rail.scrollTop=0;initMonitor();show();makeGrid();
-        thumbs=[canvas.toDataURL('image/jpeg',.72)];strip();makeStrip(f,id);
+        thumbs=[canvas.toDataURL('image/jpeg',.72)];strip();timelinePreview();
         if(project){
           go(project.t);panel('bank');
           say('工程已打开 · '+layers.length+' 个图层，'+cues.length+' 句台词。');
@@ -821,10 +832,14 @@ window.MotionStudio=(()=>{
         return bitmap;
       }finally{URL.revokeObjectURL(url);}
     }
+    async function readAsset(promise){
+      reading++;
+      try{return await promise;}finally{reading--;}
+    }
     async function photo(f){
       if(!f)return;
       if(pictures>=6)throw Error('本次已载入 6 张图片，另存成片再继续。');
-      const id=generation,img=await bitmapOf(f);
+      const id=generation,img=await readAsset(bitmapOf(f));
       if(!live()||id!==generation||busy||pictures>=6||answer)return;
       const total=[...new Set([file,...layers.map(l=>l.photoFile||l.media?.file)])].reduce((n,m)=>n+(m?.size||0),0);
       if(total+f.size>480*1048576)throw Error('素材合计已超过 480 MB，请换张小些的图片。');
@@ -838,7 +853,7 @@ window.MotionStudio=(()=>{
     async function importPlan(f){
       if(!f)return;
       if(!f.size||f.size>131072)throw Error('请选择已保存的 JSON 动效方案，最多 128 KB。');
-      const id=generation,data=await f.text();
+      const id=generation,data=await readAsset(f.text());
       if(!live()||busy||id!==generation||answer)return;
       const next=unpack(data,duration);
       const apply=()=>{
@@ -887,7 +902,7 @@ window.MotionStudio=(()=>{
       const id=generation;
       try{
         if(f.size>1048576||!f.size)throw Error('请选择 1 MB 以内的 SRT 或 VTT 字幕。');
-        const text=await f.text();
+        const text=await readAsset(f.text());
         if(!live()||id!==generation||busy)return;
         const rows=captionRows(text,duration);
         if(open)commit();
@@ -971,7 +986,7 @@ window.MotionStudio=(()=>{
     function handle(el){
       const k=el.dataset.mx;
       if(!live())return close();
-      if(k==='back'||k==='close')return back();
+      if(k==='back'||k==='close')return back(k==='back');
       if(busy)return;
       if(k==='ov-open'){hide();return q('#mxArchive').click();}
       if(k==='replace-sub'){hide();q('#mxSub').click();return;}
@@ -1032,10 +1047,12 @@ window.MotionStudio=(()=>{
     function drag(el,start,move,end){
       const id=start.pointerId;
       el.setPointerCapture(id);
+      dragging++;
       const progress=e=>{if(e.pointerId===id&&live())move(e);};
       const finish=e=>{
         if(e.pointerId!==id)return;
         el.removeEventListener('pointermove',progress);el.removeEventListener('lostpointercapture',finish);
+        dragging--;
         if(live())end();
       };
       el.addEventListener('pointermove',progress);el.addEventListener('lostpointercapture',finish);
@@ -1116,7 +1133,7 @@ window.MotionStudio=(()=>{
       try{Promise.resolve(handle(el)).catch(report);}catch(err){report(err);}
     });
     d.addEventListener('cancel',e=>{e.preventDefault();back();});
-    d.addEventListener('close',close,{once:true});
+    d.addEventListener('close',()=>{if(!d.open&&!dock?.parked())close();});
     d.onkeydown=e=>{
       e.stopPropagation();
       if(!q('#mxEntry').hidden||!q('#mxSheet').hidden||e.target.closest('input,select,textarea')||busy)return;
@@ -1142,8 +1159,28 @@ window.MotionStudio=(()=>{
     };
     q('#mxSub').oncancel=()=>{subAction=null;};
     q('#mxPick').oncancel=()=>{wantGuide=!q('#mxEntry').hidden;};
-    const resize=new ResizeObserver(()=>{if(live()){ticks();labelTracks();reveal();}});
+    const resize=new ResizeObserver(()=>{
+      if(!live())return;
+      ticks();labelTracks();
+      if(parkedWidth!==rail.clientWidth)reveal();
+      parkedWidth=undefined;
+    });
     document.body.append(d);d.showModal();resize.observe(rail);
+    const dock=window.CutDock?.attach({
+      d,valid,before:b('close'),title:'动效剪辑',dirty:()=>dirty,dispose:close,
+      canPark:()=>live()&&!busy&&!reading&&!dragging&&!chooser?.open&&q('#mxSheet').hidden&&
+        q('#mxEntry').hidden&&!document.getElementById('motionGuide')&&!!(file||img.naturalWidth),
+      info:()=>({file,name:file?.name||'示范画面',time:t,duration,detail:'共 '+layers.length+' 层动效',canvas}),
+      pause:()=>{
+        parkedWidth=rail.clientWidth;
+        pause();cancelAnimationFrame(hoverFrame);levels?.abort();
+      },
+      refresh:()=>{
+        if(!live())return;
+        if(file&&levels?.signal.aborted)timelinePreview();
+        ticks();labelTracks();monitor();
+      }
+    });
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     panel('bank');initMonitor();
     img.onload=()=>{

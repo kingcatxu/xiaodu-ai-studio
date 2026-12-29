@@ -14,6 +14,7 @@ window.PaceStudio=(()=>{
     return '<svg class="pc-curve" viewBox="0 0 96 34" aria-hidden="true"><path d="'+s+' L92 32 H4Z" opacity=".13" fill="currentColor"/><path d="'+s+'" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linecap="round"/></svg>';
   }
   function open(opts={}){
+    if(window.CutDock?.reopen('paceStudio',opts))return;
     if(document.getElementById('paceStudio')||!opts.valid?.())return;
     const {icon}=opts,pm=window.PaceMap,plan=window.PacePlan,paint=window.PacePaint;
     const origin=document.activeElement,d=document.createElement('dialog');
@@ -60,7 +61,7 @@ window.PaceStudio=(()=>{
     const live=()=>!closed&&d.open&&opts.valid();
     const note=(s,bad=false)=>{q('#pcStatus').textContent=s;q('#pcStatus').classList.toggle('bad',bad);};
     const error=e=>{if(live())note(/[\u3400-\u9fff]/.test(e?.message||'')?e.message:'没有处理成功。请检查文件和浏览器支持。',true);};
-    let waveReady,openAccent=!!(opts.accent||opts.audioFile);
+    let dock,waveReady,readingWave=false,openAccent=!!(opts.accent||opts.audioFile);
     const ac=window.AccentStudio.open({q,all,b,d,note,show,run,live,pause,play,seek,update,error,graph,pane,
       snapshot:()=>({state,map,video,tab,t,muted,raw,playing}),waitWave:()=>waveReady,
       tap:marks=>{
@@ -81,6 +82,7 @@ window.PaceStudio=(()=>{
     }
     function close(){
       if(closed)return;
+      dock?.remove();
       closed=true;task?.abort();waveController?.abort();observer.disconnect();resize.disconnect();pause();ac.close();chooser?.close();chooser?.remove();
       video.onseeked=null;video.removeAttribute('src');video.load();if(src)URL.revokeObjectURL(src);
       undo.length=redo.length=0;file=last=map=state=null;
@@ -99,8 +101,8 @@ window.PaceStudio=(()=>{
       q('main').inert=q('header').inert=q('#pcStart').inert=q('footer').inert=false;
       if(focusGroup?.isConnected)focusGroup.focus({preventScroll:true});
     }
-    function back(){
-      if(task)return task.abort();
+    function back(cancel=false){
+      if(task)return cancel?task.abort():window.CutDock?.notice();
       if(!q('#pcModal').hidden){hide();return;}
       if(!dirty)return close();
       show('退出节奏剪辑？','请先下载想保留的视频、曲线和字幕。原片不会改动。','退出',close);
@@ -263,7 +265,7 @@ window.PaceStudio=(()=>{
       words();point();
     }
     function thumbs(){
-      if(!map||video.readyState<2)return;
+      if(!live()||!map||video.readyState<2)return;
       for(const el of all('[data-pc=look]')){
         const tile=el.querySelector('canvas'),p=tile.getContext('2d');
         const k=Math.max(tile.width/video.videoWidth,tile.height/video.videoHeight);
@@ -373,6 +375,7 @@ window.PaceStudio=(()=>{
       return parseSub(await sub.text(),n);
     }
     async function wave(f,signal){
+      readingWave=true;
       q('#pcNotes').textContent='读取原声波形…';
       try{
         const sound=await window.PaceExport.readAudio(f,signal);
@@ -388,7 +391,11 @@ window.PaceStudio=(()=>{
         peaks=a.map(x=>Math.sqrt(x/max));graph();
         q('#pcNotes').textContent=pauses.length?'找到 '+pauses.length+' 处安静段 · 横轴为原片时间':'横轴为原片时间 · 拖动圆点调速';
       }catch{if(!signal.aborted&&live())q('#pcNotes').textContent='暂时读不到原声波形';}
-      finally{if(!signal.aborted&&live())for(const el of all('[data-style]'))el.disabled=false;}
+      finally{
+        // A replaced source can finish decoding after its successor started.
+        if(waveController.signal===signal)readingWave=false;
+        if(!signal.aborted&&live())for(const el of all('[data-style]'))el.disabled=false;
+      }
     }
     async function install(f,sub,signal){
       if(!f?.size||f.size>240*1048576||!/^.+\.(mp4|mov|m4v|webm)$/i.test(f.name))throw Error('请选择 240 MB 以内的 MP4、MOV、M4V 或 WebM。');
@@ -498,7 +505,7 @@ window.PaceStudio=(()=>{
     function handle(el){
       if(!live())return close();
       const k=el.dataset.pc;
-      if(k==='cancel'||k==='exit')return back();
+      if(k==='cancel'||k==='exit')return back(k==='cancel');
       if(task)return;
       if(k==='ok'){const act=dialog;hide();return act?.();}
       if(!q('#pcModal').hidden)return;
@@ -631,11 +638,21 @@ window.PaceStudio=(()=>{
     };
     d.ondragover=e=>{e.preventDefault();e.stopPropagation();};
     d.ondrop=e=>{e.preventDefault();e.stopPropagation();intake([...e.dataTransfer.files]);};
-    d.oncancel=e=>{e.preventDefault();back();};d.onclose=close;
+    d.oncancel=e=>{e.preventDefault();back();};
+    d.onclose=()=>{if(!d.open&&!dock?.parked())close();};
     const observer=new MutationObserver(()=>{if(!opts.valid())close();});
     const resize=new ResizeObserver(()=>graph());
     for(const el of [document.body,document.documentElement])observer.observe(el,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
     document.body.append(d);d.showModal();resize.observe(plot);
+    dock=window.CutDock?.attach({
+      d,valid:opts.valid,before:b('exit'),title:'节奏剪辑',pause,dispose:close,
+      canPark:()=>!!(live()&&file&&map&&!task&&!readingWave&&!drag&&!chooser?.open&&q('#pcModal').hidden),
+      dirty:()=>dirty,
+      info:()=>({file,name:file?.name,time:t,duration,canvas,
+        detail:(map?.points.length||0)+' 个变速点 · '+(state?.marks.length||0)+' 处卡点'}),
+      // Keep the selected line, zoom and mix page. Re-entering pane() would reset them.
+      refresh:()=>{if(live()&&map){graph();draw();if(tab===1)thumbs();}}
+    });
     b('shelf').hidden=b('library').hidden=!opts.pool;
     note('在本机处理，不自动上传。');b('pick').focus();
     if(opts.file)load(opts.file,opts.subtitleFile||opts.subtitleText,opts.audioFile);

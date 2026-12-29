@@ -67,6 +67,7 @@ window.TranscriptCut=(()=>{
     return cues.flatMap((c,i)=>!find||normalize(c.text).includes(find)?[i]:[]);
   }
   function open(opts={}){
+    if(window.CutDock?.reopen('transcriptCut',opts))return;
     const space=document.documentElement.dataset.spaceId,origin=document.activeElement;
     const valid=()=>space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!opts.valid||opts.valid());
     if(!valid()||document.getElementById('transcriptCut'))return;
@@ -98,6 +99,11 @@ window.TranscriptCut=(()=>{
     let cues=[],file,url,duration,selected=new Set(),history=[],visible=[],result,closed=false,busy,revision=0;
     let mode='',run=0,frame,now=-1,anchor=null,connecting=false,first=null;
     const live=()=>!closed&&d.open&&valid();
+    const stamp=()=>pad.value+':'+[...selected].sort((a,b)=>a-b).join(',');
+    let saved=stamp();
+    const dirty=()=>!!file&&!!cues.length&&stamp()!==saved;
+    let guard,dock;
+    const back=()=>guard?guard.back():close();
     const say=(message,error=false)=>{
       q('#tcStatus').textContent=message;q('#tcStatus').classList.toggle('tc-error',error);
     };
@@ -114,7 +120,7 @@ window.TranscriptCut=(()=>{
     }
     function close(){
       if(closed)return;
-      closed=true;observer.disconnect();busy?.abort();release();
+      closed=true;guard?.remove();dock?.remove();observer.disconnect();busy?.abort();release();
       if(d.open)d.close();d.remove();
       if(valid()&&origin?.isConnected)origin.focus({preventScroll:true});
     }
@@ -185,6 +191,7 @@ window.TranscriptCut=(()=>{
     }
     function render(){
       list.replaceChildren();find.value='';anchor=null;now=-1;resetSpan();history=[];selected=new Set();
+      saved=stamp();
       cues.forEach((r,i)=>{
         const row=document.createElement('div');row.className='tc-row';
         row.innerHTML='<label><input type="checkbox" data-tc="keep" data-i="'+i+'" aria-label="保留第 '+(i+1)+' 句"><span></span></label>'+
@@ -232,6 +239,11 @@ window.TranscriptCut=(()=>{
         }
         if(nextFile||file)validate(nextCues,seconds);
         if(!live()||ctl.signal.aborted)return;
+        if(dirty()&&opts.ask){
+          const approved=await opts.ask('替换当前素材？','之前勾的台词和撤销记录会清空，原文件不受影响。','替换');
+          if(!live()||ctl.signal.aborted)return;
+          if(!approved){say('已保留之前的勾选。');return;}
+        }
         if(nextFile){
           release();file=nextFile;duration=seconds;url=src;src=null;
           video.src=url;seek.max=duration;
@@ -286,13 +298,15 @@ window.TranscriptCut=(()=>{
         if(!live()||ctl.signal.aborted)return;
         const name='按字幕剪-'+selected.size+'句.mp4';
         download(blob,name);window.CutSuite?.keep?.(blob,name,'transcript-cut',window.CaptionLab.encode(result.subtitles));
+        saved=stamp();
         say('已请求下载视频。需要配套字幕时，点「下载 SRT」。');
       }catch(e){if(live())say(ctl.signal.aborted?'已取消导出，选择还在。':friendly(e,'导出失败，请换新版桌面 Chrome 或 Edge。'),true);}
       finally{busy=null;if(live())layout();}
     }
     async function action(el,shift){
       const key=el.dataset.tc,i=Number(el.dataset.i);
-      if(key==='close'||!live())return close();
+      if(!live())return close();
+      if(key==='close')return back();
       if(key==='cancel')return busy?.abort();
       if(busy)return;
       if(key==='play'||key==='preview')return play(key);
@@ -337,8 +351,9 @@ window.TranscriptCut=(()=>{
     d.addEventListener('click',e=>{
       e.stopPropagation();const el=e.target.closest('[data-tc]');if(el)action(el,e.shiftKey).catch(err=>{if(live())say(friendly(err,'操作没成功，请重试。'),true);});
     });
-    d.addEventListener('cancel',e=>{e.preventDefault();close();});
-    d.addEventListener('close',close,{once:true});d.onkeydown=e=>e.stopPropagation();
+    d.addEventListener('cancel',e=>{e.preventDefault();back();});
+    d.onclose=()=>{if(!d.open&&!dock?.parked())close();};
+    d.onkeydown=e=>e.stopPropagation();
     d.ondragover=e=>{e.preventDefault();e.stopPropagation();};
     d.ondrop=e=>{
       e.preventDefault();e.stopPropagation();if(!live()||busy)return;
@@ -352,6 +367,12 @@ window.TranscriptCut=(()=>{
     seek.oninput=()=>{if(!busy&&live()){stop();video.currentTime=+seek.value;current(+seek.value,true);}};
     find.oninput=()=>{stop();resetSpan();anchor=null;filter();say(find.value?'找到 '+visible.length+' 句。全选和反选只影响搜索结果。':'点时间试听，勾选想保留的句子。');};
     document.body.append(d);d.showModal();
+    guard=window.CutDock?.guard({d,title:'按字幕剪',dirty,busy:()=>!!busy,close,pause:stop});
+    dock=window.CutDock?.attach({
+      d,valid,before:button('close'),title:'按字幕剪',pause:stop,dispose:close,dirty,
+      canPark:()=>!!(live()&&file&&cues.length&&!busy),
+      info:()=>({file,name:file.name,time:video.currentTime,duration,detail:'已选 '+selected.size+' / '+cues.length+' 句',canvas:video})
+    });
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     layout();say('已有的画面字幕会原样保留，导出不会额外压字。');
     load(opts.file,opts.subtitleFile,opts.subtitleText);

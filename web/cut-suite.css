@@ -223,20 +223,28 @@ body[data-theme][data-hue] .app[data-studio] #workspaceSidebar [data-action=cut-
  #cutSuite .ct-body .ct-tools{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 
-#cutSuite .ct-body .ct-tools [data-ct=motion-studio]{
- grid-column:1/-1;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;min-height:62px;
+#cutSuite .ct-body .ct-tools :is([data-ct=pace-studio],[data-ct=motion-studio]){
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-height:62px;overflow:hidden;
  text-align:left;padding:8px 14px;color:#fff;border:1px solid #67549b;border-radius:14px;
  background:linear-gradient(103deg,#241c4c 6%,#513a88ed 55%,#151b3736),url(/creative/talk-studio.webp) 84% 37% /cover
 }
+#cutSuite .ct-body .ct-tools [data-ct=pace-studio]{
+ background:linear-gradient(102deg,#073038 5%,#0c414cbf 62%,#0a18355c),url(/creative/night.jpg) 60% 50% /cover;
+ border-color:#2b6569
+}
+#cutSuite .ct-body .ct-tools [data-ct=pace-studio] i{color:#062f3b;background:#88f2d5}
+#cutSuite .ct-body [data-ct=pace-studio] small{color:#d5fffb}
+#cutSuite .ct-body .ct-tools [data-ct=pace-studio]>svg{color:white}
+#cutSuite .ct-body .ct-tools [data-ct=pace-studio]:hover{border-color:#66ddcc}
 #cutSuite .ct-body [data-ct=motion-studio] small{color:#e8e6ff}
-#cutSuite .ct-body .ct-tools [data-ct=motion-studio] i{width:34px;height:34px;color:#232043;background:#d6f8ac;box-shadow:0 4px 20px #d6f8ac32}
-#cutSuite .ct-body .ct-tools [data-ct=motion-studio]>svg{color:#fff;top:21px}
+#cutSuite .ct-body .ct-tools [data-ct=motion-studio] i{width:28px;height:27px;color:#232043;background:#d6f8ac;box-shadow:0 4px 20px #d6f8ac32}
+#cutSuite .ct-body .ct-tools [data-ct=motion-studio]>svg{color:#fff;top:13px}
 #cutSuite .ct-body .ct-tools [data-ct=motion-studio]:hover{box-shadow:0 3px 15px #5c35cb40;border-color:#bcaafb}
 #cutSuite .ct-body .ct-tools [data-ct=clip-join] i{--ct:#fe9640}
 #cutSuite .ct-body .ct-tools [data-ct=scene-split] i{--ct:#7281fa}
 #cutSuite .ct-body .ct-tools [data-ct=pause-cut] i{--ct:#1ab39e}
 @media(min-width:951px){
- #cutSuite .ct-body .ct-tools{grid-template-rows:auto 1.12fr repeat(4,1fr);gap:7px}
+ #cutSuite .ct-body .ct-tools{grid-template-rows:repeat(6,minmax(0,1fr));gap:7px}
  #cutSuite .ct-body .ct-tools button{min-height:69px;padding-block:6px;gap:3px}
  #cutSuite .ct-body .ct-tools button small{font-size:12px}
  #cutSuite .ct-body .ct-tools button strong{font-size:15px}
@@ -245,9 +253,17 @@ body[data-theme][data-hue] .app[data-studio] #workspaceSidebar [data-action=cut-
  #cutSuite .ct-body .ct-tools button{min-height:52px}
 }
 @media(max-width:950px){
- #cutSuite .ct-body .ct-tools [data-ct=motion-studio]{min-height:48px;padding:6px 12px}
- #cutSuite .ct-body .ct-tools [data-ct=motion-studio] span{display:flex;align-items:center;gap:8px}
- #cutSuite .ct-body [data-ct=motion-studio] small{display:inline;margin:0;font-size:12px}
+ #cutSuite .ct-body .ct-tools :is([data-ct=pace-studio],[data-ct=motion-studio]){
+  min-height:56px;padding:7px;flex-direction:row;align-items:center;gap:8px
+ }
+}
+@media(max-width:950px) and (min-height:491px){
+ #cutSuite .ct-body .ct-tools :is([data-ct=pace-studio],[data-ct=motion-studio]){grid-column:span 2}
+}
+@media(max-width:950px) and (max-height:490px){
+ #cutSuite .ct-body .ct-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #cutSuite .ct-body .ct-tools button{flex-direction:column;padding:6px 2px;gap:3px}
+ #cutSuite .ct-body .ct-tools :is([data-ct=pace-studio],[data-ct=motion-studio]){flex-direction:column;gap:3px}
 }
 @media(max-width:364px),(max-height:490px){
  #cutSuite .ct-body [data-ct=motion-studio] small{display:none}

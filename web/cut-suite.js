@@ -3,15 +3,15 @@ window.CutSuite=(()=>{
   'use strict';
   const mb=1024*1024, maxFiles=8, budget=360*mb;
   const tools=[
-    ['pace-studio','节奏剪辑','调快慢、动态字幕、卡时长','audio'],
-    ['motion-studio','动效剪辑','智能编排、目标跟踪、特效','spark'],
+    ['pace-studio','节奏剪辑','调快慢，卡时长','audio'],
+    ['motion-studio','动效剪辑','跟踪、叠画、特效','spark'],
     ['transcript-cut','按字幕剪','勾台词，出短片','scissors'],
     ['video-cards','视频转图文','取画面，做套图','image'],
     ['scene-split','智能拆镜','找切点，选镜头','slate'],
     ['pause-cut','剪停顿','试听低音量片段','audio'],
     ['clip-join','拼视频','剪头尾，加转场','scissors'],
     ['voice-over','配旁白','边看边录，或导入录音','audio'],
-    ['subtitle-film','加字幕','导入 SRT，把字幕压进画面','script'],
+    ['subtitle-film','加字幕','导入字幕，写进画面','script'],
     ['reframe','改画幅','横竖转换，保留主角','video'],
     ['compare','对比两版','同步播放，拖动分界线','layout'],
     ['photo-film','照片成片','按旁白时长排照片','image']
@@ -91,6 +91,9 @@ window.CutSuite=(()=>{
   function open(ctx){
     if(!valid())reset();
     if(view||!ctx.valid())return;
+    // Editors launched from this shelf keep their File and account scope even
+    // after the shelf or its parent library is closed. Never transfer its DOM.
+    const independent=()=>ctx.editorContext?.()||ctx;
     key=owner();const {icon,esc}=ctx;
     const d=document.createElement('dialog');d.id='cutSuite';d.setAttribute('aria-labelledby','ctTitle');
     const q=s=>d.querySelector(s),all=s=>[...d.querySelectorAll(s)];
@@ -263,7 +266,7 @@ window.CutSuite=(()=>{
     }
     async function importFiles(files){
       if(!live()||busy)return;
-      if(files.length===1&&/\.xdcut$/i.test(files[0].name)){pause();return window.ClipJoin.open({...ctx,files:[],valid:live,projectFile:files[0]});}
+      if(files.length===1&&/\.xdcut$/i.test(files[0].name)){pause();return window.ClipJoin.open({...independent(),files:[],projectFile:files[0]});}
       try{
         const sub=files.find(f=>/\.(srt|vtt)$/i.test(f.name));
         if(!sub){add(files);return;}
@@ -308,8 +311,11 @@ window.CutSuite=(()=>{
         compare=k==='compare'&&!compare;draw();note();return;
       }
       if(!tools.some(t=>t[0]===k))return;
-      pause();const valid=()=>live();
-      const opts={...ctx,files:undefined,file:row?.file,subtitleText:row?.subtitleText||undefined,title:row?.file.name,text:row?.script,url:undefined,valid};
+      pause();
+      const canPark=['pace-studio','motion-studio','clip-join','transcript-cut','scene-split','pause-cut'].includes(k);
+      const context=canPark?independent():ctx;
+      const valid=canPark?context.valid:()=>live();
+      const opts={...context,files:undefined,file:row?.file,subtitleText:row?.subtitleText||undefined,title:row?.file.name,text:row?.script,url:undefined,valid};
       if(k==='clip-join'){
         let files=row?[row.file]:[];
         if(list.length>1){
@@ -339,6 +345,7 @@ window.CutSuite=(()=>{
       if(b)handle(b).catch(e=>{if(live())note(e.message,true);});
     });
     d.addEventListener('keydown',e=>e.stopPropagation());
+    d.addEventListener('cut-restore',pause);
     d.addEventListener('cancel',e=>{e.preventDefault();close();});
     d.addEventListener('close',close,{once:true});
     q('#ctProject').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importFiles([f]);};

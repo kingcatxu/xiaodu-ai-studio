@@ -1,0 +1,109 @@
+/* Keep native editor controls. Only shrink the label at crowded widths. */
+body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park],
+body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list]{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ flex:none;min-height:36px;min-width:34px;white-space:nowrap;
+ border:1px solid var(--border-subtle);border-radius:10px;
+ padding:6px 10px;color:var(--text-primary);background:var(--bg-surface);
+ font-size:13px;font-weight:600;cursor:pointer
+}
+body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park][hidden],
+body[data-theme] #motionStudio.mx-entry button[data-cut-park],
+body[data-theme] #paceStudio:not(.pc-ready) button[data-cut-park]{display:none}
+body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park] svg,
+body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list] svg{
+ flex:none;width:17px;height:17px;stroke:currentColor;stroke-width:1.9;
+ stroke-linecap:round;stroke-linejoin:round;fill:none
+}
+body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list],
+body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park]:hover{
+ background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 26%,transparent);color:var(--accent)
+}
+body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list] b{
+ display:grid;place-items:center;min-width:18px;line-height:18px;border-radius:6px;
+ background:var(--action);color:var(--accent-ink);font-weight:650;font-size:12px
+}
+body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list]:hover{border-color:var(--accent)}
+body[data-theme] dialog#cutDockList{width:min(532px,100vw)}
+#cutDockList section{min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px}
+.cd-row{display:flex;gap:5px;align-items:center;padding:4px}
+.cd-row+.cd-row{border-top:1px solid var(--border-subtle)}
+body[data-theme] #cutDockList [data-cut-restore]{
+ flex:1;min-width:0;text-align:left;padding:10px;gap:14px;border-radius:12px;white-space:normal
+}
+body[data-theme] #cutDockList [data-cut-restore]:hover{background:var(--accent-soft)}
+#cutDockList [data-cut-restore]>span{display:grid;gap:4px;flex:1;min-width:0}
+#cutDockList :is(strong,small){line-height:1.45;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#cutDockList strong{font-size:15px;font-weight:650;color:var(--text-primary)}
+#cutDockList small{font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+#cutDockList b{color:var(--accent);margin-right:6px;font-weight:600}
+#cutDockList i{
+ width:102px;aspect-ratio:224/152;flex:none;position:relative;overflow:hidden;
+ border-radius:9px;display:grid;place-items:center;color:var(--accent);background:var(--accent-soft)
+}
+#cutDockList i canvas{width:100%;height:100%}
+#cutDockList i:after{
+ content:"";position:absolute;bottom:0;left:0;width:100%;height:4px;
+ background:linear-gradient(to right,#67efd2 var(--done),#0f1529b8 var(--done))
+}
+body[data-theme] #cutDockList [data-cut-restore]>svg{color:var(--accent)}
+body[data-theme] #cutDockList [data-cut-drop]{padding:6px;min-width:36px;min-height:40px;color:var(--text-secondary)}
+body[data-theme] #cutDockList [data-cut-drop]:hover{color:var(--danger)}
+body[data-theme] #cutSuite header [data-ct=close]{min-width:34px}
+@media(max-width:900px),(max-height:540px){
+ body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list]{
+  padding-inline:6px;gap:4px
+ }
+ body[data-theme] :is(.app,#cutSuite,#workspaceDialog,#transcriptCut,#pauseCut,#sceneSplit) button[data-cut-list] svg{display:none}
+ body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park]{
+  padding-inline:5px;min-height:34px
+ }
+ body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park] span{
+  display:inline;flex:none;font-size:12px;color:inherit
+ }
+ body[data-theme] :is(#paceStudio,#motionStudio,#clipJoin,#transcriptCut,#sceneSplit,#pauseCut) header button[data-cut-park] svg{display:none}
+ body[data-theme] #motionStudio header:has(#mxTitle) :is([data-mx=project],[data-mx=close]){min-width:32px}
+ body[data-theme] #clipJoin header [data-cj=close],body[data-theme] #paceStudio header [data-pc=exit]{min-width:32px}
+}
+@media(max-width:620px){
+ body[data-theme] #cutDockList [data-cut-restore]{padding:9px 4px;gap:9px}
+ #cutDockList i{width:74px}
+ #cutDockList strong{font-size:14px}
+ #cutDockList small{font-size:11px}
+ #cutDockList [data-cut-restore]>svg{display:none}
+ body[data-theme] #motionStudio header h2 svg,body[data-theme] #motionStudio header [data-mx=project] span{display:none}
+}
+@media(max-width:516px){
+ #transcriptCut header:has([data-cut-list]) #tcNames{display:none}
+ #transcriptCut header #tcTitle{margin-right:auto;font-size:15px}
+ #transcriptCut header:has(#tcTitle) button{min-width:32px;flex:none;font-size:12px;padding-inline:5px}
+ body[data-theme] :is(#transcriptCut,#pauseCut,#sceneSplit) header button[data-cut-list] span{display:none}
+ body[data-theme] :is(#transcriptCut,#pauseCut,#sceneSplit) header button[data-cut-list] svg{display:inline}
+ body[data-theme] #cutSuite header:has([data-cut-list]){gap:4px;padding-inline:7px}
+ body[data-theme] #cutSuite header:has([data-cut-list]) :is([data-ct=library],[data-ct=add]) svg{display:none}
+}
+@media(max-width:430px){
+ #motionStudio header:has(#mxTitle) button{padding-inline:5px}
+ #motionStudio header:has(#mxTitle) :is([data-mx=pick],[data-mx=output]) svg{display:none}
+ #motionStudio header:has(#mxTitle)>div,#transcriptCut header:has(#tcTitle){gap:4px}
+ body[data-theme] #paceStudio header h2 svg{display:none}
+ body[data-theme] #cutSuite header:has([data-cut-list]) :is(h2,button){font-size:13px}
+ body[data-theme] #cutSuite header:has([data-cut-list]) button{padding-inline:5px}
+ body[data-theme] .sl-bar:has([data-cut-list]) .sl-icon{display:none}
+ body[data-theme] .sl-bar:has([data-cut-list]){gap:3px}
+ body[data-theme] :is(#transcriptCut,#sceneSplit,#pauseCut) header:has([data-cut-list]) h2 svg{display:none}
+ body[data-theme] .app .topbar:has([data-cut-list]) .top-project{display:none}
+}
+@media(max-width:366px){
+ #transcriptCut header:has(#tcTitle){gap:3px;padding-inline:5px}
+ #transcriptCut header #tcTitle svg{display:none}
+ #transcriptCut header:has(#tcTitle) button{padding-inline:4px}
+ #motionStudio header:has(#mxTitle) button{padding-inline:4px}
+ #motionStudio header:has(#mxTitle)>div{gap:2px}
+ #motionStudio header:has(#mxTitle){padding-inline:5px;gap:2px}
+ #motionStudio header #mxTitle{font-size:13px}
+ body[data-theme] #paceStudio .pc-actions button{padding-inline:4px}
+ body[data-theme] #paceStudio header{padding-inline:6px}
+ body[data-theme] #paceStudio header h2{font-size:13px}
+ body[data-theme] #cutDockList i{width:58px}
+}

@@ -128,7 +128,7 @@ async function api(path,{method='GET',data,body,signal}={}){
   const res=await fetch(`/api${path}`,{method,headers,body:payload,signal,cache:'no-store'});
   if(!res.ok){
     if(res.status===401&&res.headers.get('X-Xiaodu-Login')==='required'){
-      window.DraftRescue?.reset();window.WorkPlaces?.reset();
+      window.DraftRescue?.reset();window.WorkPlaces?.reset();window.CutDock?.reset();
       if(state.current_user){window.CutSuite?.reset();window.XiaoduSpaces?.sync(null);}
       location.assign('/account/login');throw new Error('登录已过期，请重新登录。');
     }
@@ -1975,9 +1975,10 @@ async function updateAccount(action,fields){
     if(fields.get('next')!==fields.get('confirm')){$('#repeatPassword').focus();return error('两次输入的新密码不一致。');}
     if(fields.get('password')===fields.get('next')){$('#newPassword').focus();return error('新密码不能与当前密码相同。');}
   }
-  const unsaved=state.pageDirty||state.homeDraft?.trim()||state.homeReferences?.length||Object.values(state.chatReferences||{}).some(refs=>refs?.length)||Object.values(state.chatDrafts||{}).some(text=>text?.trim());
+  const cutting=window.CutDock?.unsaved();
+  const unsaved=cutting||state.pageDirty||state.homeDraft?.trim()||state.homeReferences?.length||Object.values(state.chatReferences||{}).some(refs=>refs?.length)||Object.values(state.chatDrafts||{}).some(text=>text?.trim());
   if(logout||unsaved){
-    const warning=unsaved?'未保存的设置或未发送的草稿会丢失。':'下次进入工作区时需要重新登录。';
+    const warning=cutting?'收起的剪辑、未保存的设置和草稿都会清空。请先保存或导出。':unsaved?'未保存的设置或未发送的草稿会丢失。':'下次进入工作区时需要重新登录。';
     if(!await confirmAction(logout?'退出登录？':'修改密码并重新登录？',warning,logout?'退出登录':'继续'))return;
   }
   dialog.dataset.busy='true';
@@ -1989,7 +1990,7 @@ async function updateAccount(action,fields){
       const data=await result.json();
       if(!result.ok||data.ok!==true)return error(data.detail||'操作失败，请重试。');
     }
-    window.DraftRescue?.reset();window.WorkPlaces?.reset();state.pageDirty=false;state.chatDrafts={};state.homeDraft='';$('#accountForm').reset();dialog.close();
+    window.DraftRescue?.reset();window.WorkPlaces?.reset();window.CutDock?.reset();state.pageDirty=false;state.chatDrafts={};state.homeDraft='';$('#accountForm').reset();dialog.close();
     location.replace('/account/login');
   }catch(err){
     error(err.name==='TimeoutError'?(logout?'没有收到退出结果，请刷新确认登录状态。':'没有收到改密结果。请先用新密码尝试登录，再决定是否重试。'):'操作未完成，请检查连接后重试。');
@@ -2112,7 +2113,7 @@ function bindWorkspaceDialog(dialog){
   });
 }
 function initEvents(){
- window.StudioLayers?.init();window.WorkPlaces?.init();
+ window.CutDock?.init();window.StudioLayers?.init();window.WorkPlaces?.init();
  bindWorkspaceDialog($('#workspaceDialog'));
  window.CutSuite?.init(()=>JSON.stringify([workspaceIdentity(),state.current_user?.id]));
  window.LaunchPad?.bind(files=>handleSimpleAction('import-file',{dataset:{},files}).catch(e=>toast(e.message)));
@@ -2158,7 +2159,7 @@ function initEvents(){
     if(state.view==='settings')saveSettingsForm($('#settingsForm')).catch(err=>formError(err.message));
     else if(state.view==='create'&&state.project&&state.dirty)saveNow().then(()=>{if(!state.conflict&&!state.dirty)toast('作品已保存');}).catch(()=>{});
     else toast(unsentDrafts()?'文字仍在输入框，发送后才会提交。':'当前没有待保存的改动。');}});
- $('#confirmDialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});document.addEventListener('visibilitychange',()=>{if(!document.hidden){void poll();}});window.addEventListener('beforeunload',e=>{if(state.dirty||state.pageDirty||state.dialogDirty||window.StudioLayers?.unsaved()||unsentDrafts()||state.browserExport||state.autoExportJobs.size||state.simpleExportJobs.size){e.preventDefault();e.returnValue='';}});
+ $('#confirmDialog').addEventListener('cancel',e=>{e.preventDefault();resolveConfirm(false);});document.addEventListener('visibilitychange',()=>{if(!document.hidden){void poll();}});window.addEventListener('beforeunload',e=>{if(state.dirty||state.pageDirty||state.dialogDirty||window.StudioLayers?.unsaved()||window.CutDock?.unsaved()||unsentDrafts()||state.browserExport||state.autoExportJobs.size||state.simpleExportJobs.size){e.preventDefault();e.returnValue='';}});
 }
 // Director workspace: editable stages share the same persisted project and media.
 const directorStages=[['topic','选题','处境与观众期待'],['dialogue','剧本','钩子、铺垫与兑现'],['storyboard','分镜','同框与场面调度'],['generate','镜头','逐镜生成与选版'],['edit','剪辑','节奏、字幕与声音'],['finish','交付','审片与成片导出']];
@@ -3731,7 +3732,7 @@ function editVideoContext(valid){
 }
 function openCutSuite({files,start,valid=()=>true}={}){
   pause();
-  window.CutSuite.open({...editVideoContext(valid),files,start});
+  window.CutSuite.open({...editVideoContext(valid),editorContext:()=>editVideoContext(()=>true),files,start});
 }
 function toolDialogBusy(){return window.StudioLayers?!window.StudioLayers.safeParent():!!state.dialogView;}
 async function handleSimpleAction(action,button){

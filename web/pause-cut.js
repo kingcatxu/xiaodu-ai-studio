@@ -75,6 +75,7 @@ window.PauseCut=(()=>{
     return clips;
   }
   function open(ctx={}){
+    if(window.CutDock?.reopen('pauseCut',ctx))return;
     const space=document.documentElement.dataset.spaceId;
     const valid=()=>space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!ctx.valid||ctx.valid());
     if(!valid()||document.getElementById('pauseCut'))return;
@@ -102,6 +103,11 @@ window.PauseCut=(()=>{
     const video=q('video'),seek=q('#paSeek'),canvas=q('canvas'),file=q('#paFile'),focus=document.activeElement;
     let current,url,bars,rows=[],duration=0,job,mode='',raf=0,limit=0,stopped=false,token=0,previewCuts=[];
     const live=()=>valid()&&!stopped&&d.open;
+    const stamp=()=>JSON.stringify([q('#paLevel').value,q('#paMin').value,q('#paKeep').value,rows.map(r=>r.checked)]);
+    let saved;
+    const dirty=()=>!!bars&&stamp()!==saved;
+    let guard,dock;
+    const back=()=>guard?guard.back():close();
     const msg=(v,err=false)=>{q('#paMsg').textContent=v;q('#paMsg').classList.toggle('pa-err',err);};
     function setBusy(controller){
       job=controller;
@@ -209,39 +215,57 @@ window.PauseCut=(()=>{
     }
     function close(){
       if(stopped)return;
-      stopped=true;monitor.disconnect();job?.abort();dispose();
+      stopped=true;guard?.remove();dock?.remove();monitor.disconnect();job?.abort();dispose();
       if(d.open)d.close();d.remove();
       if(valid()&&focus?.isConnected)focus.focus({preventScroll:true});
     }
     async function load(f){
       if(!f||!live()||job)return;
       if(!f.size||f.size>cap)return msg('文件须有内容，最多 160 MB。',true);
-      dispose();
+      pause();
       const control=new AbortController(),signal=control.signal;
       setBusy(control);
-      q('#paEmpty').hidden=false;q('main').hidden=true;q('#paName').textContent=f.name;
-      q('#paResult').textContent='';msg('正在读取视频…');
+      // Decode the candidate separately. A cancelled or silent replacement must
+      // leave the original video URL, waveform, playhead and choices usable.
+      const probe=document.createElement('video');
+      let candidate,notice,failed=false;
+      msg('正在读取视频…');
       try{
-        url=URL.createObjectURL(f);
+        candidate=URL.createObjectURL(f);
+        probe.preload='metadata';
         await new Promise((resolve,reject)=>{
           const finish=err=>{
-            clearTimeout(timer);video.onloadedmetadata=video.onerror=null;
+            clearTimeout(timer);probe.onloadedmetadata=probe.onerror=null;
             signal.removeEventListener('abort',cancel);if(err)reject(err);else resolve();
           };
           const cancel=()=>finish(signal.reason),timer=setTimeout(()=>finish(Error('视频读取超时，请换一个文件。')),16000);
           signal.addEventListener('abort',cancel,{once:true});
-          video.onloadedmetadata=()=>finish();video.onerror=()=>finish(Error('无法播放，请选 H.264 的 MP4 视频。'));video.src=url;
+          probe.onloadedmetadata=()=>finish();probe.onerror=()=>finish(Error('无法播放，请选 H.264 的 MP4 视频。'));probe.src=candidate;
         });
         if(!live()||signal.aborted)return;
-        if(!video.videoWidth||!video.videoHeight||!(video.duration>=.5&&video.duration<=300))
+        const length=probe.duration;
+        if(!probe.videoWidth||!probe.videoHeight||!(length>=.5&&length<=300))
           throw Error('请选择 0.5 秒至 5 分钟的视频。');
-        duration=video.duration;msg('正在查找停顿…');
-        const values=await levels(f,duration,signal,p=>{if(live())msg('正在查找停顿 · '+p+'%');});
+        if(dirty()&&ctx.ask){
+          const approved=await ctx.ask('换一条视频？','换片后，之前勾选的停顿会清空。','换片');
+          if(!live()||signal.aborted)return;
+          if(!approved){notice='已保留之前的选择。';return;}
+        }
+        msg('正在查找停顿…');
+        const values=await levels(f,length,signal,p=>{if(live()&&!signal.aborted)msg('正在查找停顿 · '+p+'%');});
         if(!live()||signal.aborted)return;
+        dispose();url=candidate;candidate=null;video.src=url;duration=length;
+        q('#paName').textContent=f.name;
         current=f;bars=values;seek.max=duration;q('#paEmpty').hidden=true;q('main').hidden=false;
-        scan();
-      }catch(e){if(live())msg(signal.aborted?'已取消读取。':/[\u4e00-\u9fff]/u.test(e.message)?e.message:'读取失败，请换用带原声的 MP4。',true);}
-      finally{if(!bars)dispose();if(live())setBusy(null);}
+        scan();saved=stamp();
+      }catch(e){
+        failed=!signal.aborted;
+        notice=signal.aborted?'已取消读取。':/[\u4e00-\u9fff]/u.test(e.message)?e.message:'读取失败，请换用带原声的 MP4。';
+      }finally{
+        probe.removeAttribute('src');probe.load();
+        if(candidate)URL.revokeObjectURL(candidate);
+        if(live()){setBusy(null);if(notice||signal.aborted)msg(notice||'已取消读取。',failed);}
+      }
     }
     async function save(){
       if(job||!bars||b('save').disabled)return;
@@ -257,6 +281,7 @@ window.PauseCut=(()=>{
         link.href=URL.createObjectURL(data);
         try{link.click();}finally{setTimeout(()=>URL.revokeObjectURL(link.href),60000);}
         if(live())window.CutSuite?.keep?.(data,link.download,'pause-cut');
+        saved=stamp();
         result='已生成 '+(data.size/1048576).toFixed(1)+' MB，已发起下载。';
       }catch(e){
         failed=!signal.aborted;
@@ -264,14 +289,15 @@ window.PauseCut=(()=>{
       }finally{if(live()){setBusy(null);msg(result||'已取消导出。',failed);}}
     }
     const monitor=new MutationObserver(()=>{if(!valid())close();});
-    d.addEventListener('cancel',e=>{e.preventDefault();close();});
-    d.addEventListener('close',close,{once:true});
+    d.addEventListener('cancel',e=>{e.preventDefault();back();});
+    d.onclose=()=>{if(!d.open&&!dock?.parked())close();};
     d.addEventListener('keydown',e=>e.stopPropagation());
     d.addEventListener('click',e=>{
       e.stopPropagation();
       const el=e.target.closest('[data-pa]');if(!el)return;
       const k=el.dataset.pa;
-      if(!live()||k==='close')return close();
+      if(!live())return close();
+      if(k==='close')return back();
       if(k==='cancel')return job?.abort();
       if(job)return;
       if(k==='pick'||k==='change'){pause();return file.click();}
@@ -293,6 +319,13 @@ window.PauseCut=(()=>{
     d.ondrop=e=>{e.preventDefault();e.stopPropagation();if(e.dataTransfer.files.length===1)void load(e.dataTransfer.files[0]);else msg('请一次选择一条视频。',true);};
     for(const root of [document.body,document.documentElement])monitor.observe(root,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     document.body.append(d);d.showModal();b('close').focus();
+    guard=window.CutDock?.guard({d,title:'剪停顿',dirty,busy:()=>!!job,close,pause});
+    dock=window.CutDock?.attach({
+      d,valid,before:b('close'),title:'剪停顿',pause,dispose:close,dirty,
+      canPark:()=>!!(live()&&current&&bars&&!job),
+      info:()=>({file:current,name:current.name,time:video.currentTime,duration,detail:q('#paCount').textContent+'停顿',canvas:video}),
+      refresh:()=>{if(bars)paint();}
+    });
     msg('支持带原声的 MP4。背景音乐和杂音会影响识别。');
     if(ctx.file)void load(ctx.file);
   }

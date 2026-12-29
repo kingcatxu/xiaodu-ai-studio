@@ -379,7 +379,9 @@ window.StudioLayers=(()=>{
       chain=stack();
       for(const d of opened)if(available(d)&&!chain.includes(d))chain.push(d);
       for(const d of document.querySelectorAll('dialog[open]'))if(available(d)&&!chain.includes(d))chain.push(d);
-      if(!document.body.hasAttribute('data-space-changed'))trail(chain);
+      if(!document.body.hasAttribute('data-space-changed')){
+        trail(chain);window.CutDock?.sync(chain.at(-1)||null);
+      }
       if(!enabled||leaving||document.body.hasAttribute('data-space-changed'))return;
       try{
         if(chain.length&&!marker())history.pushState({...history.state,[key]:token},'');

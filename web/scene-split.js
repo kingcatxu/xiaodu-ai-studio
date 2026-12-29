@@ -120,6 +120,7 @@ window.SceneSplit=(()=>{
     }finally{signal.removeEventListener('abort',stop);input.dispose();}
   }
   function open(ctx={}){
+    if(window.CutDock?.reopen('sceneSplit',ctx))return;
     const space=document.documentElement.dataset.spaceId;
     const valid=()=>space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!ctx.valid||ctx.valid());
     if(!valid()||document.querySelector('#sceneSplit'))return;
@@ -146,6 +147,11 @@ window.SceneSplit=(()=>{
     const video=q('video'),seek=q('#ssSeek'),mode=q('#ssMode'),sound=q('#ssSound'),list=q('#ssClips');
     let rows=[],index=0,duration=0,source,scan,prior=[],url,step=0,busy,playing='',closed=false,task=0;
     const live=()=>!closed&&d.open&&valid();
+    const stamp=()=>JSON.stringify([mode.value,sound.checked,rows.map(r=>[r.start,r.end,r.keep])]);
+    let saved;
+    const dirty=()=>!!source&&stamp()!==saved;
+    let guard,dock;
+    const back=()=>guard?guard.back():close();
     const say=(s,err=false)=>{q('#ssStatus').textContent=s;q('#ssStatus').classList.toggle('ss-err',err);};
     function pause(){
       playing='';task++;cancelAnimationFrame(step);video.pause();
@@ -157,7 +163,7 @@ window.SceneSplit=(()=>{
     }
     function close(){
       if(closed)return;
-      closed=true;observer.disconnect();busy?.abort();release();
+      closed=true;guard?.remove();dock?.remove();observer.disconnect();busy?.abort();release();
       if(d.open)d.close();d.remove();
       if(valid()&&original?.isConnected)original.focus({preventScroll:true});
     }
@@ -223,13 +229,18 @@ window.SceneSplit=(()=>{
         if(!(next.videoWidth&&next.videoHeight&&next.videoWidth*next.videoHeight<=9216000))throw Error('请使用 4K 以内的视频。');
         const end=sec(next.duration);
         clips([],end);
+        if(dirty()&&ctx.ask){
+          const approved=await ctx.ask('换一条视频？','换片会清空当前切点、勾选和撤销记录。','换片');
+          if(!live()||ctl.signal.aborted)return;
+          if(!approved){say('已保留当前镜头和勾选。');return;}
+        }
         say('正在逐帧找切点…');
         const data=await analyze(file,end,ctl.signal,n=>{if(live()&&!ctl.signal.aborted)say('正在逐帧找切点 · '+n+'%');});
         if(!live()||ctl.signal.aborted)return;
         release();url=src;adopted=true;scan=data;duration=end;source=file;prior=[];
         video.src=src;seek.max=end;sound.checked=data.audio;sound.disabled=!data.audio;video.muted=!data.audio;
         mode.value='normal';q('#ssName').textContent=file.name||'本机片段';
-        q('#ssStart').hidden=true;q('main').hidden=false;rebuild();
+        q('#ssStart').hidden=true;q('main').hidden=false;rebuild();saved=stamp();
       }catch(e){
         if(live())say(ctl.signal.aborted?'已取消分析。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'无法读出画面，请换新版浏览器，或转换成 H.264 的 MP4。',true);
       }finally{
@@ -280,13 +291,15 @@ window.SceneSplit=(()=>{
         a.download='拆镜-'+(single?'第'+(index+1)+'镜':'已选'+ranges.length+'镜')+'.mp4';
         try{a.click();}finally{setTimeout(()=>URL.revokeObjectURL(a.href),60000);}
         if(live())window.CutSuite?.keep?.(blob,a.download,'scene-split');
+        if(!single)saved=stamp();
         say('已生成 '+(blob.size/1048576).toFixed(1)+' MB 的视频，已请求下载。');
       }catch(e){if(live())say(ctl.signal.aborted?'已取消导出，选择仍在。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'本机无法导出，请换新版桌面 Chrome 或 Edge。',true);}
       finally{busy=null;if(live())summary();}
     }
     function action(b){
       const k=b.dataset.ss,i=Number(b.dataset.i);
-      if(k==='close'||!live())return close();
+      if(!live())return close();
+      if(k==='close')return back();
       if(k==='cancel')return busy?.abort();
       if(busy)return;
       if(k==='play'||k==='preview')return play(k);
@@ -298,9 +311,9 @@ window.SceneSplit=(()=>{
         if(!picked.length||picked.length>limit)return say((join?'拼视频':'做图文')+'可带入 1 至 '+limit+' 镜，当前已选 '+picked.length+' 镜。',true);
         if(join&&picked.some(r=>r.end-r.start<.19999))return say('拼视频每段至少 0.2 秒，请合并太短的镜头。',true);
         const ranges=picked.map(r=>({start:r.start,end:r.end,name:'镜头 '+String(rows.indexOf(r)+1).padStart(2,'0')}));
-        const args={...ctx,valid:live,file:source,ranges};
+        const args={...ctx,file:source,ranges};
         if(join)window.ClipJoin.open(args);
-        else window.VideoCards.open(args);
+        else window.VideoCards.open({...args,valid:live});
         return;
       }
       if(k==='select')return position(i);
@@ -334,8 +347,8 @@ window.SceneSplit=(()=>{
       e.stopPropagation();const b=e.target.closest('[data-ss]');if(!b)return;
       try{action(b);}catch(err){say(err.message,true);}
     });
-    d.addEventListener('cancel',e=>{e.preventDefault();close();});
-    d.addEventListener('close',close,{once:true});
+    d.addEventListener('cancel',e=>{e.preventDefault();back();});
+    d.onclose=()=>{if(!d.open&&!dock?.parked())close();};
     d.onkeydown=e=>e.stopPropagation();
     d.ondragover=e=>{e.preventDefault();e.stopPropagation();};
     d.ondrop=e=>{e.preventDefault();e.stopPropagation();if(!busy)load(e.dataTransfer.files[0]);};
@@ -347,6 +360,12 @@ window.SceneSplit=(()=>{
     };
     sound.onchange=()=>video.muted=!sound.checked;
     document.body.append(d);d.showModal();
+    guard=window.CutDock?.guard({d,title:'智能拆镜',dirty,busy:()=>!!busy,close,pause});
+    dock=window.CutDock?.attach({
+      d,valid,before:button('close'),title:'智能拆镜',pause,dispose:close,dirty,
+      canPark:()=>!!(live()&&source&&rows.length&&!busy),
+      info:()=>({file:source,name:source.name,time:video.currentTime,duration,detail:'第 '+(index+1)+' 镜 · 已选 '+rows.filter(r=>r.keep).length+' 镜',canvas:video})
+    });
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     say('暂存编辑只在本页，关闭前请先下载。');
     if(ctx.file)load(ctx.file);
