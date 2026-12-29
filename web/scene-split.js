@@ -124,6 +124,7 @@ window.SceneSplit=(()=>{
     const space=document.documentElement.dataset.spaceId;
     const valid=()=>space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!ctx.valid||ctx.valid());
     if(!valid()||document.querySelector('#sceneSplit'))return;
+    const draft=ctx.cutDraft==null?null:window.RangeDraft.read('sceneSplit',ctx.cutDraft);
     const original=document.activeElement;
     const d=document.createElement('dialog');d.id='sceneSplit';d.setAttribute('aria-labelledby','ssTitle');
     const q=s=>d.querySelector(s),all=s=>[...d.querySelectorAll(s)],icon=name=>ctx.icon?.(name)||'';
@@ -147,9 +148,9 @@ window.SceneSplit=(()=>{
     const video=q('video'),seek=q('#ssSeek'),mode=q('#ssMode'),sound=q('#ssSound'),list=q('#ssClips');
     let rows=[],index=0,duration=0,source,scan,prior=[],url,step=0,busy,playing='',closed=false,task=0;
     const live=()=>!closed&&d.open&&valid();
-    const stamp=()=>JSON.stringify([mode.value,sound.checked,rows.map(r=>[r.start,r.end,r.keep])]);
+    const decisions=()=>JSON.stringify([mode.value,sound.checked,rows.map(r=>[r.start,r.end,r.keep])]);
     let saved;
-    const dirty=()=>!!source&&stamp()!==saved;
+    const dirty=()=>!!source&&decisions()!==saved;
     let guard,dock;
     const back=()=>guard?guard.back():close();
     const say=(s,err=false)=>{q('#ssStatus').textContent=s;q('#ssStatus').classList.toggle('ss-err',err);};
@@ -212,7 +213,7 @@ window.SceneSplit=(()=>{
       say(cuts.length>=100?'切点太多，先列出前 100 镜。请调低灵敏度或手动检查。':
         cuts.length?'切点仅供参考。可逐帧找位置再拆开，或合并误切的镜头。':'没找到明显切点，试试调高灵敏度或手动拆开。');
     }
-    async function load(file){
+    async function load(file,restore){
       if(busy||!live()||!file)return;
       if(!file.size||file.size>240*1048576)return say('视频请控制在 240 MB 以内，文件不能为空。',true);
       pause();const ctl=busy=new AbortController();
@@ -229,6 +230,7 @@ window.SceneSplit=(()=>{
         if(!(next.videoWidth&&next.videoHeight&&next.videoWidth*next.videoHeight<=9216000))throw Error('请使用 4K 以内的视频。');
         const end=sec(next.duration);
         clips([],end);
+        if(restore)window.RangeDraft.match(restore,end);
         if(dirty()&&ctx.ask){
           const approved=await ctx.ask('换一条视频？','换片会清空当前切点、勾选和撤销记录。','换片');
           if(!live()||ctl.signal.aborted)return;
@@ -237,10 +239,16 @@ window.SceneSplit=(()=>{
         say('正在逐帧找切点…');
         const data=await analyze(file,end,ctl.signal,n=>{if(live()&&!ctl.signal.aborted)say('正在逐帧找切点 · '+n+'%');});
         if(!live()||ctl.signal.aborted)return;
+        if(restore?.sound&&!data.audio)throw Error('草稿里的原声不可用，请检查视频。');
         release();url=src;adopted=true;scan=data;duration=end;source=file;prior=[];
-        video.src=src;seek.max=end;sound.checked=data.audio;sound.disabled=!data.audio;video.muted=!data.audio;
-        mode.value='normal';q('#ssName').textContent=file.name||'本机片段';
-        q('#ssStart').hidden=true;q('main').hidden=false;rebuild();saved=stamp();
+        video.src=src;seek.max=end;sound.checked=restore?.sound??data.audio;sound.disabled=!data.audio;video.muted=!sound.checked;
+        mode.value=restore?.mode||'normal';q('#ssName').textContent=file.name||'本机片段';
+        q('#ssStart').hidden=true;q('main').hidden=false;
+        if(restore){
+          rows=restore.rows;index=restore.current;scan.mode=mode.value;
+          render(restore.time);say('已恢复上次的切点和勾选。');
+        }else rebuild();
+        saved=decisions();
       }catch(e){
         if(live())say(ctl.signal.aborted?'已取消分析。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'无法读出画面，请换新版浏览器，或转换成 H.264 的 MP4。',true);
       }finally{
@@ -291,7 +299,7 @@ window.SceneSplit=(()=>{
         a.download='拆镜-'+(single?'第'+(index+1)+'镜':'已选'+ranges.length+'镜')+'.mp4';
         try{a.click();}finally{setTimeout(()=>URL.revokeObjectURL(a.href),60000);}
         if(live())window.CutSuite?.keep?.(blob,a.download,'scene-split');
-        if(!single)saved=stamp();
+        if(!single)saved=decisions();
         say('已生成 '+(blob.size/1048576).toFixed(1)+' MB 的视频，已请求下载。');
       }catch(e){if(live())say(ctl.signal.aborted?'已取消导出，选择仍在。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'本机无法导出，请换新版桌面 Chrome 或 Edge。',true);}
       finally{busy=null;if(live())summary();}
@@ -311,7 +319,7 @@ window.SceneSplit=(()=>{
         if(!picked.length||picked.length>limit)return say((join?'拼视频':'做图文')+'可带入 1 至 '+limit+' 镜，当前已选 '+picked.length+' 镜。',true);
         if(join&&picked.some(r=>r.end-r.start<.19999))return say('拼视频每段至少 0.2 秒，请合并太短的镜头。',true);
         const ranges=picked.map(r=>({start:r.start,end:r.end,name:'镜头 '+String(rows.indexOf(r)+1).padStart(2,'0')}));
-        const args={...ctx,file:source,ranges};
+        const args={...ctx,cutDraft:undefined,file:source,ranges};
         if(join)window.ClipJoin.open(args);
         else window.VideoCards.open({...args,valid:live});
         return;
@@ -364,11 +372,19 @@ window.SceneSplit=(()=>{
     dock=window.CutDock?.attach({
       d,valid,before:button('close'),title:'智能拆镜',pause,dispose:close,dirty,
       canPark:()=>!!(live()&&source&&rows.length&&!busy),
+      snapshot:async signal=>{
+        if(closed||!valid()||busy)throw Error('剪辑状态已变，请重新打开。');
+        return window.RangeDraft.pack('sceneSplit',source,duration,video.currentTime,{
+          cuts:rows.slice(1).map(r=>r.start),keep:rows.map(r=>r.keep),
+          current:index,mode:mode.value,sound:sound.checked
+        },signal);
+      },
       info:()=>({file:source,name:source.name,time:video.currentTime,duration,detail:'第 '+(index+1)+' 镜 · 已选 '+rows.filter(r=>r.keep).length+' 镜',canvas:video})
     });
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
-    say('暂存编辑只在本页，关闭前请先下载。');
-    if(ctx.file)load(ctx.file);
+    say('收起后可存为本机草稿。');
+    if(draft)load(draft.file,draft);
+    else if(ctx.file)load(ctx.file);
   }
   return {open,feature,change,detect,clips,splitAt,join,frameStep};
 })();

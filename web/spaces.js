@@ -92,14 +92,15 @@ window.XiaoduSpaces = (() => {
     if (current && current.company === user.company && current.username === user.username) return;
     current = {...user};
     const admin = user.role === 'admin', account = $('#privateAccount');
+    const company = user.company || user.username || '创作空间';
     const brand = $('#workspaceSidebar .brand');
     if (!admin && brand) {
       brand.classList.add('space-brand');
-      brand.setAttribute('aria-label', user.company+'创作首页');
-      brand.title = user.company;
-      brand.querySelector('.brand-wordmark strong').textContent = user.company;
-      brand.querySelector('.brand-mark').textContent = Array.from(user.company)[0];
-      document.title = user.company+' · 创作空间';
+      brand.setAttribute('aria-label', company+'创作首页');
+      brand.title = company;
+      brand.querySelector('.brand-wordmark strong').textContent = company;
+      brand.querySelector('.brand-mark').textContent = Array.from(company)[0];
+      document.title = company+' · 创作空间';
     }
     const row = $('#accountDialog .account-row');
     const username = $('#accountForm [name="username"]');
@@ -109,8 +110,8 @@ window.XiaoduSpaces = (() => {
     for (const el of document.querySelectorAll('.space-identity,.space-entry')) el.remove();
     for (const [anchor, inAccount] of [[account, false], [row, true]]) {
       const info = element('div','space-identity');
-      const name = element('strong','',user.company);
-      name.title = user.company;
+      const name = element('strong','',company);
+      name.title = company;
       const meta = element('div','space-identity-meta');
       const label = element('span','',user.username);
       label.title = user.username;
@@ -333,7 +334,7 @@ window.XiaoduSpaces = (() => {
           const identity = element('div','space-person');
           const detail = element('div','space-details');
           detail.append(element('strong','',u.company),element('span','',u.username));
-          identity.append(element('span','space-initial',Array.from(u.company)[0]),detail);
+          identity.append(element('span','space-initial',Array.from(u.company||u.username||'创作空间')[0]),detail);
           const admin = u.role === 'admin';
           identity.append(element('small',admin?'space-admin':u.enabled?'space-on':'space-off',admin?'超级管理员':u.enabled?'已启用':'已停用'));
           line.append(identity);

@@ -243,7 +243,7 @@ window.MotionStudio=(()=>{
       if(busy)return cancel?busy.abort():window.CutDock?.notice();
       if(!q('#mxSheet').hidden){hide();return;}
       if(!dirty)return close();
-      prompt('退出动效剪辑？','未保存的效果和贴图会丢失，原视频不变。',close,'退出');
+      prompt('退出动效剪辑？',file?'没保存的效果和贴图会丢失。想下次再改，点取消，再选「收起 → 接着剪 → 存到本机」。':'未保存的示范效果会丢失。',close,'退出');
     }
     function monitor(){
       if(!live())return;
@@ -735,7 +735,7 @@ window.MotionStudio=(()=>{
       box.firstChild.textContent=has?layers.length+' 个图层　·　'+count+' 段叠加　·　'+cues.length+' 句台词':'也可以把工程文件拖到剪辑台上';
       b('ok').hidden=!has;
     }
-    async function transfer(input){
+    async function transfer(input,cutView){
       if(busy||!live())return;
       const opening=!!input,ctl=busy=new AbortController(),signal=ctl.signal,loaded=new Map();
       prompt(opening?'打开工程':'保存工程','正在本机核对文件…',null,'');b('ok').hidden=true;
@@ -769,6 +769,12 @@ window.MotionStudio=(()=>{
         }
         if(!live()||signal.aborted)return;
         await loadVideo(project.file,null,project);
+        if(cutView&&live()&&file===project.file){
+          if(Number.isInteger(cutView.idx)&&layers[cutView.idx])idx=cutView.idx;
+          if(typeof cutView.tab==='string'&&Object.hasOwn(groups,cutView.tab))tab=cutView.tab;
+          panel(cutView.panel==='adjust'?'adjust':'bank');
+          makeGrid();show();
+        }
       }catch(e){
         if(live())say(signal.aborted?'已取消，原有编辑保留。':e.message||'工程打不开，请检查文件。',true);
       }finally{
@@ -1170,6 +1176,13 @@ window.MotionStudio=(()=>{
       d,valid,before:b('close'),title:'动效剪辑',dirty:()=>dirty,dispose:close,
       canPark:()=>live()&&!busy&&!reading&&!dragging&&!chooser?.open&&q('#mxSheet').hidden&&
         q('#mxEntry').hidden&&!document.getElementById('motionGuide')&&!!(file||img.naturalWidth),
+      snapshot:async signal=>{
+        if(!file)throw Error('示范画面没有原片。请先选一条视频，再保存草稿。');
+        const blob=await window.MotionProject.seal({file,layers,cues,duration,t,muted:video.muted},signal);
+        const name=window.MotionProject.safeName(file.name)+'.xdmotion';
+        return {data:{format:1,idx,tab,panel:d.dataset.panel},files:[new File([blob],name)]};
+      },
+      sourceBytes:()=>[...new Set([file,...layers.map(l=>l.photoFile||l.media?.file)])].reduce((n,f)=>n+(f?.size||0),0),
       info:()=>({file,name:file?.name||'示范画面',time:t,duration,detail:'共 '+layers.length+' 层动效',canvas}),
       pause:()=>{
         parkedWidth=rail.clientWidth;
@@ -1193,7 +1206,11 @@ window.MotionStudio=(()=>{
     };
     img.src='/creative/noodles.jpg';strip();show();
     say(tab==='overlay'?'第一条视频做主片。放好以后，再选第二条。':wantGuide?'本机分析，确定采用后才会改动时间轴。':'用示范画面试效果。点一个效果试试，选视频后会套用你的调整。');
-    if(opts.motionFile)openProject(opts.motionFile).catch(report);
+    if(opts.cutDraft){
+      const {data,files}=opts.cutDraft;
+      if(data?.format!==1||files?.length!==1||!(files[0] instanceof File))say('这份动效草稿不完整。',true);
+      else transfer(files[0],data).catch(report);
+    }else if(opts.motionFile)openProject(opts.motionFile).catch(report);
     else if(opts.file)load(opts.file).then(()=>{if(opts.extraFile&&live()&&file===opts.file)return addVideo(opts.extraFile);}).catch(report);
     b(wantGuide?'start':'pick').focus({preventScroll:true});
   }

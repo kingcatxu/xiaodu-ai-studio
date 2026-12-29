@@ -107,7 +107,7 @@ window.CutSuite=(()=>{
       '<div class="ct-body"><section class="ct-left"><div class="ct-stage"></div>'+
       '<div class="ct-head"><h3>本页暂存 <small id="ctTotal"></small></h3><div>'+btn('cloud','存到空间','upload','aria-haspopup="dialog"')+btn('save','下载','download')+btn('remove','移出')+btn('clear','清空')+'</div></div>'+
       '<div class="ct-reel"></div></section>'+
-      '<aside><h3>剪辑工具</h3><div class="ct-tools">'+options+'</div>'+
+      '<aside><div class="ct-heading"><h3>剪辑工具</h3>'+btn('drafts','本机草稿','folder','aria-haspopup="dialog"')+'</div><div class="ct-tools">'+options+'</div>'+
       '<p>暂存刷新后清空。存到空间只存视频，字幕请另行下载。</p></aside></div>'+
       '<footer><span id="ctNotice" role="status"></span>'+btn('stop','取消读取','','hidden')+'</footer>';
     const original=document.activeElement;
@@ -288,6 +288,7 @@ window.CutSuite=(()=>{
     async function handle(b){
       const k=b.dataset.ct;
       if(!live()||k==='close')return close();
+      if(k==='drafts'){pause();window.CutDrafts?.open();return;}
       if(k==='stop')return reader?.abort();
       if(busy)return;
       const row=active();

@@ -71,6 +71,7 @@ window.TranscriptCut=(()=>{
     const space=document.documentElement.dataset.spaceId,origin=document.activeElement;
     const valid=()=>space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!opts.valid||opts.valid());
     if(!valid()||document.getElementById('transcriptCut'))return;
+    const draft=opts.cutDraft==null?null:window.RangeDraft.read('transcriptCut',opts.cutDraft);
     const d=document.createElement('dialog');
     d.id='transcriptCut';d.setAttribute('aria-labelledby','tcTitle');
     const q=s=>d.querySelector(s),button=k=>q('[data-tc="'+k+'"]'),icon=name=>opts.icon?.(name)||'';
@@ -189,8 +190,10 @@ window.TranscriptCut=(()=>{
       else if(!next.delete(i))next.add(i);
       anchor=i;select(next);
     }
-    function render(){
-      list.replaceChildren();find.value='';anchor=null;now=-1;resetSpan();history=[];selected=new Set();
+    function render(restore){
+      list.replaceChildren();find.value=restore?.query||'';anchor=null;now=-1;resetSpan();history=[];
+      selected=restore?.selected||new Set();
+      if(restore)pad.value=restore.pad;
       saved=stamp();
       cues.forEach((r,i)=>{
         const row=document.createElement('div');row.className='tc-row';
@@ -199,8 +202,9 @@ window.TranscriptCut=(()=>{
         row.querySelector('span').textContent=r.text;
         list.append(row);
       });
-      filter();update('勾选要留下的句子，点时间试听。');
-      video.currentTime=cues[0].start;current(cues[0].start);
+      filter();update(restore?'已恢复上次的台词和勾选。':'勾选要留下的句子，点时间试听。');
+      const t=restore?.time??cues[0].start;
+      video.currentTime=t;current(t,!!restore);
     }
     function layout(){
       const ready=!!file&&!!cues.length;
@@ -216,7 +220,7 @@ window.TranscriptCut=(()=>{
       button('captions').querySelector('strong').textContent=cues.length?'已读 '+cues.length+' 句 · 更换':'选择字幕';
       if(file)button('pick').querySelector('span').textContent=file.name||'本机视频';
     }
-    async function load(nextFile,subFile,raw){
+    async function load(nextFile,subFile,raw,restore){
       if(!live()||busy||(!nextFile&&!subFile&&raw==null))return;
       stop();revision++;
       const ctl=busy=new AbortController(),tmp=document.createElement('video');
@@ -224,7 +228,7 @@ window.TranscriptCut=(()=>{
       layout();say('正在读文件…');
       try{
         if(subFile&&(!subFile.size||subFile.size>mb))throw Error('请选择 1 MB 内的字幕文件。');
-        const nextCues=subFile||raw!=null?parse(subFile?await subFile.text():raw):cues;
+        const nextCues=restore?restore.cues:subFile||raw!=null?parse(subFile?await subFile.text():raw):cues;
         ctl.signal.throwIfAborted();
         let seconds=duration;
         if(nextFile){
@@ -237,6 +241,7 @@ window.TranscriptCut=(()=>{
           if(!tmp.videoWidth||!tmp.videoHeight||tmp.videoWidth*tmp.videoHeight>9216000)throw Error('请使用 4K 以内的视频。');
           seconds=tmp.duration;
         }
+        if(restore)window.RangeDraft.match(restore,seconds);
         if(nextFile||file)validate(nextCues,seconds);
         if(!live()||ctl.signal.aborted)return;
         if(dirty()&&opts.ask){
@@ -249,7 +254,10 @@ window.TranscriptCut=(()=>{
           video.src=url;seek.max=duration;
         }
         cues=nextCues;
-        if(cues.length&&file)render();
+        if(cues.length&&file){
+          layout();
+          render(restore);
+        }
         else say(file?'再选一份同一条视频的 SRT 或 VTT 字幕。':'再选一条和字幕匹配的视频。');
       }catch(e){if(live())say(ctl.signal.aborted?'已取消读取。':friendly(e,'文件读不出来，请重试。'),true);}
       finally{
@@ -371,11 +379,19 @@ window.TranscriptCut=(()=>{
     dock=window.CutDock?.attach({
       d,valid,before:button('close'),title:'按字幕剪',pause:stop,dispose:close,dirty,
       canPark:()=>!!(live()&&file&&cues.length&&!busy),
+      snapshot:async signal=>{
+        if(closed||!valid()||busy)throw Error('剪辑状态已变，请重新打开。');
+        return window.RangeDraft.pack('transcriptCut',file,duration,video.currentTime,{
+          cues:cues.map(c=>({text:c.text,start:ms(c.start),end:ms(c.end)})),
+          selected:[...selected],pad:pad.value,query:find.value
+        },signal);
+      },
       info:()=>({file,name:file.name,time:video.currentTime,duration,detail:'已选 '+selected.size+' / '+cues.length+' 句',canvas:video})
     });
     for(const el of [document.documentElement,document.body])observer.observe(el,{attributes:true,attributeFilter:['data-space-id','data-space-changed']});
     layout();say('已有的画面字幕会原样保留，导出不会额外压字。');
-    load(opts.file,opts.subtitleFile,opts.subtitleText);
+    if(draft)load(draft.file,null,null,draft);
+    else load(opts.file,opts.subtitleFile,opts.subtitleText);
     return {close};
   }
   return {open,parse,validate,plan,matches};

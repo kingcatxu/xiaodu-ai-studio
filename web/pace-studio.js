@@ -105,7 +105,7 @@ window.PaceStudio=(()=>{
       if(task)return cancel?task.abort():window.CutDock?.notice();
       if(!q('#pcModal').hidden){hide();return;}
       if(!dirty)return close();
-      show('退出节奏剪辑？','请先下载想保留的视频、曲线和字幕。原片不会改动。','退出',close);
+      show('退出节奏剪辑？','没保存的改动会丢失。想下次再改，点取消，再选「收起 → 接着剪 → 存到本机」。','退出',close);
     }
     function download(blob,name){
       const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click();
@@ -397,7 +397,7 @@ window.PaceStudio=(()=>{
         if(!signal.aborted&&live())for(const el of all('[data-style]'))el.disabled=false;
       }
     }
-    async function install(f,sub,signal){
+    async function install(f,sub,signal,draft){
       if(!f?.size||f.size>240*1048576||!/^.+\.(mp4|mov|m4v|webm)$/i.test(f.name))throw Error('请选择 240 MB 以内的 MP4、MOV、M4V 或 WebM。');
       if(f.size<32)throw Error('视频文件不完整，原来的编辑还在。');
       const v=document.createElement('video'),url=URL.createObjectURL(f);
@@ -418,6 +418,15 @@ window.PaceStudio=(()=>{
         const points=pm.preset('normal',n);
         const size=window.MotionExport.size(v.videoWidth,v.videoHeight,720);
         const cues=sub?await cuesOf(sub,n):[];
+        let bed=null;
+        if(draft){
+          if(n!==draft.duration)throw Error('草稿里的时长与原片不符，请检查原片。');
+          if(draft.audio){
+            const buffer=await window.AccentAudio.decode(draft.audio,signal);
+            if(draft.state.offset>=buffer.duration)throw Error('草稿里的伴音起点超出录音长度，请检查伴音。');
+            bed={file:draft.audio,name:draft.audio.name,buffer};
+          }
+        }
         if(!live()||signal.aborted)return;
         release(video,src);video=v;src=url;file=f;zoom=1;left=0;t=0;duration=n;last=null;
         dirty=raw=muted=false;line=selPoint=0;undo.length=redo.length=0;
@@ -429,10 +438,22 @@ window.PaceStudio=(()=>{
         video.onseeked=()=>{draw();if(tab===1&&!playing)thumbs();};
         video.onended=()=>{pause();t=duration;draw();};
         ac.reset();
-        state={points,cues,bed:null,original:100,volume:24,duck:true,offset:0,marks:[],preset:'normal',fx:'none',intensity:55,subtitle:'none',color:'#ffe16d',position:78};
+        if(draft){
+          state={...draft.state,bed};
+          ({selPoint,zoom,t,line,muted}=draft);
+          video.muted=muted;video.currentTime=t;center();
+          b('sound').innerHTML=icon(muted?'mute':'volume');b('sound').setAttribute('aria-pressed',String(!muted));
+          ac.restore(draft.accent,bed);
+        }else state={points,cues,bed:null,original:100,volume:24,duck:true,offset:0,marks:[],preset:'normal',fx:'none',intensity:55,subtitle:'none',color:'#ffe16d',position:78};
         peaks=[];pauses=[];waveController?.abort();waveController=new AbortController();
         for(const el of all('[data-style]'))el.disabled=['talk','punch'].includes(el.dataset.style);
-        sync();pane(openAccent?3:0);waveReady=wave(f,waveController.signal);
+        sync();pane(draft?.tab??(openAccent?3:0));waveReady=wave(f,waveController.signal);
+        if(draft){
+          // Switching to the words tab normally follows the playhead. The
+          // last selected sentence can differ from the one being previewed.
+          line=draft.line;sentence();draw();
+          note('已打开本机草稿，点播放继续试听。');return;
+        }
         if(openAccent){note('点「帮我排」找重点，也可以在播放位置按 M 加一处效果。');return;}
         note((cues.length?cues.length+' 句台词已对齐。':'')+'先选节奏，再拖动圆点。按空格播放。');
       }finally{if(src!==url)release(v,url);}
@@ -648,6 +669,12 @@ window.PaceStudio=(()=>{
       d,valid:opts.valid,before:b('exit'),title:'节奏剪辑',pause,dispose:close,
       canPark:()=>!!(live()&&file&&map&&!task&&!readingWave&&!drag&&!chooser?.open&&q('#pcModal').hidden),
       dirty:()=>dirty,
+      snapshot:async signal=>{
+        signal?.throwIfAborted();
+        if(closed||!opts.valid()||!map||!file||task||readingWave)throw Error('暂时无法保存，请等原片读完后重试。');
+        return window.PaceDraft.pack({file,map,state,t,tab,line,selPoint,zoom,muted,accent:ac.settings()});
+      },
+      sourceBytes:()=>file.size+(state.bed?.file?.size||0),
       info:()=>({file,name:file?.name,time:t,duration,canvas,
         detail:(map?.points.length||0)+' 个变速点 · '+(state?.marks.length||0)+' 处卡点'}),
       // Keep the selected line, zoom and mix page. Re-entering pane() would reset them.
@@ -655,7 +682,12 @@ window.PaceStudio=(()=>{
     });
     b('shelf').hidden=b('library').hidden=!opts.pool;
     note('在本机处理，不自动上传。');b('pick').focus();
-    if(opts.file)load(opts.file,opts.subtitleFile||opts.subtitleText,opts.audioFile);
+    if(opts.cutDraft){
+      void run('打开本机草稿',signal=>{
+        const draft=window.PaceDraft.read(opts.cutDraft);
+        return install(draft.file,null,signal,draft);
+      });
+    }else if(opts.file)load(opts.file,opts.subtitleFile||opts.subtitleText,opts.audioFile);
     return {close};
   }
   return {open,mini,stamp};

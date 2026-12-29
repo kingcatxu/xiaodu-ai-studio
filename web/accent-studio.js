@@ -240,7 +240,7 @@ window.AccentStudio=(()=>{
         if(!live()||signal.aborted)return;
         sources.set(buffer,{wave:envelope(buffer)});
         mixPage=true;ui.pane(3);
-        update({bed:{name:file.name,buffer},offset:0});
+        update({bed:{file,name:file.name,buffer},offset:0});
         note('伴音已就位。去「声画卡点」点「帮我排」，可以跟着它加效果。');
       });
     }
@@ -313,7 +313,16 @@ window.AccentStudio=(()=>{
       };
       el.onblur=el.onchange=()=>{slider=null;};
     }
-    return {handle,sync,draw,pointer,reset,close,mix,prepare,stop,attach,
+    function settings(){
+      return {selected:clamp(selected,0,Math.max(0,snapshot().state.marks.length-1)),kind,snap,mixPage,
+        mode:q('#acMode').value,density:q('#acDensity').value};
+    }
+    function restore(settings,bed){
+      ({selected,kind,snap,mixPage}=settings);
+      q('#acMode').value=settings.mode;q('#acDensity').value=settings.density;
+      if(bed)sources.set(bed.buffer,{wave:envelope(bed.buffer)});
+    }
+    return {handle,sync,draw,pointer,reset,close,mix,prepare,stop,attach,settings,restore,
       voice:pcm=>{speech=pcm;},start:s=>preview?.start(s),tick:s=>preview?.sync(s)};
   }
   return {open,markup,controls,arrangeTimes,adjust,envelope};

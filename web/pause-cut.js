@@ -79,6 +79,7 @@ window.PauseCut=(()=>{
     const space=document.documentElement.dataset.spaceId;
     const valid=()=>space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!ctx.valid||ctx.valid());
     if(!valid()||document.getElementById('pauseCut'))return;
+    const draft=ctx.cutDraft==null?null:window.RangeDraft.read('pauseCut',ctx.cutDraft);
     const d=document.createElement('dialog');d.id='pauseCut';d.setAttribute('aria-labelledby','paHeading');
     const q=s=>d.querySelector(s),all=s=>[...d.querySelectorAll(s)],icon=k=>ctx.icon?.(k)||'';
     const btn=(k,t,props='')=>'<button type="button" data-pa="'+k+'" '+props+'>'+t+'</button>';
@@ -191,13 +192,17 @@ window.PauseCut=(()=>{
         count?'请先试听。导出保留原声，原视频不变。':rows.length?'勾选要剪掉的停顿。':'没找到合适的停顿。可调高灵敏度或降低时长门槛。',kept>120||plans.length>100);
       paint();
     }
-    function scan(){
+    function scan(restore){
       if(!bars)return;
       pause();
+      if(restore){
+        q('#paLevel').value=String(restore.level);q('#paMin').value=String(restore.minimum);
+        q('#paKeep').value=String(restore.keep);video.currentTime=restore.time;
+      }
       const minimum=+q('#paMin').value;
       for(const opt of q('#paKeep').options)opt.disabled=+opt.value>minimum-.099;
       if(+q('#paKeep').value>minimum-.099)q('#paKeep').value='0.3';
-      rows=detect(bars,duration,{sensitivity:+q('#paLevel').value,minimum,keep:+q('#paKeep').value});
+      rows=restore?restore.rows:detect(bars,duration,{sensitivity:+q('#paLevel').value,minimum,keep:+q('#paKeep').value});
       render();q('#paList').scrollTop=0;
     }
     function render(){
@@ -219,7 +224,7 @@ window.PauseCut=(()=>{
       if(d.open)d.close();d.remove();
       if(valid()&&focus?.isConnected)focus.focus({preventScroll:true});
     }
-    async function load(f){
+    async function load(f,restore){
       if(!f||!live()||job)return;
       if(!f.size||f.size>cap)return msg('文件须有内容，最多 160 MB。',true);
       pause();
@@ -246,6 +251,7 @@ window.PauseCut=(()=>{
         const length=probe.duration;
         if(!probe.videoWidth||!probe.videoHeight||!(length>=.5&&length<=300))
           throw Error('请选择 0.5 秒至 5 分钟的视频。');
+        if(restore)window.RangeDraft.match(restore,length);
         if(dirty()&&ctx.ask){
           const approved=await ctx.ask('换一条视频？','换片后，之前勾选的停顿会清空。','换片');
           if(!live()||signal.aborted)return;
@@ -257,7 +263,7 @@ window.PauseCut=(()=>{
         dispose();url=candidate;candidate=null;video.src=url;duration=length;
         q('#paName').textContent=f.name;
         current=f;bars=values;seek.max=duration;q('#paEmpty').hidden=true;q('main').hidden=false;
-        scan();saved=stamp();
+        scan(restore);saved=stamp();
       }catch(e){
         failed=!signal.aborted;
         notice=signal.aborted?'已取消读取。':/[\u4e00-\u9fff]/u.test(e.message)?e.message:'读取失败，请换用带原声的 MP4。';
@@ -323,11 +329,19 @@ window.PauseCut=(()=>{
     dock=window.CutDock?.attach({
       d,valid,before:b('close'),title:'剪停顿',pause,dispose:close,dirty,
       canPark:()=>!!(live()&&current&&bars&&!job),
+      snapshot:async signal=>{
+        if(stopped||!valid()||job)throw Error('剪辑状态已变，请重新打开。');
+        return window.RangeDraft.pack('pauseCut',current,duration,video.currentTime,{
+          level:+q('#paLevel').value,minimum:+q('#paMin').value,keep:+q('#paKeep').value,
+          pauses:rows.map(({start,end,checked})=>({start,end,checked}))
+        },signal);
+      },
       info:()=>({file:current,name:current.name,time:video.currentTime,duration,detail:q('#paCount').textContent+'停顿',canvas:video}),
       refresh:()=>{if(bars)paint();}
     });
     msg('支持带原声的 MP4。背景音乐和杂音会影响识别。');
-    if(ctx.file)void load(ctx.file);
+    if(draft)void load(draft.file,draft);
+    else if(ctx.file)void load(ctx.file);
   }
   return {open,detect,retain,time,levels};
 })();

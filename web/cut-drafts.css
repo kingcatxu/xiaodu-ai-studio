@@ -1,0 +1,92 @@
+/* The shelf and save form follow the same native sheets as temporary edits. */
+#cutSuite .ct-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+#cutSuite .ct-heading [data-ct=drafts]{min-height:34px;padding:5px 10px;background:var(--accent-soft);color:var(--accent);font-size:13px}
+body[data-theme] #cutDockList{width:min(612px,100vw)}
+body[data-theme] #cutDockList [data-cut-store],body[data-theme] #cutDockList [data-cut-shelf]{
+ display:flex;flex:none;font-size:13px;font-weight:600;background:var(--sl-soft);color:var(--sl-key);gap:5px;padding-inline:10px
+}
+#cutDockList [data-cut-store] svg,#cutDockList footer svg{width:15px;height:15px}
+#cutDockList footer>span{min-width:0}
+body[data-theme] dialog#cutDraftShelf{width:min(650px,100vw)}
+body[data-theme] dialog#cutDraftForm{width:min(466px,100vw)}
+.cv-sheet form{display:flex;flex-direction:column;min-height:0}
+.cv-sheet .cv-pad,.cv-sheet .cv-items{min-height:0;overflow:auto;overscroll-behavior:contain}
+.cv-pad{padding:18px 20px}
+.cv-summary,.cv-row,.cv-tools,.cv-actions,.cv-count,.cv-tools label{display:flex;align-items:center;gap:11px}
+.cv-summary{padding:12px;border-radius:14px;background:var(--sl-soft);margin-bottom:16px}
+.cv-summary div,.cv-row button>span{display:grid;min-width:0;gap:5px;flex:1;line-height:1.45;text-align:left}
+.cv-sheet :is(strong,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cv-sheet strong{font-size:15px;font-weight:650}
+.cv-sheet :is(small,p,.cv-note,.cv-count){color:var(--text-secondary);font-size:13px}
+.cv-sheet p{margin:12px 0 0;line-height:1.65}
+.cv-sheet .cv-note:not(:empty){padding:10px 0 0;line-height:1.65}
+#cutDraftShelf .cv-note:not(:empty){padding:10px 18px}
+.cv-sheet .cv-note.cv-error{color:var(--danger,#b93342)}
+.cv-summary i,.cv-row i{
+ width:94px;aspect-ratio:224/152;display:grid;place-items:center;flex:none;
+ overflow:hidden;border-radius:10px;background:var(--bg-input);color:var(--sl-key)
+}
+.cv-sheet i :is(canvas,img){width:100%;height:100%;object-fit:cover}
+.cv-sheet label{font-size:14px;font-weight:600}
+body[data-theme] .cv-sheet :is(input,select){
+ min-width:0;padding:9px 12px;min-height:41px;border-radius:10px;border:1px solid var(--border-strong);
+ background:var(--bg-input);color:var(--text-primary);font-size:14px;line-height:1.45;box-sizing:border-box
+}
+#cutDraftForm input{width:100%;display:block;margin-top:8px}
+body[data-theme] #cutDraftForm footer{justify-content:flex-end}
+body[data-theme] #cutDraftForm .cv-primary{background:var(--action);color:var(--accent-ink);font-weight:600;padding-inline:20px}
+body[data-theme] #cutDraftForm button:disabled{opacity:.65;cursor:wait}
+.cv-toolbar{padding:15px 20px 6px}
+.cv-tools label{flex:1;min-width:0;position:relative;display:flex}
+.cv-tools label svg{position:absolute;left:12px;color:var(--text-secondary);pointer-events:none}
+body[data-theme] #cutDraftShelf #cvQuery{padding-left:38px;width:100%;font-weight:400}
+body[data-theme] #cutDraftShelf .cv-tools select{width:auto;flex:none;min-width:116px}
+.cv-count{margin:13px 0 4px;font-size:12px;font-variant-numeric:tabular-nums}
+.cv-count progress{flex:1;min-width:26px;width:0;height:6px;border:0;appearance:none;border-radius:8px;overflow:hidden;background:var(--bg-input);accent-color:var(--accent)}
+.cv-count progress::-webkit-progress-bar{background:var(--border-subtle)}
+.cv-count progress::-webkit-progress-value{background:var(--accent);border-radius:6px}
+.cv-count progress::-moz-progress-bar{background:var(--accent)}
+.cv-count b{font-weight:600}
+.cv-items{padding:0 10px 8px}
+.cv-row{padding:6px 0;gap:3px}
+.cv-row+.cv-row{border-top:1px solid var(--sl-rule)}
+.cv-row b{color:var(--sl-key);font-weight:600}
+body[data-theme] .cv-row [data-cv-open]{min-width:0;flex:1;padding:10px;gap:14px;min-height:81px;justify-content:flex-start}
+.cv-row [data-cv-open]>svg{color:var(--sl-key)}
+body[data-theme] .cv-actions button{color:var(--text-secondary);min-width:36px;padding:6px}
+body[data-theme] .cv-actions [data-cv-delete]:hover{color:var(--danger)}
+.cv-actions{gap:3px}
+.cv-empty{display:grid;justify-items:center;gap:9px;font-size:14px;line-height:1.6;color:var(--text-secondary);padding:38px 15px;text-align:center}
+.cv-empty strong{color:var(--text-primary)}
+body[data-theme] .cv-empty svg{width:30px;height:30px;color:var(--sl-key)}
+#cutDraftForm .cv-space{display:flex;justify-content:space-between;gap:5px;margin-top:9px;font-size:12px;color:var(--text-secondary)}
+#cutDraftForm .cv-space b{font-weight:600;color:var(--sl-key)}
+body[data-theme] #cutDraftShelf .cv-actions button:first-child:hover{cursor:pointer;color:var(--sl-key)}
+#cutDraftShelf .cv-actions button{cursor:pointer}
+@media(max-width:540px){
+ .cv-items{padding-inline:7px}
+ .cv-toolbar,.cv-pad{padding:12px 14px}
+ .cv-tools{gap:6px}
+ .cv-summary i,.cv-row i{width:72px}
+ .cv-row strong{font-size:14px}
+ .cv-row small,.cv-count{font-size:12px}
+ .cv-row [data-cv-open]>svg,#cutDockList [data-cut-store] svg{display:none}
+ body[data-theme] .cv-row [data-cv-open]{padding:8px 4px;gap:9px}
+ .cv-actions{flex-direction:column;gap:0}
+ body[data-theme] #cutDockList [data-cut-store]{padding-inline:5px;font-size:12px}
+ #cutDockList .cd-row{gap:2px;padding-inline:1px}
+ #cutDockList i{width:60px}
+ #cutDockList footer{font-size:12px}
+ body[data-theme] #cutDraftShelf footer{font-size:12px}
+}
+@media(max-width:385px){
+ #cutDockList .cd-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+ body[data-theme] #cutDockList .cd-row i{width:44px;aspect-ratio:3/4}
+ #cutDockList .cd-row i canvas{object-fit:cover}
+ body[data-theme] #cutDockList [data-cut-restore]{gap:7px;padding-inline:1px}
+ #cutDockList .cd-row small{font-size:11px}
+ #cutDockList .cd-row b{margin-right:1px}
+ body[data-theme] #cutDockList [data-cut-drop]{padding:4px;min-width:31px}
+ .cv-row i{width:58px}
+ body[data-theme] #cutDraftShelf .cv-tools select{padding-inline:6px;min-width:94px;max-width:106px}
+}

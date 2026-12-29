@@ -1,7 +1,7 @@
 'use strict';
 
-// A parked editor keeps its own DOM, object URLs and history. Nothing is
-// serialized. The close event of a native dialog is delivered asynchronously.
+// Parking keeps the original DOM and history. Only an explicit save writes a
+// separate copy. A native dialog's close event is delivered asynchronously.
 window.CutDock=(()=>{
   const edits=new Map(),guards=new Set(),limit=3;
   const apps={paceStudio:'PaceStudio',motionStudio:'MotionStudio',clipJoin:'ClipJoin',
@@ -12,8 +12,10 @@ window.CutDock=(()=>{
   let top,menu,launcher,seq=0;
   const valid=e=>!!e.owner&&e.owner===owner()&&e.d.isConnected&&e.valid();
   const waiting=()=>[...edits.values()].filter(e=>e.at&&valid(e)).sort((a,b)=>b.at-a.at);
-  const unsaved=()=>[...edits.values()].some(e=>valid(e)&&(e.at||e.dirty()))||
-    [...guards].some(g=>g.d.isConnected&&(g.dirty()||g.busy()));
+  const stored=e=>e.at&&e.savedId&&window.CutDrafts?.has(e.savedId);
+  const unsaved=()=>!!window.CutDrafts?.busy()||
+    [...edits.values()].some(e=>valid(e)&&!stored(e)&&(e.at||e.dirty()))||
+    [...guards].some(g=>g.d.isConnected&&(!edits.has(g.d.id)||!stored(edits.get(g.d.id)))&&(g.dirty()||g.busy()));
   const stamp=value=>{
     const t=Math.max(0,Math.floor(value||0));
     return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
@@ -32,7 +34,7 @@ window.CutDock=(()=>{
       asking=true;
       try{
         pause?.();
-        const extra=edits.has(d.id)?'想等会儿接着改，点取消，再点顶部的收起。':'';
+        const extra=edits.has(d.id)?'想下次再改，点取消，再选「收起 → 接着剪 → 存到本机」。':'';
         const ok=await confirmAction('退出'+title+'？','这次的改动会丢失，原片不会变。'+extra,'放弃改动并退出');
         if(ok&&d.open&&guards.has(g)&&!busy())close();
       }finally{asking=false;}
@@ -41,7 +43,9 @@ window.CutDock=(()=>{
   }
   function sync(active=top){
     top=active?.open?active:null;
-    const n=waiting().length;
+    const parked=waiting().length;
+    const drafts=parked||top?0:window.CutDrafts?.count()||0;
+    const n=parked||drafts;
     const host=!top?document.querySelector('.topbar'):
       top.matches('#cutSuite')?top.querySelector('header>div:last-child'):
       top.matches('.studio-page-layer')?top.querySelector('.sl-bar'):
@@ -53,11 +57,13 @@ window.CutDock=(()=>{
       launcher.setAttribute('aria-haspopup','dialog');
       launcher.onclick=ev=>{ev.stopPropagation();open();};
     }
-    if(launcher.dataset.count!==String(n)){
+    const mode=drafts?'drafts':'parked';
+    if(launcher.dataset.count!==String(n)||launcher.dataset.mode!==mode){
+      launcher.dataset.mode=mode;
       launcher.dataset.count=String(n);
-      launcher.title='接着剪 · '+n+' 个已收起的窗口，刷新会清空';
+      launcher.title=drafts?'接着剪 · '+n+' 份本机草稿':'接着剪 · '+n+' 个收起的窗口，刷新前记得存到本机';
       launcher.setAttribute('aria-label',launcher.title);
-      launcher.innerHTML=icon('scissors')+'<span>接着剪</span><b>'+n+'</b>';
+      launcher.innerHTML=icon(drafts?'folder':'scissors')+'<span>接着剪</span><b>'+n+'</b>';
     }
     if(launcher.parentElement!==host){
       const before=host.querySelector(':scope > .top-find,:scope > [data-cut-park],:scope > [data-layer-expand]');
@@ -72,7 +78,7 @@ window.CutDock=(()=>{
     active?.pause?.();
     for(const media of (parent||document).querySelectorAll('audio,video'))if(!media.paused)media.pause();
     parent?.dispatchEvent(new Event('cut-restore'));
-    e.d.showModal();e.at=0;
+    e.d.showModal();e.at=0;e.savedId=null;
     e.refresh?.();
     const restore=e.scroll;e.scroll=null;e.frame=null;
     e.button.focus({preventScroll:true});
@@ -100,6 +106,7 @@ window.CutDock=(()=>{
         .map(el=>[el,el.scrollLeft,el.scrollTop]);
       e.at=++seq;
       d.close();
+      menu?.dispatchEvent(new Event('cut-drafts-changed'));
       queueMicrotask(()=>{
         if(e.at&&valid(e)){
           if(launcher?.isConnected)launcher.focus({preventScroll:true});
@@ -142,13 +149,16 @@ window.CutDock=(()=>{
     }catch{/* Decoders may release the paused frame on low-memory devices. */}
   }
   function open(pending){
-    if(menu||!waiting().length)return;
+    if(menu)return;
+    if(!waiting().length)return window.CutDrafts?.open();
     const d=menu=document.createElement('dialog');
     d.id='cutDockList';d.className='sl-sheet';d.setAttribute('aria-labelledby','cutDockTitle');
     d.innerHTML='<header><h2 id="cutDockTitle">'+icon('scissors')+'接着剪</h2>'+
       '<button type="button" data-sl-exit aria-label="关闭列表">'+icon('close')+'</button></header>'+
       '<section></section><footer>只在当前标签页保留，刷新或退出后清空。要长期留存，请先保存或导出。</footer>';
-    const list=d.querySelector('section');
+    const list=d.querySelector('section'),footer=d.querySelector('footer');
+    footer.innerHTML='<span>临时收起，刷新会清空。下次还要改，请先存到本机。</span><button type="button" data-cut-shelf aria-haspopup="dialog">'+icon('folder')+'本机草稿</button>';
+    footer.querySelector('button').onclick=()=>window.CutDrafts.open();
     if(pending){
       d.querySelector('h2').textContent='已收起 3 个剪辑窗口';
       d.querySelector('footer').textContent='点 × 关闭其中一个，就能收起当前的「'+pending.title+'」。也可以点开旧剪辑先保存。';
@@ -169,15 +179,27 @@ window.CutDock=(()=>{
         row.innerHTML='<button type="button" data-cut-restore="'+e.d.id+'"><i aria-hidden="true">'+icon('video')+'</i>'+
           '<span><strong>'+esc(f.name||e.title)+'</strong><small><b>'+esc(e.title)+'</b> '+esc(part)+'</small>'+
           '<small>'+esc(f.detail||'')+'</small></span>'+icon('play')+'</button>'+
+          '<button type="button" data-cut-store aria-haspopup="dialog"></button>'+
           '<button type="button" data-cut-drop aria-label="关闭收起的'+esc(e.title)+'" title="关闭这份剪辑">'+icon('close')+'</button>';
         const img=row.querySelector('i');
         preview(img,f.canvas);img.style.setProperty('--done',pct+'%');
+        const save=row.querySelector('[data-cut-store]');
+        const saved=stored(e);
+        save.innerHTML=icon(saved?'check':'download')+(saved?'已存':'存到本机');
+        save.title=saved?'查看本机草稿':'保存一份可继续编辑的本机草稿';
+        save.setAttribute('aria-label',e.title+' · '+save.title);
+        save.onclick=()=>{
+          if(!valid(e))return;
+          if(stored(e))return window.CutDrafts.open();
+          window.CutDrafts.save(e,img.querySelector('canvas'));
+        };
         row.firstElementChild.onclick=()=>{
           if(!valid(e))return render();
           close();resume(e);
         };
         row.lastElementChild.onclick=async()=>{
-          if(!await confirmAction('关闭这份'+e.title+'？','「'+(f.name||e.title)+'」没保存的修改会丢失。原文件不受影响。','关闭剪辑'))return;
+          const message=stored(e)?'已保存的本机草稿会保留。':'「'+(f.name||e.title)+'」没保存的修改会丢失。原文件不受影响。';
+          if(!await confirmAction('关闭这份'+e.title+'？',message,'关闭剪辑'))return;
           if(!d.open||!e.at||!valid(e))return;
           e.dispose();
           if(pending&&pending.d.open&&valid(pending)){close();pending.button.click();return;}
@@ -193,16 +215,40 @@ window.CutDock=(()=>{
     d.addEventListener('keydown',ev=>{
       if(ev.key==='Escape'&&!ev.isComposing){ev.preventDefault();ev.stopPropagation();if(!ev.repeat)close();}
     });
+    d.addEventListener('cut-drafts-changed',()=>{if(d.open&&!waiting().length)close();else if(d.open)render();});
     document.body.append(d);render();d.showModal();
     list.querySelector('button')?.focus({preventScroll:true});
   }
   function reset(){
+    window.CutDrafts?.reset();
     if(menu){menu.close();menu.remove();menu=null;}
     for(const e of [...edits.values()])e.dispose();
     for(const g of [...guards])if(g.d.isConnected)g.close();
     edits.clear();guards.clear();launcher?.remove();
   }
+  async function launch(item){
+    const id=item.tool,existing=edits.get(id),user=owner();
+    if(!user||!Object.hasOwn(apps,id))throw Error('无法打开这份草稿。');
+    if(existing){
+      if(!existing.at)throw Error('请先关闭当前的'+existing.title+'，再打开这份草稿。');
+      if(existing.savedId!==item.id){
+        const yes=await confirmAction(existing.title+'还有一份收起的剪辑','为保留之前的修改，先打开收起的剪辑。关闭它后就能打开本机草稿。','先打开收起的剪辑');
+        if(!yes)return;
+      }
+      if(valid(existing)&&existing.at){
+        resume(existing);
+        menu?.dispatchEvent(new Event('cut-drafts-changed'));
+      }
+      return;
+    }
+    const ctx=editVideoContext(()=>owner()===user);
+    if(!ctx.valid())return;
+    await window[apps[id]].open({...ctx,cutDraft:{data:item.data,files:item.files}});
+  }
   function init(){
+    window.CutDrafts?.init({owner,launch,changed:()=>{
+      sync();menu?.dispatchEvent(new Event('cut-drafts-changed'));
+    }});
     const watch=new MutationObserver(()=>{
       if(document.body.hasAttribute('data-space-changed')||[...edits.values()].some(e=>e.owner!==owner()))reset();
     });

@@ -794,7 +794,7 @@ window.ClipJoin=(()=>{
         if(live())msg(ctl.signal.aborted?'已取消，原片还在。':human(e,'保存失败，请检查原片文件。'),!ctl.signal.aborted);
       }finally{action=null;if(live())update();}
     }
-    async function loadProject(file){
+    async function loadProject(file,cutView){
       if(!live()||action||!file)return;
       stop();
       const ctl=action=new AbortController(),signal=ctl.signal,pending=[];
@@ -815,6 +815,8 @@ window.ClipJoin=(()=>{
         history.length=0;editing=null;
         index=data.index;ratio=data.ratio;saved=decisions();
         projectName=port.safeName(file.name);q('header span').textContent=projectName;
+        if(Number.isFinite(cutView?.time)&&cutView.time>=0&&cutView.time<=current().duration)
+          current().player.currentTime=cutView.time;
         back();work.scrollTop=0;
         if(!q('#cjMsg').classList.contains('cj-error'))msg('已打开 '+clips.length+' 段，顺序、时间、取景和原声设置都在。');
       }catch(e){
@@ -1021,13 +1023,24 @@ window.ClipJoin=(()=>{
     dock=window.CutDock?.attach({
       d,valid,before:button('close'),title:'拼视频',pause:stop,dispose:close,dirty,
       canPark:()=>live()&&!!current()&&!action&&!panel.open&&!project.open&&!picker.open&&drag<0,
+      snapshot:async signal=>{
+        const time=current().player.currentTime;
+        const blob=await port.pack(clips,ratio,index,signal);
+        const name=port.safeName(projectName||clips[0].name.replace(/\.[^.]+$/,''))+'.xdcut';
+        return {data:{format:1,time},files:[new File([blob],name)]};
+      },
+      sourceBytes:()=>fileBytes(clips.map(c=>c.file)),
       info:()=>({name:projectName||current().name,canvas:current().player,
         time:current().player.currentTime,duration:current().duration,
         detail:'第 '+(index+1)+' 段 / '+clips.length+' 段 · '+ratio}),
       refresh:()=>{if(live()&&current())view();}
     });
     update();msg('本机文件不会上传。');
-    if(options.projectFile)void chooseProject(options.projectFile);
+    if(options.cutDraft){
+      const {data,files}=options.cutDraft;
+      if(data?.format!==1||files?.length!==1||!(files[0] instanceof File))msg('这份拼视频草稿不完整。',true);
+      else void loadProject(files[0],data);
+    }else if(options.projectFile)void chooseProject(options.projectFile);
     else if(options.ranges!==undefined){
       try{void append(rangesFor(options.file,options.ranges));}catch(e){msg(e.message,true);}
     }
