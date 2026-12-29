@@ -21,7 +21,7 @@ window.Showroom=(()=>{
       '<span class="sr-label">'+esc(label)+'</span><span class="sr-see">'+icon(download?'play':'expand')+(download?'看成片':'看稿')+'</span>'+
       (still?.portrait?'<small>人物参考</small>':still?.url?'<small>分镜参考</small>':'')+'</button>';
   }
-  function attach({shelf,key,entries,valid,icon,cover,esc,ask,fail,source,enter,check,cut}){
+  function attach({shelf,key,entries,valid,icon,cover,esc,ask,fail,source,enter,check,cut,review}){
     const setup=(v,remember)=>{
       shelf.dataset.show=v;
       for(const b of shelf.querySelectorAll('.sr-layout button'))b.setAttribute('aria-pressed',String(v===b.dataset.room));
@@ -76,7 +76,13 @@ window.Showroom=(()=>{
           media.append(node('small',still?.portrait?'人物参考':still?.url?'分镜参考':'还没有成片'));
         }
         const script=source(p);
-        text.append(node('strong','当前稿'));
+        const top=node('div','');top.className='sr-reading';top.append(node('strong','当前稿'));
+        if(review&&(script.text||download)){
+          const notes=node('button','审片笔记');
+          notes.type='button';notes.dataset.sr='notes';notes.setAttribute('aria-haspopup','dialog');
+          top.append(notes);
+        }
+        text.append(top);
         for(const l of script.text.split(/\r?\n/).filter(Boolean))text.append(node('p',l));
         if(!script.text)text.append(node('p','还没有台词，可以打开作品继续写。'));
         text.scrollTop=0;
@@ -97,6 +103,12 @@ window.Showroom=(()=>{
         const {p,title,download}=page[pos];
         stopPlaying();
         const current=()=>live()&&p.id===page[pos].p.id;
+        if(k==='notes'&&review){
+          const video=q('video'),ms=video?Math.round(video.currentTime*1000):null;
+          return review(page[pos],current,ms,at=>{
+            if(current()&&video?.isConnected&&Number.isFinite(at))video.currentTime=at/1000;
+          });
+        }
         if(k==='crop'&&download)return cut(current,{kind:'成片',url:download,name:title,script:source(p).text});
         if(k==='check'){
           const seed=source(p);

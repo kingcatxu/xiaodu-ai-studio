@@ -1,5 +1,5 @@
-// Local review notes. Never attach private comments to publishable materials,
-// the project document or a server-side approval.
+// Notes stay local unless the user explicitly saves a private backup. They are
+// never part of publishable materials, the project or formal approval.
 window.XiaoduReviewNotes=(()=>{
   'use strict';
   const MAX=86400000,MAX_NOTES=250;
@@ -98,7 +98,7 @@ window.XiaoduReviewNotes=(()=>{
     const emptyLabel=film?'加载成片中…':timed?'还没有当前版本的成片，先按稿件估时标记。':'还没有时间轴，先选一句台词写笔记。';
     // Draft subtitles may end before the silent tail. Only the video can bound
     // the final mark; an estimated cue end is not the actual running time.
-    let disposed=false,duration=null;
+    let disposed=false,duration=null,track,backup;
     let filter='all',items=[],editing=null,deleting=null,anchor=0,ready=false;
     let persistent=false,storage,temporary=false,loopEnd=null;
     const live=()=>!disposed&&space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!input.valid||input.valid());
@@ -112,7 +112,8 @@ window.XiaoduReviewNotes=(()=>{
       '<section class="rn-stage"><div class="rn-view">'+
         '<video controls playsinline preload="metadata" aria-label="当前版本成片" hidden></video>'+
         '<div class="rn-still"><p></p></div></div>'+
-        '<div class="rn-row rn-position"><output class="rn-time"></output><small></small></div>'+
+        '<div class="rn-row rn-position"><output class="rn-time"></output><small></small><button type="button" class="rn-find">找台词</button></div>'+
+        '<div class="rn-rail"></div>'+
         '<label class="rn-cue">台词定位<select aria-label="按台词定位"></select></label>'+
         '<div class="rn-row rn-transport"><button type="button" class="rn-prev">上一句</button><button type="button" class="rn-next">下一句</button>'+
           '<button type="button" class="rn-point">标记此刻</button><button type="button" class="rn-range">设为结束</button></div>'+
@@ -122,10 +123,16 @@ window.XiaoduReviewNotes=(()=>{
         '<div class="rn-row rn-editing" hidden><small>正在修改一条笔记</small><button type="button" class="rn-cancel">取消编辑</button></div>'+
         '<div class="rn-feedback" role="status"></div>'+
       '</section>'+
-      '<section class="rn-board"><div class="rn-row rn-head"><strong></strong><button type="button" class="rn-export" title="下载当前筛选出的笔记和对应台词">导出清单</button></div>'+
+      '<section class="rn-board">'+
+        '<div class="rn-tabs" role="group" aria-label="审片工具">'+
+          '<button type="button" data-rn-tab="lines" aria-controls="rn-lines">看台词</button>'+
+          '<button type="button" data-rn-tab="notes" aria-controls="rn-notes">笔记 <b></b></button>'+
+          '<button type="button" class="rn-backup" aria-haspopup="dialog">本版备份</button></div>'+
+        '<section class="rn-lines" id="rn-lines" aria-label="本版台词" hidden></section>'+
+        '<section id="rn-notes" aria-label="修改意见"><div class="rn-row rn-head"><strong></strong><button type="button" class="rn-export" title="下载当前筛选出的笔记和对应台词">导出清单</button></div>'+
         '<div class="rn-row rn-tools"><select aria-label="筛选处理状态"><option value="all">全部</option><option value="open">待改</option><option value="done">已处理</option></select>'+
         '<input class="rn-search" type="search" aria-label="搜索笔记、台词或时间" placeholder="搜索笔记、台词或时间"></div>'+
-        '<div class="rn-list"></div><p class="rn-scope"></p></section></div>';
+        '<div class="rn-list"></div></section><p class="rn-scope"></p></section></div>';
     const video=$('video'),cue=$('.rn-cue select'),field=$('textarea'),query=$('.rn-search');
     const [start,end]=box.querySelectorAll('.rn-timing input');
     const note=(text='',bad=false)=>{const n=$('.rn-feedback');n.textContent=text;n.classList.toggle('rn-warning',bad);};
@@ -137,7 +144,7 @@ window.XiaoduReviewNotes=(()=>{
       if(!valid(ms))return;
       $('.rn-time').textContent=clock(ms);
       const i=data.cues.findIndex(c=>c.start<=ms&&c.end>ms);
-      cue.value=String(i);
+      cue.value=String(i);track?.locate(ms,i);
       $('.rn-still p').textContent=data.cues[i]?.text||'此处没有字幕';
     }
     function jump(ms,limit=null,play=false){
@@ -154,19 +161,21 @@ window.XiaoduReviewNotes=(()=>{
     }
     function lineJump(i){
       const c=cues()[i];if(!c)return;
+      if(timed&&valid(duration)&&c.start>duration)return note('这句的估时超出成片，请按实际画面标记。',true);
       anchor=i;cue.value=String(i);
       if(timed){
         start.value=clock(c.start);end.value='';
         jump(c.start);
       }else{
         $('.rn-time').textContent='第 '+(i+1)+' 句';
-        $('.rn-still p').textContent=c.text;
+        $('.rn-still p').textContent=c.text;track?.locate(null,i);
       }
     }
     function fillCues(){
       cue.replaceChildren(new Option('选择一句台词','-1'));
       cues().forEach((c,i)=>cue.add(new Option((timed?clock(c.start):'第 '+(i+1)+' 句')+'　'+c.text,i)));
-      $('.rn-cue').hidden=$('.rn-prev').hidden=$('.rn-next').hidden=!cues().length;
+      $('.rn-cue').hidden=!!track||!cues().length;
+      $('.rn-prev').hidden=$('.rn-next').hidden=!cues().length;
       if(timed)locate(at());else lineJump(anchor);
     }
     function position(){
@@ -228,10 +237,12 @@ window.XiaoduReviewNotes=(()=>{
     const subset=()=>listFor(items,filter,query.value,data);
     function paint(){
       const result=subset(),list=$('.rn-list');
+      track?.sync({items,duration});
+      $('.rn-tabs b').textContent=String(items.length);
       $('.rn-head strong').textContent='待改 '+items.filter(n=>!n.done).length+' · 共 '+items.length+' 条';
       $('.rn-export').disabled=!result.length;
       $('.rn-export').textContent=filter==='all'&&!query.value?'导出清单':'导出 '+result.length+' 条';
-      $('.rn-scope').textContent=(persistent?'仅存本机此浏览器，按账号与版本分开。':'未启用本地存储，关闭前请先导出。')+'不上传，不影响正式审片。';
+      $('.rn-scope').textContent=persistent?'默认存本机。手动备份后可换设备取回，不进发布包。':'未启用本机存储，关闭前请先导出。';
       $('.rn-scope').classList.toggle('rn-warning',!persistent);
       list.replaceChildren();
       if(!result.length){
@@ -275,7 +286,7 @@ window.XiaoduReviewNotes=(()=>{
             button('keep','取消',()=>{deleting=null;paint();}),
             button('confirm','确认删除',()=>apply(null)));
         }else{
-          const status=button('toggle',n.done?'重开':'已处理',()=>apply({...n,done:!n.done}));
+          const status=button('toggle',n.done?'重新待改':'标为已改',()=>apply({...n,done:!n.done}));
           const edit=button('edit','编辑',()=>{
             if(editing||field.value.trim())return note('请先保存或清空正在写的笔记。',true);
             draft(n);note();field.focus();paint();
@@ -297,7 +308,7 @@ window.XiaoduReviewNotes=(()=>{
         const n={id:editing?.id||crypto.randomUUID(),text,done:editing?.done||false,...pos};
         write(editing,n);
         draft(null);deleting=null;
-        query.value='';filter=$('.rn-tools select').value='all';paint();
+        query.value='';filter=$('.rn-tools select').value='all';paint();tab('notes');
         const idx=subset().findIndex(it=>it.id===n.id);
         const list=$('.rn-list'),card=list.children[idx];
         if(card&&list.scrollHeight>list.clientHeight)list.scrollTop+=card.getBoundingClientRect().top-list.getBoundingClientRect().top;
@@ -340,7 +351,7 @@ window.XiaoduReviewNotes=(()=>{
         const now=at(),next=data.cues.findIndex(c=>c.start>now);
         i=(next<0?data.cues.length:next)+(by<0?-1:0);
       }
-      lineJump(Math.max(0,Math.min(cues().length-1,i)));storeDraft();
+      chooseLine(Math.max(0,Math.min(cues().length-1,i)));storeDraft();
     }
     $('.rn-prev').onclick=()=>step(-1);
     $('.rn-next').onclick=()=>step(1);
@@ -364,18 +375,104 @@ window.XiaoduReviewNotes=(()=>{
     video.addEventListener('play',()=>{if(!live()||box.hidden)pause();});
     video.addEventListener('loadedmetadata',()=>{
       if(!live()||!Number.isFinite(video.duration)||video.duration<=0)return;
-      duration=Math.round(video.duration*1000);ready=true;position();
+      duration=Math.round(video.duration*1000);ready=true;position();track?.sync({items,duration});
       const pos=parseClock(start.value);
-      if(valid(pos)&&pos<=duration)video.currentTime=pos/1000;
+      if(valid(pos)&&pos<=duration){video.currentTime=pos/1000;locate(pos);}
     });
     video.addEventListener('error',()=>{
       if(!live())return;
       ready=false;position();
       $('.rn-position small').textContent='成片没能播放，可参考台词手动标时间。';
     });
+    function showStage(){
+      if(box.clientWidth<710)box.scrollTop=0;
+      $('.rn-stage').scrollTop=0;
+    }
+    const lines=$('#rn-lines'),notes=$('#rn-notes');
+    const switches=[...box.querySelectorAll('[data-rn-tab]')];
+    function tab(kind){
+      lines.hidden=kind!=='lines';notes.hidden=!lines.hidden;
+      for(const b of switches)b.setAttribute('aria-pressed',String(b.dataset.rnTab===kind));
+      if(!lines.hidden)track?.reveal();
+    }
+    function chooseLine(i){
+      if(!live())return;
+      if(field.value.trim()||editing){
+        if(timed&&cues()[i])jump(cues()[i].start);
+        note('正在写笔记，原来的位置已保留。请先保存这条。');showStage();return;
+      }
+      note();lineJump(i);showStage();
+    }
+    if(window.XiaoduReviewTrack){
+      track=window.XiaoduReviewTrack.mount({
+        panel:lines,rail:$('.rn-rail'),data,timed,film,onLine:chooseLine,
+        onSeek(ms){
+          if(!live()||!valid(ms))return;
+          if(!field.value.trim()&&!editing){start.value=clock(ms);end.value='';}
+          jump(ms);
+        },
+        onNote(n){
+          if(!live())return;
+          const typing=!!(field.value.trim()||editing);
+          if(n.row!=null){
+            if(typing)return note('请先保存当前笔记，再切换台词。',true);
+            lineJump(n.row);
+          }else{
+            if(!typing){start.value=clock(n.start);end.value=n.end==null?'':clock(n.end);}
+            jump(n.start);
+          }
+          query.value='';filter=$('.rn-tools select').value='all';
+          tab('notes');paint();
+          const list=$('.rn-list'),card=list.children[subset().findIndex(x=>x.id===n.id)];
+          if(card){
+            card.setAttribute('data-active','');
+            list.scrollTop+=card.getBoundingClientRect().top-list.getBoundingClientRect().top;
+          }
+          showStage();
+        }
+      });
+    }
+    const canRead=!!(track&&(data.cues.length||data.rows.length));
+    switches[0].hidden=$('.rn-find').hidden=!canRead;
+    $('.rn-find').onclick=()=>{
+      tab('lines');
+      const search=$('.rt-search');
+      search.focus({preventScroll:true});
+      search.scrollIntoView({block:'center'});
+    };
+    for(const b of switches)b.onclick=()=>tab(b.dataset.rnTab);
+    const cloud=$('.rn-backup');
+    cloud.hidden=!(input.api&&key&&window.NoteBackup);
+    cloud.onclick=()=>{
+      if(!live())return;
+      if(editing||field.value.trim()){note('请先记下或清空正在写的意见，再打开备份。',true);field.focus();return;}
+      pause();
+      backup=window.NoteBackup.open({input,data,film,live,read,label:stamp,download,
+        local:()=>{
+          if(!persistent)return items;
+          try{return read(storage.getItem(key));}
+          catch{throw Error('本机笔记无法读取，请先检查浏览器存储。');}
+        },
+        restore:(base,next)=>{
+          if(!live()||!persistent)throw Error('当前无法写入本机，请检查浏览器存储后再试。');
+          const raw=storage.getItem(key);
+          const clean=read(raw).map(({id,text,done,start,end,row})=>({id,text,done,start,end,row}));
+          if(JSON.stringify(clean)!==JSON.stringify(base))throw Error('本机笔记已变化，请重新读取。');
+          const serialized=JSON.stringify(next);
+          read(serialized);
+          if(storage.getItem(key)!==raw)throw Error('本机笔记已变化，请重新读取。');
+          try{storage.setItem(key,serialized);}catch{throw Error('本机存储不足，未能合并。空间备份仍保留。');}
+          items=next;deleting=null;query.value='';filter=$('.rn-tools select').value='all';
+          paint();tab('notes');
+        }
+      });
+    };
     window.addEventListener('storage',otherPage);
     window.addEventListener('beforeunload',guard);
     recall();position();fillCues();
+    if(!drafts.has(key)&&film&&valid(input.initialMs)){
+      start.value=clock(input.initialMs);locate(input.initialMs);
+    }
     const resume=drafts.get(key);
     if(resume){
       draft(resume.editing);field.value=resume.text;
@@ -383,10 +480,11 @@ window.XiaoduReviewNotes=(()=>{
       else lineJump(resume.row);
       storeDraft();note('已找回本页尚未提交的笔记。');
     }
-    paint();
+    paint();tab(canRead&&!items.length?'lines':'notes');
     if(film&&live())video.src=film;
     return {pause,sync,dispose(){
-      storeDraft();disposed=true;pause();video.removeAttribute('src');video.load();
+      if(ready&&live())input.onReviewPosition?.(at());
+      storeDraft();disposed=true;track?.dispose();backup?.close();pause();video.removeAttribute('src');video.load();
       window.removeEventListener('storage',otherPage);
       window.removeEventListener('beforeunload',guard);
     }};

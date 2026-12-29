@@ -301,6 +301,8 @@ window.XiaoduDeliveryKit=(()=>{
       if(!reviewing)notes?.pause();
       dialog.classList.toggle('dk-designing',designing);
       dialog.classList.toggle('dk-reviewing',reviewing);
+      $('#dk-title').textContent=reviewing?(data.title||'审片笔记'):'发布资料';
+      $('#dk-title').title=$('#dk-title').textContent;
       panel.hidden=status.hidden=$('footer').hidden=designing||reviewing;
       $('#dk-cover-panel').hidden=!designing;
       $('#dk-notes-panel').hidden=!reviewing;

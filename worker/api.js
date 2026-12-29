@@ -20,6 +20,7 @@ import { CloudPosts } from './posts.js';
 import { CloudPlans } from './plans.js';
 import { CloudDesks } from './desks.js';
 import { CloudShelfViews } from './shelf-views.js';
+import { CloudNoteSnapshots } from './note-snapshots.js';
 import { CloudCuePicker } from './cue-picker.js';
 import { CloudSourceCheck } from './source-check.js';
 import { CloudSpeechEdit } from './speech-edit.js';
@@ -713,6 +714,10 @@ export const CloudAPI = (() => {
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
     const account=env.XIAODU_USER;
+    const noteRoute=/^\/api\/projects\/([^/]+)\/note-snapshot$/.exec(path);
+    if(noteRoute)return json(await CloudNoteSnapshots.route(env,method,noteRoute[1],url.searchParams,()=>body(request)));
+    const archiveRoute=/^\/api\/projects\/([^/]+)\/note-archive(\/item)?$/.exec(path);
+    if(archiveRoute)return json(await CloudNoteSnapshots.archive(env,method,archiveRoute[1],Boolean(archiveRoute[2]),url.searchParams,()=>body(request)));
     const recipeRoute=/^\/api\/recipes(?:\/(recipe_[a-f0-9]{16}))?$/.exec(path);
     if(recipeRoute)return recipes(request,env,recipeRoute[1]);
     const shelfRoute=/^\/api\/shelf-views(?:\/(view_[a-f0-9]{16}))?$/.exec(path);
@@ -816,7 +821,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'38.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'39.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
