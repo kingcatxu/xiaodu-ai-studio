@@ -78,27 +78,47 @@ window.StudioLayers=(()=>{
     pause();stopChatStream();
     const lastView=state.view;
     if(frame.composer&&state.homeInspiration!==frame.local.homeInspiration)discardHomeInspiration();
-    if(frame.project&&state.project?.id!==frame.project.project?.id){
+    // A -> B -> A may leave a freshly saved revision in the innermost editor.
+    // Carry it back before a parked frame restores the older object.
+    if(state.project?.id&&!state.conflict&&!state.dirty){
+      for(const prior of pages){
+        if(prior.project?.project?.id===state.project.id)
+          Object.assign(prior.project,pick(projectFields));
+      }
+    }
+    if(frame.project&&!state.deletedProjectIds.has(frame.project.project?.id)&&state.project?.id!==frame.project.project?.id){
       ++state.dataEpoch;clearTimeout(saveTimer);
       Object.assign(state,frame.project);
       rememberCurrentProject(state.project?.id);
     }
     Object.assign(state,frame.local);
+    restoreQuoteTools(pages.at(-2)?.d||document.body);
+    const banner=frame.d.querySelector('#errorStrip');
+    if(banner){banner.hidden=true;document.body.append(banner);}
     frame.d.close();frame.d.remove();pages.pop();
     frame.anchor.replaceWith(frame.prior);
-    if(frame.local.view==='create'&&(!state.project||state.deletedProjectIds.has(state.project.id))){
+    if(frame.local.view==='create'&&(!state.project||state.deletedProjectIds.has(state.project.id)||state.deletedProjectIds.has(frame.project?.project?.id))){
       state.view='home';renderEditor();
     }else{
       document.body.dataset.view=state.view;
       renderHeader();renderStatus();
       if(state.view==='home'){
+        const input=$('#simpleChatInput');
+        if(input&&input.value!==(state.homeDraft||''))input.value=state.homeDraft||'';
         refreshHomeFragments();
-        if(frame.draft!==state.homeDraft&&$('#simpleChatInput'))$('#simpleChatInput').value=state.homeDraft||'';
       }
-      if(state.view==='create'&&!state.advancedEditor){
-        if(frame.revision!==state.project?.revision||lastView==='actors'||lastView==='settings')refreshChatFragments();
-        syncChatStream();
+      if(state.view==='create'){
+        if(state.advancedEditor){
+          if(frame.revision!==state.project?.revision)renderEditor();
+        }else{
+          const input=$('#simpleChatInput'),draft=state.chatDrafts[state.project.id]||'';
+          if(input&&input.value!==draft)input.value=draft;
+          if(frame.revision!==state.project?.revision||lastView==='actors'||lastView==='settings')refreshChatFragments();
+          else refreshChatControls();
+          syncChatStream();
+        }
       }
+      window.RescuePanel?.sync();
     }
     resumePanel(frame.held);
     frame.restore();
@@ -113,18 +133,25 @@ window.StudioLayers=(()=>{
     try{
       if(state.pageDirty&&!(await confirmAction('放弃未保存的设置？','返回后，这次没保存的修改会丢失。','放弃并返回')))return false;
       if(frame.composer&&state.view==='home'&&state.homeDraft!==frame.initial&&state.homeDraft?.trim()&&
-        !(await confirmAction('关闭这份新稿？','新输入的文字还没发送，关闭后会丢失。','关闭新稿')))return false;
+        !(await confirmAction('关闭这份新稿？',window.DraftRescue?.peek('local:composer')?.text===state.homeDraft?'文字暂存在当前标签页，关闭后可从首页「找回输入」查看。附件不会保留。':'新输入的文字还没发送，关闭后会丢失。','关闭新稿')))return false;
       await saveNow();
       if(state.dirty||state.conflict)throw Error('请先处理作品的保存问题。');
       return pop(frame);
-    }catch(e){toast(e.message,'error');return false;}
+    }catch(e){if(state.conflict)presentError();else toast(e.message,'error');return false;}
     finally{frame.busy=false;}
+  }
+  // Body-level selection actions would be inert underneath a native modal.
+  function restoreQuoteTools(host){
+    closeChatQuoteMenu();
+    for(const el of document.querySelectorAll('#chatQuoteMenu,#chatSelectionAction')){
+      el.hidden=true;host.append(el);
+    }
   }
   function makeFrame(kind,composer){
     const prior=$('#pageScroll'),d=document.createElement('dialog'),anchor=document.createComment('studio parent');
     const origin=front(),returnName=origin?.querySelector('h1,h2')?.textContent?.trim()||names[state.view]||'上一层';
     const frame={d,prior,anchor,space:workspaceIdentity(),restore:capture(prior),composer,
-      draft:state.homeDraft,revision:state.project?.revision,local:pick(composer?[...fields,...homeFields]:fields),
+      revision:state.project?.revision,local:pick(composer?[...fields,...homeFields]:fields),
       project:composer||kind==='create'?pick(projectFields):null};
     const key='sl-title-'+(++serial);
     d.className='studio-page-layer';d.dataset.kind=kind;d.setAttribute('aria-labelledby',key);
@@ -133,7 +160,11 @@ window.StudioLayers=(()=>{
       '<button type="button" data-layer-expand title="放大窗口" aria-label="放大窗口" aria-pressed="false">'+icon('expand')+'</button>'+
       '<button type="button" data-layer-close aria-label="关闭并返回上一层" title="关闭并返回上一层">'+icon('close')+'</button></div>'+
       '<div class="page-scroll" id="pageScroll" tabindex="-1"><div class="page" id="pageContent"></div></div>';
-    d.querySelector('[data-layer-back] span').textContent='返回'+(returnName.length>9?'上一层':returnName);
+    const backButton=d.querySelector('[data-layer-back]');
+    const shortName=({'作品与复盘':'作品库','快速查找':'查找','新的创作':'首页','作品管理':'作品','演员与试音':'演员','模型设置':'设置'})[returnName];
+    backButton.dataset.short='返回'+(shortName||(returnName.length>3?'上层':returnName));
+    backButton.setAttribute('aria-label','返回'+returnName);
+    backButton.querySelector('span').textContent='返回'+(returnName.length>9?'上一层':returnName);
     const back=()=>void dismiss(frame);
     d.querySelector('[data-layer-back]').onclick=d.querySelector('[data-layer-close]').onclick=back;
     d.querySelector('[data-layer-expand]').onclick=e=>{
@@ -149,6 +180,7 @@ window.StudioLayers=(()=>{
     frame.held=parkPanel('page');
     prior.replaceWith(anchor);pages.push(frame);
     document.querySelector('.app').appendChild(d);
+    restoreQuoteTools(d);
     d.showModal();return frame;
   }
   async function open(kind,{id,composer=false,message='',assetIds=[]}={}){
@@ -214,16 +246,134 @@ window.StudioLayers=(()=>{
     obs.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','data-space-changed']});
     document.addEventListener('focusin',check,true);return cancel;
   }
+  // Read the native stack in opening order, including tools mounted before their parents.
+  // Traversal uses the same close handlers as a single Back, stopping on any veto.
+  function windowTrail(stack){
+    const blocked=d=>!d||d.matches('#confirmDialog,.space-changed,.sl-trail')||state.dialogView==='login';
+    let moving=false;
+    const buttons=new WeakMap();
+    const name=d=>{
+      if(!d)return '创作中心';
+      const label=document.getElementById(d.getAttribute('aria-labelledby')||'');
+      const title=label&&d.contains(label)?label.textContent:d.getAttribute('aria-label')||d.querySelector('h1,h2,h3')?.textContent;
+      return title?.trim()||'工具窗口';
+    };
+    const describe=d=>{
+      if(!d)return [ 'layout', '回到开始的页面' ];
+      const local=pages.find(f=>f.anchor.parentElement===d)?.local;
+      const dirty=d.classList.contains('studio-page-layer')?(local||state).pageDirty:
+        (panels.find(p=>p.d===d)?.local.dialogDirty??(d.id==='workspaceDialog'&&state.dialogDirty));
+      const query=d.querySelector('[id$="studioSearch"],[id$="jumpText"],#actorSearch')?.value.trim();
+      const kind=d.dataset.kind;
+      const type=({create:'slate',home:'edit',actors:'users',settings:'settings',works:'list'})[kind]||
+        (d.querySelector('[id$="studioShelf"]')?'book':query?'search':'panel');
+      const hint=dirty?'有修改还没保存':query?'搜索了「'+query+'」':kind==='works'?
+        ({tasks:'制作任务',deleted:'已删除'})[(local||state).worksFilter]:'';
+      return [type,hint||''];
+    };
+    async function go(rows,target,space){
+      if(moving)return;
+      moving=true;
+      try{
+        for(let i=rows.length-1;i>target;i--){
+          const d=rows[i];
+          if(!live(space)||stack().at(-1)!==d||blocked(d))break;
+          if(d===page()?.d){
+            if(!await dismiss(page()))break;
+          }else if(d.id==='workspaceDialog'){
+            await closeDialog();
+          }else{
+            // A tool may need its own confirmation, a save or a return to its list first.
+            if(d.dispatchEvent(new Event('cancel',{cancelable:true})))d.close();
+          }
+          if(d.open&&d.isConnected)break;
+          await Promise.resolve();
+        }
+      }finally{moving=false;}
+    }
+    function open(){
+      const list=stack(),top=list.at(-1);
+      if(moving||list.length<2||blocked(top)||document.body.hasAttribute('data-space-changed'))return;
+      const space=workspaceIdentity(),rows=[null,...list];
+      const menu=document.createElement('dialog');
+      menu.className='sl-sheet sl-trail';menu.setAttribute('aria-labelledby','slTrailHeading');
+      menu.innerHTML='<header><h2 id="slTrailHeading">'+icon('layers19')+'回到哪一层？</h2>'+
+        '<button type="button" data-sl-exit aria-label="关闭窗口列表">'+icon('close')+'</button></header>'+
+        '<div class="sl-stops"></div><footer>点上面的一层，关闭沿途的窗口。</footer>';
+      const stops=menu.querySelector('.sl-stops');
+      const clear=()=>{menu.close();menu.remove();};
+      menu.querySelector('[data-sl-exit]').onclick=clear;
+      for(const [i,d] of rows.entries()){
+        const [symbol,hint]=describe(d),current=d===top;
+        const row=document.createElement(current?'div':'button');
+        if(current)row.setAttribute('aria-current','location');
+        else{
+          row.type='button';row.dataset.slStop=String(i);
+          row.onclick=()=>{clear();void go(rows,i,space).catch(e=>toast(e.message,'error'));};
+        }
+        row.className='sl-stop';
+        row.innerHTML='<i>'+icon(symbol)+'</i><span><strong>'+esc(name(d))+'</strong>'+
+          (hint?'<small>'+esc(hint)+'</small>':'')+'</span>'+
+          (current?'<b>当前</b>':'<b>返回'+icon('undo')+'</b>');
+        stops.append(row);
+      }
+      menu.addEventListener('close',()=>menu.remove(),{once:true});
+      menu.addEventListener('keydown',e=>{
+        if(e.isComposing)return;
+        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();clear();return;}
+        if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+        const all=[...stops.querySelectorAll('button')],index=all.indexOf(document.activeElement);
+        e.preventDefault();e.stopPropagation();
+        all[e.key==='Home'?0:e.key==='End'?all.length-1:(index+(e.key==='ArrowUp'?-1:1)+all.length)%all.length].focus();
+      });
+      menu.addEventListener('click',e=>{if(e.target===menu){
+        const r=menu.getBoundingClientRect();
+        if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)clear();
+      }});
+      document.body.append(menu);menu.showModal();
+      stops.querySelector('button:last-of-type')?.focus();stops.scrollTop=stops.scrollHeight;
+    }
+    document.addEventListener('keydown',e=>{
+      if(!e.isComposing&&!e.repeat&&e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&e.code==='KeyJ'&&stack().length>1){
+        e.preventDefault();e.stopPropagation();open();
+      }
+    },true);
+    return list=>{
+      const top=list.at(-1);
+      if(blocked(top))return;
+      const head=top.querySelector(':scope > .sl-bar,:scope > .dialog-head,:scope.space-editor > header');
+      if(!head)return;
+      let button=buttons.get(top);
+      if(list.length<2){button?.remove();return;}
+      if(!button){
+        button=document.createElement('button');button.type='button';button.className='sl-route';
+        buttons.set(top,button);button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-keyshortcuts','Alt+J');
+        button.title='查看打开的窗口（Alt + J）';
+        button.onclick=e=>{e.stopPropagation();open();};
+      }
+      const count=String(list.length);
+      if(button.dataset.count!==count){
+        button.dataset.count=count;
+        button.innerHTML=icon('layers19')+'<span>窗口</span>'+count;
+        button.setAttribute('aria-label','查看打开的 '+count+' 层窗口');
+      }
+      if(!head.contains(button))head.insertBefore(button,head.querySelector('[data-layer-expand]')||head.lastElementChild);
+    };
+  }
   // One history entry for a whole chain. A Back request follows the foreground
   // dialog's normal cancel path, including unsaved-change and export prompts.
   function backNavigation(){
     const key='xiaoduModal',token=crypto.randomUUID?.()||String(Date.now());
     let chain=[],leaving=false,enabled=true;
+    const stack=()=>chain.filter(available);
+    const trail=windowTrail(stack);
     const marker=()=>history.state?.[key]===token;
     const available=d=>d.open&&d.isConnected&&d.matches(':modal');
-    function sync(){
-      chain=chain.filter(available);
+    function sync(opened=[]){
+      chain=stack();
+      for(const d of opened)if(available(d)&&!chain.includes(d))chain.push(d);
       for(const d of document.querySelectorAll('dialog[open]'))if(available(d)&&!chain.includes(d))chain.push(d);
+      if(!document.body.hasAttribute('data-space-changed'))trail(chain);
       if(!enabled||leaving||document.body.hasAttribute('data-space-changed'))return;
       try{
         if(chain.length&&!marker())history.pushState({...history.state,[key]:token},'');
@@ -231,7 +381,8 @@ window.StudioLayers=(()=>{
       }catch{enabled=false;}
     }
     new MutationObserver(records=>{
-      if(records.some(r=>r.type==='attributes'||r.target===document.body||Array.from(r.removedNodes).some(n=>chain.includes(n))))sync();
+      if(records.some(r=>r.type==='attributes'||r.target===document.body||Array.from(r.removedNodes).some(n=>chain.includes(n))))
+        sync(records.filter(r=>r.attributeName==='open'&&r.target.tagName==='DIALOG').map(r=>r.target));
     }).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
     window.addEventListener('popstate',()=>{
       if(!enabled||document.body.hasAttribute('data-space-changed'))return;
@@ -250,6 +401,12 @@ window.StudioLayers=(()=>{
     frame.project=null;
     return ()=>{if(page()===frame)pop(frame);};
   }
+  function presentError(){
+    const banner=$('#errorStrip');
+    if(!banner)return;
+    if(page()&&!page().d.contains(banner))page().d.querySelector('.sl-bar').after(banner);
+    banner.hidden=false;
+  }
   function init(){
     backNavigation();
     template=$('#workspaceDialog').cloneNode(true);
@@ -260,7 +417,7 @@ window.StudioLayers=(()=>{
       }
     }).observe(document.body,{attributes:true,attributeFilter:['data-space-changed','data-space-id']});
   }
-  return {init,open,dismiss,sent,prepare,panelClosed,returning,title,safeParent,
+  return {init,open,dismiss,sent,presentError,composer:()=>!!page()?.composer,prepare,panelClosed,returning,title,safeParent,
     active:()=>!!page(),parent:()=>page()?.local.view,
     overLibrary:()=>page()?.held?.local.dialogView==='studio-library',
     unsaved:()=>pages.some(f=>f.local.pageDirty||f.local.homeDraft?.trim())||panels.some(p=>p.local.dialogDirty),

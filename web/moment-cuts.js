@@ -68,7 +68,7 @@ window.MomentCuts=(()=>{
       '<div class="mc-controls"><div role="group" aria-label="片段目标时长">'+[15,30,60].map(n=>'<button type="button" data-mc="length" data-n="'+n+'">'+n+' 秒</button>').join('')+
       '</div><input type="search" aria-label="指定台词或角色" maxlength="64" placeholder="想保留哪句话、哪个人？"></div>'+
       '<small role="status"></small><main aria-label="候选片段"></main>'+
-      '<footer><span>按当前顺序选整镜，包含已跳过的镜头。头尾裁剪保留。</span><button type="button" data-mc="manual">自己选起止</button></footer>';
+      '<footer><span>按当前顺序选整镜，包含已跳过的镜头。头尾裁剪保留。</span><button type="button" data-mc="manual" aria-haspopup="dialog">自己选起止</button></footer>';
     const $=s=>dialog.querySelector(s),list=$('main'),query=$('input');
     const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
     let target=15,items=[];
@@ -79,7 +79,7 @@ window.MomentCuts=(()=>{
       $('small').textContent=items.length?'选出 '+items.length+' 段 · 点一段检查起止，再决定要不要剪':query.value.trim()?'没找到这句话或角色，试试短一点的词。':'缺少台词，可自己选起止镜头。';
       items.forEach((item,id)=>{
         const {i,j,duration,tags}=item,part=rows.slice(i,j+1),card=node('button','');
-        card.type='button';card.dataset.mc='inspect';card.dataset.id=String(id);
+        card.type='button';card.setAttribute('aria-haspopup','dialog');card.dataset.mc='inspect';card.dataset.id=String(id);
         const label='第 '+(i+1)+(i===j?'':'–'+(j+1))+' 镜';
         const top=node('span','');top.className='mc-top';
         top.append(node('b',String.fromCharCode(65+id)),node('strong',label),
@@ -121,7 +121,15 @@ window.MomentCuts=(()=>{
       const {mc,n,id}=b.dataset;
       if(mc==='close')close();
       if(mc==='length'){target=Number(n);render();}
-      if(mc==='manual'||mc==='inspect'){close(false);choose(items[id]);}
+      if(mc==='manual'||mc==='inspect'){
+        const y=list.scrollTop;
+        choose(items[id],applied=>{
+          if(!dialog.open||signal?.aborted)return;
+          if(applied)return close();
+          if(b.isConnected)b.focus({preventScroll:true});
+          list.scrollTop=y;
+        });
+      }
     });
     render();document.body.append(dialog);dialog.showModal();
     $('[aria-pressed=true]').focus({preventScroll:true});

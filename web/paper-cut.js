@@ -395,7 +395,7 @@ window.XiaoduPaperCut=(()=>{
           <div class="pc-rows"></div>
           <p class="pc-tips">点台词定位。搜索后按回车找下一处，按 Shift + 回车找上一处。</p>
         </section>
-        <section class="pc-picker" aria-label="截取连续片段" hidden>
+        <dialog class="pc-picker" aria-label="截取连续片段">
           <div class="pc-toolbar">${button('back','返回台词列表',icon('prev')+'返回')}<strong>截取连续片段</strong></div>
           <div class="pc-fields">
             <label>从这一镜开始<select class="pc-first" aria-label="起始镜头"></select></label>
@@ -405,8 +405,8 @@ window.XiaoduPaperCut=(()=>{
             <ol aria-label="这段的台词"></ol>
           </div>
           <div class="pc-commit">${button('include','追加到已选镜头','加入已选')}${button('extract','只保留这一段','只留这段')}</div>
-        </section>
-        <section class="pc-quiet" aria-label="剪头尾空白" hidden>
+        </dialog>
+        <dialog class="pc-quiet" aria-label="剪头尾空白">
           <div class="pc-toolbar">${button('leave-quiet','返回粗剪',icon('prev')+'返回')}<strong>剪头尾空白</strong><span role="status"></span></div>
           <div class="pc-columns">
             <div class="pc-listen">
@@ -420,7 +420,7 @@ window.XiaoduPaperCut=(()=>{
             </div>
           </div>
           <div class="pc-finish"><p aria-live="polite"></p>${button('apply-quiet','应用选中的剪法','应用剪法')}</div>
-        </section>
+        </dialog>
       </main>
       <footer><p role="status" aria-live="polite"></p>
         <div class="pc-files">${button('sheet','下载粗剪清单 JSON','剪辑清单')}${button('captions','下载粗剪字幕 SRT','字幕 SRT')}
@@ -435,7 +435,17 @@ window.XiaoduPaperCut=(()=>{
     let view=edit.snapshot(),index=0,position=0,playing=false,muted=true,request=0,media=null;
     let waiting=0,lastTick=0,exporting=null,closed=false,token=0;
     let lastPage='',hits=[],hit=0,limit=0;
-    const choosing=()=>!picker.hidden;
+    const choosing=()=>picker.open;
+    let afterPicker=null,scroll;
+    function rememberList(){
+      scroll={main:$('main').scrollTop,rail:rail.scrollTop};
+    }
+    function restoreList(){
+      if(!scroll)return;
+      $('main').scrollTop=scroll.main;rail.scrollTop=scroll.rail;
+      scroll=null;
+    }
+    for(const id of ['scan','pick','moments'])btn(id).setAttribute('aria-haspopup','dialog');
     const selected=()=>view.kept[index];
     const notice=message=>{status.textContent=message;};
     const name=(id,label)=>{btn(id).title=label;btn(id).setAttribute('aria-label',label);};
@@ -550,19 +560,15 @@ window.XiaoduPaperCut=(()=>{
     function exitQuiet(){
       scan?.abort();scan=null;stopPreview();audition=null;
       preview.removeAttribute('src');preview.load();preview.hidden=true;
-      decisions=[];proposals.replaceChildren();quiet.hidden=true;quiet.classList.remove('pc-no-match');
-      dialog.classList.remove('pc-auditing');
-      $('.pc-transcript').hidden=$('.pc-screen').hidden=$('footer').hidden=false;
-      $('main').scrollTop=0;controls();btn('scan').focus({preventScroll:true});requestAnimationFrame(centerCurrent);
+      decisions=[];proposals.replaceChildren();quiet.close();quiet.classList.remove('pc-no-match');
+      controls();btn('scan').focus({preventScroll:true});restoreList();
     }
     async function inspect(){
       if(!view.kept.length)return;
       if(!current()){notice('作品或空间有变化，请重新打开粗剪。');return;}
       halt();
       const session=new AbortController();scan=session;
-      quiet.hidden=false;
-      $('.pc-transcript').hidden=$('.pc-screen').hidden=$('footer').hidden=true;
-      dialog.classList.add('pc-auditing');controls();
+      rememberList();quiet.showModal();controls();
       hint.textContent='只在本机分析已选镜头的声音';
       btn('original').disabled=btn('shorter').disabled=true;
       btn('leave-quiet').focus({preventScroll:true});updateQuiet();
@@ -600,7 +606,7 @@ window.XiaoduPaperCut=(()=>{
       const chosen=decisions.filter(d=>d.box?.checked);
       if(!edit.change('quiet',chosen.map(({row,head,tail})=>({index:row.index,head,tail}))))return;
       const previous=view.duration;
-      exitQuiet();view=edit.snapshot();position=0;search.value='';
+      exitQuiet();view=edit.snapshot();position=0;search.value='';requestAnimationFrame(centerCurrent);
       index=view.kept.findIndex(r=>r.index===chosen[0].row.index);render();
       notice('已缩短 '+chosen.length+' 镜，省下 '+pretty(previous-view.duration)+'。可撤销，原稿不变。');
     }
@@ -627,7 +633,7 @@ window.XiaoduPaperCut=(()=>{
       btn('all').disabled=busy||view.kept.length===view.rows.length;
       btn('none').disabled=busy||!view.kept.length;
       btn('reset').disabled=busy||view.rows.every((r,i)=>r.index===i&&r.keep&&!r.head&&!r.tail);
-      if(!quiet.hidden||choosing())btn('undo').disabled=btn('redo').disabled=btn('reset').disabled=true;
+      if(quiet.open||choosing())btn('undo').disabled=btn('redo').disabled=btn('reset').disabled=true;
       btn('captions').disabled=busy||!view.kept.some(r=>r.line);
       btn('sheet').disabled=busy||!view.duration;
       btn('export').disabled=busy||!view.exportable;
@@ -809,7 +815,7 @@ window.XiaoduPaperCut=(()=>{
       centerCurrent();
     }
     function centerCurrent(){
-      if(closed||choosing())return;
+      if(closed||choosing()||quiet.open||document.querySelector('#momentCuts[open]'))return;
       const target=rail.querySelector('.pc-hit-now')||rail.querySelector('[aria-current]');
       if(!target)return;
       const dy=target.getBoundingClientRect().top-rail.getBoundingClientRect().top;
@@ -844,22 +850,19 @@ window.XiaoduPaperCut=(()=>{
       if(!current()||exporting)return;
       halt();
       window.MomentCuts.open({rows:view.rows,estimated:data.estimated,origin:btn('moments'),signal:scope.signal,
-        choose:item=>{
+        choose:(item,returned)=>{
           if(!current()){dispose();return;}
-          choose(true);
+          afterPicker=returned;choose(true);
           if(!item)return;
           first.value=String(item.from);last.value=String(item.to);limit=0;
           rangeChanged();first.focus({preventScroll:true});
         }});
     }
-    function choose(open){
-      picker.hidden=!open;
-      dialog.classList.toggle('pc-choosing',open);
-      $('.pc-transcript').hidden=open;
-      $('.pc-screen').inert=open;
-      $('footer').hidden=open;
+    function choose(open,applied=false){
       if(open){
-        halt();
+        halt();rememberList();
+        const backLabel=afterPicker?'返回候选':'返回粗剪';
+        btn('back').innerHTML=icon('prev')+backLabel;name('back',backLabel);
         for(const id of ['undo','redo','reset'])btn(id).disabled=true;
         const anchor=hits[hit]||selected()||view.rows[0];
         first.replaceChildren();last.replaceChildren();
@@ -871,12 +874,13 @@ window.XiaoduPaperCut=(()=>{
           first.append(option);last.append(option.cloneNode(true));
         }
         first.value=last.value=String(anchor.index);
-        limit=0;rangeChanged();$('.pc-fields').scrollTop=0;
+        limit=0;rangeChanged();picker.showModal();$('.pc-fields').scrollTop=0;
         btn('back').focus({preventScroll:true});
       }else{
-        controls();
-        btn('pick').focus({preventScroll:true});
-        requestAnimationFrame(centerCurrent);
+        picker.close();controls();
+        if(afterPicker)afterPicker(applied);
+        else btn('pick').focus({preventScroll:true});
+        afterPicker=null;restoreList();
       }
     }
     function rangeChanged(){
@@ -909,10 +913,10 @@ window.XiaoduPaperCut=(()=>{
       const start=Number(first.value),end=Number(last.value);
       if(!span(view.rows,start,end))return;
       const changed=edit.change(action,start,end);
-      choose(false);
+      choose(false,true);
       view=edit.snapshot();
       index=view.kept.findIndex(r=>r.index===start);
-      position=0;search.value='';render();
+      position=0;search.value='';render();requestAnimationFrame(centerCurrent);
       notice('已选 '+view.kept.length+' 镜 · '+(data.estimated?'约 ':'')+clock(view.duration)+
         (changed?'。可撤销，原稿不变。':'。选择没有变化。'));
     }
@@ -948,7 +952,8 @@ window.XiaoduPaperCut=(()=>{
     }
     function dispose(){
       if(closed)return;
-      if(!quiet.hidden)exitQuiet();
+      if(quiet.open)exitQuiet();
+      if(choosing())picker.close();
       closed=true;scope.abort();exporting?.abort();playing=false;cancelAnimationFrame(request);release();
       if(active?.dialog===dialog)active=null;
       if(dialog.open)dialog.close();
@@ -956,7 +961,18 @@ window.XiaoduPaperCut=(()=>{
       if(origin?.isConnected)origin.focus({preventScroll:true});
     }
     listen(dialog,'close',dispose);
-    listen(dialog,'cancel',e=>{e.preventDefault();if(!quiet.hidden)exitQuiet();else if(choosing())choose(false);else dispose();});
+    function back(){
+      if(quiet.open)return exitQuiet();
+      if(choosing())return choose(false);
+      if(exporting){
+        notice(exporting.signal.aborted?'正在取消…':'还在导出。想停止的话，请点「取消导出」。');
+        btn('cancel').focus({preventScroll:true});return;
+      }
+      dispose();
+    }
+    for(const layer of [picker,quiet,dialog])listen(layer,'cancel',e=>{
+      e.preventDefault();e.stopPropagation();back();
+    });
     listen(first,'change',rangeChanged);
     listen(last,'change',()=>{limit=0;rangeChanged();});
     listen(search,'input',e=>{
@@ -980,10 +996,10 @@ window.XiaoduPaperCut=(()=>{
     listen(dialog,'click',e=>{
       const b=e.target.closest('button[data-pc]');if(!b||b.disabled)return;
       const action=b.dataset.pc;
-      if(action==='close'){dispose();return;}
+      if(action==='close')return back();
       if(action==='cancel'){exporting?.abort();controls();notice('正在取消…');return;}
       if(exporting)return;
-      if(!quiet.hidden){actQuiet(action);return;}
+      if(quiet.open){actQuiet(action);return;}
       if(action==='moments'){findMoments();return;}
       if(action==='scan'){void inspect();return;}
       const parent=b.closest('[data-row]'),row=parent?Number(parent.dataset.row):undefined;
@@ -1016,21 +1032,20 @@ window.XiaoduPaperCut=(()=>{
     });
     listen(dialog,'keydown',e=>{
       e.stopPropagation();
-      if(e.isComposing||e.keyCode===229||exporting)return;
-      if(!quiet.hidden){
-        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)exitQuiet();}
+      if(e.isComposing||e.keyCode===229||e.defaultPrevented)return;
+      if(e.key==='Escape'){
+        e.preventDefault();
+        if(e.repeat)return;
+        if(e.target===search&&search.value){search.value='';refreshHits(true);}
+        else back();
         return;
       }
-      if(choosing()){
-        if(e.key==='Escape'){e.preventDefault();if(!e.repeat)choose(false);}
-        return;
-      }
+      if(quiet.open||choosing()||exporting)return;
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){
         e.preventDefault();search.focus();search.select();return;
       }
       if(e.target===search){
         if(e.key==='Enter'){e.preventDefault();locate(e.shiftKey?-1:1);}
-        if(e.key==='Escape'&&search.value){e.preventDefault();search.value='';refreshHits(true);}
         return;
       }
       if(e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==='y'){e.preventDefault();change('redo');return;}

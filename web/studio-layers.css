@@ -2,7 +2,7 @@
 body:has(dialog[open]){overscroll-behavior:none}
 body:has(.studio-page-layer[open]){overflow:hidden}
 body[data-theme] .app dialog.studio-page-layer{
- --sl-panel:var(--bg-surface,#fff);--sl-base:var(--bg-base,#f5f6fc);--sl-ink:var(--text-primary,#252942);
+ --sl-panel:var(--bg-surface,#fff);--sl-base:var(--bg-canvas,#f5f6fc);--sl-ink:var(--text-primary,#252942);
  --sl-fade:var(--text-secondary,#63687e);--sl-line:var(--border-subtle,#dde0eb);
  position:fixed;inset:0;margin:auto;max-width:none;max-height:none;width:min(1280px,94vw);height:min(920px,92dvh);
  padding:0;border-radius:19px;border:1px solid var(--sl-line);background:var(--sl-base);color:var(--sl-ink);
@@ -54,4 +54,109 @@ body[data-theme] .app .studio-page-layer[data-kind=home] #pageContent:has(.is-we
 @media(prefers-reduced-motion:no-preference){
  .studio-page-layer[open]{animation:sl-arrive .16s cubic-bezier(.22,.77,.24,1)}
  @keyframes sl-arrive{from{opacity:.6;transform:translateY(6px)}to{opacity:1;transform:none}}
+}
+
+/* Keep save recovery within the interactive layer instead of behind its backdrop. */
+body[data-theme] .app .studio-page-layer > #errorStrip{
+ position:relative;inset:auto;transform:none;width:100%;box-sizing:border-box;border-radius:0;
+ max-height:36dvh;overflow:auto;flex:none;padding:10px 16px
+}
+.studio-page-layer > #errorStrip .row{flex-wrap:wrap}
+.studio-page-layer > #errorStrip #errorText{min-width:0;overflow-wrap:anywhere}
+body[data-theme] :is(.sl-sheet,.sl-route,.sl-meter){
+ --sl-bg:var(--bg-surface,#fff);--sl-alt:var(--bg-input,#f6f7fc);--sl-color:var(--text-primary,#1b2234);
+ --sl-muted:var(--text-secondary,#565d78);--sl-rule:var(--border-subtle,#dce0ee);
+ --sl-key:var(--accent,#624acc);--sl-soft:color-mix(in srgb,var(--sl-key) 9%,var(--sl-bg))
+}
+body[data-theme] dialog button.sl-route,
+body[data-theme] .app .sl-meter #rescueEntry{
+ display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--sl-key);cursor:pointer;
+ min-width:0;min-height:34px;padding:5px 10px;flex:none;background:var(--sl-soft);border:1px solid transparent;
+ font:inherit;font-size:13px;font-weight:600;line-height:1.4;border-radius:10px;white-space:nowrap
+}
+body[data-theme] .app .sl-meter{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+body[data-theme] .app .sl-meter #rescueEntry{padding:3px 8px;min-height:30px;margin:3px auto 3px 0;font-size:12px;border-radius:7px}
+body[data-theme] .app .sl-meter #rescueEntry[hidden]{display:none}
+body[data-theme] .app .sl-meter #draftMeter{margin:0 2px 0 0}
+body[data-theme] .sl-meter:has([hidden]+[hidden]){display:none}
+body[data-theme] :is(.sl-sheet,.sl-route,.sl-meter) svg{flex:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+body[data-theme] dialog button.sl-route:hover,body[data-theme] .app .sl-meter #rescueEntry:hover{border-color:var(--sl-key)}
+body[data-theme] dialog.sl-sheet{
+ margin:auto;border:1px solid var(--sl-rule);padding:0;overflow:hidden;border-radius:21px;
+ color:var(--sl-color);background:var(--sl-bg);width:min(430px,calc(100vw - 24px));max-width:none;
+ box-shadow:0 24px 90px #050c2861;max-height:min(84dvh,720px);color-scheme:inherit;isolation:isolate
+}
+body[data-theme] dialog.sl-recover{width:min(520px,calc(100vw - 24px))}
+body[data-theme] dialog.sl-sheet[open]{display:flex;flex-direction:column}
+.sl-sheet::backdrop{background:#0c11296b;backdrop-filter:blur(3px)}
+body[data-theme] .sl-sheet :is(button,select){
+ font:inherit;font-size:14px;cursor:pointer;border:1px solid transparent;background:transparent;
+ color:inherit;border-radius:10px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;
+ padding:6px 12px;line-height:1.45;gap:6px;box-sizing:border-box
+}
+body[data-theme] .sl-sheet button:hover{background:var(--sl-soft);color:var(--sl-key)}
+body[data-theme] .sl-sheet :focus-visible,body[data-theme] :is(.sl-route,#rescueEntry):focus-visible{
+ outline:2px solid var(--sl-key);outline-offset:-2px
+}
+body[data-theme] .sl-sheet :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+body[data-theme] .sl-sheet header{padding:14px 16px 10px 21px;border-bottom:1px solid var(--sl-rule)}
+body[data-theme] .sl-sheet h2{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:0;font-weight:670;line-height:1.5;margin:0}
+body[data-theme] .sl-sheet h2 svg{color:var(--sl-key);width:21px;height:21px}
+body[data-theme] .sl-sheet [data-sl-exit]{width:36px;padding:0;color:var(--sl-muted)}
+body[data-theme] .sl-sheet footer{color:var(--sl-muted);font-size:13px;line-height:1.55;padding:12px 20px;border-top:1px solid var(--sl-rule)}
+.sl-stops,.sl-review{overflow:auto;min-height:0;overscroll-behavior:contain}
+.sl-stops{padding:12px}
+body[data-theme] .sl-sheet .sl-stop{
+ display:flex;align-items:center;gap:13px;text-align:left;position:relative;width:100%;
+ border-radius:13px;box-sizing:border-box;padding:11px 12px;min-height:64px;border:1px solid transparent
+}
+.sl-stop:not(:last-child)::after{content:'';position:absolute;left:31px;bottom:-15px;height:29px;width:1px;background:var(--sl-rule);z-index:1}
+.sl-stop i{width:38px;height:38px;border-radius:12px;background:var(--sl-alt);color:var(--sl-muted);display:grid;place-items:center;flex:none;border:1px solid var(--sl-rule)}
+.sl-stop span{flex:1;min-width:0;display:grid;gap:2px}
+.sl-stop strong,.sl-stop small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sl-stop strong{font-size:15px;font-weight:610}
+.sl-stop small,.sl-versions small{font-size:12px;color:var(--sl-muted)}
+.sl-stop b{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:550;color:var(--sl-muted);flex:none}
+.sl-stop[aria-current]{background:var(--sl-soft)}
+.sl-stop[aria-current] :is(strong,b),.sl-stop:hover b{color:var(--sl-key)}
+.sl-stop[aria-current] i{color:white;background:#6752ce;border-color:transparent}
+.sl-review{padding:18px 21px 14px}
+body[data-theme] .sl-sheet select{width:100%;border-color:var(--sl-rule);color:var(--sl-color);background:var(--sl-bg);height:40px;font-weight:600}
+.sl-versions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:13px 0 10px}
+body[data-theme] .sl-sheet .sl-versions button{padding:4px 10px;min-height:32px;font-size:13px}
+body[data-theme] .sl-sheet .sl-versions [aria-pressed=true]{background:var(--sl-soft);color:var(--sl-key);font-weight:650}
+.sl-versions small{margin-left:auto;font-variant-numeric:tabular-nums}
+.sl-preview{
+ padding:17px 18px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.85;
+ border:1px solid var(--sl-rule);border-radius:13px;background:var(--sl-alt);
+ min-height:min(110px,21dvh);max-height:36dvh;overflow:auto
+}
+.sl-notice{font-size:12.5px;color:var(--sl-muted);margin:12px 0 0;line-height:1.65}
+body[data-theme] .sl-sheet [data-use]{padding:10px 16px;background:#6247cf;color:#fff;font-weight:600}
+body[data-theme] .sl-sheet [data-use]:hover{background:#5138ba}
+body[data-theme] .sl-sheet [data-forget]{padding:6px;font-size:13px}
+body[data-theme] .sl-sheet [data-forget]:hover{color:var(--danger)}
+body[data-theme] .sl-sheet [data-append]{margin-left:auto;border-color:var(--sl-rule);color:var(--sl-color)}
+body[data-theme] .sl-sheet [data-append][hidden]{display:none}
+body[data-theme] .sl-sheet [data-append]:disabled{opacity:.55;cursor:default}
+@media(max-width:410px){
+ body[data-theme] .sl-sheet.sl-recover footer{padding-inline:10px;gap:5px;flex-wrap:wrap}
+ body[data-theme] .sl-sheet.sl-recover footer button{font-size:13px;padding-inline:7px;min-height:40px}
+}
+@media(max-width:780px),(max-height:540px){
+ body[data-theme] dialog button.sl-route{font-size:12px;gap:3px;padding-inline:7px}
+ body[data-theme] dialog button.sl-route span{display:none}
+ body[data-theme] .sl-bar button[data-layer-back] span{display:none}
+ body[data-theme] .sl-bar button[data-layer-back]::after{content:attr(data-short)}
+ body[data-theme] dialog.sl-sheet{
+  width:100%;max-height:90dvh;margin:auto auto 0;inset:auto 0 0;
+  border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)
+ }
+ body[data-theme] .sl-sheet header{padding:10px 12px 9px 16px}
+ body[data-theme] .sl-sheet footer{padding:9px 14px}
+ .sl-review{padding:12px 14px}
+ .sl-stops{padding:8px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sl-sheet[open]{animation:sl-arrive .14s ease-out}
 }

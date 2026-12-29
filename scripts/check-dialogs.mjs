@@ -94,6 +94,47 @@ async function check(width,height){
     await back('#simpleChatInput');
     await page.waitForSelector('dialog[open]',{state:'hidden'});
     assert.equal(await page.inputValue('#simpleChatInput'),draft);
+    // Keep the original editor parked under the library, a work and quick find.
+    await nav('[data-action=studio-library]');
+    await page.fill('#studioSearch','上回');
+    await click('#studioProjects .shelf-open');
+    await page.waitForSelector('.studio-page-layer #simpleChatMessages',{state:'attached'});
+    await page.keyboard.press('Control+k');
+    await page.fill('#jumpText','模型设置');
+    await click('#jumpRows [data-jump=settings]');
+    await click('.studio-page-layer[data-kind=settings] .sl-route');
+    assert.equal(await page.locator('.sl-stop').count(),5);
+    await click('[data-sl-stop="1"]');
+    await page.waitForSelector('#workspaceDialog #studioSearch');
+    assert.equal(await page.inputValue('#studioSearch'),'上回');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]',{state:'hidden'});
+    assert.equal(await page.inputValue('#simpleChatInput'),draft);
+
+    // Restore only on demand. A cancelled replacement must leave the new text alone.
+    const second='再补上最后一句。';
+    await page.fill('#simpleChatInput','');
+    await page.fill('#simpleChatInput',second);
+    await click('#rescueEntry');
+    assert.equal(await page.locator('.sl-preview').innerText(),draft);
+    await click('[data-use]');
+    await click('[data-action=confirm-no]');
+    assert.equal(await page.inputValue('#simpleChatInput'),second);
+    await click('[data-append]');
+    const joined=second+'\n'+draft;
+    assert.equal(await page.inputValue('#simpleChatInput'),joined);
+    page.on('dialog',d=>d.accept());
+    await page.reload();
+    await page.waitForSelector('#rescueEntry');
+    assert.equal(await page.inputValue('#simpleChatInput'),'');
+    await click('#rescueEntry');
+    await click('[data-use]');
+    assert.equal(await page.inputValue('#simpleChatInput'),joined);
+    await page.fill('#simpleChatInput','');
+    await click('#rescueEntry');
+    await click('[data-forget]');
+    await click('[data-action=confirm-yes]');
+    await page.waitForSelector('#rescueEntry',{state:'hidden'});
     assert.deepEqual(errors,[]);
     console.log('Dialog checks passed at',width,height);
   }finally{

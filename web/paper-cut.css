@@ -178,7 +178,14 @@ dialog.xd-paper [data-pc=pick]{background:var(--pc-glass);color:var(--pc-mint);f
 .xd-paper .pc-hit .pc-line{color:#ffd389}
 .xd-paper .pc-hit-now{box-shadow:inset 3px 0 0 #ffd389}
 dialog.xd-paper .pc-hit-now.skipped [data-pc=jump]{opacity:.8}
-.xd-paper .pc-picker{
+.xd-paper dialog:is(.pc-picker,.pc-quiet){
+  position:fixed;inset:0;margin:auto;padding:0;max-height:none;max-width:none;
+  width:min(580px,96vw);height:min(700px,92dvh);color:var(--pc-ink);font:inherit;
+  color-scheme:dark;box-shadow:0 24px 80px #01050d99;overscroll-behavior:contain
+}
+.xd-paper dialog.pc-quiet{width:min(940px,96vw)}
+.xd-paper dialog::backdrop{background:#030a15b3;backdrop-filter:blur(4px)}
+.xd-paper .pc-picker[open]{
   display:flex;flex-direction:column;min-height:0;background:var(--pc-surface);border:1px solid var(--pc-line);
   border-radius:16px;overflow:hidden
 }
@@ -216,10 +223,8 @@ dialog.xd-paper [data-pc=extract]:hover:not(:disabled){background:#b2ffe8;color:
   .xd-paper .pc-stats span{font-size:13px}
 }
 @media(max-width:800px) and (orientation:portrait),(max-width:610px),(max-height:540px){
-  .xd-paper.pc-choosing main{display:flex;overflow:hidden}
-  .xd-paper.pc-choosing .pc-screen{display:none}
-  .xd-paper.pc-choosing .pc-picker{flex:1}
-  .xd-paper.pc-choosing .pc-fields{padding:10px}
+  .xd-paper .pc-fields{padding:10px}
+  .xd-paper dialog:is(.pc-picker,.pc-quiet)[open]{width:100vw;height:100dvh;border:none;border-radius:0}
   dialog.xd-paper .pc-fields select{font-size:16px}
 }
 @media(max-height:610px) and (max-width:500px){
@@ -251,8 +256,7 @@ html[data-typing] dialog.xd-paper[open]{top:var(--typing-top);bottom:auto;height
 
 /* Quiet edges. Analysis and preview are separate from the saved local cut. */
 dialog.xd-paper [data-pc=scan]{color:var(--pc-mint);background:var(--pc-glass);border-color:#3d6466;font-weight:650}
-.xd-paper.pc-auditing main{display:flex;overflow:hidden}
-.xd-paper .pc-quiet{display:grid;grid-template-rows:auto minmax(0,1fr) auto;flex:1;min-height:0;border:1px solid var(--pc-line);
+.xd-paper .pc-quiet[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;flex:1;min-height:0;border:1px solid var(--pc-line);
   border-radius:16px;background:var(--pc-surface);overflow:hidden}
 .pc-quiet :is(.pc-toolbar span,.pc-listen>p,.pc-skip p){color:var(--pc-dim);font-size:13px}
 .xd-paper .pc-columns{display:grid;min-height:0;grid-template-columns:1fr 1.12fr}
@@ -297,7 +301,6 @@ dialog.xd-paper [data-pc=apply-quiet]:not(:disabled):hover{background:#bcffeb;co
   dialog.xd-paper [data-pc=apply-quiet]{padding-inline:10px}
 }
 @media(max-height:540px) and (min-width:500px){
-  .xd-paper.pc-auditing main{padding:4px}
   .xd-paper .pc-quiet .pc-toolbar,.xd-paper .pc-finish{padding:3px 8px}
   .xd-paper .pc-quiet :is(.pc-listen,.pc-decisions){padding-block:4px;gap:3px}
   .xd-paper .pc-quiet .pc-listen>p{font-size:11px;line-height:1.3}
@@ -313,11 +316,12 @@ dialog.xd-paper [data-pc=apply-quiet]:not(:disabled):hover{background:#bcffeb;co
 }
 .xd-paper .pc-proposals button span{font-size:13px;color:var(--pc-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .xd-paper .pc-no-match .pc-columns{display:flex;flex-direction:column}
+.xd-paper .pc-no-match .pc-listen{flex:none}
 .xd-paper .pc-no-match .pc-monitor{background:var(--pc-glass);border-radius:10px;flex:none}
 .xd-paper .pc-no-match .pc-monitor video[hidden]+p{position:static;transform:none;background:transparent;text-align:left;
   font-size:15px;font-weight:640;color:var(--pc-mint);padding:11px 14px}
 .xd-paper .pc-no-match :is(.pc-compare,.pc-listen>p,.pc-finish,[data-pc=toggle-quiet]){display:none}
-.xd-paper .pc-no-match .pc-decisions{padding-top:0;border:0}
+.xd-paper .pc-no-match .pc-decisions{padding-top:0;border:0;flex:1}
 @media(max-width:800px) and (orientation:portrait),(max-width:500px){
   dialog.xd-paper footer:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 }
