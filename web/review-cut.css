@@ -1,0 +1,171 @@
+/* The player always uses a neutral surround. Timeline decoration is outside the film. */
+#dk-notes-panel .rn-tabs .rn-trim,#dk-notes-panel .rn-card .rn-trial{color:var(--dk-active);background:var(--dk-wash);border:0;font-weight:620}
+#dk-notes-panel .rn-tabs .rn-trim{margin-left:auto}
+#dk-notes-panel .rn-trim:not([hidden])+.rn-backup{margin-left:0}
+#dk-notes-panel .rn-card>.rn-row:last-child{flex-wrap:wrap;gap:5px}
+@media(max-width:950px){
+ #dk-notes-panel .rn-tabs:has(.rn-trim:not([hidden])) button{padding-inline:6px;font-size:13px}
+ #dk-notes-panel .rn-card .rn-row:last-child button{padding-inline:7px;font-size:13px}
+}
+#reviewCut,#rcConfirm{
+ --rc-border:var(--border-subtle);--rc-quiet:var(--text-secondary);--rc-ink:var(--text-primary);--rc-tint:var(--accent-soft);
+ border:1px solid var(--rc-border);border-radius:22px;color:var(--rc-ink);background:var(--bg-surface);box-shadow:0 24px 88px #05041459;
+ margin:auto;max-width:none;max-height:none;padding:0;overflow:hidden;font-size:14px;line-height:1.5;
+}
+#reviewCut::backdrop,#rcConfirm::backdrop{background:rgba(8,11,24,.66);backdrop-filter:blur(9px)}
+#reviewCut[open]{display:flex;flex-direction:column;width:min(1216px,96vw);height:min(846px,94dvh)}
+:is(#reviewCut,#rcConfirm) *{box-sizing:border-box;min-width:0}
+:is(#reviewCut,#rcConfirm) [hidden]{display:none!important}
+:is(#reviewCut,#rcConfirm) :is(button,input){height:38px;padding:0 12px;border:1px solid var(--rc-border);border-radius:10px;background:transparent;box-shadow:none;color:inherit;font:inherit;font-weight:550;margin:0}
+:is(#reviewCut,#rcConfirm) button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;cursor:pointer}
+:is(#reviewCut,#rcConfirm) button:disabled{opacity:.5;cursor:default}
+:is(#reviewCut,#rcConfirm) button:enabled:hover{background:var(--rc-tint);color:var(--accent)}
+:is(#reviewCut,#rcConfirm) :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#reviewCut svg{width:18px;height:18px;flex:none}
+#reviewCut :is(p,h2,h3),#rcConfirm h3{margin:0;font-size:inherit;color:inherit;line-height:1.45}
+#reviewCut :is(header,footer,.rc-actions,.rc-player,.rc-label,.rc-summary,.rc-segment,.rc-bound>div){display:flex;align-items:center;gap:8px}
+#reviewCut header,#reviewCut footer{flex:none;min-height:70px;padding:12px 20px}
+#reviewCut header{border-bottom:1px solid var(--rc-border)}
+#reviewCut .rc-logo{display:grid;place-items:center;background:var(--rc-tint);color:var(--accent);border-radius:12px;width:38px;height:38px;flex:none}
+#reviewCut .rc-logo svg{width:21px;height:21px}
+#reviewCut .rc-title{flex:1;margin:0 6px;display:flex;align-items:baseline;gap:14px}
+#reviewCut h2{font-size:20px;font-weight:700;white-space:nowrap}
+#reviewCut .rc-title p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rc-quiet)}
+#reviewCut header button{width:38px;padding:0;border:0}
+#reviewCut [data-rc=close]{margin-left:10px;background:var(--bg-elevated)}
+#reviewCut .rc-main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(360px,1fr);flex:1;min-height:0}
+#reviewCut .rc-studio{display:flex;flex-direction:column;min-height:0;overflow:auto;background:#151723;color:#f4f4fd}
+#reviewCut .rc-stage{min-height:150px;flex:1;position:relative;background:radial-gradient(ellipse closest-side,#1b1d2a,#0c0d15)}
+#reviewCut video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;cursor:pointer}
+#reviewCut .rc-player{padding:14px 20px;gap:6px;justify-content:center}
+#reviewCut .rc-mode{margin-right:auto;display:flex;gap:2px;background:#0b0d16;border-radius:11px;padding:3px}
+#reviewCut .rc-player button{color:#dde2f6;border-color:transparent;background:transparent;padding:0 10px;height:36px}
+#reviewCut .rc-player button:focus-visible{outline-color:#a7e8df}
+#reviewCut .rc-mode button{height:30px;font-size:13px}
+#reviewCut .rc-player button[aria-pressed=true],#reviewCut .rc-player button:enabled:hover{color:#fff;background:#3a3d56}
+#reviewCut .rc-player [data-rc=play]{background:#defbed;color:#102621;border-radius:50%;width:40px;height:40px}
+#reviewCut .rc-player [data-rc=loop]{margin-left:auto;border-color:#474c65;border-radius:10px}
+#reviewCut [data-rc=loop][aria-pressed=true]{color:#96f2d3;background:#203d3f;border-color:#398c79}
+#reviewCut :is(.rc-running,[data-rc=mute][aria-pressed=true]) svg:first-child,
+#reviewCut :is([data-rc=play]:not(.rc-running),[data-rc=mute][aria-pressed=false]) svg:last-child{display:none}
+#reviewCut .rc-strip{padding:0 22px 17px}
+#reviewCut .rc-label{justify-content:space-between;color:#bcc1d6;font-size:12px;font-variant-numeric:tabular-nums}
+#reviewCut .rc-label b{color:#eef3ff;font-size:13px;font-weight:520}
+#reviewCut .rc-legend{display:inline-flex;align-items:center;gap:6px;color:#ffbaa8}
+#reviewCut .rc-legend:before{content:'';width:10px;height:10px;border-radius:3px;background:#ff8f78}
+#reviewCut .rc-track{height:56px;position:relative;margin:10px 0;color:white;background:repeating-linear-gradient(90deg,#25293a 0 7%,#151723 7% 7.14%);border-radius:8px}
+#reviewCut .rc-track :is(.rc-scrub,canvas,.rc-bands){position:absolute;inset:0;width:100%;height:100%;display:block;border:0;padding:0;border-radius:inherit;overflow:hidden}
+#reviewCut .rc-track canvas{opacity:.76}
+#reviewCut .rc-scrub{opacity:0;cursor:ew-resize;touch-action:none}
+#reviewCut .rc-track:focus-within{outline:2px solid #bcb2ff;outline-offset:2px}
+#reviewCut .rc-bands i{position:absolute;top:0;height:100%;background:repeating-linear-gradient(-50deg,#cc463880 0 6px,#f37a6190 6px 9px);border-inline:2px solid #ff8569}
+#reviewCut .rc-bands .rc-picked{box-shadow:inset 0 0 0 2px #ffad92}
+#reviewCut .rc-cursor{position:absolute;width:2px;top:-4px;bottom:-4px;background:white;box-shadow:0 0 5px #0009;transform:translateX(-1px)}
+#reviewCut .rc-cursor:before{position:absolute;content:'';border-radius:2px 2px 50% 50%;top:-1px;left:-4px;width:10px;height:10px;background:white}
+#reviewCut .rc-rail{overflow:auto;overscroll-behavior:contain;min-height:0;padding:20px}
+#reviewCut .rc-summary{justify-content:space-between;padding:16px 18px;background:linear-gradient(112deg,var(--rc-tint),var(--bg-elevated));border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);border-radius:15px;font-size:13px;color:var(--rc-quiet)}
+#reviewCut .rc-summary strong{display:block;color:var(--accent);font-size:clamp(22px,2vw,31px);font-weight:680;line-height:1.35;font-variant-numeric:tabular-nums}
+#reviewCut .rc-summary p{white-space:pre-line;line-height:1.75;text-align:right}
+#reviewCut .rc-actions{justify-content:space-between;margin:19px 0 12px}
+#reviewCut h3{font-size:16px;font-weight:660}
+#reviewCut [data-rc=add]{color:var(--accent);font-size:13px;height:34px;padding-inline:9px;gap:4px}
+#reviewCut .rc-trim{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:15px}
+#reviewCut .rc-bound>div{justify-content:space-between;font-size:13px;gap:0}
+#reviewCut .rc-bound>div+div{border:1px solid var(--rc-border);border-radius:10px;background:var(--bg-elevated);margin-top:4px}
+#reviewCut .rc-bound button{border:0;font-size:18px;padding:0;width:32px;flex:none}
+#reviewCut .rc-bound>div:first-child button{width:auto;font-size:12px;height:31px;padding:0 4px;color:var(--accent)}
+#reviewCut .rc-bound input{flex:1;width:90px;font:550 13px/1.4 ui-monospace,monospace;letter-spacing:-.4px;text-align:center;border:0;padding:0}
+#reviewCut .rc-list,#reviewCut .rc-notes div{display:grid;gap:7px}
+#reviewCut .rc-list>p,#reviewCut .rc-list>small{font-size:13px;color:var(--rc-quiet);line-height:1.8}
+#reviewCut .rc-segment{gap:3px}
+#reviewCut .rc-segment [aria-pressed]{flex:1;justify-content:space-between;min-height:48px;height:auto;padding:8px 10px;white-space:normal;flex-wrap:wrap}
+#reviewCut .rc-segment span{font-variant-numeric:tabular-nums}
+#reviewCut .rc-segment small{font-size:12px}
+#reviewCut .rc-segment button[aria-pressed=true]{background:var(--rc-tint);color:var(--accent);border-color:var(--accent)}
+#reviewCut .rc-segment button:last-child{border:0;width:34px;padding:0;color:var(--rc-quiet)}
+#reviewCut .rc-limits{font-size:13px;color:var(--rc-quiet);margin-top:9px}
+#reviewCut .rc-notes{border-top:1px solid var(--rc-border);margin-top:18px;padding-top:16px}
+#reviewCut .rc-notes h3{margin-bottom:10px}
+#reviewCut .rc-notes button{height:auto;min-height:58px;flex-direction:column;align-items:flex-start;white-space:normal;text-align:left;gap:4px;padding:9px 12px;overflow-wrap:anywhere;font-size:13px}
+#reviewCut .rc-notes b{color:var(--accent)}
+#reviewCut footer{border-top:1px solid var(--rc-border)}
+#reviewCut .rc-feedback{flex:1;color:var(--rc-quiet);font-size:13px;overflow-wrap:anywhere}
+#reviewCut progress{accent-color:var(--accent);width:min(17vw,200px)}
+#reviewCut footer button,#rcConfirm button{height:41px;font-weight:600}
+#reviewCut [data-rc=export],#rcConfirm .rc-primary{background:var(--action);color:white;border:0;padding-inline:18px}
+#reviewCut [data-rc=export]:enabled:hover,#rcConfirm .rc-primary:enabled:hover{background:var(--action-hover);color:white}
+#rcConfirm[open]{padding:22px;width:min(440px,96vw)}
+#rcConfirm h3{font-size:18px}
+#rcConfirm p{color:var(--rc-quiet);font-size:14px;line-height:1.7}
+#rcConfirm div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#rcConfirm .rc-danger,#reviewCut .rc-bad{color:var(--text-danger,#c64845)}
+@media(max-width:960px){
+ #reviewCut .rc-main{grid-template-columns:minmax(0,1.2fr) minmax(310px,1fr)}
+ #reviewCut .rc-rail{padding:13px}
+ #reviewCut .rc-trim{gap:6px}
+ #reviewCut .rc-bound button{width:29px}
+ #reviewCut .rc-bound input{font-size:12px}
+ #reviewCut .rc-player{padding:10px;gap:3px}
+ #reviewCut .rc-player button{padding-inline:6px}
+ #reviewCut .rc-strip{padding:0 13px 10px}
+ #reviewCut .rc-track{height:44px}
+}
+@media(max-width:760px){
+ #reviewCut[open]{width:100vw;height:100dvh;border:0;border-radius:0}
+ #reviewCut header,#reviewCut footer{padding:7px 10px;min-height:0;gap:4px}
+ #reviewCut header{padding-top:max(7px,env(safe-area-inset-top))}
+ #reviewCut h2{font-size:17px}
+ #reviewCut .rc-title{display:block;margin:0 3px}
+ #reviewCut .rc-title p{font-size:12px}
+ #reviewCut .rc-logo{width:32px;height:32px}
+ #reviewCut [data-rc=close]{margin:0}
+ #reviewCut footer{padding-bottom:max(8px,env(safe-area-inset-bottom));flex-wrap:wrap;gap:6px}
+ #reviewCut .rc-feedback{font-size:12px}
+ #reviewCut .rc-rail{padding:12px}
+ #reviewCut .rc-summary{padding:8px 12px}
+ #reviewCut .rc-actions{margin:10px 0 4px}
+ #reviewCut .rc-trim{margin-bottom:10px}
+ #reviewCut .rc-strip{padding:0 12px 8px}
+ #reviewCut .rc-player button{height:34px;padding-inline:5px;font-size:12px;gap:4px}
+ #reviewCut .rc-player [data-rc=play]{width:34px;height:34px}
+ #reviewCut .rc-mode button{height:28px;padding-inline:7px}
+ #reviewCut .rc-track{height:38px;margin:7px 0}
+}
+@media(max-width:639px),(max-width:760px) and (min-height:511px){
+ #reviewCut .rc-main{display:flex;flex-direction:column;overflow:auto}
+ #reviewCut .rc-studio{min-height:0;flex:none;overflow:visible}
+ #reviewCut .rc-stage{height:clamp(134px,29dvh,320px);flex:none;min-height:0}
+ #reviewCut .rc-rail{flex:none;overflow:visible}
+ #reviewCut .rc-feedback{flex-basis:100%}
+ #reviewCut footer button{flex:1;padding:0 7px}
+ #reviewCut .rc-player{padding-block:7px}
+ #reviewCut .rc-summary>div{display:flex;align-items:center;gap:7px}
+ #reviewCut .rc-summary p{line-height:1.45}
+}
+@media(max-height:560px) and (min-width:640px){
+ #reviewCut[open]{width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
+ #reviewCut .rc-main{grid-template-columns:minmax(0,1fr) minmax(305px,.84fr)}
+ #reviewCut .rc-title{display:flex;gap:10px}
+ #reviewCut header,#reviewCut footer{min-height:0;padding:4px 10px}
+ #reviewCut .rc-stage{min-height:88px}
+ #reviewCut .rc-track{height:30px}
+ #reviewCut .rc-label:last-child{display:none}
+ #reviewCut .rc-player{padding-block:6px}
+ #reviewCut footer button{height:35px}
+}
+@media(max-width:760px){
+ #reviewCut footer:has([data-rc=more]:not([hidden])) button{padding-inline:6px;font-size:13px;gap:4px}
+ #reviewCut footer:has([data-rc=more]:not([hidden])) button svg{display:none}
+}
+@media(max-width:350px){
+ #reviewCut .rc-bound input{font-size:11px}
+ #reviewCut .rc-player [data-rc=loop] svg{display:none}
+ #reviewCut .rc-summary>div{display:block}
+ #reviewCut .rc-summary strong{font-size:19px}
+ #reviewCut .rc-segment [aria-pressed]{padding-inline:7px;font-size:13px}
+}
+body[data-theme=dark] #rcConfirm .rc-danger,body[data-theme=dark] #reviewCut .rc-bad{color:#ffafa4}
+@media(prefers-reduced-motion:no-preference){
+ #reviewCut[open],#rcConfirm[open]{animation:rc-in .17s ease-out}
+ @keyframes rc-in{from{opacity:.5;transform:translateY(7px)}to{opacity:1;transform:none}}
+}

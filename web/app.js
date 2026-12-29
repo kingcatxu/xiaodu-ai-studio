@@ -3619,7 +3619,7 @@ function openDraftTool(action,button){
   const valid=action==='read-lines'?current:()=>current()&&state.project?.id===p.id&&state.project.revision===p.revision;
   const data={project:p,actors:state.actors,space,account,valid,tab:button.dataset.tab,record:button.dataset.tab==='record'};
   if(action==='read-lines')window.XiaoduRehearsal.open(data);
-  else window.XiaoduDeliveryKit.open({...data,api,assets:state.assets,output:currentOutput(),timelineReady:currentTimelineReady()});
+  else window.XiaoduDeliveryKit.open({...data,api,openCutSuite,assets:state.assets,output:currentOutput(),timelineReady:currentTimelineReady()});
 }
 function boardTools(p){
   const canRead=readyToRead(p),context=toolContext(p);
@@ -5629,7 +5629,7 @@ async function openStudioLibrary({resume=false,organize=false}={}){
       if(!same()||row.download&&!output)return toast('作品刚有变化，保存后重新打开作品库再试。');
       const clips=timelineVideos(p),timelineReady=!!clips.length&&clips.every(c=>clipVideoMedia(c)&&!p.scenes?.find(s=>s.id===c.scene_id)?.media_stale&&!c.stale);
       window.XiaoduDeliveryKit.open({project:p,actors:state.actors,assets:state.assets,account:state.current_user?.id,
-        space,valid:same,output,timelineReady,initialMs,onReviewPosition,api,tab:'notes'});
+        space,valid:same,output,timelineReady,initialMs,onReviewPosition,api,openCutSuite,tab:'notes'});
     },
     source:p=>({title:cutRoomTitle(p)||conversationTitle(p),format:p.format==='口播'?'口播':undefined,
       text:simpleScriptLines(p).map(l=>p.format==='口播'||!l.speaker?l.text:l.speaker+'：'+l.text).join('\n')}),

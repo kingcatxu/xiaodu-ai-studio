@@ -175,6 +175,34 @@ async function verifyNotes(user,other){
   await expectStatus(json(user,path,{version,notes},'PUT',{'x-xiaodu-space':other.id}),401);
   assert.deepEqual(await read(request(other,foreign)),other.snapshot);
 }
+const cutsPath=(user,output=user.output)=>'/api/projects/'+user.project.id+'/review-cuts?revision='+user.project.revision+'&output='+output;
+async function saveCuts(user){
+  // Register a local HTTP fixture, never submit a paid generation job.
+  const upload=new FormData();
+  upload.append('file',new Blob(['0000ftypisom'],{type:'video/mp4'}),'测试成片.mp4');
+  upload.append('project_id',user.project.id);
+  upload.append('expected_revision',String(user.project.revision));
+  upload.append('metadata',JSON.stringify({renderer:'browser-mp4',presentation_version:4,width:540,height:960,fps:25,duration:6}));
+  const film=await read(request(user,'/api/jobs/client-render',{method:'POST',body:upload}));
+  user.output=film.id;
+  const path=cutsPath(user);
+  assert.deepEqual(await read(request(user,path)),{version:0,duration:0,cuts:[],updated_at:''});
+  const draft={version:0,duration:6000,cuts:[{id:'cut-'+user.id,start:100,end:1200}]};
+  const saved=await read(json(user,path,draft,'PUT'));
+  assert.deepEqual(saved,{...draft,version:1,updated_at:saved.updated_at});
+  user.edit=saved;
+  await expectStatus(json(user,path,draft,'PUT'),409);
+}
+async function verifyCuts(user,other){
+  const {version,duration,cuts}=user.edit,own=cutsPath(user),foreign=cutsPath(other);
+  assert.deepEqual(await read(request(user,own)),user.edit);
+  await expectStatus(request(user,foreign),404);
+  await expectStatus(request(user,cutsPath(user,other.output)),404);
+  await expectStatus(json(user,foreign,{version,duration,cuts},'PUT'),404);
+  await expectStatus(json(user,foreign,{version},'DELETE'),404);
+  await expectStatus(json(user,own,{version},'DELETE',{'x-xiaodu-space':other.id}),401);
+  assert.deepEqual(await read(request(other,foreign)),other.edit);
+}
 async function populate(user){
   const page=await request(user,'/');
   assert.equal(page.status,200);
@@ -212,6 +240,7 @@ async function populate(user){
   await saveRecipe(user);
   await saveView(user);
   await saveNotes(user);
+  await saveCuts(user);
   const draft={
     request_id:'desk_'+user.recipe.id.slice(7),title:'开业前一天',
     content:{mode:'board',text:user.script,sourceTitle:'',audience:'',purpose:'',result:null,active:'video',stale:false,
@@ -235,8 +264,10 @@ async function verify(user,other){
   await verifyRecipes(user,other);
   await verifyViews(user,other);
   await verifyNotes(user,other);
+  await verifyCuts(user,other);
   const state=await bootstrap(user);
   assert.ok(!JSON.stringify(state).includes(user.snapshot.notes[0].text));
+  assert.ok(!JSON.stringify(state).includes(user.edit.cuts[0].id));
   for(const [key,value] of Object.entries(user.profile))assert.equal(state.space_profile[key],value);
   assert.deepEqual(state.projects.map(p=>p.id),[user.project.id]);
   assert.equal(state.project.script.body,user.script);
@@ -283,6 +314,7 @@ async function verifyOwner(){
   assert.ok(!state.actors.some(a=>[alice.actorId,bob.actorId].includes(a.id)));
   for(const user of [alice,bob]){
     await expectStatus(request(owner,notePath(user.project)),404);
+    await expectStatus(request(owner,cutsPath(user)),404);
     await expectStatus(json(owner,viewPath(user),{version:user.view.version},'DELETE'),404);
     await expectStatus(json(owner,recipePath(user),{revision:user.recipe.revision},'DELETE'),404);
     await expectStatus(request(owner,user.asset.url),404);
@@ -301,6 +333,7 @@ try{
   assert.notEqual(alice.id,bob.id);
   await Promise.all([populate(alice),populate(bob)]);
   await expectStatus(request(null,notePath(alice.project)),401);
+  await expectStatus(request(null,cutsPath(alice)),401);
   assert.notEqual(alice.recipe.id,bob.recipe.id);
   assert.notEqual(alice.view.id,bob.view.id);
   await verify(alice,bob);
@@ -311,6 +344,7 @@ try{
   await expectStatus(request(alice,'/api/recipes'),401);
   await expectStatus(request(alice,shelf),401);
   await expectStatus(request(alice,notePath(alice.project)),401);
+  await expectStatus(request(alice,cutsPath(alice)),401);
   await expectStatus(request(alice,'/api/desks'),401);
   await expectStatus(request(alice,alice.asset.url),401);
   await expectStatus(form(null,'/account/login',{username:alice.username,password:alice.password}),401);
@@ -352,6 +386,11 @@ try{
   assert.equal(copy.script.body,alice.script);
   assert.notEqual(copy.id,alice.project.id);
   assert.deepEqual(await read(request(alice,notePath(copy))),noNotes);
+  await expectStatus(request(alice,cutsPath({...alice,project:copy})),404);
+  const cleared=await read(json(alice,cutsPath(alice),{version:1},'DELETE'));
+  assert.deepEqual(cleared,{version:2,duration:0,cuts:[],updated_at:cleared.updated_at});
+  assert.deepEqual(await read(request(alice,cutsPath(alice))),cleared);
+  assert.deepEqual(await read(request(bob,cutsPath(bob))),bob.edit);
   const removed=await read(json(alice,notePath(alice.project),{version:1},'DELETE'));
   assert.deepEqual(removed,{version:2,notes:[],updated_at:removed.updated_at});
   assert.deepEqual(await read(request(alice,notePath(alice.project))),removed);
@@ -364,7 +403,7 @@ try{
     await expectStatus(json(other,original+'/fork',{name:copy.name,expected_revision,request_id:'my_new_ending'}),404);
   }
   assert.ok(await readFile(join(directory,'account.json'),'utf8')===account);
-  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, shelf views, review note snapshots, saved drafts, recipes, versions, forks, scripts, profiles, actors, media, settings and knowledge.');
+  console.log('Workspace HTTP checks passed for admin and two companies, including restart, session revocation, shelf views, review cuts, review note snapshots, saved drafts, recipes, versions, forks, scripts, profiles, actors, media, settings and knowledge.');
 }finally{
   await stop();
   await rm(directory,{recursive:true,force:true});

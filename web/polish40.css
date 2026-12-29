@@ -1,0 +1,165 @@
+/* Keep account controls and an actual list of conversations in the first view.
+   Only the history list scrolls at ordinary heights. Preserve the outer rail's
+   fallback scrolling for zoomed text and very short screens. */
+body[data-theme][data-hue] .app[data-studio] #workspaceSidebar {
+  --nav-h:clamp(36px,4.8dvh,44px);
+  gap:clamp(2px,.35dvh,5px);
+  padding-block:clamp(10px,1.5dvh,19px) max(10px,env(safe-area-inset-bottom))
+}
+body[data-theme] #workspaceSidebar.sidebar>.brand { margin:0 4px 7px; min-width:0 }
+body[data-theme][data-hue] .app[data-studio] #workspaceSidebar>.nav-item {
+  min-height:var(--nav-h); flex-shrink:0; padding-block:6px; margin-block:0
+}
+body[data-theme][data-hue] .app[data-studio] #workspaceSidebar>.nav-item[data-view=home] {
+  min-height:max(39px,var(--nav-h)); margin-bottom:5px
+}
+body[data-theme][data-hue] .app #workspaceSidebar .sidebar-recents {
+  flex:1 0 auto; height:124px; min-height:124px; padding-top:8px; margin-top:6px
+}
+body[data-theme] .app #workspaceSidebar .sidebar-section-title { margin:0; padding:0 9px 6px }
+body[data-theme] .app #workspaceSidebar .work-search { margin:0 2px 5px }
+#workspaceSidebar #recentConversations { scrollbar-width:thin; scroll-padding-block:4px }
+body[data-theme] .app #workspaceSidebar .sidebar-bottom {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px; margin-top:auto; padding-top:8px; flex:none
+}
+body[data-theme] .app #workspaceSidebar .sidebar-bottom:not(:has(.space-entry:not([hidden]))) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#workspaceSidebar .sidebar-bottom .space-identity {
+  grid-column:1/-1; margin:0; padding:7px 10px; gap:2px;
+  background:linear-gradient(110deg,var(--accent-soft),var(--bg-elevated))
+}
+body[data-theme][data-hue] .app[data-studio] #workspaceSidebar .sidebar-bottom .nav-item {
+  margin:0; padding:6px 2px; gap:5px; min-height:50px; min-width:0;
+  flex-direction:column; justify-content:center; color:var(--text-secondary)
+}
+body[data-theme][data-hue] .app #workspaceSidebar .sidebar-bottom .nav-item span { font-size:12px; line-height:1.4 }
+body[data-theme] .app #workspaceSidebar .sidebar-bottom .nav-item svg { width:17px; height:17px; color:var(--accent) }
+body[data-theme=dark] #workspaceSidebar .brand:not(.space-brand) .brand-tile { background:#edf0ff }
+body[data-theme=light] .app .topbar .compact-settings svg { color:var(--accent) }
+body[data-theme][data-hue] .app[data-studio] #workspaceSidebar .sidebar-bottom .nav-item:is(:hover,:focus-visible) {
+  background:var(--accent-soft); color:var(--accent)
+}
+@media(min-width:981px) and (max-width:1199px) {
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar { padding-inline:9px }
+  body[data-theme] .app #workspaceSidebar .sidebar-bottom { gap:2px }
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar .sidebar-bottom .nav-item { padding-inline:0 }
+}
+@media(max-width:980px) {
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:repeat(7,auto) minmax(124px,1fr) auto;
+    gap:6px; padding-inline:12px; width:min(340px,calc(100vw - 44px))
+  }
+  body[data-theme] .app #workspaceSidebar > :is(.brand,[data-view=home],[data-action=cut-suite],.sidebar-recents,.sidebar-bottom) { grid-column:1/-1 }
+  body[data-theme] .app #workspaceSidebar > .brand { margin:0 50px 4px 5px }
+  body[data-theme] .app #workspaceSidebar > .history-toggle { top:13px; padding:0; justify-content:center; min-width:37px; min-height:37px; background:var(--bg-elevated) }
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar>.nav-item {
+    gap:9px; min-height:42px; padding-inline:10px
+  }
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar>.nav-item:not([data-view=home]):not([data-action=cut-suite]) {
+    background:var(--bg-input); border:1px solid var(--border-subtle)
+  }
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar>.nav-item:not([data-view=home]):is(:hover,:focus-visible) {
+    border-color:var(--accent); color:var(--accent)
+  }
+  #workspaceSidebar .nav-item > span { font-size:14px }
+  body[data-theme][data-hue] .app #workspaceSidebar .sidebar-recents { height:auto }
+}
+@media(max-width:360px) {
+  body[data-theme][data-hue] .app[data-studio] #workspaceSidebar>.nav-item { padding-inline:6px; gap:6px }
+  #workspaceSidebar .nav-item > span { font-size:13px }
+  #sampleScreen .reel-choices { left:9px; gap:4px }
+  #sampleScreen .reel-copy { left:160px }
+  #sampleScreen .reel-play { right:9px }
+  body[data-theme] .app .writing-desk #shootControls .shoot-controls button[data-action=shoot-plan] span { max-width:116px }
+  body[data-theme] .app .writing-desk #shootControls .shoot-controls button { padding-inline:3px }
+  body[data-theme] .app .writing-desk #shootControls .shoot-controls { gap:3px }
+}
+
+/* Leave room to write on short laptops. Retain all quick actions and the
+   user-selected size of the optional sample player. */
+@media(min-width:921px) and (max-height:837px) {
+  body[data-theme][data-hue] .app .writing-desk { padding:12px 14px }
+  body[data-theme][data-hue] .app .writing-desk .work-head { margin-bottom:4px }
+  body[data-theme][data-hue] .app .writing-desk .crisis-choices { margin:8px 0 }
+  body[data-theme][data-hue] .app .writing-desk .practical-switch button { padding-block:6px }
+  body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise .writing-desk #simpleChatForm { padding:10px 12px }
+  body[data-theme][data-hue] .app .creative-workspace.is-welcome .writing-desk #simpleChatForm textarea#simpleChatInput {
+    height:clamp(56px,calc(100dvh - 660px),75px); min-height:56px; flex:none; line-height:1.6
+  }
+  body[data-theme][data-hue] .app .writing-desk .chat-composer-bottom { padding-top:7px; margin-top:5px }
+  body[data-theme][data-hue][data-cinema=wide] .app .is-welcome:has(#launchPad[data-mode=main]) .reel {
+    min-height:160px; padding-block:14px 68px; margin-bottom:10px
+  }
+  body[data-theme][data-hue][data-cinema=wide] .app #lastTake { margin-bottom:10px }
+  body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-recent { padding-block:6px }
+  body[data-theme][data-hue][data-cinema=wide] .app #lastTake .section-row { margin-bottom:2px }
+  body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list:not([data-count="1"]) button { padding-block:2px }
+  body[data-theme][data-hue][data-cinema=wide] .app #lastTake .cut-list:not([data-count="1"]) img { height:38px }
+  body[data-theme][data-hue] .app .is-welcome #launchPad { margin-bottom:10px }
+}
+@media(min-width:921px) and (max-width:1150px) {
+  body[data-theme][data-hue] .app .writing-desk .work-head .entry-choice { width:auto }
+  body[data-theme][data-hue] .app .writing-desk .work-head button { padding-inline:5px }
+}
+@container launch (min-width:779px) and (max-width:1050px) {
+  #launchPad button[data-bank=main] {
+    flex-direction:column; align-items:center; text-align:center;
+    padding-block:4px; justify-content:center; gap:1px
+  }
+  #launchPad [data-bank=main] .lp-art { scale:.66; margin-block:-8px }
+  #launchPad [data-bank=main] small { margin-top:0; font-size:12px }
+  #launchPad [data-bank=main] strong { font-size:14px }
+  #launchPad [data-bank=main] > span:last-child { flex:none }
+}
+@media(max-width:660px) and (max-height:775px) and (orientation:portrait) {
+  body[data-theme][data-hue][data-cinema=wide] .app .is-welcome:has(#launchPad[data-mode=main]) .reel {
+    min-height:122px; padding:10px 13px 51px; margin-bottom:7px
+  }
+  #sampleScreen .reel-choices, #sampleScreen .reel-copy { bottom:10px }
+  body[data-cinema=wide] #sampleScreen .reel-play { bottom:7px }
+  body[data-theme][data-hue] .app .is-welcome #launchPad[data-mode=main] { margin-bottom:7px; row-gap:4px }
+  #launchPad button[data-bank=main] { min-height:60px; padding:1px 0 4px }
+  #launchPad [data-bank=main] .lp-art { margin-block:-5px; scale:.65 }
+  body[data-theme][data-hue] .app .writing-desk .work-head { row-gap:0; margin-bottom:0 }
+  body[data-theme][data-hue] .app .writing-desk .crisis-choices { margin-block:6px }
+  body[data-theme][data-hue] .app .writing-desk .crisis-choices button { padding-inline:4px }
+  body[data-theme][data-hue] .app .writing-desk .chat-composer-bottom { margin-top:5px; padding-top:6px }
+  body[data-theme][data-hue] .app .creative-workspace.is-welcome .writing-desk #simpleChatForm textarea#simpleChatInput { min-height:56px; height:56px; line-height:1.6 }
+}
+@media(max-width:660px) and (max-height:680px) and (orientation:portrait) {
+  body[data-theme][data-hue][data-cinema=wide] .app .is-welcome:has(#launchPad[data-mode=main]) .reel { min-height:93px }
+  body[data-cinema=wide] .app .reel #studioOverview p { display:none }
+  body[data-theme][data-hue] .app .creative-workspace.is-welcome .mise .writing-desk #simpleChatForm { padding-block:7px }
+  body[data-theme][data-hue] .app .writing-desk .crisis-choices button[data-action=swap-examples] svg { display:none }
+}
+
+/* Differentiate the active action and expose the keyboard focus inside the
+   scrolled poster grid. Larger targets on touch screens, even at rest. */
+#studioShelf .sr-poster [data-portrait] { object-position:50% 0%; width:59% }
+#studioShelf[data-show=covers] .sr-poster .sr-see {
+  border-radius:7px; background:#0b0e23cc; padding:5px 8px; right:9px; bottom:8px
+}
+#studioShelf[data-show=covers] .sr-poster :is(.sr-label,.sr-see) { line-height:1.35 }
+#studioShelf[data-show=covers] .sr-poster .sv-quote { font-size:17px; line-height:1.35; top:50% }
+@media(max-width:480px) and (orientation:portrait) {
+  #studioShelf[data-show=covers] .shelf-work .sr-poster { height:143px }
+  #studioShelf[data-show=covers] .sr-poster .sv-quote { font-size:16px }
+  #studioShelf[data-show=covers] .shelf-work .shelf-copy { padding-top:6px }
+  #studioShelf[data-show=covers] .shelf-work .shelf-actions { margin-top:5px; padding-block:5px }
+}
+#studioShelf[data-show=covers] .shelf-work .shelf-actions .shelf-open {
+  font-weight:620; border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);
+  background:var(--accent-soft); color:var(--accent)
+}
+#studioShelf[data-show=covers] .shelf-work .shelf-actions .shelf-open:is(:hover,:focus-visible) {
+  color:white; background:var(--action); border-color:var(--action)
+}
+#studioShelf[data-show=covers] .sr-poster:focus-visible { outline:3px solid white; outline-offset:-4px }
+#workspaceSidebar :is(.nav-item,.history-more,.recent-conversation):focus-visible {
+  outline:2px solid var(--accent); outline-offset:-2px
+}
+@media(pointer:coarse) {
+  #studioShelf[data-show=covers] .shelf-work .shelf-pin { min-width:42px; min-height:42px }
+  #workspaceSidebar .history-row .history-more { opacity:1; color:var(--text-secondary) }
+}

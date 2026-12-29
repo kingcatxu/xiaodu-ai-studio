@@ -98,7 +98,7 @@ window.XiaoduReviewNotes=(()=>{
     const emptyLabel=film?'加载成片中…':timed?'还没有当前版本的成片，先按稿件估时标记。':'还没有时间轴，先选一句台词写笔记。';
     // Draft subtitles may end before the silent tail. Only the video can bound
     // the final mark; an estimated cue end is not the actual running time.
-    let disposed=false,duration=null,track,backup;
+    let disposed=false,duration=null,track,backup,cutter;
     let filter='all',items=[],editing=null,deleting=null,anchor=0,ready=false;
     let persistent=false,storage,temporary=false,loopEnd=null;
     const live=()=>!disposed&&space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!input.valid||input.valid());
@@ -127,7 +127,7 @@ window.XiaoduReviewNotes=(()=>{
         '<div class="rn-tabs" role="group" aria-label="审片工具">'+
           '<button type="button" data-rn-tab="lines" aria-controls="rn-lines">看台词</button>'+
           '<button type="button" data-rn-tab="notes" aria-controls="rn-notes">笔记 <b></b></button>'+
-          '<button type="button" class="rn-backup" aria-haspopup="dialog">本版备份</button></div>'+
+          '<button type="button" class="rn-trim" hidden aria-haspopup="dialog">试剪</button><button type="button" class="rn-backup" aria-haspopup="dialog">本版备份</button></div>'+
         '<section class="rn-lines" id="rn-lines" aria-label="本版台词" hidden></section>'+
         '<section id="rn-notes" aria-label="修改意见"><div class="rn-row rn-head"><strong></strong><button type="button" class="rn-export" title="下载当前筛选出的笔记和对应台词">导出清单</button></div>'+
         '<div class="rn-row rn-tools"><select aria-label="筛选处理状态"><option value="all">全部</option><option value="open">待改</option><option value="done">已处理</option></select>'+
@@ -235,7 +235,15 @@ window.XiaoduReviewNotes=(()=>{
       storeDraft();
     }
     const subset=()=>listFor(items,filter,query.value,data);
+    const trim=$('.rn-trim');
+    function trial(seed){
+      if(!live()||!ready||!film||!window.ReviewCut)return;
+      pause();
+      cutter=window.ReviewCut.open({input,film,live,duration,initial:at(),notes:items,seed,download,title:data.title,clock,parseClock});
+    }
+    trim.onclick=()=>trial();
     function paint(){
+      trim.hidden=!(ready&&film&&duration>500&&window.ReviewCut);
       const result=subset(),list=$('.rn-list');
       track?.sync({items,duration});
       $('.rn-tabs b').textContent=String(items.length);
@@ -293,7 +301,12 @@ window.XiaoduReviewNotes=(()=>{
           });
           const remove=button('remove','删除',()=>{deleting=n.id;paint();});
           edit.disabled=status.disabled=remove.disabled=editing?.id===n.id;
-          bar.append(status,edit,remove);
+          bar.append(status);
+          if(!trim.hidden&&n.end!=null&&n.end<=duration&&n.start<n.end){
+            const tryCut=button('trial','试剪这段',()=>trial(n));
+            tryCut.setAttribute('aria-haspopup','dialog');bar.append(tryCut);
+          }
+          bar.append(edit,remove);
         }
         row.append(bar);list.append(row);
       }
@@ -375,13 +388,13 @@ window.XiaoduReviewNotes=(()=>{
     video.addEventListener('play',()=>{if(!live()||box.hidden)pause();});
     video.addEventListener('loadedmetadata',()=>{
       if(!live()||!Number.isFinite(video.duration)||video.duration<=0)return;
-      duration=Math.round(video.duration*1000);ready=true;position();track?.sync({items,duration});
+      duration=Math.round(video.duration*1000);ready=true;position();paint();
       const pos=parseClock(start.value);
       if(valid(pos)&&pos<=duration){video.currentTime=pos/1000;locate(pos);}
     });
     video.addEventListener('error',()=>{
       if(!live())return;
-      ready=false;position();
+      ready=false;position();paint();
       $('.rn-position small').textContent='成片没能播放，可参考台词手动标时间。';
     });
     function showStage(){
@@ -484,7 +497,7 @@ window.XiaoduReviewNotes=(()=>{
     if(film&&live())video.src=film;
     return {pause,sync,dispose(){
       if(ready&&live())input.onReviewPosition?.(at());
-      storeDraft();disposed=true;track?.dispose();backup?.close();pause();video.removeAttribute('src');video.load();
+      storeDraft();disposed=true;track?.dispose();backup?.close();cutter?.close();pause();video.removeAttribute('src');video.load();
       window.removeEventListener('storage',otherPage);
       window.removeEventListener('beforeunload',guard);
     }};

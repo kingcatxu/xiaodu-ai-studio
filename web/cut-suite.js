@@ -364,7 +364,10 @@ window.CutSuite=(()=>{
       // Keep already staged originals and exports instead of adding duplicates.
       const missing=Array.from(ctx.files).filter(f=>!list.some(row=>row.file===f));
       if(missing.length)importFiles(missing);
-      else note('选中的视频已在暂存栏，直接选一条就能接着剪。');
+      else {
+        pick=list.find(row=>row.file===ctx.files[0])?.id||pick;
+        refresh('选中的视频已在暂存栏，可以接着剪。');
+      }
     }else if(ctx.start)load(ctx.start);
     ctl('close').focus({preventScroll:true});
   }
