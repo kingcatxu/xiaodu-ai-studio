@@ -75,6 +75,28 @@ function checkShots(p,b){
   }
 }
 
+test('复拍片只关联当前空间和保存时的作品版本，不生成收费任务',async t=>{
+  const {save,env,load}=await fixture(t),p=await load((await save(board())).id);
+  async function upload(metadata,status){
+    const form=new FormData();
+    form.set('file',new File([readFileSync(new URL('../web/overlays/clue.mp4',import.meta.url))],'演绎版.mp4',{type:'video/mp4'}));
+    form.set('metadata',JSON.stringify(metadata));
+    const response=CloudAPI.handle(new Request(origin+'/api/assets/upload',{method:'POST',headers:{origin},body:form}),env,{});
+    if(status!==201)return assert.rejects(response,{status});
+    const r=await response;
+    assert.equal(r.status,201);return r.json();
+  }
+  const info={reference_project_id:p.id,reference_shots:[1,9,13,18]};
+  await upload({...info,reference_project_id:'project_somewhere_else'},404);
+  await upload({...info,reference_revision:p.revision+1},409);
+  const film=await upload(info,201);
+  assert.equal(film.reference_revision,p.revision);
+  assert.equal(film.reference_project_id,p.id);
+  assert.deepEqual(film.reference_shots,info.reference_shots);
+  assert.deepEqual(await CloudDB.list(env,'jobs'),[]);
+  assert.deepEqual(await load(p.id),p);
+});
+
 test('第 13 集示例从原稿到导出计划保留全部 18 镜、185 秒、台词、动作和声画时间',async t=>{
   const {save,load,env}=await fixture(t),b=board();
   assert.equal(b.source.id,'7724990645533756723');

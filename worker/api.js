@@ -613,7 +613,11 @@ export const CloudAPI = (() => {
         fail(400,'只能关联当前空间内复拍作品的 MP4。');
       const related=await get(env,'projects',metadata.reference_project_id);
       if(related.script?.replay?.version!==1||!related.script.replay.source?.id)fail(400,'这份作品没有参考链接。');
+      if(related.deleted_at)fail(409,'这份作品已移到回收站。');
+      if(metadata.reference_revision!==undefined&&metadata.reference_revision!==related.revision)
+        fail(409,'复拍稿已修改，请确认要保存的版本。');
       record.reference_project_id=related.id;
+      record.reference_revision=related.revision;
       if(metadata.reference_shots!==undefined){
         const marks=metadata.reference_shots;
         if(!Array.isArray(marks)||marks.length>60||new Set(marks).size!==marks.length||
@@ -856,7 +860,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'42.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'42.0.1',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });

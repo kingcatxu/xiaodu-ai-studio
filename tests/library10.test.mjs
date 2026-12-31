@@ -2,6 +2,36 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {harness,project,job,deferred} from './creative-ui-harness.mjs';
 
+test('复拍成片在作品库和成片页可见，旧稿、其他空间素材和重复视频不会冒充当前成片',()=>{
+  const h=harness(),p=project('film',{revision:1,script:{body:'明明考了九十五分',replay:{source:{id:'7724990645533756723'}}}});
+  const asset=(id,name,date,extra={})=>({id:'asset_'+id,reference_project_id:p.id,kind:'video',name,
+    created_at:'2026-12-13T0'+date+':00:00Z',url:'/media/uploads/asset_'+id+'.mp4',...extra});
+  h.box.data={project:p,projects:[p],assets:[asset(1,'配音版',1),asset(2,'人物演绎版',2,{reference_revision:1}),
+    asset(3,'其他项目',3,{reference_project_id:'elsewhere'}),asset(4,'普通上传',4,{reference_project_id:null}),
+    asset(5,'错误路径',5,{url:'/media/uploads/asset_2.mp4'})],jobs:[]};
+  h.run('Object.assign(state,data)');
+  const row=()=>h.run('studioShelfEntries()[0]');
+  assert.equal(row().label,'有成片');
+  assert.equal(row().download,h.box.data.assets[1].url);
+  assert.match(row().search,/人物演绎版/);
+  assert.match(row().search,/7724990645533756723/);
+  assert.equal(h.run('currentOutputs().length'),2);
+  assert.equal(h.run('currentOutput().kind'),'reference');
+  assert.equal(h.run('latestRender()'),null);
+  assert.match(h.run('chatResultMarkup()'),/data-player-key="final" src="\/media\/uploads\/asset_2.mp4"/);
+  h.run("state.previewJobId='asset_1'");
+  assert.equal(h.run('currentOutput().result.video_url'),h.box.data.assets[0].url);
+  assert.equal(h.run('state.jobs.length'),0);
+  h.run('state.project.revision=2');
+  assert.equal(row().label,'有旧版');
+  assert.equal(row().download,'');
+  h.run("state.jobs.push({kind:'render',status:'completed',project_id:'film',result:{video_url:state.assets[1].url,output_revision:2}})");
+  assert.equal(h.run('currentOutputs().length'),2);
+  assert.equal(row().label,'有成片');
+  h.run("state.deletedProjectIds.add('film')");
+  assert.equal(row(),undefined);
+});
+
 function shelf(){
   const h=harness({reducedMotion:true});
   const active=project('current',{revision:7,name:'春天种花',script:{body:'小桃：<img src=x>带回家的花，怎么养？'},
