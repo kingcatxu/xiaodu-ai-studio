@@ -27,6 +27,9 @@ import { CloudSourceCheck } from './source-check.js';
 import { CloudSpeechEdit } from './speech-edit.js';
 import { CloudOpenings } from './openings.js';
 import { CloudRework } from './rework.js';
+import { CloudReplay } from './replay.js';
+import { CloudReferenceRead } from './reference-read.js';
+import { CloudWorkspaceWriting } from './workspace-writing.js';
 import { CloudScriptBoard } from './script-board.js';
 import { cleanDouyinSummary } from '../web/douyin-data.js';
 
@@ -605,6 +608,13 @@ export const CloudAPI = (() => {
     const id = CloudDB.uid('asset'), key = `uploads/${id}.${extension}`;
     const kind = mime.split('/')[0];
     const record = { id, name:original, kind, mime, url:`/media/${key}`, _object_key:key, duration:metadata.duration || 0, width:metadata.width || 0, height:metadata.height || 0, origin:'upload', size_bytes:file.size, has_audio:kind === 'audio' || metadata.has_audio === true, metadata_status:Object.keys(metadata).length ? 'browser' : 'header_only' };
+    if (metadata.reference_project_id!==undefined) {
+      if (mime!=='video/mp4'||typeof metadata.reference_project_id!=='string'||!/^project_[a-zA-Z0-9_-]{1,100}$/.test(metadata.reference_project_id))
+        fail(400,'只能关联当前空间内复拍作品的 MP4。');
+      const related=await get(env,'projects',metadata.reference_project_id);
+      if(related.script?.replay?.version!==1||!related.script.replay.source?.id)fail(400,'这份作品没有参考链接。');
+      record.reference_project_id=related.id;
+    }
     if (metadata.cut_version!==undefined) {
       // Save only the two user-entered labels. Do not store editing state, scripts or client paths.
       const entry=metadata.cut_version;
@@ -730,6 +740,22 @@ export const CloudAPI = (() => {
       env={...env,XIAODU_USER:{...account,profile:await companyProfile(env)}};
     }
     if(path==='/api/desks'||path.startsWith('/api/desks/'))return json(await CloudDesks.route(env,path,method,url,()=>body(request)));
+    if((path==='/api/reference-read'||path==='/api/reference-board')&&method==='POST')await CloudDB.ensureSeed(env);
+    if(path==='/api/reference-read'&&method==='POST')
+      return json(await CloudReferenceRead.write(env,await body(request)));
+    if(path==='/api/reference-board'&&method==='POST'){
+      const data=await body(request),payload=CloudReplay.prepare(data);
+      for(const sid of payload.script.source_ids)if(!await CloudDB.get(env,'knowledge',sid))fail(400,'所选依据在当前空间中不存在。');
+      const p=await newRequestedProject(env,payload,data.lines);
+      if(p.name!==payload.name||p.script?.body!==payload.script.body||
+        !same(p.script?.replay,payload.script.replay)||!same(p.script?.source_ids,payload.script.source_ids)||p.scenes?.length!==data.lines.length||
+        p.scenes.some((s,i)=>{
+          const l=data.lines[i],fx=s.direction?.reference_fx;
+          return s.text!==l.text.trim()||s.actor_id!==l.actor_id||s.direction.action!==l.action.trim()||
+            fx?.visual!==l.visual||fx?.sound!==l.sound||fx?.at!==l.at;
+        }))fail(409,'这份分镜已变化，请到作品库核对后重试。');
+      return json({id:p.id,count:p.scenes.length},201);
+    }
     if(path==='/api/rework/board'){
       if(method!=='POST')return json({detail:'请先预览分镜。'},405,{Allow:'POST'});
       const data=await body(request),payload=CloudScriptBoard.prepare(data);
@@ -824,7 +850,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'40.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'41.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -922,7 +948,7 @@ export const CloudAPI = (() => {
       if(!CloudJobs.scriptText(project.script||{}).trim()||!project.scenes?.length)fail(409,'请先生成文案，AI 会一起准备画面。');
       const hasActive=async()=>Boolean((await CloudDB.list(env,'jobs')).some(job=>job.project_id===project.id&&['queued','running'].includes(job.status)));
       if(await hasActive())fail(409,'这条视频正在制作，请等待完成或先停止当前任务。');
-      const [actors,assets,knowledge]=await Promise.all(['actors','assets','knowledge'].map(collection=>CloudDB.list(env,collection))),context={actors,assets,knowledge};
+      const [actors,assets,knowledge]=await Promise.all(['actors','assets','knowledge'].map(collection=>CloudDB.list(env,collection))),context={actors,assets,knowledge,workspace:CloudWorkspaceWriting.current(env)};
       // Compare the actual spoken plan to the text the owner just accepted.
       // Rebuilding this in memory never changes or discards saved shots/takes.
       const planned=CloudJobs.storyboard(structuredClone(project),context,{format:project.format,duration:project.settings?.planned_duration||30});

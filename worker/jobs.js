@@ -439,7 +439,7 @@ export const CloudJobs = (() => {
       instruction.match(/(?:^|[^\d])(30|60|90|120)\s*秒/u)?.[1]||90);
     return {raw,instruction,source:parts[2].trim(),seconds};
   }
-  const checkedProject=project=>confirmed(project?.settings?.production_brief);
+  const checkedProject=project=>CloudStoryCraft.replay(project)||confirmed(project?.settings?.production_brief);
   function referenceBudget(seconds){
     const n=seconds/30;
     return {target_duration_seconds:seconds,bookends_seconds:0,body_character_budget:Math.floor(seconds*3.2),
@@ -669,7 +669,8 @@ export const CloudJobs = (() => {
       let line=input;const push=text=>{split.push(text);speakers.push(speaker);directions.push(direction);};
       while(line.length>120&&!(policy&&project.script?.mode==='ai'&&Array.isArray(project.script?.generation?.attempts))) { let cut=Math.max(...['，','。','；','、'].map(c=>line.lastIndexOf(c,110)));cut=cut>=40?cut+1:100;push(line.slice(0,cut));line=line.slice(cut); }if(line)push(line);
     }
-    const flexible=CloudStoryCraft.flexibleDrama(project,options);
+    const replay=CloudStoryCraft.replay(project);
+    const flexible=CloudStoryCraft.flexibleDrama(project,options)||replay;
     if(split.length>60)fail('单项目最多 60 个分镜，请拆分项目。');
     if(policy&&CloudStoryCraft.modern(project)&&CloudStoryCraft.narrative(project,options)){
       const staged=CloudStoryCraft.stageDialogue(directions,savedShots);
@@ -678,7 +679,7 @@ export const CloudJobs = (() => {
     if(isBProject(project)&&!flexible&&split.length>10)fail('B 版最多 10 段对白，请合并同一角色的相邻台词。');
     // A manual edit can invalidate old cut points. Rebuild from the actual
     // spoken lines, never from the default duration on the project form.
-    const plan=flexible&&isBProject(project)?CloudDrama.plan(split.map((text,i)=>({speaker:speakers[i].id,text}))):null;
+    const plan=!replay&&flexible&&isBProject(project)?CloudDrama.plan(split.map((text,i)=>({speaker:speakers[i].id,text}))):null;
     const wanted=policy?.actor_ids||options.actor_ids||(options.actor_id?[options.actor_id]:['xiaodu','owner','accountantChen']);
     let cast=wanted.map(id=>ctx.actors.find(a=>a.id===id)).filter(Boolean); if(!cast.length)cast=ctx.actors.slice(0,3);
     if(!cast.length)fail('没有可用演员。');
@@ -703,7 +704,12 @@ export const CloudJobs = (() => {
       const prepared={...project,scenes,clips,settings:{...project.settings,casting_mode:policy.mode}};CloudBranding.ensure(prepared,ctx);CloudBranding.retainVisuals(prepared,prepared.scenes.flatMap(scene=>[scene.actor_id,...CloudStoryCraft.visibleIds(scene)]));
       for(const scene of prepared.scenes)if(scene.brand_role)scene.duration=scene.audio_duration?Math.max(2.5,Number(scene.audio_duration)+.24):scene.brand_role==='intro'?3:4;
       const core=prepared.scenes.filter(scene=>!scene.brand_role),bookends=prepared.scenes.filter(scene=>scene.brand_role).reduce((sum,scene)=>sum+scene.duration,0),total=core.reduce((sum,scene)=>sum+scene.duration,0),available=Math.max(core.length*2,(referenceTime||Math.min(45,Number(options.duration)||duration))-bookends);
-      if(plan){
+      if(replay&&core.length===prepared.script.replay.spans.length){
+        core.forEach((scene,i)=>{
+          const [a,b]=prepared.script.replay.spans[i];
+          scene.duration=Math.min(45,Math.max(2,Math.round((b-a)*1000)/1000));
+        });
+      }else if(plan){
         prepared.script={...prepared.script,drama_plan:plan};
         core.forEach((scene,i)=>{scene.duration=plan.line_seconds[i];});
         if(CloudDuo.enabled(prepared)){
@@ -797,7 +803,7 @@ export const CloudJobs = (() => {
     const meta=raw._generation||{};result._generation={...CloudReasoning.metadata(meta),model:clean(meta.model,200),request_id:meta.request_id?clean(meta.request_id,300):null,usage:isObject(meta.usage)?Object.fromEntries(Object.entries(meta.usage).filter(([key,value])=>/^[a-zA-Z_]{1,60}$/.test(key)&&typeof value==='number'&&Number.isFinite(value)&&value>=0)):null};
     return result;
   }
-  async function llmJSON(env,requestPayload,prompt=systemPrompt,{onContent,profile='chat',includeWorkspace=true}={}) {
+  async function llmJSON(env,requestPayload,prompt=systemPrompt,{onContent,profile='chat',includeWorkspace=true,media}={}) {
     const config=(await rawSettings(env)).llm;
     if(!config.api_key||!config.model)fail('请先保存文本服务密钥并获取模型列表。');
     serviceUrl(config.base_url,'llm',env);
@@ -806,7 +812,7 @@ export const CloudJobs = (() => {
       requestPayload={...requestPayload,workspace};
       prompt+='\n'+CloudWorkspaceWriting.guide;
     }
-    const result=await CloudProviders.chatJSON(config,prompt+'\n'+CloudPlainSpeech.guide,requestPayload,env,{profile,onContent});
+    const result=await CloudProviders.chatJSON(config,media?prompt:prompt+'\n'+CloudPlainSpeech.guide,requestPayload,env,{profile,onContent,...(media?{media}:{})});
     if(!isObject(result.data))fail('文本模型未返回有效 JSON 对象。',502);
     const usage=isObject(result.usage)?Object.fromEntries(Object.entries(result.usage).filter(([key,n])=>/^[a-zA-Z_]{1,60}$/.test(key)&&Number.isFinite(n)&&n>=0)):null;
     const tokens=result.usage?.completion_tokens_details?.reasoning_tokens;
@@ -2196,9 +2202,26 @@ export const CloudJobs = (() => {
       if(clip.track==='video')return false;
       if(!changedIds.has(clip.scene_id))return true;
       // A finished native shot replaces its own guide voice, never the music.
+      if(clip.track==='audio'&&CloudStoryCraft.replay(draft)&&clip.id?.startsWith('refvoice_'))return false;
       if(clip.track==='audio'&&clip.asset_id&&clip.asset_id===sceneMap.get(clip.scene_id)?.reference_audio_asset_id)return false;
       return clip.track!=='text';
     }).map(clip=>({...clip,start:shifted(clip.start)}));
+    // Use the actual actor take for reference shoots. Never play regenerated
+    // speech on top of it, cut off words, or replace a custom split/mix.
+    if(CloudStoryCraft.replay(draft)){
+      for(const {scene,clip} of captionTargets){
+        const prevVoice=old.find(c=>c.scene_id===scene.id&&c.track==='audio'&&c.id?.startsWith('refvoice_'));
+        if(prevVoice&&clip.native_audio&&clip.volume===0)clip.volume=prevVoice.enabled===false?0:prevVoice.volume??1;
+        if(!clip.native_audio||!clip.enabled||clip.trim_start||videos.filter(v=>v.scene_id===scene.id).length!==1||
+          retained.some(c=>c.track==='audio'&&c.scene_id===scene.id))continue;
+        const voice=ctx.assets.find(a=>a.id===scene.reference_audio_asset_id);
+        if(!voice||voice.kind!=='audio'||voice.origin!=='ai-voice'||voice.actor_id!==scene.actor_id||
+          voice.text!==scene.text||!(voice.duration>0&&voice.duration<=clip.duration))continue;
+        retained.push({id:uid('refvoice'),track:'audio',title:scene.title+' · 固定音色',asset_id:voice.id,scene_id:scene.id,
+          text:'',start:clip.start,duration:voice.duration,trim_start:0,volume:prevVoice?.volume??1,enabled:prevVoice?.enabled!==false});
+        clip.volume=0;
+      }
+    }
     // Group caption text to fit the remaining timeline slots. Never discard
     // speech or shorten a shot to make a long episode fit the editor.
     const slots=240-retained.length-videos.length,perClip=Math.floor(slots/Math.max(1,captionTargets.length));
@@ -2222,6 +2245,11 @@ export const CloudJobs = (() => {
       scene.video_asset_id=asset.id;scene.asset_id=asset.id;scene.generated_video=true;scene.media_stale=false;scene.video_duration=take.duration;scene.duration=take.duration;scene.pipeline_audio='native_happywan';
       scene.reference_audio_asset_id=scene.audio_asset_id||scene.reference_audio_asset_id||null;delete scene.audio_asset_id;delete scene.audio_duration;
       if(!ctx.assets.some(item=>item.id===asset.id))ctx.assets.push(asset);
+      const voice=scene.reference_audio_asset_id;
+      if(CloudStoryCraft.replay(draft)&&voice&&!ctx.assets.some(a=>a.id===voice)){
+        const guide=await CloudDB.get(env,'assets',voice);
+        if(guide)ctx.assets.push(guide);
+      }
     }
     assembleShots(draft,ctx,ids);
   }
@@ -2975,6 +3003,7 @@ export const CloudJobs = (() => {
     if(source)requireReadableSource(payload.kind,project,source.options);
     const reference=['script','pipeline'].includes(payload.kind)?checkedReference(project,{...options,user_message:source?.options?.user_message||options.user_message}):null;
     if(['script','storyboard','voice','video','pipeline'].includes(payload.kind)&&Number(options.duration)>45&&
+      !((CloudStoryCraft.replay(project)&&['storyboard','voice','video'].includes(payload.kind)&&Number(options.duration)<=600))&&
       !((reference||checkedProject(project))&&[60,90,120].includes(Number(options.duration))))fail('B 版每条作品最多 45 秒，请精简对白。');
     if(reference&&payload.kind==='script'){
       options.format=options.format||CloudStoryCraft.requestedFormat({user_message:reference.instruction})||project.format;
@@ -3084,7 +3113,7 @@ export const CloudJobs = (() => {
     }
     if(payload.kind==='voice'){
       const scenes=(project.scenes||[]).filter(scene=>!options.scene_id||scene.id===options.scene_id);
-      const limit=CloudStoryCraft.flexibleDrama(project)?60:10;
+      const limit=CloudStoryCraft.flexibleDrama(project)||CloudStoryCraft.replay(project)?60:10;
       if(!scenes.length||scenes.length>limit)fail('请准备 1–'+limit+' 段角色对白后再生成参考配音。');
       if(scenes.some(scene=>!clean(scene.text)))fail('请补齐每段对白。');
       const configured=(await rawSettings(env)).tts;
@@ -3155,7 +3184,7 @@ export const CloudJobs = (() => {
     const container=metadata.renderer==='browser-webm'?'webm':'mp4',mime=container==='mp4'?'video/mp4':'video/webm';
     const codecMetadata=Object.fromEntries(['mime','requested_mime','recorder_mime','chunk_mime','video_codec','audio_codec','codec_source'].filter(key=>typeof metadata[key]==='string').map(key=>[key,clean(metadata[key],180)]));
     const countStats=new Set(['encoded_video_frames','encoded_audio_packets','audio_sample_rate','audio_sample_frames']);
-    const renderStats=Object.fromEntries(['target_fps','canvas_draws','total_draw_ms','max_draw_ms','seek_count','recording_elapsed_ms','progress_updates','video_warmup_ms','first_video_start_wait_ms','max_video_start_wait_ms','initial_video_lead_ms','total_seek_wait_ms','max_seek_wait_ms','max_video_clock_drift_ms','presented_frame_samples','presented_lag_mean_ms','presented_lag_max_ms','presented_lead_max_ms','sync_threshold_ms','encoded_video_frames','encoded_audio_packets','audio_sample_rate','audio_sample_frames','max_encode_wait_ms','source_frame_error_max_ms','source_frame_error_mean_ms','output_duration_seconds','timeline_duration_seconds'].filter(key=>typeof metadata.render_stats?.[key]==='number'&&Number.isFinite(metadata.render_stats[key])&&metadata.render_stats[key]>=0&&metadata.render_stats[key]<=1e9&&(!countStats.has(key)||Number.isInteger(metadata.render_stats[key]))).map(key=>[key,metadata.render_stats[key]])),renderDiagnostics=Object.keys(renderStats).length?{render_stats:renderStats}:{};
+    const renderStats=Object.fromEntries(['effects_video_events','effects_sound_events','target_fps','canvas_draws','total_draw_ms','max_draw_ms','seek_count','recording_elapsed_ms','progress_updates','video_warmup_ms','first_video_start_wait_ms','max_video_start_wait_ms','initial_video_lead_ms','total_seek_wait_ms','max_seek_wait_ms','max_video_clock_drift_ms','presented_frame_samples','presented_lag_mean_ms','presented_lag_max_ms','presented_lead_max_ms','sync_threshold_ms','encoded_video_frames','encoded_audio_packets','audio_sample_rate','audio_sample_frames','max_encode_wait_ms','source_frame_error_max_ms','source_frame_error_mean_ms','output_duration_seconds','timeline_duration_seconds'].filter(key=>typeof metadata.render_stats?.[key]==='number'&&Number.isFinite(metadata.render_stats[key])&&metadata.render_stats[key]>=0&&metadata.render_stats[key]<=1e9&&(!countStats.has(key)||Number.isInteger(metadata.render_stats[key]))).map(key=>[key,metadata.render_stats[key]])),renderDiagnostics=Object.keys(renderStats).length?{render_stats:renderStats}:{};
     const project=await requireProject(env,id);if(!Number.isInteger(expected)||project.revision!==expected)fail('导出期间项目已变更。文件未登记到当前版本，请保存本地副本或重新导出。',409);
     if(file.size>40*1024*1024&&!CloudStoryCraft.flexibleDrama(project)&&!checkedProject(project))fail('请上传 40 MB 以内的实际视频文件。',413);
     const bytes=new Uint8Array(await file.arrayBuffer());

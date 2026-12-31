@@ -7,7 +7,7 @@ window.CloudExport = (() => {
   // one clip, while the browser exports all the parts on one continuous clock.
   function renderBudget(project,duration){
     const settings=project.settings||{},script=project.script||{};
-    const drama=Number(settings.story_workflow_version||script.story_workflow_version)>=2&&
+    const drama=script.replay?.version===1&&Array.isArray(script.replay.spans)&&script.replay.spans.length>0&&script.replay.spans.length<=60||Number(settings.story_workflow_version||script.story_workflow_version)>=2&&
       (settings.content_type||script.content_type||'business_story')==='business_story'&&
       settings.creator_mode==='simple'&&['短剧','情景剧','漫剧'].includes(project.format);
     const seconds=drama?600:180;

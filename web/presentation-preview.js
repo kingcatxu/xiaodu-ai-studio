@@ -50,7 +50,32 @@ window.StudioPresentationPreview = (() => {
       runtime?.draw(context,time,width,height,{caption:activeCaption(),showTitle:project.settings?.show_title===true});
       context.restore();updateControls();
     }
-    function pause(){playIntent++;playing=false;video.pause();cancelAnimationFrame(frame);frame=0;updateControls();}
+    let cueAudio;
+    const sources=new Set();
+    function stopCues(){
+      for(const node of sources){try{node.stop();}catch{}}
+      sources.clear();
+    }
+    function ensureCues(){
+      if(!runtime?.events?.some(e=>e.scope==='reference'&&e.gain>0))return;
+      try{
+        const Audio=window.AudioContext||window.webkitAudioContext;
+        cueAudio??=new Audio();
+        if(cueAudio.state==='suspended')void cueAudio.resume().catch(()=>{});
+      }catch{status.textContent='本设备无法试听短音效，画面仍可预览。';}
+    }
+    function playCues(){
+      if(!cueAudio||!currentClip||signal.aborted)return;
+      stopCues();
+      try{
+        runtime.scheduleAudio(cueAudio,{
+          referenceOnly:true,origin:cueAudio.currentTime,from:time,
+          to:Number(currentClip.start)+Number(currentClip.duration),
+          onSource(node){sources.add(node);node.onended=()=>sources.delete(node);}
+        });
+      }catch{stopCues();status.textContent='没能播放短音效，画面仍可预览。';}
+    }
+    function pause(){playIntent++;playing=false;stopCues();video.pause();cancelAnimationFrame(frame);frame=0;updateControls();}
     function waitMedia(element,event){
       return new Promise((resolve,reject)=>{
         let timeout;
@@ -70,7 +95,7 @@ window.StudioPresentationPreview = (() => {
     }
     function showError(error){if(signal.aborted||error?.name==='AbortError')return;pause();status.textContent=error.message||'预览暂时不可用。';status.dataset.state='error';}
     async function at(next,{resume=playing}={}){
-      const request=++serial,intent=playIntent;time=clamp(next,0,duration-.001);loading=true;video.pause();cancelAnimationFrame(frame);updateControls();
+      const request=++serial,intent=playIntent;time=clamp(next,0,duration-.001);loading=true;stopCues();video.pause();cancelAnimationFrame(frame);updateControls();
       try{
         const clip=clips.filter(item=>Number(item.start)<=time&&Number(item.start)+Number(item.duration)>time).at(-1),asset=assetMap.get(clip?.asset_id);
         if(asset?.kind==='video'&&mediaUrl(asset.url)){
@@ -109,17 +134,19 @@ window.StudioPresentationPreview = (() => {
     }
     async function start(){
       if(!runtime||loading||signal.aborted||!videos.length)return;
+      ensureCues();
       if(time>=duration-.04){await at(0,{resume:true});return;}
       const intent=++playIntent;playing=true;
       if(currentSource===video)try{await video.play();}catch{pause();status.textContent='点击“播放预览”开始。';return;}
       if(signal.aborted||intent!==playIntent){video.pause();return;}
+      playCues();
       lastTick=performance.now();updateControls();cancelAnimationFrame(frame);frame=requestAnimationFrame(tick);
     }
     play.addEventListener('click',()=>playing?pause():void start(),{signal});
     seek.addEventListener('input',()=>{pause();void at(Number(seek.value),{resume:false});},{signal});
     root.querySelectorAll('[data-presentation-moment]').forEach(button=>button.addEventListener('click',()=>{pause();void at(Number(button.dataset.presentationMoment)*duration,{resume:false});},{signal}));
     video.addEventListener('error',()=>showError(new Error('视频暂时无法播放，请检查素材后重试。')),{signal});
-    video.addEventListener('pause',()=>{if(playing&&!loading){playing=false;cancelAnimationFrame(frame);updateControls();}},{signal});
+    video.addEventListener('pause',()=>{if(playing&&!loading){playing=false;stopCues();cancelAnimationFrame(frame);updateControls();}},{signal});
     const ready=(async()=>{
       try{
         if(!window.StudioEffects?.createPresentation)throw new Error('视频包装组件未载入，请刷新工作台。');
@@ -127,11 +154,12 @@ window.StudioPresentationPreview = (() => {
         runtime=await window.StudioEffects.createPresentation(project,{duration,signal});if(signal.aborted)return;
         const baked=videos.some(item=>assetMap.get(item.asset_id)?.origin==='browser-export');
         status.textContent=baked?'视频轨引用了已合成文件；源片里已有的文字会保留。更换为原始镜头可重新包装。':videos.length?'画面包装预览 · 播放当前片段原声，配乐与提示音以导出为准':'静帧样式预览 · 尚未生成视频';status.dataset.state='ready';
+        if(!baked&&videos.length&&runtime.events?.some(e=>e.scope==='reference'&&e.gain>0))status.textContent='可试听原声和本镜短音效。最终衔接请核对导出视频。';
         play.disabled=!videos.length;await at(0,{resume:false});
       }catch(error){showError(error);}
     })();
     updateControls();
-    return {ready,pause,seek:at,dispose(){pause();controller.abort();video.removeAttribute('src');video.load();images.clear();},get time(){return time;}};
+    return {ready,pause,seek:at,dispose(){pause();controller.abort();if(cueAudio)void cueAudio.close().catch(()=>{});video.removeAttribute('src');video.load();images.clear();},get time(){return time;}};
   }
   return {mount};
 })();

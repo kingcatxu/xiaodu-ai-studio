@@ -1497,7 +1497,7 @@ function renderServiceState(){const el=$('#serviceChips');if(el)el.innerHTML=ser
 function renderEditor(){
   if(state.view!=='home'&&!window.StudioLayers?.active())discardHomeInspiration();
   if(state.chatQuoteMenu&&state.chatQuoteMenu.projectId!==state.project?.id||state.view!=='create'){closeChatQuoteMenu();state.chatSelectionQuote=null;const quoteButton=$('#chatSelectionAction');if(quoteButton)quoteButton.hidden=true;}if(!state.project&&!['home','settings','actors','works'].includes(state.view))return;if(state.view!=='create'||state.advancedEditor)stopChatStream();rememberJobDetails();renderHeader();renderStatus();document.body.dataset.view=state.view;if(state.view==='home')renderHomePage();else if(state.view==='create')renderCreatePage();else if(state.view==='works')renderWorksPage();else if(state.view==='actors')renderActorsPage();else renderSettingsPage();applyIcons();}
-async function boot(projectId,{preserveTheme=false}={}){const theme=document.body.dataset.theme,request=++state.dataEpoch;projectId ||= rememberedProjectId();try{pause();const data=await api(`/bootstrap${projectId?`?project_id=${encodeURIComponent(projectId)}`:''}`);if(request!==state.dataEpoch)return;clearTimeout(saveTimer);Object.assign(state,data);window.CutDrafts?.check();state.settings=data.settings||{};state.capabilities=data.capabilities||data.settings?.capabilities||{};state.dirty=false;state.conflict=false;state.pageDirty=false;state.previewJobId=null;state.connected=true;rememberCurrentProject(state.project?.id);rememberLegacyScriptFollowups();state.step=isDirectorProject()&&hasNativeOutput()?'edit':hasNativeOutput()||currentOutputs().length?'finish':activeProduction()?'generate':needsScriptRewrite()?'topic':state.project?.scenes?.length?'dialogue':'topic';const selectedTheme=(preserveTheme&&theme)||localStorage.getItem(scopedKey('xiaodu-creative-theme'))||'dark';document.body.dataset.theme=selectedTheme;state.jobs.forEach(j=>state.seenJobs.set(j.id,j.status));restoreCreativeFollowups();restoreDramaExport();$('#loadingScreen').hidden=true;$('#errorStrip').hidden=true;setSaveState(state.project?`已保存 · v${state.project.revision||1}`:'准备好，开始创作');renderEditor();return data;}catch(e){if(request!==state.dataEpoch)return;if(e.status===401){showLogin();return;}if(state.project){showError(`载入作品失败：${e.message}。当前作品已保留，请重试。`);renderHeader();return;}$('#loadingScreen').hidden=false;$('#loadError').hidden=false;$('#loadError').textContent=`连接工作区失败：${e.message}`;$('#retryLoadBtn').hidden=false;state.connected=false;renderStatus();}}
+async function boot(projectId,{preserveTheme=false}={}){const theme=document.body.dataset.theme,request=++state.dataEpoch;projectId ||= rememberedProjectId();try{pause();const data=await api(`/bootstrap${projectId?`?project_id=${encodeURIComponent(projectId)}`:''}`);if(request!==state.dataEpoch)return;clearTimeout(saveTimer);Object.assign(state,data);window.CutDrafts?.check();state.settings=data.settings||{};state.capabilities=data.capabilities||data.settings?.capabilities||{};state.dirty=false;state.conflict=false;state.pageDirty=false;state.previewJobId=null;state.connected=true;rememberCurrentProject(state.project?.id);rememberLegacyScriptFollowups();state.step=isDirectorProject()&&hasNativeOutput()?'edit':hasNativeOutput()||currentOutputs().length?'finish':activeProduction()?'generate':needsScriptRewrite()?'topic':state.project?.scenes?.length?'dialogue':'topic';const selectedTheme=(preserveTheme&&theme)||localStorage.getItem(scopedKey('xiaodu-creative-theme'))||'dark';document.body.dataset.theme=selectedTheme;state.jobs.forEach(j=>state.seenJobs.set(j.id,j.status));restoreCreativeFollowups();restoreDramaExport();$('#loadingScreen').hidden=true;$('#errorStrip').hidden=true;setSaveState(state.project?`已保存 · v${state.project.revision||1}`:'准备好，开始创作');renderEditor();checkReplayRoute();return data;}catch(e){if(request!==state.dataEpoch)return;if(e.status===401){showLogin();return;}if(state.project){showError(`载入作品失败：${e.message}。当前作品已保留，请重试。`);renderHeader();return;}$('#loadingScreen').hidden=false;$('#loadError').hidden=false;$('#loadError').textContent=`连接工作区失败：${e.message}`;$('#retryLoadBtn').hidden=false;state.connected=false;renderStatus();}}
 async function refreshState(includeProject=true){const epoch=state.dataEpoch,projectId=state.project?.id;const data=await api(`/bootstrap${projectId?'?project_id='+encodeURIComponent(projectId):''}`);if(epoch!==state.dataEpoch||projectId!==state.project?.id)return data;for(const key of ['projects','actors','acting_emotions','series_catalog','industry_catalog','assets','topics','knowledge','jobs','reviews','versions','settings','capabilities','brand_profile','current_user','space_profile','server_media_queue'])if(data[key]!==undefined)state[key]=data[key];if(includeProject&&!state.dirty&&!state.saving){state.project=data.project;if(!state.conflict)setSaveState(state.project?`已保存 · v${state.project.revision}`:'准备好，开始创作');}renderHeader();renderStatus();if(!state.pageDirty&&!state.dialogDirty)renderEditor();return data;}
 async function selectProject(id){
   if(!id)return;
@@ -3861,6 +3861,11 @@ async function handleSimpleAction(action,button){
     }
     return true;
   }
+  if(action==='replay-studio'){
+    if(state.historyOpen)toggleHistory(false);
+    openReplay('',{});
+    return true;
+  }
   if(action==='rework'||action==='script-board'){
     if(state.historyOpen)toggleHistory(false);
     if(toolDialogBusy()||state.browserExport||state.homeSending||state.chatUploadBusy||state.chatSending||state.simpleBusy)throw Error('请先等当前操作结束。');
@@ -6214,7 +6219,7 @@ function homeTools(){
     ['plan-board','选题看板','layout','跟进每条进度'],['wall','分镜墙','slate','按画面排镜头'],['brand-colors','品牌配色','pigment','从图片提取配色'],
     ['media-sets','素材分组','folder','把素材分组收藏'],['openings','开头对比','spark','试试前三秒'],
     ['rework','一稿多用','layers19','口播、图文、短剧'],['script-board','原稿分镜','script','贴台词，选演员'],
-    ['post-table','批量图文','layout','表格一行一页'],['record','提词录制','mic','看着稿子拍'],
+    ['replay-studio','参考复拍','slate','导入原片，逐镜配音'],['post-table','批量图文','layout','表格一行一页'],['record','提词录制','mic','看着稿子拍'],
     ['voice-lab','人声精修','levels','截一段，调音量'],['finder','视频找画面','video','挑出好镜头'],
     ['quiet','剪空白','scissors','去掉长停顿'],['notes','审片笔记','edit','按秒记意见'],
     ['cover','封面工坊','image','出高清封面'],['package','发布资料','download','字幕和配文'],
@@ -6457,6 +6462,23 @@ function homeProjectData(message,requestId,seriesId=state.homeSeriesId,kind=stat
     settings:{...(series?{series}:{}),...(companySpace()&&format==='口播'&&companyHost()?{presenter_actor_id:companyHost().id}:{}),creator_mode:'simple',director_mode,business_goal,production_brief:message,video_engine:'happywan',happywan_mode:'audio_track',auto_caption:false,show_title:false,brand_mark:false,brand_ai_label:false,brand_motto:false,effects_style:'subtle',brand_bookends:false,story_workflow_version:2,opening_strategy:'auto',ending_strategy:'auto',narrative_style:'grounded',planned_duration:lesson?45:30,casting_mode:'auto',content_type,content_region:lesson&&/深圳/.test(message)?'shenzhen':'national',...(lesson?{practical_mode:lesson}:{})}
   };
 }
+function openReplay(message,{url='',copy='',item=null}={}){
+  const space=workspaceIdentity(),user=state.current_user?.id;
+  const valid=()=>workspaceIdentity()===space&&state.current_user?.id===user&&!document.body.hasAttribute('data-space-changed');
+  pause();
+  return window.ReplayStudio.open({url,copy,item,api,valid,ready:()=>providerReady('llm'),esc,
+    actors:state.actors.map(a=>({id:a.id,name:actorDisplayName(a)||a.id,voice:a.voice?.label||a.voice?.voiceId||'待配置',portrait:creativeActorPortrait(a)})),
+    works:ref=>ref?state.projects.filter(p=>!p.deleted_at&&!state.deletedProjectIds.has(p.id)&&p.script?.replay?.source?.id===ref)
+      .map(p=>({id:p.id,name:p.name,film:state.assets.find(a=>a.reference_project_id===p.id&&a.kind==='video'&&/^\/media\/uploads\/asset_\w+\.mp4$/.test(a.url))})):[],
+    host:companyHost()?.id,knowledge:state.knowledge||[],onSource:k=>{if(valid())state.knowledge.unshift(k);},
+    onSaved:async id=>{
+      if(!valid())return;
+      const row=await api('/projects/'+encodeURIComponent(id));
+      if(!valid())return;
+      state.projects=[row,...state.projects.filter(p=>p.id!==id)];
+      if(state.view==='home')refreshHomeFragments();
+    },enter:id=>selectProject(id),fail:toast});
+}
 function openLinkReview(message){
   const ref=window.XiaoduReference;
   const fromHome=state.view==='home',projectId=state.project?.id,space=workspaceIdentity(),initialDraft=fromHome?state.homeDraft:state.chatDrafts[projectId];
@@ -6467,7 +6489,13 @@ function openLinkReview(message){
     (fromHome?state.view==='home'&&state.homeDraft===initialDraft:state.view==='create'&&state.project?.id===projectId&&state.chatDrafts[projectId]===initialDraft);
   const saved=state.homeCreateRequest?.checked;
   const resume=fromHome&&saved&&saved.space===space&&saved.source===message?saved:null;
-  return ref.open({message,initialKind,valid,resume,ready:()=>providerReady('llm'),
+  if(window.ReplayStudio&&!resume){
+    const links=ref.links(message);
+    if(links.length===1&&(/复刻|复拍|照着拍|按原片|同款|还原|模仿/.test(message)||window.ReplayStudio.example(links[0])||message.trim()===links[0])){
+      return openReplay(message,{url:links[0]});
+    }
+  }
+  return ref.open({message,initialKind,valid,resume,replay:options=>openReplay(message,options),ready:()=>providerReady('llm'),
     lookup:url=>api('/douyin-reference',{method:'POST',data:{url}}),
     submit:async checked=>{
       if(!valid()||state.homeSending||state.chatSending||state.chatUploadBusy||state.simpleBusy||state.jobSubmitBusy||state.browserExport)throw Error('请等当前操作完成后再试。');
@@ -6616,4 +6644,12 @@ async function sendChatMessage(provided,{useCurrentBrief=false,retrySnapshot=nul
   finally{if(creativeAudio&&creativeAudio.state!=='closed')await creativeAudio.close().catch(()=>{});state.chatSending=false;refreshChatFragments();syncChatStream();void handleCreativeFollowups();}
 }
 
+let checkedReplayRoute=false;
+function checkReplayRoute(){
+  if(checkedReplayRoute)return;
+  checkedReplayRoute=true;
+  // A deep link opens a dialog once and never starts a paid task.
+  const ref=/^#replay=([1-9]\d{14,19})$/.exec(window.location?.hash||'')?.[1];
+  if(ref&&window.ReplayStudio)openReplay('',{url:'https://www.douyin.com/video/'+ref});
+}
 applyIcons();initEvents();boot().then(()=>{setInterval(poll,2000);});

@@ -117,7 +117,7 @@ window.XiaoduDeliveryKit=(()=>{
     const title=oneLine(script.title)||oneLine(project.name)||oneLine(draft?.title);
     const summary=[script.summary,draft?.description].map(oneLine).find(t=>t&&t!==title&&t!==oneLine(script.body)&&
       !oneLine(script.body).includes(t)&&!/^(?:xiaodu|owner|actor_\w+|镜头|旁白|台词|脚本|分镜)[：:]/u.test(t));
-    const publication=[title,summary].filter(Boolean).join('\n\n');
+    const publication=[title,script.replay?.version===1&&typeof script.replay.caption==='string'?script.replay.caption:summary].filter(Boolean).join('\n\n');
     const scenes=list(project.scenes).filter(Boolean),parse=voices(project,actors);
     let rows=scenes.map(s=>parse(s.text||s.caption,s.actor_id||s.direction?.actor_id)).filter(r=>r.text);
     const fromScript=!rows.length;

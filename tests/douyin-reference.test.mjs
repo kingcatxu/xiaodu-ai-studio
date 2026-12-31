@@ -78,7 +78,7 @@ test('only matched chapters are offered as notes, with no guessing from title or
   const wrong={...item,aweme_id:other,chapter_list:[{summary:'别人的内容'.repeat(20)}]};
   const sample={...item,chapter_list:[{title:'取餐',desc:'取餐',summary:text},{title:'结尾',detail:'打开纸条'}]};
   const extract=items=>DouyinReference.extract(html(...items),id);
-  assert.deepEqual(extract([wrong,sample]),{title:headline,author:'面馆小徐',seconds:81,kind:'chapters',body:'取餐。'+text+'\n结尾。打开纸条'});
+  assert.deepEqual(extract([wrong,sample]),{title:headline,description:sample.desc,author:'面馆小徐',seconds:81,kind:'chapters',body:'取餐。'+text+'\n结尾。打开纸条'});
   assert.equal(extract([wrong]),null);
   assert.equal(extract([{...item,aweme_id:Number(id)}]),null);
   assert.equal(DouyinReference.extract('window._ROUTER_DATA={};',id),null);

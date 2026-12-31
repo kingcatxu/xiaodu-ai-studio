@@ -33,7 +33,7 @@ window.XiaoduReference=(()=>{
     '【已核对参考内容】','拍成'+kind+'，时长约'+seconds+'秒。用大白话，写完整台词，逐段配分镜。按材料保留事实和限制条件。',
     clean(request),'【原文开始】',String(body||'').trim(),'【原文结束】'
   ].filter(Boolean).join('\n');
-  function open({message,initialKind,lookup,valid,ready,submit,resume=null}){
+  function open({message,initialKind,lookup,valid,ready,submit,resume=null,replay}){
     const urls=links(message);
     const url=urls.length===1?(/^https?:/i.test(urls[0])?urls[0]:'https://'+urls[0]):'';
     const initial=clean(message);
@@ -42,6 +42,7 @@ window.XiaoduReference=(()=>{
     const time=requested?Number(requested[1]||Number(requested[2])*60):90;
     const form='<div id="refPanel">'+
       '<div class="ref-info" aria-live="polite"><div><span id="refStatus">正在读取公开信息…</span><button type="button" id="refManual">直接贴正文</button><a id="refOriginal" target="_blank" rel="noopener noreferrer" hidden>打开原作 ↗</a></div><strong id="refTitle"></strong><p id="refDetail"></p></div>'+
+      (replay?'<button type="button" class="btn" id="refReplay" aria-haspopup="dialog">参考复拍 · 保留完整台词，逐镜配特效和声音</button>':'')+
       '<div class="ref-settings"><label>拍成什么<select id="refKind">'+['口播','短剧','小故事','漫剧'].map(s=>'<option'+(initialKind===s?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
       '<label>讲多久<select id="refSeconds">'+[30,60,90,120].map(n=>'<option value="'+n+'"'+(n===time?' selected':'')+'>'+n+' 秒</option>').join('')+'</select></label></div>'+
       '<label>特别要求<input id="refAsk" placeholder="比如，让小都拿两个例子讲清楚"></label>'+
@@ -158,6 +159,8 @@ window.XiaoduReference=(()=>{
       try{const v=value();await submit({...v,message:brief(v)});}
       catch(err){submitting=false;if(visible()){enable();help.textContent=err.message;}else toast(err.message);}
     };
+    let located;
+    if(replay&&$('#refReplay'))$('#refReplay').onclick=()=>{if(valid())replay({url,item:located,copy:edited?story.value:''});};
     if(resume){reading=false;manual.hidden=true;enable();return;}
     enable();
     (async()=>{
@@ -165,6 +168,7 @@ window.XiaoduReference=(()=>{
       try{if(url)item=await lookup(url);}catch{/* Manual fallback retains the draft. */}
       if(!visible()||!reading)return;
       reading=false;manual.hidden=true;
+      located=item;
       if(item?.id&&/^\d{15,20}$/.test(item.id)){
         original.href='https://www.douyin.com/video/'+item.id;original.hidden=false;
       }

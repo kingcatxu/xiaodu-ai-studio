@@ -1,0 +1,110 @@
+/* The source, edit and publishing data stay visible in one workspace. */
+#replayStudio{
+  --paper:var(--bg-surface,#fff);--tray:var(--bg-elevated,#f4f7f9);
+  --rule:var(--border-subtle,#dce4e9);--muted:var(--text-secondary,#53657a);
+  --ink:var(--text-primary,#122a43);--green:var(--accent,#087d73);--wash:var(--accent-soft,#def3ed);
+  border:1px solid var(--rule);border-radius:22px;position:fixed;inset:0;
+  width:min(1200px,96vw);max-width:96vw;height:94dvh;max-height:94dvh;
+  margin:auto;padding:0;background:var(--paper);color:var(--ink);font-size:14px;
+  overflow:hidden;box-shadow:0 30px 100px #051f3755;line-height:1.55;text-align:left;
+}
+#replayStudio[open]{display:flex;flex-direction:column}
+#replayStudio::backdrop{background:#06192587;backdrop-filter:blur(5px)}
+#replayStudio *{box-sizing:border-box;min-width:0;letter-spacing:normal}
+#replayStudio [hidden]{display:none!important}
+#replayStudio :is(p,h2){margin:0;padding:0}
+#replayStudio :is(p,small,header span,footer span){font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#replayStudio :is(header,footer,.rp-meta,.rp-heading,.rp-pair,.rp-lookup,.rp-line,.rp-fx,.rp-chapters){display:flex;align-items:center;gap:10px}
+#replayStudio :is(header,footer){position:relative;inset:auto;flex:none;justify-content:space-between;padding:14px 22px;background:var(--paper)}
+#replayStudio header{border-bottom:1px solid var(--rule)}
+#replayStudio h2{display:inline;font-size:21px;line-height:1.3;margin-right:14px;font-weight:750}
+#replayStudio footer{border-top:1px solid var(--rule)}
+#replayStudio footer span{margin-right:auto}
+#replayStudio footer span.bad{color:#cc5038}
+#replayStudio :is(button,select,input,textarea){font:inherit;line-height:1.5;color:var(--ink);border:1px solid var(--rule);border-radius:9px;padding:7px 10px;background:var(--paper);height:auto;min-height:36px;max-width:100%;box-shadow:none}
+#replayStudio :is(select,input,textarea){width:100%}
+#replayStudio input[type=checkbox]{min-height:0;width:16px;height:16px;accent-color:var(--green);vertical-align:middle}
+#replayStudio textarea{display:block;resize:vertical;min-height:60px}
+#replayStudio button{display:inline-flex;justify-content:center;align-items:center;font-weight:600;cursor:pointer;flex-shrink:0;white-space:nowrap}
+#replayStudio button:disabled{opacity:.55;cursor:default}
+#replayStudio :is(select,summary){cursor:pointer}
+#replayStudio a,#replayStudio summary{color:var(--green);font-weight:600}
+#replayStudio button:hover:enabled{background:var(--wash);color:var(--green);border-color:var(--green)}
+#replayStudio :is(button,input,textarea,select,a,summary):focus-visible{outline:2px solid var(--green);outline-offset:1px}
+#replayStudio button:is([data-rp=save],[data-rp=enter],[data-rp=lines],[data-rp=stop]){color:white;background:#08766c;border-color:#08766c;padding-inline:18px}
+#replayStudio .rp-grid{display:grid;grid-template-columns:minmax(296px,29%) 1fr;min-height:0;flex:1}
+#replayStudio aside{display:flex;position:static;width:auto;max-height:none;height:auto;flex-direction:column;overflow:auto;overscroll-behavior:contain;gap:18px;background:var(--tray);padding:20px;border-right:1px solid var(--rule)}
+#replayStudio aside>*{flex:none}
+#replayStudio .rp-origin{display:grid;gap:6px;border-radius:14px;background:linear-gradient(128deg,#102639,#14535a);padding:18px;color:#fff}
+#replayStudio .rp-origin :is(small,p){color:#d2e1eb}
+#replayStudio .rp-origin a{font-size:13px;color:#8ae6d5;width:fit-content}
+#replayStudio .rp-origin strong{font-size:18px;overflow-wrap:anywhere}
+#replayStudio .rp-actor{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 12px}
+#replayStudio .rp-actor img{object-fit:cover;object-position:50% 25%;width:58px;height:76px;grid-row:1/3;border-radius:12px}
+#replayStudio .rp-actor label,#replayStudio .rp-actor small{grid-column:2}
+#replayStudio .rp-file{display:grid;gap:8px}
+#replayStudio video{width:100%;max-height:260px;border-radius:10px;background:#111827}
+#replayStudio .rp-film{display:flex;gap:5px;overflow:auto;margin:8px 0}
+#replayStudio .rp-film button{display:grid;padding:3px;gap:3px;font-size:12px}
+#replayStudio .rp-film img{width:58px;height:75px;object-fit:cover;border-radius:6px}
+#replayStudio .rp-pair{margin-bottom:6px}
+#replayStudio .rp-pair button{flex:1}
+#replayStudio details{border-top:1px solid var(--rule);padding-top:14px}
+#replayStudio details>*:not(summary){display:block;margin-top:10px}
+#replayStudio details button{width:100%}
+#replayStudio .rp-work{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#replayStudio .rp-heading{justify-content:space-between;padding:18px 22px 14px}
+#replayStudio #rpCount{font-size:18px;font-variant-numeric:tabular-nums}
+#replayStudio .rp-publish{overflow:auto;max-height:35%;padding:0 22px 12px;flex:none}
+#replayStudio .rp-publish label{display:block;margin-bottom:6px}
+#replayStudio .rp-chapters{padding:0 22px 14px;overflow:auto;flex:none;gap:6px}
+#replayStudio .rp-chapters button{background:var(--wash);border-color:transparent;color:var(--green);font-size:13px;min-height:32px;padding:4px 10px;border-radius:20px}
+#replayStudio .rp-board{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 20px 18px}
+#replayStudio article{border:1px solid var(--rule);border-radius:16px;padding:14px 16px;display:grid;gap:10px;margin:0 0 14px;background:var(--paper)}
+#replayStudio article:focus-within{border-color:var(--green)}
+#replayStudio .rp-meta b{padding:4px 9px;border-radius:8px;background:var(--wash);color:var(--green)}
+#replayStudio [data-seek]{padding:0;background:transparent;color:var(--muted);opacity:1;font-size:13px;font-variant-numeric:tabular-nums;border:none}
+#replayStudio .rp-meta select{width:auto;max-width:40%;margin-left:auto}
+#replayStudio .rp-line img{width:15%;max-height:135px;object-fit:contain;border-radius:8px}
+#replayStudio .rp-line>div{flex:1}
+#replayStudio .rp-line textarea{font-size:16px;font-weight:550;margin-bottom:10px;line-height:1.7;min-height:70px}
+#replayStudio article label{display:flex;gap:8px;align-items:center;font-size:13px;white-space:nowrap;color:var(--muted)}
+#replayStudio article :is(select,input){font-size:14px;flex:1;padding:5px 8px}
+#replayStudio .rp-fx label{flex:1}
+#replayStudio .rp-empty{max-width:440px;padding:38px 18px;display:grid;justify-items:center;gap:14px;text-align:center;margin:8% auto}
+#replayStudio .rp-empty b{font-size:21px}
+
+#replayStudio .rp-previous{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:12px;border:1px solid var(--rule);border-radius:14px;background:var(--paper)}
+#replayStudio .rp-previous>div{grid-column:1/-1;display:grid;gap:6px}
+#replayStudio .rp-previous button{padding-inline:4px;font-size:13px}
+#replayStudio .rp-previous button[hidden]+button{grid-column:1/-1}
+#replayStudio [data-rp=watch]{background:#08766c;color:#fff}
+#replayStudio .rp-viewer{padding:8px;background:#0e1621;border:1px solid #436064;border-radius:16px;width:min(94vw,460px);height:auto;max-height:96dvh;margin:auto;color:#fff;inset:0;position:fixed}
+#replayStudio .rp-viewer video{display:block;width:100%;height:min(77dvh,156vw);max-height:77dvh;object-fit:contain;background:#081218}
+#replayStudio .rp-viewer>div{display:flex;justify-content:space-between;align-items:center;padding:9px 6px 2px}
+#replayStudio .rp-viewer a{color:#88eddb}
+#replayStudio .rp-viewer::backdrop{background:#000a}
+@media(max-width:940px){
+  #replayStudio .rp-fx label{display:grid;gap:4px}
+  #replayStudio .rp-board{padding-inline:12px}
+}
+@media(max-width:740px){
+  #replayStudio{width:100%;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+  #replayStudio .rp-grid{display:block;overflow:auto;overscroll-behavior:contain}
+  #replayStudio aside{padding:14px;gap:12px;overflow:visible;border-right:none}
+  #replayStudio .rp-origin{padding:13px;gap:4px}
+  #replayStudio .rp-origin strong{font-size:16px}
+  #replayStudio .rp-actor img{height:65px;width:50px}
+  #replayStudio :is(header,footer,.rp-heading){padding:10px 14px}
+  #replayStudio header span{display:none}
+  #replayStudio .rp-work,#replayStudio .rp-board{display:block;overflow:visible}
+  #replayStudio .rp-chapters{padding-inline:12px;flex-wrap:wrap}
+  #replayStudio article{padding:9px}
+  #replayStudio .rp-line textarea{font-size:15px}
+  #replayStudio .rp-fx{gap:6px}
+  #replayStudio article :is(select,input){padding-inline:4px}
+  #replayStudio footer{gap:6px;flex-wrap:wrap;justify-content:flex-end;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  #replayStudio footer span{width:100%}
+  #replayStudio footer button{padding-inline:8px!important;font-size:13px}
+  #replayStudio footer:has([data-rp=enter]:not([hidden])) [data-rp=save]{display:none}
+}

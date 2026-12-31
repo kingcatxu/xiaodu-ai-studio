@@ -26,10 +26,10 @@ test('Studio preferences ignore unknown tools and malformed local data',()=>{
   assert.deepEqual(plain(look.clean(null,tools)),{color:'iris',small:false,pins:[]});
 });
 
-test('All 18 tools stay available regardless of pin order, limited to six shortcuts',()=>{
+test('All 19 tools stay available regardless of pin order, limited to six shortcuts',()=>{
   const {look,tools}=setup();
   const keys=Array.from(tools,t=>t[0]);
-  assert.equal(new Set(keys).size,18);
+  assert.equal(new Set(keys).size,19);
   assert.ok(tools.every(t=>t.length===4&&t.every(Boolean)));
   const reverse=keys.toReversed(), sorted=Array.from(look.order(tools,{pins:reverse}),t=>t[0]);
   assert.deepEqual(sorted,[...reverse.slice(0,6),...keys.slice(0,-6)]);

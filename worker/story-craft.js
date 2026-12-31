@@ -57,6 +57,9 @@ export const CloudStoryCraft = (() => {
   const text = (value,max=1000) => typeof value === 'string' ? value.replace(/\0/g,'').trim().slice(0,max) : '';
   const modern = project => Number(project?.settings?.story_workflow_version || project?.script?.story_workflow_version) >= 2;
   const narrative = (project,options={}) => (options.content_type || project?.settings?.content_type || project?.script?.content_type || 'business_story') === 'business_story' && (options.format || project?.format || '情景剧') !== '口播';
+  const replay=project=>project?.script?.replay?.version===1&&Array.isArray(project.script.replay.spans)&&
+    project.script.replay.spans.length>0&&project.script.replay.spans.length<=60&&
+    project.script.replay.spans.every(s=>Array.isArray(s)&&s.length===2&&s.every(Number.isFinite)&&s[0]>=0&&s[1]>s[0]&&s[1]<=600);
   const flexibleDrama = (project,options={}) => modern(project) && narrative(project,options) &&
     (options.creator_mode||project?.settings?.creator_mode)==='simple' && ['短剧','情景剧','漫剧'].includes(options.format||project?.format);
   const dualEnding=series=>series?.id==='fork'||series?.dual===true;
@@ -583,5 +586,5 @@ export const CloudStoryCraft = (() => {
     add('CRAFT_HUMAN_REVIEW','info','剧情吸引力、表演质感、钩子兑现和传播效果需要人工看片与发布后的数据复盘。',{suggestion:'这份报告只检查已填写的结构与镜头安排，不是爆款概率，也不代表已验收生成画面。'});
     return {version:3,style:p.style,opening:p.opening,ending:p.ending,checks,...(plan?{direction:plan.summary}:{}),coverage:{beat_count:beats.length,mapped_beat_count:mapped.length,dialogue_lines:lineCount,hook_line:firstHook?.line||null,payoff_line:lastPayoff?.line||null},assessment:checks.some(item=>item.severity==='error')?'needs_revision':checks.some(item=>item.severity==='warning')?'needs_review':'ready_for_review',forecast:false};
   }
-  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,stageDialogue,shotHandoff,directorPlan,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
+  return {FORMATS,OPENINGS,ENDINGS,STYLES,BRIEF_FIELDS,DESIGN_FIELDS,BEAT_ROLES,modern,narrative,replay,flexibleDrama,dualEnding,forkDirection,policy,visibleIds,stageDialogue,shotHandoff,directorPlan,directionPrompt,editorialBrief,design,writingGuide,quality,requestedFormat};
 })();

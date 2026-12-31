@@ -9,7 +9,7 @@ import { CloudWorkspaceWriting } from './workspace-writing.js';
 export const CloudScriptBoard=(()=>{
   const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
   const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>keys.includes(k));
-  function prepare(data){
+  function prepare(data,replay=false){
     if(!exact(data,['title','format','lines','request_id'])||typeof data.request_id!=='string'||!/^board_[a-z0-9_-]{8,100}$/i.test(data.request_id))fail('请重新打开原稿分镜再保存。');
     if(typeof data.title!=='string'||!data.title.trim()||data.title.length>80||/[\r\n]/.test(data.title))fail('请填写 1 到 80 字的片名。');
     const {format,lines,request_id}=data,name=data.title.trim();
@@ -24,7 +24,7 @@ export const CloudScriptBoard=(()=>{
     if(length>6000)fail('台词超过 6000 字，请分集制作。');
     const cast=[...new Set(lines.map(l=>l.actor_id))],solo=format==='口播';
     if(solo?cast.length!==1:cast.length<2||cast.length>6)fail('口播选一位主讲，短剧选 2 到 6 位不同的演员。');
-    if(solo&&lines.length>10)fail('单条口播最多 10 镜，请合并几句或分集拍摄。');
+    if(!replay&&solo&&lines.length>10)fail('单条口播最多 10 镜，请合并几句或分集拍摄。');
     const duration=Math.max(15,Math.min(45,Math.round(length/5.2)));
     return {request_id,name,format,script:{title:name,body,hook:'',cta:'',mode:'manual'},
       settings:{creator_mode:'simple',director_mode:'single',video_engine:'happywan',happywan_mode:'audio_track',
@@ -49,6 +49,13 @@ export const CloudScriptBoard=(()=>{
           cast.length===2?{visible_actor_ids:[...cast],blocking:cast[0]+'在画面左侧，'+cast[1]+'在右侧，视线相对，换拍摄角度时不交换位置',
             interaction:'对方用目光和细微表情回应，给正在说话的人留出空间'}:{}),
         scene_cut:false,continuity:'承接上一镜的视线、动作和物件位置，服装与光线一致'};
+    });
+    if(project.script.replay?.version===1)project.script.scene_directions.forEach((d,i)=>{
+      const {action,visual,sound,at}=lines[i];
+      d.action=action.trim();
+      d.reference_fx={visual,sound,at};
+      const ref=project.script.replay.source;
+      d.setting=(ref.kind==='chapters'&&ref.id==='7724990645533756723'?'暖木书房，左侧虚化书架，右侧暖橘墙和绿植，木桌右边一摞书。主讲人着深色西装、浅色内搭，正对镜头。':'')+'按动作描述布置真实场景，保留本片演员形象，不画文字、数字、水印或标志。';
     });
     const patch=CloudJobs.storyboard(project,ctx,{format:project.format,duration:project.settings.planned_duration});
     if(patch.scenes.length!==lines.length||patch.scenes.some((s,i)=>s.actor_id!==lines[i].actor_id||s.text!==lines[i].text.trim()))

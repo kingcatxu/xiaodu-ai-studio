@@ -39,7 +39,7 @@ export const DouyinReference=(()=>{
       const seconds=Math.round(Number(item.video?.duration)/1000);
       const detail=chapters.join('\n');
       const kind=detail.length>=30?'chapters':title&&raw.replace(/#[^\s#]+/g,'').trim().length>=80?'description':'title';
-      return {title,author:safe(item.author?.nickname).slice(0,60),seconds:seconds>0&&seconds<86400?seconds:null,
+      return {title,description:raw.slice(0,2000),author:safe(item.author?.nickname).slice(0,60),seconds:seconds>0&&seconds<86400?seconds:null,
         kind,body:kind==='chapters'?detail:kind==='description'?raw:''};
     }
     return null;

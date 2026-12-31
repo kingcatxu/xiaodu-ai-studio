@@ -3,7 +3,7 @@ window.EditorDesk=(()=>{
   'use strict';
   const groups={
     write:['speech-edit','openings','rework','script-board','post-table','brand-colors'],
-    make:['wall','record','voice-lab','finder','quiet','media-sets'],
+    make:['replay-studio','wall','record','voice-lab','finder','quiet','media-sets'],
     deliver:['plan-board','caption-lab','notes','cover','package','content-calendar']
   };
   function filters(){

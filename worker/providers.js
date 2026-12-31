@@ -382,9 +382,24 @@ export const CloudProviders = (() => {
     }
     fail('模型输出不是完整的 JSON 对象，未保存为正式稿。',502,{provider_code:'invalid_model_content'});
   }
-  async function chat(config,system,payload,env={},maxTokens=5000,{onContent,profile}={}){
+  async function chat(config,system,payload,env={},maxTokens=5000,{onContent,profile,media}={}){
     const endpoint=base('llm',config,env);if(!config.model)fail('请先自动获取并选择文本模型。');
     const body={model:config.model,messages:[{role:'system',content:String(system)+'\n仅返回一个合法 JSON 对象。不要 Markdown，字符串内换行用 \\n，台词内引用用中文引号，最后一项后不加逗号。'},{role:'user',content:typeof payload==='string'?payload:JSON.stringify(payload)}],stream:false,response_format:{type:'json_object'},max_tokens:maxTokens};
+    if(media){
+      // Only vetted inline content from the reference reader. Ordinary chat
+      // payloads, including a user's own "media" property, remain plain text.
+      if(detect(endpoint).id!=='ark')fail('原片识别需要支持多模态的火山方舟模型。');
+      const user=body.messages[1],parts=[{type:'text',text:user.content}];
+      if(media.kind==='audio'&&typeof media.audio==='string'&&/^[A-Za-z0-9+/]+=*$/u.test(media.audio)){
+        parts.push({type:'input_audio',input_audio:{format:'wav',data:media.audio}});
+      }else if(media.kind==='frames'&&Array.isArray(media.frames)&&media.frames.length&&media.frames.length<=16){
+        for(const url of media.frames){
+          if(typeof url!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/u.test(url))fail('只接受本机提取的 JPEG 画面。');
+          parts.push({type:'image_url',image_url:{url}});
+        }
+      }else fail('请提供音轨或画面。');
+      user.content=parts;
+    }
     const metadata=detect(endpoint).id==='ark'?CloudReasoning.apply(body,config,profile):{};
     // Stream deep calls even without a preview: the service can send headers
     // and reasoning activity early. A normal JSON reply is also accepted.

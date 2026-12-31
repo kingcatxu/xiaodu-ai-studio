@@ -9,6 +9,35 @@ export const CloudEffects = (() => {
   const clean = (value, max = 1000) => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
   const round = value => Math.round(value * 1000) / 1000;
   const safeDuration = value => Math.min(120, Math.max(.04, Number(value) || 4));
+  // Only the explicit shot controls can enable these accents. No source
+  // soundtrack, frame, transcript or model-authored command is evaluated.
+  const visualCues=new Map([
+    ['push_in',['缓推',1.65,.065]],['punch_zoom',['快推',.42,.095]],
+    ['light_flash',['柔光',.42]],['glitch',['信号切换',.36]],
+    ['spotlight',['聚焦暗角',1.1]],['sweep',['扫光',.68]]
+  ]);
+  const soundCues=new Map([
+    ['whoosh',['掠过',.34,.14]],['chime',['轻铃',.33,.08]],
+    ['tick',['咔哒',.1,.12]],['impact',['落点',.29,.14]],
+    ['paper',['翻纸',.32,.145]],['shutter',['快门',.21,.12]]
+  ]);
+  function applyShotCue(cue,visible,duration,add){
+    const at=Number.isFinite(cue.at)?Math.max(0,Math.min(1,cue.at)):.25;
+    const extra={explicit:true,scope:'reference',at};
+    // The selected point is the peak of a visual gesture. Percussive
+    // sounds begin there; a whoosh crescendos into that same point.
+    const emit=(key,bank,phase,description,options)=>{
+      if(!bank.has(key))return;
+      const [label,seconds]=bank.get(key);
+      const len=Math.min(duration,seconds);
+      const offset=Math.min(duration-len,Math.max(0,duration*at-len*phase));
+      add(key,label,'export',description,'按本镜标记位置合成',offset,len,{...extra,phase,...options});
+    };
+    const crowded=visible.length>1&&['push_in','punch_zoom'].includes(cue.visual);
+    const visual=crowded?'spotlight':cue.visual;
+    emit(visual,visualCues,.5,crowded?'同框人物较多，保留完整画面，用暗角突出中心。':'跟随本镜位置添加画面效果。',{amount:visualCues.get(visual)?.[2]??0});
+    emit(cue.sound,soundCues,cue.sound==='whoosh'?.5:0,'单独合成短音效，保留对白原声。',{gain:soundCues.get(cue.sound)?.[2]??0});
+  }
   // A storyboard caches the formatted direction for display. It isn't a
   // second set of instructions. Strip only a matching generated copy, including
   // the old editor's prefixed copy, and preserve handwritten additions.
@@ -88,7 +117,12 @@ export const CloudEffects = (() => {
         add(intro?'brand_entrance':'brand_farewell',intro?'自然问候':'自然收势','model',intro?'保留旧稿开场对白「大家好，我是小都。」；小都自然点头，手势克制。':'保留旧稿结束语「关注小都，企业经营不迷路。」；说完自然收势，留一个平静停顿，不额外指向按钮或做促销手势。','保留已写对白与自然表演',0,duration,{scope:'brand',brand_role:brandRole});
       }
       if(style!=='off'&&i===0)add('color_grade',style==='story'?'暖调故事感':'自然统一调色','model',style==='story'?'使用统一的柔和电影暖色，保持肤色、角色服装和凭据颜色准确。':'统一曝光与自然色彩，主体清晰、背景干净，保留固定人物材质。','全片统一画面质感');
-      if(style!=='off'&&!brandRole){
+      const cue=direction.reference_fx;
+      if(style!=='off'&&!brandRole&&cue&&typeof cue==='object'&&!Array.isArray(cue)){
+        // An explicit "none" is also a decision. Do not add keyword cards,
+        // effects inferred from dialogue, or generic first-shot accents.
+        applyShotCue(cue,visible,duration,add);
+      }else if(style!=='off'&&!brandRole){
         // The fixed-IP B workflow never derives a voice transformation from
         // dialogue or a visual-effects brief. Background SFX remain available.
         const matching=rules.filter(rule=>(!fixedVoices||rule.kind!=='voice_character')&&rule.match.test(positive)).slice(0,style==='subtle'?1:2);
