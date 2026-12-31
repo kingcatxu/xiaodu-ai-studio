@@ -22,7 +22,7 @@ window.MediaShelf=(()=>{
     return n<1024*1024?Math.ceil(n/1024)+' KB':(n/1024/1024).toFixed(1)+' MB';
   }
   function info(a){
-    return [labels[a.kind],a.width&&a.height?a.width+' × '+a.height:'',
+    return [a.reference_project_id?'作品成片':labels[a.kind],a.width&&a.height?a.width+' × '+a.height:'',
       a.duration>0?Number(Number(a.duration).toFixed(1))+' 秒':'',size(a.size_bytes)].filter(Boolean).join(' · ');
   }
   function add(existing,picked,assets){

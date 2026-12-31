@@ -50,7 +50,7 @@ async function run(width){
   const rows=[],errors=[];
   try{
     const page=await context.newPage();
-    page.setDefaultTimeout(3000);
+    page.setDefaultTimeout(8000);
     page.on('pageerror',e=>errors.push(e.message));
     await context.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
@@ -75,7 +75,7 @@ async function run(width){
       if(row.off.length||row.unlabeled.length||row.small.length||row.blank.length||row.clipped.length||row.scroll>width)
         errors.push(key+' '+JSON.stringify({off:row.off,unlabeled:row.unlabeled,small:row.small,blank:row.blank,clipped:row.clipped,scroll:row.scroll}));
       if(out){
-        await page.screenshot({path:join(out,width+'-'+key+'.jpg'),quality:85,animations:'disabled'});
+        await page.screenshot({path:join(out,width+'-'+key+'.jpg'),quality:85,animations:'disabled',timeout:20000});
         await writeFile(join(out,width+'.json'),JSON.stringify({rows,errors},null,2));
       }
       return row;

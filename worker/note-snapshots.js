@@ -1,4 +1,5 @@
 import { CloudDB } from './db.js';
+import { CloudReviewFilm } from './review-film.js';
 
 // A private, opt-in copy. Keep it out of project payloads, versions, public
 // exports, approvals and bootstrap. Each workspace has its own records store.
@@ -32,21 +33,6 @@ export const CloudNoteSnapshots = (() => {
       return !/[?#%\\\u0000-\u001f]/u.test(path)&&path.split('/').every(s=>s&&s!=='.'&&s!=='..');
     }catch{return false;}
   }
-  const filmReady=`j.collection='jobs' AND json_extract(j.payload,'$.status')='completed'
-    AND (json_extract(j.payload,'$.kind')='render' OR json_extract(j.payload,'$.options.video_engine')='happywan')
-    AND COALESCE(json_extract(j.payload,'$.result.stale'),0)=0
-    AND CAST(json_extract(j.payload,'$.result.output_revision') AS TEXT)=?`;
-  const lookup=`SELECT json_extract(p.payload,'$.revision') AS revision,
-      json_extract(p.payload,'$.deleted_at') AS deleted, n.payload AS snapshot,
-      json_extract(j.payload,'$.project_id') AS owner,
-      CASE WHEN ${filmReady} THEN json_extract(j.payload,'$.result.video_url') END AS url
-    FROM records AS p
-    LEFT JOIN records AS j ON j.collection='jobs' AND j.id=?
-    LEFT JOIN records AS n ON n.collection='note_snapshots' AND n.id=?
-    WHERE p.collection='projects' AND p.id=?`;
-  const guard=` AND EXISTS(SELECT 1 FROM records AS j WHERE ${filmReady}
-    AND j.id=? AND json_extract(j.payload,'$.project_id')=? AND json_extract(j.payload,'$.result.video_url')=?)`;
-
   function target(project,params){
     const rev=params.get('revision'),revision=Number(rev),output=params.get('output')??'';
     if(!/^(0|[1-9]\d*)$/.test(rev)||!Number.isSafeInteger(revision)||!/^[\w.-]{0,128}$/.test(output)||
@@ -61,17 +47,17 @@ export const CloudNoteSnapshots = (() => {
   // Check project state and backup in a single read. An archived copy may
   // outlive the media job, but its key is still scoped to this exact project.
   async function load(env,{id,project,revision,output},archived=false){
-    const row=await env.DB.prepare(lookup).bind(String(revision),archived?'':output,id,project).first();
+    const row=await CloudReviewFilm.lookup(env,'note_snapshots',{project,id,output:archived?'':output});
     active(row);
     if(archived){
-      if(revision>row.revision||row.snapshot===null)fail(404,'未找到这份历史备份。');
+      if(revision>row.revision||row.record===null)fail(404,'未找到这份历史备份。');
     }else if(row.revision!==revision)conflict();
     else if(output){
       if(row.owner!==project)fail(404,'未找到这部作品的成片。');
       if(!filmURL(row.url))fail(409,'成片与当前版本不符，请重新打开作品。');
     }
-    if(row.snapshot===null)return {previous:{version:0,notes:[],updated_at:''},revision,url:row.url};
-    const {version,notes,updated_at}=JSON.parse(row.snapshot);
+    if(row.record===null)return {previous:{version:0,notes:[],updated_at:''},revision,url:row.url};
+    const {version,notes,updated_at}=JSON.parse(row.record);
     if(!Number.isSafeInteger(version)||version<1||typeof updated_at!=='string'||!validNotes(notes))
       fail(409,'这份备份无法读取，请先导出本机笔记。');
     if(archived&&!notes.length)fail(404,'这份历史备份已删除。');
@@ -89,14 +75,12 @@ export const CloudNoteSnapshots = (() => {
     // project and film atomically with the write, even if reading the body was slow.
     const next={version:previous.version+1,notes:remove?[]:input.notes,updated_at:CloudDB.now()};
     const json=JSON.stringify(next),time=next.updated_at;
-    const scope="EXISTS(SELECT 1 FROM records WHERE collection='projects' AND id=? AND json_extract(payload,'$.revision')=? AND json_extract(payload,'$.deleted_at') IS NULL)";
-    const args=[project,revision];
-    const film=output&&url?guard:'';
-    if(film)args.push(String(revision),output,project,url);
+    // A historical note can still be removed after its film has gone away.
+    const {sql,args}=CloudReviewFilm.guard({project,revision,output:url?output:''},url);
     const statement=previous.version===0
-      ?env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'note_snapshots',?,?,?,? WHERE "+scope+film)
+      ?env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'note_snapshots',?,?,?,? WHERE "+sql)
         .bind(id,json,time,time,...args)
-      :env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='note_snapshots' AND id=? AND json_extract(payload,'$.version')=? AND "+scope+film)
+      :env.DB.prepare("UPDATE records SET payload=?,updated_at=? WHERE collection='note_snapshots' AND id=? AND json_extract(payload,'$.version')=? AND "+sql)
         .bind(json,time,id,previous.version,...args);
     if((await statement.run()).meta?.changes!==1)conflict();
     return next;

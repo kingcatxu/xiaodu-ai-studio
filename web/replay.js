@@ -153,7 +153,10 @@ window.ReplayStudio=(()=>{
       const pick=()=>works[Number(slot.querySelector('select').value)];
       const versions=q('.rp-films');
       const filmAt=()=>pick()?.films?.[Number(versions.value)];
-      const playbackLabel=()=>{b('watch').textContent=filmAt()?.name?.includes('演绎')?'播放演绎版':'播放配音版';};
+      const playbackLabel=()=>{
+        const f=filmAt();
+        b('watch').textContent=f?.reference_shots?.length||f?.name?.includes('演绎')?'播放演绎版':f?.name?.includes('配音')?'播放配音版':'播放成片';
+      };
       const update=()=>{
         const films=pick()?.films||[];
         versions.innerHTML=films.map((f,i)=>option(String(i),f.name)).join('');

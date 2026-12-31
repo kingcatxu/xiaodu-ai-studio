@@ -41,6 +41,61 @@ async function fixture(t){
     drop:(version,options)=>send('DELETE',path,{version},options)};
 }
 
+const replay=(id,props={})=>({id,kind:'video',origin:'upload',mime:'video/mp4',url:'/media/uploads/'+id+'.mp4',
+  reference_project_id:'film',...props});
+for(const [route,body,field] of [
+  ['review-cuts',first,'cuts'],
+  ['note-snapshot',{version:0,notes:[{id:'one',text:'这里放慢一点',done:false,start:1200,end:null,row:null}]},'notes']
+]){
+  const url=(out,version=1)=>'/api/projects/film/'+route+'?revision='+version+'&output='+out;
+  test(route+' · 旧复拍和演绎版按公司、成片和稿号分开，跨版本不串用',async t=>{
+    const a=await fixture(t),b=await fixture(t);
+    const old=replay('asset_voice'),live=replay('asset_actor',{reference_revision:1});
+    for(const film of [old,live])await CloudDB.put(a.env,'assets',film);
+    const one=await a.send('PUT',url(old.id),body);
+    assert.deepEqual(await a.load(url(old.id)),one);
+    assert.equal((await a.load(url(live.id))).version,0);
+    await assert.rejects(b.load(url(old.id)),{status:404});
+    await CloudDB.put(b.env,'assets',old);
+    assert.equal((await b.load(url(old.id))).version,0);
+    const two=await a.send('PUT',url(live.id),body);
+    assert.deepEqual(two[field],body[field]);
+    const deleted=await a.send('DELETE',url(live.id),{version:1});
+    assert.deepEqual(deleted[field],[]);
+    assert.deepEqual(await a.load(url(old.id)),one);
+    assert.deepEqual(await CloudDB.get(a.env,'projects','film'),a.project);
+    assert.deepEqual(await CloudDB.list(a.env,'jobs'),[a.job]);
+    await CloudDB.updateProject(a.env,'film',{name:'新稿'},1);
+    await assert.rejects(a.load(url(old.id)),{status:409});
+    await assert.rejects(a.load(url(old.id,2)),{status:409});
+    await assert.rejects(a.load(url(live.id,2)),{status:409});
+    const current=replay('asset_fresh',{reference_revision:2});
+    await CloudDB.put(a.env,'assets',current);
+    assert.equal((await a.send('PUT',url(current.id,2),body)).version,1);
+  });
+  test(route+' · 拒绝普通素材、其他作品、错版和不可信路径，写入前复核归属',async t=>{
+    const {env,load,send}=await fixture(t),film=replay('asset_live',{reference_revision:1}),key=url(film.id);
+    const change=props=>CloudDB.put(env,'assets',{...film,...props});
+    for(const reference_project_id of [null,'other']){
+      await change({reference_project_id});
+      await assert.rejects(load(key),{status:404});
+    }
+    for(const patch of [{kind:'image'},{mime:'video/webm'},{origin:'generated'},{deleted_at:'2026-01-01'},
+      {url:'/media/uploads/asset_other.mp4'},{url:'https://elsewhere.example/movie.mp4'},
+      {reference_revision:2},{reference_revision:null},{reference_revision:'1'}]){
+      await change(patch);
+      await assert.rejects(load(key),{status:409});
+    }
+    await change({});
+    await assert.rejects(send('PUT',key,body,{beforeRead:()=>change({reference_project_id:'other'})}),{status:409});
+    await change({});
+    const saved=await send('PUT',key,body);
+    await assert.rejects(send('DELETE',key,{version:1},{beforeRead:()=>change({reference_revision:2})}),{status:409});
+    await change({});
+    assert.deepEqual(await load(key),saved);
+  });
+}
+
 test('重叠或相邻剪口只算一次，保留 1 毫秒空隙和输入顺序，剪完至少留半秒',async t=>{
   const {load,save}=await fixture(t);
   assert.deepEqual(await load(),empty);

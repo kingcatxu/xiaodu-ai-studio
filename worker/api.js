@@ -20,6 +20,7 @@ import { CloudPosts } from './posts.js';
 import { CloudPlans } from './plans.js';
 import { CloudDesks } from './desks.js';
 import { CloudShelfViews } from './shelf-views.js';
+import { CloudFilmPlace } from './film-place.js';
 import { CloudReviewCuts } from './review-cuts.js';
 import { CloudNoteSnapshots } from './note-snapshots.js';
 import { CloudCuePicker } from './cue-picker.js';
@@ -608,14 +609,15 @@ export const CloudAPI = (() => {
     const id = CloudDB.uid('asset'), key = `uploads/${id}.${extension}`;
     const kind = mime.split('/')[0];
     const record = { id, name:original, kind, mime, url:`/media/${key}`, _object_key:key, duration:metadata.duration || 0, width:metadata.width || 0, height:metadata.height || 0, origin:'upload', size_bytes:file.size, has_audio:kind === 'audio' || metadata.has_audio === true, metadata_status:Object.keys(metadata).length ? 'browser' : 'header_only' };
+    let referenceSourceId;
     if (metadata.reference_project_id!==undefined) {
       if (mime!=='video/mp4'||typeof metadata.reference_project_id!=='string'||!/^project_[a-zA-Z0-9_-]{1,100}$/.test(metadata.reference_project_id))
         fail(400,'只能关联当前空间内复拍作品的 MP4。');
       const related=await get(env,'projects',metadata.reference_project_id);
       if(related.script?.replay?.version!==1||!related.script.replay.source?.id)fail(400,'这份作品没有参考链接。');
-      if(related.deleted_at)fail(409,'这份作品已移到回收站。');
       if(metadata.reference_revision!==undefined&&metadata.reference_revision!==related.revision)
         fail(409,'复拍稿已修改，请确认要保存的版本。');
+      referenceSourceId=related.script.replay.source.id;
       record.reference_project_id=related.id;
       record.reference_revision=related.revision;
       if(metadata.reference_shots!==undefined){
@@ -638,7 +640,20 @@ export const CloudAPI = (() => {
     if (extension === 'gif' && bytes.length >= 10) { record.width = bytes[6] | bytes[7] << 8; record.height = bytes[8] | bytes[9] << 8; }
     if (record.width * record.height > 50000000) fail(400, '图片尺寸过大（上限 5000 万像素）。');
     await env.BUCKET.put(key, file.stream(), { httpMetadata:{ contentType:mime, cacheControl:'private, max-age=60' } });
-    try { return json(await CloudDB.put(env, 'assets', record), 201); }
+    try {
+      if(!record.reference_project_id)return json(await CloudDB.put(env,'assets',record),201);
+      // The file can finish writing after an edit or a trip to the recycle bin.
+      // Check the creative revision in the actual insert, not in a second read.
+      const film=CloudDB.stamp(record);
+      const saved=await env.DB.prepare(`INSERT INTO records(collection,id,payload,created_at,updated_at)
+        SELECT 'assets',?,?,?,? FROM records WHERE collection='projects' AND id=?
+          AND json_extract(payload,'$.deleted_at') IS NULL AND json_extract(payload,'$.revision')=?
+          AND json_extract(payload,'$.script.replay.source.id')=?`)
+        .bind(film.id,JSON.stringify(film),film.created_at,film.updated_at,
+          film.reference_project_id,film.reference_revision,referenceSourceId).run();
+      if(saved.meta?.changes!==1)fail(409,'上传时作品已修改或移到回收站，成片未保存。请刷新后核对版本。');
+      return json(film,201);
+    }
     catch (error) { await env.BUCKET.delete(key); throw error; }
   }
   // Publication totals belong to the work across edits, never to its creative
@@ -735,6 +750,8 @@ export const CloudAPI = (() => {
     security(request);
     if (path.startsWith('/media/')) return media(request, env, path);
     const account=env.XIAODU_USER;
+    const placeRoute=/^\/api\/projects\/([^/]+)\/film-place$/.exec(path);
+    if(placeRoute)return json(await CloudFilmPlace.route(env,placeRoute[1],method,()=>body(request)));
     const cutsRoute=/^\/api\/projects\/([^/]+)\/review-cuts$/.exec(path);
     if(cutsRoute)return json(await CloudReviewCuts.route(env,method,cutsRoute[1],url.searchParams,()=>body(request)));
     const noteRoute=/^\/api\/projects\/([^/]+)\/note-snapshot$/.exec(path);
@@ -860,7 +877,7 @@ export const CloudAPI = (() => {
     if (/^\/api\/projects\/[^/]+\/happywan-(compare|b)$/.test(path)) return jobResponse(request, env, ctx);
     if (path === '/api/health' && method === 'GET') {
       const capabilities = await CloudJobs.capabilities(env);
-      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'42.0.1',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
+      if(env.XIAODU_STANDALONE===true)return json({ok:true,version:'43.0.0',studio_mode:'happywan_b',runtime:'Node.js',storage:'SQLite + filesystem',ffmpeg:false,ffprobe:false,providers:capabilities,auth_required:true,access:'private_account',scheduler:env.XIAODU_MEDIA_QUEUE===true?'server_media':'browser'});
       return json({ ok:true, version:'6.0.0-xiaodu-comic', studio_mode:'happywan_b', runtime:'Cloudflare Workers', storage:'D1 + R2', ffmpeg:false, ffprobe:false, providers:capabilities, auth_required:false, access:'private_chatgpt_owner', scheduler:'生产任务由打开的工作台推进；关闭后保留进度，重新打开可继续。' });
     }
     if (path === '/api/session' && method === 'POST') return json({ ok:true, auth:env.XIAODU_STANDALONE===true?'private_account':'chatgpt-sites' });
@@ -1227,6 +1244,9 @@ export const CloudAPI = (() => {
     match=/^\/api\/assets\/([^/]+)$/.exec(path);
     if(match&&method==='DELETE') {
       const asset=await get(env,'assets',match[1]);if(asset.origin!=='upload')fail(409,'原始演员资产和生成任务产物不能在素材库直接删除。');
+      // Replay films, including older cuts, are the actual deliverables.
+      // Trashed projects also need them when the user restores the work.
+      if(asset.reference_project_id)fail(409,'这是复拍作品的成片，不能从素材库直接删除。');
       for(const project of await CloudDB.list(env,'projects'))if([...(project.scenes||[]),...(project.clips||[])].some(row=>row.asset_id===asset.id||row.audio_asset_id===asset.id||row.reference_asset_ids?.includes(asset.id))||Object.values(project.settings?.actor_visual_snapshots||{}).some(visual=>visual.portrait_asset_id===asset.id))fail(409,'素材仍被项目使用，请先移除引用。');
       for(const actor of await CloudDB.list(env,'actors'))if(['portrait_asset_id','preview_asset_id','sample_asset_id'].some(key=>actor[key]===asset.id))fail(409,'素材仍被演员使用。');
       const key=asset._object_key || asset.url?.replace(/^\/media\//,'');if(!/^uploads\/[\w.-]+$/.test(key||''))fail(403,'不允许删除该文件。');

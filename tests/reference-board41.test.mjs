@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {createLocalEnv} from '../scripts/local-bindings.mjs';
 import {CloudAPI} from '../worker/api.js';
@@ -18,8 +21,15 @@ function board(){
     lines:lines.map(([start,end,text,action,visual,sound,at])=>({actor_id:'xiaodu',start,end,text,action,visual,sound,at}))};
 }
 async function fixture(t,user={id:'root',role:'admin',username:'xiaodu'}){
-  const env=await createLocalEnv({memory:true});
-  t.after(()=>env.DB.close());
+  // In-memory SQLite still uses a filesystem bucket. Match the standalone
+  // server by giving every workspace its own bucket.
+  const root=resolve(tmpdir()),directory=await mkdtemp(join(root,'replay-board-'));
+  const env=await createLocalEnv({directory,memory:true});
+  t.after(async()=>{
+    env.DB.close();
+    assert.equal(dirname(resolve(directory)),root);
+    await rm(directory,{recursive:true,force:true});
+  });
   env.XIAODU_STANDALONE=true;env.XIAODU_USER={...user,enabled:true};
   async function call(path,input,expected=200,from=origin){
     const request=new Request(origin+'/api/'+path,{method:input?'POST':'GET',
@@ -75,26 +85,67 @@ function checkShots(p,b){
   }
 }
 
+async function uploadFilm(env,metadata,status=201){
+  const form=new FormData();
+  form.set('file',new File([readFileSync(new URL('../web/overlays/clue.mp4',import.meta.url))],'演绎版.mp4',{type:'video/mp4'}));
+  form.set('metadata',JSON.stringify(metadata));
+  const response=CloudAPI.handle(new Request(origin+'/api/assets/upload',{method:'POST',headers:{origin},body:form}),env,{});
+  if(status!==201)return assert.rejects(response,{status});
+  const r=await response;
+  assert.equal(r.status,201);return r.json();
+}
+const deleteAsset=(env,id)=>CloudAPI.handle(new Request(origin+'/api/assets/'+id,{method:'DELETE',headers:{origin}}),env,{});
+
 test('复拍片只关联当前空间和保存时的作品版本，不生成收费任务',async t=>{
   const {save,env,load}=await fixture(t),p=await load((await save(board())).id);
-  async function upload(metadata,status){
-    const form=new FormData();
-    form.set('file',new File([readFileSync(new URL('../web/overlays/clue.mp4',import.meta.url))],'演绎版.mp4',{type:'video/mp4'}));
-    form.set('metadata',JSON.stringify(metadata));
-    const response=CloudAPI.handle(new Request(origin+'/api/assets/upload',{method:'POST',headers:{origin},body:form}),env,{});
-    if(status!==201)return assert.rejects(response,{status});
-    const r=await response;
-    assert.equal(r.status,201);return r.json();
-  }
   const info={reference_project_id:p.id,reference_shots:[1,9,13,18]};
-  await upload({...info,reference_project_id:'project_somewhere_else'},404);
-  await upload({...info,reference_revision:p.revision+1},409);
-  const film=await upload(info,201);
+  await uploadFilm(env,{...info,reference_project_id:'project_somewhere_else'},404);
+  await uploadFilm(env,{...info,reference_revision:p.revision+1},409);
+  const film=await uploadFilm(env,info);
   assert.equal(film.reference_revision,p.revision);
   assert.equal(film.reference_project_id,p.id);
   assert.deepEqual(film.reference_shots,info.reference_shots);
   assert.deepEqual(await CloudDB.list(env,'jobs'),[]);
   assert.deepEqual(await load(p.id),p);
+});
+
+test('复拍成片不能在素材库误删，包含兼容旧版及回收站作品，普通上传仍可删除',async t=>{
+  const {save,env,load}=await fixture(t),p=await load((await save(board())).id);
+  const film=await uploadFilm(env,{reference_project_id:p.id,reference_revision:p.revision});
+  await assert.rejects(deleteAsset(env,film.id),{status:409,message:/复拍作品的成片/});
+  const old=await CloudDB.get(env,'assets',film.id);
+  delete old.reference_revision;
+  await CloudDB.put(env,'assets',old);
+  await CloudDB.setProjectDeleted(env,p.id,p.revision,true);
+  await assert.rejects(deleteAsset(env,film.id),{status:409});
+  await uploadFilm(env,{reference_project_id:p.id},410);
+  await CloudDB.setProjectDeleted(env,p.id,p.revision,false);
+  assert.equal((await CloudDB.get(env,'assets',film.id)).reference_project_id,p.id);
+  assert.ok(await env.BUCKET.head(old._object_key));
+  const plain=await uploadFilm(env,{});
+  assert.equal((await deleteAsset(env,plain.id)).status,200);
+  assert.equal(await CloudDB.get(env,'assets',plain.id),null);
+});
+
+test('上传复拍成片中途改稿、移除作品都拒绝登记并回收新文件，原成片不受影响',async t=>{
+  for(const trash of [false,true]){
+    const {save,env,load}=await fixture(t),p=await load((await save(board())).id);
+    const info={reference_project_id:p.id,reference_revision:p.revision};
+    const old=await uploadFilm(env,info),put=env.BUCKET.put.bind(env.BUCKET);
+    let attempted;
+    env.BUCKET.put=async(key,...args)=>{
+      const result=await put(key,...args);
+      attempted=key;
+      if(trash)await CloudDB.setProjectDeleted(env,p.id,p.revision,true);
+      else await CloudDB.updateProject(env,p.id,{name:'重新改稿'},p.revision);
+      return result;
+    };
+    await uploadFilm(env,info,409);
+    assert.ok(attempted);
+    assert.equal(await env.BUCKET.head(attempted),null);
+    assert.ok(await env.BUCKET.head(old.url.slice('/media/'.length)));
+    assert.deepEqual((await CloudDB.list(env,'assets')).filter(a=>a.reference_project_id===p.id).map(a=>a.id),[old.id]);
+  }
 });
 
 test('第 13 集示例从原稿到导出计划保留全部 18 镜、185 秒、台词、动作和声画时间',async t=>{
@@ -134,6 +185,10 @@ test('账号空间内按实际演员保存，不能跨公司取演员、知识�
   const b=board();b.lines[0].actor_id='policeShen';
   const first=await admin.save(b);
   await assert.rejects(other.load(first.id),{status:404});
+  const firstFilm=await uploadFilm(admin.env,{reference_project_id:first.id});
+  await uploadFilm(other.env,{reference_project_id:first.id},404);
+  await assert.rejects(deleteAsset(other.env,firstFilm.id),{status:404});
+  await assert.rejects(CloudAPI.handle(new Request(origin+firstFilm.url),other.env,{}),{status:404});
   await assert.rejects(other.save(b),{status:400});
   await assert.rejects(other.save({...board(),source_ids:[basis.id]}),{status:400});
   assert.deepEqual(await CloudDB.list(other.env,'projects'),[]);

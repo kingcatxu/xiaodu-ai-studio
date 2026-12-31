@@ -1,4 +1,5 @@
 import { CloudDB } from './db.js';
+import { CloudReviewFilm } from './review-film.js';
 
 // Only the edit decisions live here. Saving a draft never changes a film,
 // a project revision, an approval or the reviewer's notes.
@@ -36,25 +37,9 @@ export const CloudReviewCuts = (() => {
       fail(400,'请核对作品版本和成片编号。');
     return {project,revision,output,id:JSON.stringify([project,revision,output])};
   }
-  const ready=`json_extract(j.payload,'$.status')='completed'
-    AND (json_extract(j.payload,'$.kind')='render' OR json_extract(j.payload,'$.options.video_engine')='happywan')
-    AND COALESCE(json_extract(j.payload,'$.result.stale'),0)=0
-    AND CAST(json_extract(j.payload,'$.result.output_revision') AS TEXT)=?`;
-  const lookup=`SELECT json_extract(p.payload,'$.revision') AS revision,
-      json_extract(p.payload,'$.deleted_at') AS deleted,d.payload AS draft,
-      json_extract(j.payload,'$.project_id') AS owner,
-      CASE WHEN ${ready} THEN json_extract(j.payload,'$.result.video_url') END AS url
-    FROM records AS p
-    LEFT JOIN records AS j ON j.collection='jobs' AND j.id=?
-    LEFT JOIN records AS d ON d.collection='review_cuts' AND d.id=?
-    WHERE p.collection='projects' AND p.id=?`;
-  const guard=`EXISTS(SELECT 1 FROM records AS p JOIN records AS j ON json_extract(j.payload,'$.project_id')=p.id
-    WHERE p.collection='projects' AND p.id=? AND json_extract(p.payload,'$.revision')=?
-    AND json_extract(p.payload,'$.deleted_at') IS NULL AND j.collection='jobs' AND j.id=?
-    AND ${ready} AND json_extract(j.payload,'$.result.video_url')=?)`;
 
   async function load(env,{project,revision,output,id}){
-    const row=await env.DB.prepare(lookup).bind(String(revision),output,id,project).first();
+    const row=await CloudReviewFilm.lookup(env,'review_cuts',{project,id,output});
     if(!row)fail(404,'未找到作品。');
     if(row.deleted)fail(410,'作品已删除，请先恢复。');
     if(row.revision!==revision)conflict();
@@ -63,9 +48,9 @@ export const CloudReviewCuts = (() => {
        row.url.slice(7).split('/').some(s=>!s||s==='.'||s==='..'))
       fail(409,'成片与当前版本不符，请重新打开作品。');
     const empty={version:0,duration:0,cuts:[],updated_at:''};
-    if(row.draft===null)return {url:row.url,draft:empty};
+    if(row.record===null)return {url:row.url,draft:empty};
     try{
-      const {version,duration,cuts,updated_at}=JSON.parse(row.draft);
+      const {version,duration,cuts,updated_at}=JSON.parse(row.record);
       if(!Number.isSafeInteger(version)||version<1||typeof updated_at!=='string')conflict();
       if(duration!==0||!Array.isArray(cuts)||cuts.length)validate({duration,cuts});
       return {url:row.url,draft:{version,duration,cuts,updated_at}};
@@ -88,7 +73,7 @@ export const CloudReviewCuts = (() => {
     // The final statement rechecks both film and project even after a slow PUT.
     const stamp=CloudDB.now();
     const next={version:draft.version+1,duration:remove?0:input.duration,cuts:remove?[]:input.cuts,updated_at:stamp};
-    const payload=JSON.stringify(next),args=[project,key.revision,key.output,String(key.revision),url];
+    const payload=JSON.stringify(next),{sql:guard,args}=CloudReviewFilm.guard(key,url);
     const statement=draft.version===0
       ?env.DB.prepare("INSERT OR IGNORE INTO records(collection,id,payload,created_at,updated_at) SELECT 'review_cuts',?,?,?,? WHERE "+guard)
         .bind(key.id,payload,stamp,stamp,...args)

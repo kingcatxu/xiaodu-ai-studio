@@ -21,7 +21,7 @@ window.Showroom=(()=>{
       '<span class="sr-label">'+esc(label)+'</span><span class="sr-see">'+icon(download?'play':'expand')+(download?'看成片':'看稿')+'</span>'+
       (still?.portrait?'<small>人物参考</small>':still?.url?'<small>分镜参考</small>':'')+'</button>';
   }
-  function attach({shelf,key,entries,valid,icon,cover,esc,ask,fail,source,enter,check,cut,review}){
+  function attach({shelf,key,entries,valid,icon,cover,esc,ask,fail,source,enter,check,cut,review,compare,canCompare}){
     const setup=(v,remember)=>{
       shelf.dataset.show=v;
       for(const b of shelf.querySelectorAll('.sr-layout button'))b.setAttribute('aria-pressed',String(v===b.dataset.room));
@@ -77,6 +77,11 @@ window.Showroom=(()=>{
         }
         const script=source(p);
         const top=node('div','');top.className='sr-reading';top.append(node('strong','当前稿'));
+        if(compare&&canCompare?.(p)&&download){
+          const both=node('button','两版对比');
+          both.type='button';both.dataset.sr='compare';both.setAttribute('aria-haspopup','dialog');
+          top.append(both);
+        }
         if(review&&(script.text||download)){
           const notes=node('button','审片笔记');
           notes.type='button';notes.dataset.sr='notes';notes.setAttribute('aria-haspopup','dialog');
@@ -103,6 +108,7 @@ window.Showroom=(()=>{
         const {p,title,download}=page[pos];
         stopPlaying();
         const current=()=>live()&&p.id===page[pos].p.id;
+        if(k==='compare'&&compare)return compare(p,q('video'),current);
         if(k==='notes'&&review){
           const video=q('video'),ms=video?Math.round(video.currentTime*1000):null;
           return review(page[pos],current,ms,at=>{
