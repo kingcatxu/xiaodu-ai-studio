@@ -119,7 +119,8 @@ window.ReferenceRead=(()=>{
       guard(options);
       const clip=wav(pcm.subarray(a,b));
       if(clip){
-        const result=await send(options,{kind:'audio',audio:clip});
+        const preset=options.preset==='seed-2.2-turbo'?{audio_preset:options.preset}:{};
+        const result=await send(options,{kind:'audio',audio:clip,...preset});
         const time=n=>Math.min(b/rate,Math.round(a/rate*1000+n)/1000);
         if(!Array.isArray(result?.rows))throw Error('原声转写结果不完整，请先核对字幕。');
         for(const r of result.rows)rows.push({start:time(r.start),end:time(r.end),text:r.text});

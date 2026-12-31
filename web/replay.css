@@ -47,7 +47,8 @@
 #replayStudio .rp-film{display:flex;gap:5px;overflow:auto;margin:8px 0}
 #replayStudio .rp-film button{display:grid;padding:3px;gap:3px;font-size:12px}
 #replayStudio .rp-film img{width:58px;height:75px;object-fit:cover;border-radius:6px}
-#replayStudio .rp-pair{margin-bottom:6px}
+#replayStudio .rp-pair{margin:9px 0 6px}
+#replayStudio #rpListen{margin-top:5px}
 #replayStudio .rp-pair button{flex:1}
 #replayStudio details{border-top:1px solid var(--rule);padding-top:14px}
 #replayStudio details>*:not(summary){display:block;margin-top:10px}

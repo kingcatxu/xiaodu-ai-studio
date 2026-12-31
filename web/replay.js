@@ -105,7 +105,8 @@ window.ReplayStudio=(()=>{
       '<div class="rp-previous" hidden></div><div class="rp-actor"><img alt=""><label>主讲和配音<select id="rpHost">'+roster+'</select></label><small></small></div>'+
       '<div class="rp-file"><video hidden controls playsinline></video><input id="rpFile" type="file" hidden accept="video/*,.mov,.mp4,.webm">'+btn('file','＋  选择原片或录屏')+
       (window.ReferenceCapture?.supported()?btn('capture','录入其他标签页')+'<p>选正在播放的标签页，勾选分享音频。不会录麦克风。</p>':'')+'<p>用有权使用的视频。最多 4 分钟、240 MB。切镜和声音起伏在本机分析。</p><div class="rp-analysis" hidden><div class="rp-summary"></div><div class="rp-film"></div>'+
-      '<div class="rp-pair">'+btn('audio','听写台词')+btn('frames','识别画面')+'</div><p>点听写会把音轨分段发给当前模型，点识别会发送选取的画面。按量计费，需模型支持。人声重音也可能被当作音效。</p></div></div>'+
+      '<label>听写模型<select id="rpListen"><option value="seed-2.2-turbo">豆包 Seed 2.2 Turbo</option><option value="">空间当前文案模型</option></select></label>'+
+      '<div class="rp-pair">'+btn('audio','听写台词')+btn('frames','识别画面')+'</div><p>听写将音轨分段发给所选模型，画面发给空间文案模型。按量计费。请核对人名、数字和音效。</p></div></div>'+
       '<details class="rp-import"><summary>导入字幕或粘贴完整台词</summary><input id="rpSub" type="file" hidden accept=".txt,.vtt,.srt">'+btn('sub','导入 SRT / VTT / TXT')+
       '<textarea id="rpText" rows="6" aria-label="完整台词" placeholder="只放台词，每段一行。字幕文件会保留时间。"></textarea>'+btn('lines','按这些台词排镜头')+'</details>'+
       '<details class="rp-facts"><summary>引用资料</summary><select aria-label="已核验的资料" id="rpRef"><option value="">未选择</option>'+
@@ -132,6 +133,7 @@ window.ReplayStudio=(()=>{
       q('.rp-actor small').textContent='音色 · '+(a?.voice||'待配置');
     }
     const source={id:'',title:'',caption:'',seconds:0,kind:'script'};
+    const heard=new Map();
     let rows=[],analysis,file,objectURL,frames=[],events=[],busy=false,controller,changed=false,saved='',stamp='',requestId,serial=0;
     const fresh=()=>{changed=true;saved='';b('enter').hidden=true;};
     function locks(){
@@ -249,7 +251,7 @@ window.ReplayStudio=(()=>{
     };
     d.addEventListener('input',e=>{
       const node=e.target,k=node.dataset.k;
-      if(node.type==='file'||node===host||node.id==='rpUrl'||node.closest('.rp-previous'))return;
+      if(node.type==='file'||node===host||node.id==='rpUrl'||node.id==='rpListen'||node.closest('.rp-previous'))return;
       if(k){
         const r=rows[Number(node.closest('[data-row]').dataset.row)];
         r[k]=k==='at'?node.valueAsNumber/100:node.value;
@@ -302,7 +304,7 @@ window.ReplayStudio=(()=>{
         const info=await window.ReferenceFootage.scan(f,{signal,onProgress:p=>{if(alive())say('正在本机分析 '+Math.round(p*100)+'%');}});
         signal.throwIfAborted();if(!alive())return;
         if(objectURL)URL.revokeObjectURL(objectURL);
-        file=f;analysis=info;frames=[];events=[];objectURL=URL.createObjectURL(file);
+        heard.clear();file=f;analysis=info;frames=[];events=[];objectURL=URL.createObjectURL(file);
         video.src=objectURL;video.hidden=false;
         if(!source.id)source.title=file.name.slice(0,200);
         if(source.kind!=='chapters')source.seconds=ms(info.duration);
@@ -326,7 +328,22 @@ window.ReplayStudio=(()=>{
     b('cancel').onclick=()=>controller?.abort();
     b('audio').onclick=()=>run(async signal=>{
       if(!ctx.ready())throw Error('请连接支持听音的模型，也可直接导入字幕。');
-      const {rows:spoken,events:fx}=await window.ReferenceRead.audio(file,{api,signal,valid:alive,onProgress:(n,total)=>say('正在听写，完成 '+n+' / '+total+' 段…')});
+      const preset=q('#rpListen').value;
+      const cached=async (path,request)=>{
+        if(!alive())throw Error('工作区已变化。');
+        const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(request.data.audio));
+        const key=preset+':'+Array.from(new Uint8Array(hash)).join('.');
+        signal.throwIfAborted();
+        if(!alive())throw Error('工作区已变化。');
+        if(!heard.has(key)){
+          const response=await api(path,request);
+          signal.throwIfAborted();if(!alive())throw Error('工作区已变化。');
+          if(response.rows?.length)heard.set(key,response);
+          return response;
+        }
+        return heard.get(key);
+      };
+      const {rows:spoken,events:fx}=await window.ReferenceRead.audio(file,{api:cached,preset,signal,valid:alive,onProgress:(n,total)=>say('正在听写，完成 '+n+' / '+total+' 段…')});
       signal.throwIfAborted();if(!alive())return;
       if(copy.value.trim()&&!confirm('用听写结果替换台词框的内容？'))return;
       events=fx;const stamp=s=>'00:'+String(Math.floor(s/60)).padStart(2,'0')+':'+(s%60).toFixed(3).padStart(6,'0');

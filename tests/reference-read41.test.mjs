@@ -96,6 +96,28 @@ test('真实方舟请求结构使用本空间配置，不发送工作区资料�
   assert.equal(typeof sent[2][1].content,'string');
   assert.match(sent[2][1].content,/不应发送/);
 });
+test('听写专用型号仅影响用户点选的音轨，拒绝任意型号，不改公司文案和识图模型',async t=>{
+  const env=await createLocalEnv({memory:true});
+  t.after(()=>env.DB.close());
+  Object.assign(env,{XIAODU_LLM_MODEL:'workspace-model',XIAODU_LLM_API_KEY:'test-local'});
+  const models=[];
+  t.mock.method(globalThis,'fetch',async(url,request)=>{
+    const body=JSON.parse(request.body);
+    models.push(body.model);
+    const response=body.messages[1].content[1].type==='input_audio'?spoken:{frames:['画面']};
+    return Response.json({choices:[{message:{content:JSON.stringify(response)},finish_reason:'stop'}]});
+  });
+  const reader=mockMedia();
+  let sample;
+  const api=(_,{data})=>{sample=data;return CloudReferenceRead.write(env,data);};
+  await reader.audio({size:10},{api,preset:'seed-2.2-turbo'});
+  await assert.rejects(CloudReferenceRead.write(env,{...sample,audio_preset:'untrusted'}),e=>e.status===400);
+  await assert.rejects(CloudReferenceRead.write(env,{kind:'frames',frames:[frame],audio_preset:'seed-2.2-turbo'}),e=>e.status===400);
+  await reader.audio({size:10},{api});
+  await reader.frames([{frame}],{api});
+  assert.deepEqual(models,['doubao-seed-2-2-turbo-261215','workspace-model','workspace-model']);
+  assert.equal(env.XIAODU_LLM_MODEL,'workspace-model');
+});
 test('模型不支持时隐藏服务端返回原文，不重复请求，不读任意媒体 URL',async t=>{
   const request=t.mock.method(CloudJobs,'llmJSON',async()=>{throw Error('上游回显模拟材料');});
   await assert.rejects(CloudReferenceRead.write({},{kind:'frames',frames:[frame]}),
