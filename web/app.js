@@ -6469,7 +6469,13 @@ function openReplay(message,{url='',copy='',item=null}={}){
   return window.ReplayStudio.open({url,copy,item,api,valid,ready:()=>providerReady('llm'),esc,
     actors:state.actors.map(a=>({id:a.id,name:actorDisplayName(a)||a.id,voice:a.voice?.label||a.voice?.voiceId||'待配置',portrait:creativeActorPortrait(a)})),
     works:ref=>ref?state.projects.filter(p=>!p.deleted_at&&!state.deletedProjectIds.has(p.id)&&p.script?.replay?.source?.id===ref)
-      .map(p=>({id:p.id,name:p.name,film:state.assets.find(a=>a.reference_project_id===p.id&&a.kind==='video'&&/^\/media\/uploads\/asset_\w+\.mp4$/.test(a.url))})):[],
+      .map(p=>({id:p.id,name:p.name,
+        shots:p.scenes?.length===p.script.replay.spans?.length?p.scenes.map((s,i)=>({start:p.script.replay.spans[i][0],text:String(s.text||'')})):[],
+        films:state.assets.filter(a=>a.reference_project_id===p.id&&a.kind==='video'&&/^\/media\/uploads\/asset_\w+\.mp4$/.test(a.url))
+        .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')))}))
+      .sort((a,b)=>Number(!!b.films.length)-Number(!!a.films.length)):[],
+    productionReady:()=>providerReady('tts')&&providerReady('happywan'),
+    onJob:job=>{if(valid()&&!state.jobs.some(j=>j.id===job.id))state.jobs.unshift(job);},
     host:companyHost()?.id,knowledge:state.knowledge||[],onSource:k=>{if(valid())state.knowledge.unshift(k);},
     onSaved:async id=>{
       if(!valid())return;

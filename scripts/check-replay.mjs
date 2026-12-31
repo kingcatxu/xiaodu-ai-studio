@@ -13,6 +13,7 @@ if(dir)await mkdir(dir,{recursive:true});
 async function check(width,height){
   const env=await createLocalEnv({memory:true}),errors=[],posts=[];
   env.XIAODU_STANDALONE=true;env.XIAODU_USER={id:'root',role:'admin',username:'xiaodu',enabled:true};
+  let paid=0,trial;
   const ctx=await browser.newContext({viewport:{width,height},offline:true,serviceWorkers:'block',hasTouch:width<500});
   const page=await ctx.newPage();
   page.setDefaultTimeout(7800);
@@ -24,7 +25,17 @@ async function check(width,height){
       if(url.origin!==origin)return route.abort();
       if(req.method()==='POST')posts.push(url.pathname);
       if(url.pathname==='/api/douyin-reference')return route.fulfill({json:{title:'另一个作者的作品',description:'公开文案与话题 #创作',kind:'title',seconds:40,id:'7722536841794161960'}});
+      // The paid edge is always stubbed. Draft and approval run against the real private API.
+      if(url.pathname==='/api/jobs'&&req.method()==='POST'){
+        paid++;trial=req.postDataJSON();
+        return route.fulfill({json:{id:'job_preview',kind:'video',status:'queued',server_managed:true,project_id:trial.project_id}});
+      }
       const res=await worker.fetch(new Request(url,{method:req.method(),headers:{...req.headers(),origin},body:req.postDataBuffer()||undefined}),env,{});
+      if(url.pathname==='/api/bootstrap'){
+        const data=await res.json();
+        for(const key of ['tts','happywan'])data.capabilities[key].configured=true;
+        return route.fulfill({json:data});
+      }
       const body=Buffer.from(await res.arrayBuffer());
       if(res.status>=400&&url.pathname.startsWith('/api/'))console.log(res.status,url.pathname,body.toString().slice(0,120));
       return route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),contentType:res.headers.get('content-type')||'application/octet-stream',body});
@@ -49,6 +60,17 @@ async function check(width,height){
     await button('copy').click();
     await box.locator('[data-jump="120"]').click();
     assert.match(await page.evaluate(()=>document.activeElement.value),/小规模/);
+    await button('proof').click();
+    await page.locator('#replayProof[open]').waitFor();
+    await page.locator('#proofLine').fill('老板拿着两张成绩单来找我，为什么高分却没评上？');
+    await shot('proof');
+    await page.click('[data-proof="apply"]');
+    await page.locator('#replayProof').waitFor({state:'detached'});
+    assert.match(await box.locator('[data-row="0"] [data-k="text"]').inputValue(),/两张成绩单/);
+    assert.equal(await box.locator('[data-row="0"] [data-k="sound"]').inputValue(),'paper');
+    await box.locator('[data-trial="0"]').click();
+    assert.equal(await page.locator('#replayTrial').count(),0);
+    assert.deepEqual(posts,[]);
     await button('save').click();
     await button('enter').waitFor();
     assert.deepEqual(posts,['/api/reference-board']);
@@ -86,20 +108,60 @@ async function check(width,height){
       const form=new FormData();form.set('file',new File([video],'配音版.mp4',{type:'video/mp4'}));
       form.set('metadata',JSON.stringify({reference_project_id:p.id}));
       const uploaded=await fetch('/api/assets/upload',{method:'POST',body:form});
-      return [p.id,(await uploaded.json()).reference_project_id];
+      const first=(await uploaded.json()).reference_project_id;
+      form.set('file',new File([video],'人物演绎版.mp4',{type:'video/mp4'}));
+      form.set('metadata',JSON.stringify({reference_project_id:p.id,reference_shots:[1,9,13,18]}));
+      const alt=await fetch('/api/assets/upload',{method:'POST',body:form});
+      const saved=await alt.json();
+      return [p.id,first,saved.reference_shots];
     });
     assert.ok(savedWork[0]&&savedWork[0]===savedWork[1]);
+    assert.deepEqual(savedWork[2],[1,9,13,18]);
     await page.goto(origin+'/?again=1#replay=7724990645533756723');
     await button('watch').click();
     await box.locator('.rp-viewer[open] video').waitFor();
     await page.waitForFunction(()=>document.querySelector('.rp-viewer video')?.readyState>=2);
-    await box.locator('.rp-viewer button').click();
+    const viewer=box.locator('.rp-viewer');
+    assert.equal(await viewer.locator('select:first-child option').count(),2);
+    await viewer.locator('video').evaluate(v=>{v.pause();v.currentTime=Math.min(.35,v.duration/2);});
+    const original=await viewer.locator('video').evaluate(v=>[v.currentSrc,v.currentTime]);
+    await viewer.locator('select:first-child').selectOption({index:1});
+    await page.waitForFunction(url=>{const v=document.querySelector('.rp-viewer video');return v?.currentSrc!==url&&v?.readyState>=2;},original[0]);
+    const alt=await viewer.locator('video').evaluate(v=>[v.paused,v.currentTime]);
+    assert.ok(alt[0]&&Math.abs(alt[1]-original[1])<.1);
+    await shot('compare');
+    await viewer.locator('button').click();
+    await button('restore').click();
+    await button('enter').waitFor();
+    assert.match(await box.locator('[data-row="0"] [data-k="text"]').inputValue(),/两张成绩单/);
+    await box.locator('.rp-facts').evaluate(e=>e.open=true);
+    await box.locator('#rpVerify').check();
+    await box.locator('[data-trial="0"]').click();
+    const modal=page.locator('#replayTrial');
+    await modal.waitFor();
+    await shot('trial');
+    await modal.locator('input').fill('7');
+    assert.ok(await modal.locator('[data-go]').isDisabled());
+    await modal.locator('input').fill('8');
+    assert.equal(paid,0);
+    await modal.locator('[data-go]').click();
+    await modal.locator('[data-open]').waitFor();
+    assert.equal(paid,1);
+    assert.notEqual(trial.project_id,savedWork[0]);
+    assert.equal(trial.options.replay_limit,8);
+    assert.equal(trial.options.scene_ids.length,1);
+    await modal.locator('[data-close]').click();
+    await box.locator('[data-trial="0"]').click();
+    await modal.locator('[data-open]').waitFor();
+    assert.equal(paid,1);
+    await modal.locator('[data-close]').click();
+    page.once('dialog',d=>d.accept());
     await button('close').click();
     assert.deepEqual(errors,[]);
     console.log('Replay passed',width,posts);
   }catch(e){
     await shot('error');
-    console.error('Player',await page.locator('.rp-viewer video').evaluateAll(v=>v.map(m=>[m.error?.message,m.networkState,m.duration,m.src])));console.error('Last status',await page.locator('#replayStudio footer span').allInnerTexts(),errors);
+    console.error('Player',await page.locator('.rp-viewer video').evaluateAll(v=>v.map(m=>[m.error?.message,m.networkState,m.duration,m.src])));console.error('Trial',await page.locator('#replayTrial footer span').allInnerTexts());console.error('Last status',await page.locator('#replayStudio footer span').allInnerTexts(),errors);
     throw e;
   }finally{await ctx.close();env.DB.close();}
 }

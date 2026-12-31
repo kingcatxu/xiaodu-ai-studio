@@ -1,3 +1,47 @@
+/* Source review and an isolated, opt-in camera test. */
+#replayStudio .rp-tools {display:flex;gap:8px;flex:none}
+#replayStudio .rp-tools [data-rp=proof],#replayStudio [data-trial]{color:var(--green);background:var(--wash);border-color:transparent}
+#replayStudio .rp-previous [data-rp=restore]{grid-column:1/-1}
+#replayStudio .rp-previous [data-rp=prior]{white-space:normal}
+#replayStudio [data-rp=subProof]{color:var(--green)}
+#replayStudio [data-trial]{font-size:13px;min-height:32px;padding-inline:12px}
+#replayTrial{position:fixed;margin:auto;inset:0;border:1px solid var(--border-subtle,#ddd);max-height:94dvh;width:min(94vw,520px);max-width:94vw;padding:0;border-radius:20px;color:var(--text-primary,#122a43);background:var(--bg-surface,white);box-shadow:0 30px 100px #051f3755;line-height:1.55;font-size:14px;overflow:auto;text-align:left}
+#replayTrial::backdrop{background:#051525aa;backdrop-filter:blur(5px)}
+#replayTrial [hidden]{display:none!important}
+#replayTrial :is(header,footer,label,.rt-cast){display:flex;align-items:center;gap:12px}
+#replayTrial :is(header,footer){position:sticky;justify-content:space-between;background:inherit;padding:14px 20px}
+#replayTrial header{border-bottom:1px solid var(--border-subtle,#ddd);top:0}
+#replayTrial footer{border-top:1px solid var(--border-subtle,#ddd);bottom:0}
+#replayTrial section{padding:18px 20px}
+#replayTrial h2{margin:0;font-size:20px}
+#replayTrial button,#replayTrial input{cursor:pointer;color:inherit;background:transparent;font:inherit;padding:8px 12px;border:1px solid var(--border-subtle,#ddd);border-radius:10px}
+#replayTrial button{white-space:nowrap}
+#replayTrial button:disabled{opacity:.55;cursor:default}
+#replayTrial footer button{background:#08766c;border-color:#08766c;color:white;font-weight:650}
+#replayTrial img{height:60px;width:50px;border-radius:10px;object-fit:cover;object-position:center 20%}
+#replayTrial .rt-cast b{font-size:17px}
+#replayTrial :is(p,footer span){font-size:13px;color:var(--text-secondary,#53657a);margin:4px 0;overflow-wrap:anywhere}
+#replayTrial blockquote{font-size:18px;line-height:1.65;font-weight:600;background:var(--accent-soft,#def3ed);margin:16px 0;padding:14px 18px;border-radius:14px;overflow-wrap:anywhere}
+#replayTrial label{margin-top:14px;padding-top:14px;justify-content:space-between;border-top:1px solid var(--border-subtle,#ddd)}
+#replayTrial input{width:90px;font-size:17px}
+#replayTrial .rt-cost{color:var(--accent,#087d73);font-size:15px;font-weight:600}
+@media(max-width:920px){
+  #replayStudio .rp-tools{flex-direction:column;gap:4px}
+  #replayStudio .rp-tools button{min-height:31px;padding-block:4px;font-size:13px}
+  #replayStudio article .rp-meta{flex-wrap:wrap;gap:6px}
+  #replayStudio .rp-meta [data-seek]{font-size:12px}
+  #replayStudio .rp-meta select{max-width:30%}
+  #replayStudio [data-trial]{padding-inline:6px}
+}
+@media(max-width:490px){
+  #replayTrial footer{flex-direction:column;align-items:stretch;gap:6px;padding:10px 16px}
+  #replayStudio .rp-previous{gap:6px}
+  #replayStudio .rp-heading{align-items:flex-start}
+  #replayStudio article .rp-meta select{width:80px;max-width:30%}
+  #replayStudio .rp-meta [data-seek]{white-space:normal}
+  #replayStudio .rp-meta [data-trial]{margin-left:auto}
+}
+
 /* The source, edit and publishing data stay visible in one workspace. */
 #replayStudio{
   --paper:var(--bg-surface,#fff);--tray:var(--bg-elevated,#f4f7f9);
@@ -81,7 +125,10 @@
 #replayStudio .rp-previous button[hidden]+button{grid-column:1/-1}
 #replayStudio [data-rp=watch]{background:#08766c;color:#fff}
 #replayStudio .rp-viewer{padding:8px;background:#0e1621;border:1px solid #436064;border-radius:16px;width:min(94vw,460px);height:auto;max-height:96dvh;margin:auto;color:#fff;inset:0;position:fixed}
-#replayStudio .rp-viewer video{display:block;width:100%;height:min(77dvh,156vw);max-height:77dvh;object-fit:contain;background:#081218}
+#replayStudio .rp-viewer .rp-version{display:flex;gap:6px;padding:2px 0 9px}
+#replayStudio .rp-viewer .rp-version select{flex:1;width:0;font-size:13px}
+#replayStudio .rp-viewer p{color:#adf2e1;margin-top:6px;text-align:center}
+#replayStudio .rp-viewer video{display:block;width:100%;height:min(70dvh,156vw);max-height:70dvh;object-fit:contain;background:#081218}
 #replayStudio .rp-viewer>div{display:flex;justify-content:space-between;align-items:center;padding:9px 6px 2px}
 #replayStudio .rp-viewer a{color:#88eddb}
 #replayStudio .rp-viewer::backdrop{background:#000a}

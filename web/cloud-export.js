@@ -171,7 +171,7 @@ window.CloudExport = (() => {
     const started=performance.now(),inputs=[],iterators=[],images=new Map(),resources=new Map(),assetMap=new Map(assets.map(a=>[a.id,a])),sceneMap=new Map((project.scenes||[]).map(s=>[s.id,s])),actorMap=new Map(actors.map(a=>[a.id,a]));
     // Reordered excerpts often come from the same large MP4. Share its bytes
     // and parsed source within this one export, never across projects or logins.
-    const cutSources=new Map();
+    const cutSources=new Map(),syncPlans=[];
     const active=(track,time)=>clips.filter(c=>c.track===track&&c.start<=time&&c.start+c.duration>time).sort((a,b)=>a.start-b.start).at(-1);
     const emit=(stage,progress,message,force=false)=>{if(!force&&performance.now()-lastProgress<250)return;lastProgress=performance.now();stats.progress_updates++;onProgress({stage,progress,message,time:0,duration});};
     const aborted=()=>{for(const input of inputs){try{input.dispose();}catch{}}if(output)void output.cancel().catch(()=>{});};
@@ -187,10 +187,10 @@ window.CloudExport = (() => {
         check(signal);const clip=plan[0].clip,scene=sceneMap.get(clip.scene_id),media=assetMap.get(clip.asset_id||scene?.asset_id),actor=actorMap.get(scene?.actor_id),url=media?.url||actor?.portrait_url||actor?.preview_url;
         if(!url)throw new Error(`片段“${clip.title||id}”没有画面素材。`);
         if(media?.kind==='video'){
-          let {input}=cutSources.get(url)||{};
+          let {input,blob}=cutSources.get(url)||{};
           if(!input){
             const response=await fetch(mediaUrl(url),{signal,credentials:'same-origin'});if(!response.ok)throw new Error(`视频素材读取失败（${response.status}）。`);
-            const blob=await response.blob();
+            blob=await response.blob();
             input=new library.Input({source:new library.BlobSource(blob),formats:library.ALL_FORMATS});inputs.push(input);
             if(options.localCut)cutSources.set(url,{input,blob,hasSound:Boolean(await input.getPrimaryAudioTrack())});
           }
@@ -198,9 +198,20 @@ window.CloudExport = (() => {
           const first=await track.getFirstTimestamp(),end=await track.computeDuration(),offset=Math.max(0,Number(clip.in??clip.trim_start)||0);
           if(!Number.isFinite(first)||!Number.isFinite(end)||end<=first||offset>=end)throw new Error(`“${media.name||id}”的源视频范围或裁剪起点无效。`);
           if(options.localCut&&offset+clip.duration>end+Math.max(.09,2/fps))throw Error('选取的时间超出了源视频，请缩短这段的结尾再试。');
-          const times=plan.map(frame=>Math.min(Math.max(first,offset+frame.time*rate-clip.start),end-.000001));
-          const sink=new library.VideoSampleSink(track),iterator=sink.samplesAtTimestamps(times);iterators.push(iterator);
-          resources.set(id,{kind:'video',iterator,times,index:0,lastIndex:plan.at(-1).index});
+          const resource={kind:'video',index:0,lastIndex:plan.at(-1).index};
+          resources.set(id,resource);
+          const prepare=alignment=>{
+            const times=plan.map(frame=>{
+              const t=offset+frame.time*rate-clip.start;
+              return Math.min(Math.max(first,alignment?alignment.map(t):t),end-.000001);
+            });
+            const sink=new library.VideoSampleSink(track),iterator=sink.samplesAtTimestamps(times);
+            iterators.push(iterator);Object.assign(resource,{iterator,times});
+          };
+          const voice=!options.localCut&&rate===1&&Math.abs(first)<.04&&Math.abs(end-clip.duration)<.09&&
+            blob.size<=32*1024*1024&&window.ReplaySync?.pairedVoice(project,clip,scene,assetMap);
+          if(voice)syncPlans.push({voice,blob,prepare,duration:clip.duration});
+          else prepare();
         }else{
           if(!images.has(url)){const image=new Image();const ready=waitMedia(image,'load',signal);image.src=mediaUrl(url);await ready;images.set(url,image);}
           resources.set(id,{kind:'image',image:images.get(url)});
@@ -223,6 +234,21 @@ window.CloudExport = (() => {
         const buffer=audioBuffers.get(media.url),offset=Math.max(0,Number(clip.in??clip.trim_start)||0),length=Math.min(clip.duration,buffer.duration-offset,(rate>1?timelineDuration:duration)-clip.start);if(length<=0)continue;
         const source=offline.createBufferSource(),gain=offline.createGain();source.buffer=buffer;gain.gain.value=clamp(clip.volume??1,0,3);source.connect(gain);gain.connect(offline.destination);
         source.start(Math.round(clip.start*sampleRate)/sampleRate,offset,length);
+      }
+      // Use the already-loaded muted video only to choose picture samples.
+      // Keep the fixed voice, captions, effects and output timestamps intact.
+      for(const item of syncPlans){
+        check(signal);
+        let alignment;
+        try{
+          const voice=audioBuffers.get(item.voice.url);
+          if(voice&&Math.abs(voice.duration-item.voice.duration)<.08){
+            const original=await offline.decodeAudioData(await item.blob.arrayBuffer());
+            alignment=window.ReplaySync.estimate(voice,original,item.duration);
+          }
+        }catch{/* Optional analysis. Missing or undecodable native sound uses the original frame grid. */}
+        check(signal);item.prepare(alignment);
+        if(alignment)stats.replay_synced_shots=(stats.replay_synced_shots||0)+1;
       }
       stats.effects_video_events=effects?.visualCount||0;
       stats.effects_sound_events=effects?.scheduleAudio(offline)||0;

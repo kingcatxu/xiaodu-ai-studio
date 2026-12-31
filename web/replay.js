@@ -14,7 +14,7 @@ window.ReplayStudio=(()=>{
       return !!id&&(match?match[1]===id&&(!ids.length||ids[0]===id):/^\/user\/[^/]+\/?$/.test(u.pathname)&&ids[0]===id);
     }catch{return false;}
   }
-  function parse(raw){
+  function parse(raw,review=false){
     const lines=String(raw).replace(/^\ufeff/,'').replace(/\r\n?/g,'\n').trim();
     if(!lines)return [];
     if(!lines.includes('-->'))return lines.split(/\n+/).map(text=>({text:text.trim()})).filter(l=>l.text);
@@ -31,7 +31,7 @@ window.ReplayStudio=(()=>{
       const c=cues[i];
       if(i+1<cues.length)c.text=c.text.replace(/\n\d+\n$/,'\n');
       c.text=c.text.trim().replace(/\n/g,' ');
-      if(c.start>=c.end||!c.text||i&&c.start<cues[i-1].end)throw Error('第 '+(i+1)+' 条字幕为空、重叠或时间有误，请先核对。');
+      if(!review&&(c.start>=c.end||!c.text||i&&c.start<cues[i-1].end))throw Error('第 '+(i+1)+' 条字幕为空、重叠或时间有误，请先核对。');
     }
     if(!cues.length)throw Error('没找到带时间的字幕。');
     return cues;
@@ -108,11 +108,11 @@ window.ReplayStudio=(()=>{
       '<label>听写模型<select id="rpListen"><option value="seed-2.2-turbo">豆包 Seed 2.2 Turbo</option><option value="">空间当前文案模型</option></select></label>'+
       '<div class="rp-pair">'+btn('audio','听写台词')+btn('frames','识别画面')+'</div><p>听写将音轨分段发给所选模型，画面发给空间文案模型。按量计费。请核对人名、数字和音效。</p></div></div>'+
       '<details class="rp-import"><summary>导入字幕或粘贴完整台词</summary><input id="rpSub" type="file" hidden accept=".txt,.vtt,.srt">'+btn('sub','导入 SRT / VTT / TXT')+
-      '<textarea id="rpText" rows="6" aria-label="完整台词" placeholder="只放台词，每段一行。字幕文件会保留时间。"></textarea>'+btn('lines','按这些台词排镜头')+'</details>'+
+      '<textarea id="rpText" rows="6" aria-label="完整台词" placeholder="只放台词，每段一行。字幕文件会保留时间。"></textarea>'+btn('subProof','逐句听原片，校对字幕')+btn('lines','按这些台词排镜头')+'</details>'+
       '<details class="rp-facts"><summary>引用资料</summary><select aria-label="已核验的资料" id="rpRef"><option value="">未选择</option>'+
       ctx.knowledge.filter(k=>k.status==='verified').map(k=>option(k.id,k.title)).join('')+'</select>'+
       (official?'<a href="'+x.sources[0]+'" target="_blank" rel="noopener noreferrer">查看税务总局《纳税缴费信用管理办法》 ↗</a><p>请核对第 3、13、16–18、24、30 条。未核验可存分镜，制作前须关联符合要求的依据。</p><label><input id="rpVerify" type="checkbox"> 我已核对上述原文，保存时把这份依据加入本空间并关联</label>':'<p>有税率、政策门槛等具体说法时，请选择核验过的政府依据。</p>')+'</details>'+
-      '</aside><section class="rp-work"><div class="rp-heading"><div><b id="rpCount"></b><p id="rpBasis"></p></div>'+btn('copy','发布文案')+'</div>'+
+      '</aside><section class="rp-work"><div class="rp-heading"><div><b id="rpCount"></b><p id="rpBasis"></p></div>'+'<div class="rp-tools">'+btn('proof','逐句校对')+btn('copy','发布文案')+'</div>'+'</div>'+
       '<div class="rp-publish" hidden><label>片名<input maxlength="80" id="rpTitle"></label><label>发布简介和话题<textarea maxlength="2000" id="rpCaption" rows="3"></textarea></label><p></p></div>'+
       '<div class="rp-chapters"></div><div class="rp-board"></div></section></div>'+
       '<footer><span role="status"></span>'+btn('stop','录完了')+btn('cancel','取消')+btn('export','下载拍摄单')+btn('save','保存为新作品')+btn('enter','打开作品')+'</footer>';
@@ -133,11 +133,12 @@ window.ReplayStudio=(()=>{
       q('.rp-actor small').textContent='音色 · '+(a?.voice||'待配置');
     }
     const source={id:'',title:'',caption:'',seconds:0,kind:'script'};
-    const heard=new Map();
+    const heard=new Map(),trials=new Map();
+    let proof=null;
     let rows=[],analysis,file,objectURL,frames=[],events=[],busy=false,controller,changed=false,saved='',stamp='',requestId,serial=0;
     const fresh=()=>{changed=true;saved='';b('enter').hidden=true;};
     function locks(){
-      q('.rp-grid').inert=busy;b('cancel').hidden=!busy||!controller;
+      b('proof').hidden=!rows.length;q('.rp-grid').inert=busy;b('cancel').hidden=!busy||!controller;
       b('save').disabled=busy||!rows.length||!!saved;
       b('enter').hidden=!saved;b('export').disabled=busy||!rows.length;
       b('close').disabled=busy&&!controller;
@@ -148,9 +149,33 @@ window.ReplayStudio=(()=>{
       slot.hidden=!works.length;
       if(!works.length)return;
       slot.innerHTML='<div><small>本空间已保存 · '+works.length+' 份</small><select aria-label="这条链接的已存作品">'+
-        works.map((p,i)=>option(String(i),p.name)).join('')+'</select></div>'+btn('watch','播放配音版')+btn('prior','打开已存作品');
+        works.map((p,i)=>option(String(i),(p.films?.length?'▶ ':'')+p.name)).join('')+'</select><select aria-label="选择播放版本" class="rp-films"></select></div>'+btn('watch','播放配音版')+btn('prior','打开已存作品')+btn('restore','载入分镜继续改');
       const pick=()=>works[Number(slot.querySelector('select').value)];
-      const update=()=>{b('watch').hidden=!pick()?.film;};
+      const versions=q('.rp-films');
+      const filmAt=()=>pick()?.films?.[Number(versions.value)];
+      const playbackLabel=()=>{b('watch').textContent=filmAt()?.name?.includes('演绎')?'播放演绎版':'播放配音版';};
+      const update=()=>{
+        const films=pick()?.films||[];
+        versions.innerHTML=films.map((f,i)=>option(String(i),f.name)).join('');
+        versions.hidden=films.length<2;b('watch').hidden=!films.length;
+        playbackLabel();
+      };
+      versions.onchange=playbackLabel;
+      b('restore').onclick=()=>run(async signal=>{
+        const work=pick();video.pause();
+        const stored=await api('/projects/'+encodeURIComponent(work.id),{signal});
+        signal.throwIfAborted();if(!alive())return;
+        const part=window.ReplayTake.restore(stored,source.id,actors);
+        if(changed&&!saved&&!confirm('载入这份已存分镜？当前未保存的修改会被替换。'))return;
+        Object.assign(source,part.source);
+        rows=part.rows;title.value=part.title;caption.value=part.caption;
+        host.value=rows[0].actor_id;portrait();
+        const verified=ctx.knowledge.some(k=>k.id===part.ref&&k.status==='verified');
+        q('#rpRef').value=verified?part.ref:'';
+        if(q('#rpVerify'))q('#rpVerify').checked=false;
+        copy.value='';changed=false;saved=work.id;stamp='';requestId='';paint();
+        say('已载入 '+rows.length+' 镜，修改后会另存一份。'+(part.ref&&!verified?'制作前请核对依据。':''));
+      });
       slot.querySelector('select').onchange=update;update();
       b('prior').onclick=async()=>{
         if(!alive())return;
@@ -158,17 +183,48 @@ window.ReplayStudio=(()=>{
         try{await ctx.enter(pick().id);}catch(e){say(e.message,true);}
       };
       b('watch').onclick=()=>{
-        const film=pick().film;
+        const film=filmAt();
         if(!alive()||!film||q('.rp-viewer'))return;
         video.pause();
         const player=document.createElement('dialog');
-        player.className='rp-viewer';player.setAttribute('aria-label','已保存的配音版');
-        player.innerHTML='<video controls playsinline></video><div><a download>下载 MP4</a><button type="button">返回分镜</button></div>';
-        const m=player.querySelector('video'),a=player.querySelector('a');
-        m.src=a.href=film.url;a.download=film.name;
+        player.className='rp-viewer';player.setAttribute('aria-label',film.name);
+        player.innerHTML='<div class="rp-version"><select aria-label="同一位置切换版本"></select><select aria-label="跳到镜头"></select></div>'+
+          '<video controls playsinline></video><p role="status"></p><div><a download>下载 MP4</a><button type="button">返回分镜</button></div>';
+        const m=player.querySelector('video'),a=player.querySelector('a'),msg=player.querySelector('p');
+        const [alt,locate]=player.querySelectorAll('select'),work=pick();
+        alt.innerHTML=versions.innerHTML;alt.value=versions.value;alt.hidden=versions.hidden;
+        const remind=()=>{
+          const f=filmAt(),marks=Array.isArray(f.reference_shots)?f.reference_shots:[];
+          locate.hidden=!work.shots?.length;
+          locate.innerHTML='<option value="">跳到镜头</option>'+(work.shots||[]).map((shot,i)=>
+            option(i,(marks.includes(i+1)?'表演 · ':'')+clock(shot.start)+'  '+shot.text.slice(0,22))).join('');
+          msg.textContent=marks.length?'人物表演在第 '+marks.join('、')+' 镜。':work.films.length>1?'切换版本时保留播放位置。':'';
+          a.href=f.url;a.download=f.name;
+          player.setAttribute('aria-label',f.name);playbackLabel();
+        };
+        let switching=false,desired=0,resume=true;
+        const swap=()=>{
+          const f=filmAt();switching=true;
+          m.onloadedmetadata=()=>{
+            if(!player.open||m.currentSrc!==new URL(f.url,location.href).href)return;
+            m.currentTime=Math.max(0,Math.min(desired,m.duration-.05));switching=false;
+            if(resume)m.play().catch(()=>{});
+          };
+          m.onerror=()=>{switching=false;msg.textContent='播放失败，请检查登录状态或下载后查看。';};
+          m.src=f.url;remind();if(resume)m.play().catch(()=>{});
+        };
+        alt.onchange=()=>{
+          if(!switching){desired=m.currentTime;resume=!m.paused;}
+          versions.value=alt.value;swap();
+        };
+        locate.onchange=()=>{
+          if(locate.value==='')return;
+          desired=work.shots[Number(locate.value)].start;resume=true;
+          if(!switching){m.currentTime=Math.min(desired,Math.max(m.duration-.05,0));m.play().catch(()=>{});}
+        };
         player.querySelector('button').onclick=()=>player.close();
-        player.addEventListener('close',()=>{m.pause();m.removeAttribute('src');m.load();player.remove();},{once:true});
-        d.append(player);player.showModal();m.play().catch(()=>{});
+        player.addEventListener('close',()=>{m.onloadedmetadata=m.onerror=null;m.pause();m.removeAttribute('src');m.load();player.remove();},{once:true});
+        d.append(player);player.showModal();swap();
       };
     }
     function identify(item){
@@ -203,7 +259,7 @@ window.ReplayStudio=(()=>{
         const possible=events.find(e=>e.at>=r.start&&e.at<r.end);
         const marks=[analysis?.cuts.some(v=>v>=r.start&&v<r.end)?'切镜':'',analysis?.flashes.some(v=>v>=r.start&&v<r.end)?'闪亮':'',possible?'声音候选 · '+possible.text:analysis?.peaks.some(v=>v>=r.start&&v<r.end)?'音量突增':''].filter(Boolean);
         return '<article data-row="'+i+'"><div class="rp-meta"><b>'+String(i+1).padStart(2,'0')+'</b><button data-seek="'+i+'" '+(file?'':'disabled')+'>'+clock(r.start)+' – '+clock(r.end)+'</button>'+
-          '<select aria-label="第 '+(i+1)+' 镜演员" data-k="actor_id">'+roster+'</select></div>'+
+          '<select aria-label="第 '+(i+1)+' 镜演员" data-k="actor_id">'+roster+'</select><button type="button" data-trial="'+i+'" aria-label="试拍第 '+(i+1)+' 镜">试拍此镜</button></div>'+
           '<div class="rp-line">'+(shot?'<img alt="本段参考画面" src="'+esc(shot.frame)+'">':'')+'<div><textarea rows="2" aria-label="第 '+(i+1)+' 镜台词" data-k="text"></textarea>'+
           '<label>画面<input data-k="action" maxlength="400"></label></div></div>'+
           '<div class="rp-fx"><label>特效<select data-k="visual">'+choices(visuals)+'</select></label><label>音效<select data-k="sound">'+choices(sounds)+'</select></label>'+
@@ -216,7 +272,7 @@ window.ReplayStudio=(()=>{
       }
     }
     function close(){
-      serial++;controller?.abort();watch.disconnect();window.removeEventListener('beforeunload',guard);
+      serial++;controller?.abort();proof?.close();watch.disconnect();window.removeEventListener('beforeunload',guard);
       q('.rp-viewer video')?.pause();q('.rp-viewer')?.close();
       video.pause();video.removeAttribute('src');video.load();if(objectURL)URL.revokeObjectURL(objectURL);
       d.close();d.remove();if(valid()&&origin?.isConnected)origin.focus({preventScroll:true});
@@ -237,12 +293,13 @@ window.ReplayStudio=(()=>{
     }
     function stage(list,kind){
       if(!list.length)throw Error('没有完整台词，原来的分镜保留。');
-      if(rows.length&&!confirm('用新台词替换本次复拍表里的分镜和效果？已保存的作品不变。'))return;
+      if(rows.length&&!confirm('用新台词替换当前分镜和效果？已保存的作品保持不变。'))return false;
       rows=align(list,analysis,frames,events);source.kind=kind;
       if(!title.value.trim()||['导入视频或字幕','未取得公开信息','正在核对链接…'].includes(title.value))title.value=rows[0].text.slice(0,32);
       fresh();paint();q('.rp-import').open=false;
       q('.rp-work').scrollIntoView({block:'nearest'});
       say('请核对每一句。声音和画面效果都是建议，可以逐镜更换。');
+      return true;
     }
     host.onchange=()=>{
       const mixed=new Set(rows.map(r=>r.actor_id)).size>1;
@@ -251,7 +308,7 @@ window.ReplayStudio=(()=>{
     };
     d.addEventListener('input',e=>{
       const node=e.target,k=node.dataset.k;
-      if(node.type==='file'||node===host||node.id==='rpUrl'||node.id==='rpListen'||node.closest('.rp-previous'))return;
+      if(node.closest('.rp-viewer')||node.type==='file'||node===host||node.id==='rpUrl'||node.id==='rpListen'||node.closest('.rp-previous'))return;
       if(k){
         const r=rows[Number(node.closest('[data-row]').dataset.row)];
         r[k]=k==='at'?node.valueAsNumber/100:node.value;
@@ -260,6 +317,7 @@ window.ReplayStudio=(()=>{
     });
     q('.rp-work').onclick=e=>{
       const target=e.target.closest('button');if(!target)return;
+      if(target.dataset.trial!==undefined){openTrial(Number(target.dataset.trial));return;}
       if(target.dataset.jump){
         const i=rows.findIndex(r=>r.start>=Number(target.dataset.jump)),node=all('article')[i];
         node?.scrollIntoView({block:'nearest'});node?.querySelector('textarea')?.focus({preventScroll:true});
@@ -270,6 +328,27 @@ window.ReplayStudio=(()=>{
       }
     };
     b('copy').onclick=()=>{const p=q('.rp-publish');p.hidden=!p.hidden;b('copy').textContent=p.hidden?'发布文案':'收起文案';if(!p.hidden)p.scrollIntoView({block:'nearest'});};
+    function review(input,kind,fromBoard=false){
+      if(!alive()||!input.length)throw Error('请先导入字幕或听写出原话。');
+      if(input[0].start==null)throw Error('纯文本先点“按这些台词排镜头”，再点上方“逐句校对”。');
+      video.pause();
+      proof=window.ReplayProof.open({rows:input,videoURL:objectURL||'',actorNames:actors.map(a=>a.name),valid:alive,
+        onApply:edits=>{
+          if(!alive())return false;
+          if(fromBoard){
+            rows=window.ReplayTake.corrected(rows,edits,analysis?.duration||source.seconds);
+            fresh();paint();say('已校对 '+rows.length+' 镜，演员、动作和效果都已保留。');
+          }else{
+            const list=assemble(edits,analysis?.duration||source.seconds,host.value);
+            if(!stage(list,kind))return false;
+            copy.value=window.ReplayProof.srt(edits);
+          }
+          return true;
+        }
+      });
+    }
+    b('proof').onclick=()=>{try{review(rows,source.kind,true);}catch(e){say(e.message,true);}};
+    b('subProof').onclick=()=>{try{review(parse(copy.value,true),'subtitles');}catch(e){say(e.message,true);}};
     b('lines').onclick=()=>run(()=>{
       const input=parse(copy.value),kind=input[0]?.start!=null?'subtitles':'script';
       stage(assemble(input,analysis?.duration||source.seconds,host.value),kind);
@@ -346,9 +425,10 @@ window.ReplayStudio=(()=>{
       const {rows:spoken,events:fx}=await window.ReferenceRead.audio(file,{api:cached,preset,signal,valid:alive,onProgress:(n,total)=>say('正在听写，完成 '+n+' / '+total+' 段…')});
       signal.throwIfAborted();if(!alive())return;
       if(copy.value.trim()&&!confirm('用听写结果替换台词框的内容？'))return;
-      events=fx;const stamp=s=>'00:'+String(Math.floor(s/60)).padStart(2,'0')+':'+(s%60).toFixed(3).padStart(6,'0');
-      copy.value=spoken.map((r,i)=>[i+1,stamp(r.start)+' --> '+stamp(r.end),r.text].join('\n')).join('\n\n');
-      q('.rp-import').open=true;fresh();stage(assemble(spoken,analysis.duration,host.value),'audio');
+      events=fx;copy.value=window.ReplayProof.srt(spoken);
+      q('.rp-import').open=true;fresh();
+      say('已听写 '+spoken.length+' 句。请核对人名、数字和时间，再应用到分镜。');
+      review(spoken,'audio');
     });
     b('frames').onclick=()=>run(async signal=>{
       if(!ctx.ready())throw Error('请连接支持识图的模型，或逐镜填写画面。');
@@ -368,12 +448,7 @@ window.ReplayStudio=(()=>{
       const txt=[title.value,'发布简介',caption.value,'参考作品　'+source.title,source.caption,q('#rpBasis').textContent,...lines,...(official?x.sources:[])].join('\n\n');
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',txt],{type:'text/plain;charset=utf-8'}));a.download='复拍拍摄单.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     };
-    b('save').onclick=()=>run(async()=>{
-      const draft=description();
-      if(analysis&&draft.source.kind!=='chapters')draft.source.seconds=ms(analysis.duration);
-      if(!draft.title){q('.rp-publish').hidden=false;throw Error('请在发布文案里填写片名。');}
-      for(const [i,r] of draft.lines.entries())if(!r.text||r.text.length>120||!r.action||!Number.isFinite(r.at)||r.at<0||r.at>1)
-        throw Error('检查第 '+(i+1)+' 镜，每镜台词 1–120 字，画面不能为空，落点 0–100%。');
+    async function resolveReference(){
       let ref=q('#rpRef').value;
       if(q('#rpVerify')?.checked){
         const savedRef=ctx.knowledge.find(k=>k.url===x.sources[0]&&k.status==='verified'&&k.content);
@@ -386,6 +461,77 @@ window.ReplayStudio=(()=>{
         }
         q('#rpVerify').checked=false;q('#rpRef').value=ref;
       }
+      return ref;
+    }
+    function openTrial(index){
+      const row=rows[index];
+      if(!row||!alive()||busy)return;
+      if(!row.text.trim()||!row.action.trim()||!Number.isFinite(row.at)||row.text.length>120||row.at<0||row.at>1||
+        row.end-row.start>45)return say('请检查本镜的台词、动作、时长和效果落点。',true);
+      const actor=actors.find(a=>a.id===row.actor_id);
+      if(!actor)return say('先为这镜选择本空间的演员。',true);
+      const needRef=official&&!q('#rpRef').value&&!q('#rpVerify')?.checked;
+      if(needRef){
+        const section=q('.rp-facts');section.open=true;
+        q('#rpVerify').focus();section.scrollIntoView({block:'center'});
+        return say('先打开税务总局原文核对，勾选已核对或选择已核验的依据。',true);
+      }
+      video.pause();
+      const draft=description();
+      draft.title=('试拍 '+(index+1)+' · '+(draft.title||row.text)).slice(0,80);
+      draft.lines=[draft.lines[index]];
+      const signature=JSON.stringify(draft);
+      const ticket=trials.get(signature)||{id:crypto.randomUUID()};
+      trials.set(signature,ticket);
+      window.ReplayTake.dialogue(d,{
+        row,index,actor,visual:visuals[row.visual],sound:sounds[row.sound],
+        valid:alive,ready:ctx.productionReady,oldTake:ticket.submitted?ticket.work:null,
+        onEnter:id=>ctx.enter(id),
+        submit:async(limit,live)=>{
+          const current=()=>{if(!live())throw Error('当前空间已变化，停止后续操作。');};
+          current();
+          const ref=await resolveReference();current();
+          if(official&&!ref)throw Error('请核对本片的引用资料。');
+          if(!ticket.work){
+            const res=await api('/reference-board',{method:'POST',data:{...draft,source_ids:ref?[ref]:[],request_id:'board_'+ticket.id}});
+            current();
+            if(!res.id||res.count!==1)throw Error('试拍分镜数量不符，已停止。');
+            ticket.work=res.id;
+          }
+          if(!ticket.job){
+            const path='/projects/'+encodeURIComponent(ticket.work);
+            const stored=await api(path);current();
+            if(stored.scenes?.length!==1||stored.scenes[0].text!==row.text.trim()||stored.scenes[0].actor_id!==row.actor_id)
+              throw Error('试拍的内容已经改变，请打开作品检查。');
+            const res=await api(path+'/simple-prepare',{method:'POST',data:{expected_revision:stored.revision,accept_script:true,delegate_visuals:true}});
+            current();
+            const p=res.project||res;
+            if(p.id!==ticket.work||p.scenes?.length!==1||p.scenes[0].text!==row.text.trim()||p.scenes[0].actor_id!==row.actor_id||
+              !p.scenes[0].id||!Number.isInteger(p.revision))throw Error('试拍内容已变化，没有提交视频任务。');
+            ticket.job={kind:'video',project_id:p.id,request_id:'trial_'+ticket.id,expected_revision:p.revision,
+              options:{mode:'ai',video_engine:'happywan',happywan_mode:'audio_track',generation_scope:'scenes',
+                voice:true,video:true,render:false,resolution:'720P',replay_limit:limit,scene_ids:[p.scenes[0].id]}};
+          }
+          if(limit!==ticket.job.options.replay_limit)
+            throw Error('上次提交的回执还没确认，请按原上限 '+ticket.job.options.replay_limit+' 秒查询，或先到作品库核对。');
+          current();
+          const job=await api('/jobs',{method:'POST',data:ticket.job});
+          current();
+          if(!job.id||job.project_id!==ticket.work)throw Error('没有收到试拍回执。请到作品库查看。');
+          ticket.submitted=true;ctx.onJob(job);say('第 '+(index+1)+' 镜已单独提交，原稿保留。');
+          try{await ctx.onSaved(ticket.work);if(alive())showHistory();}catch{/* The job receipt is authoritative. */}
+          return ticket.work;
+        }
+      });
+    }
+    b('save').onclick=()=>run(async()=>{
+      const draft=description();
+      if(analysis&&draft.source.kind!=='chapters')draft.source.seconds=ms(analysis.duration);
+      if(!draft.title){q('.rp-publish').hidden=false;throw Error('请在发布文案里填写片名。');}
+      for(const [i,r] of draft.lines.entries())if(!r.text||r.text.length>120||!r.action||!Number.isFinite(r.at)||r.at<0||r.at>1)
+        throw Error('检查第 '+(i+1)+' 镜，每镜台词 1–120 字，画面不能为空，落点 0–100%。');
+      const ref=await resolveReference();
+      if(!alive())return;
       draft.source_ids=ref?[ref]:[];
       const key=JSON.stringify(draft);if(stamp!==key){requestId='board_'+crypto.randomUUID();stamp=key;}
       say('正在逐镜核对台词、演员和效果…');
