@@ -13,7 +13,7 @@ window.FilmRoom=(()=>{
       const a=ref?assets.find(v=>v.id===out.id):null;
       const label=(ref?r.name:out.kind==='render'?'工作台导出':'生成原片')||'成片';
       const name=label.replace(/\.(mp4|webm)$/i,'');
-      rows.push({id:out.id,url,name,ref,rev:r.output_revision,duration:Number(r.duration),marks:a?.reference_shots||[]});
+      rows.push({id:out.id,url,name,ref,rev:r.stale?null:r.output_revision,duration:Number(r.duration),marks:a?.reference_shots||[]});
       urls.add(url);
     }
     return rows;
@@ -33,7 +33,18 @@ window.FilmRoom=(()=>{
     }
     return rows;
   }
-  function open({project,films,selected,at=0,api,valid,icon,onReturn}){
+  function issues(pair,tools,duration){
+    const items=[];
+    for(const [side,cut] of pair.entries()){
+      for(const note of tools?.notes(cut)||[]){
+        if(note.done||!Number.isInteger(note.start)||note.start<0||note.start>=duration*1000)continue;
+        const end=Number.isInteger(note.end)&&note.end>note.start?Math.min(note.end,Math.round(duration*1000)):null;
+        items.push({side,start:note.start,end,text:note.text});
+      }
+    }
+    return items.sort((a,b)=>a.start-b.start||a.side-b.side);
+  }
+  function open({project,films,selected,at=0,api,valid,icon,onReturn,tools}){
     if(!valid()||films.length<2||document.querySelector('#filmRoom'))return;
     const origin=document.activeElement,d=document.createElement('dialog');
     d.id='filmRoom';d.setAttribute('aria-labelledby','frTitle');
@@ -53,7 +64,10 @@ window.FilmRoom=(()=>{
       '<div class="fr-controls">'+action('play','','play','aria-label="播放两版"')+'<output>00:00 / 00:00</output>'+
       '<select aria-label="播放速度" class="fr-rate">'+[.5,.75,1,1.25,1.5,2].map(n=>'<option '+(n===1?'selected':'')+' value="'+n+'">'+n+'×</option>').join('')+'</select>'+
       action('audio','听 A 版','audio','title="切换两版声音"')+
-      '</div></section><aside><div class="fr-tabs">'+action('all','全部台词','','aria-pressed="true"')+action('marked','表演镜头','','aria-pressed="false"')+
+      '</div><div class="fr-bridge"><span></span>'+action('notes','记问题','edit','aria-haspopup="dialog"')+
+      action('trim','试剪','scissors','aria-haspopup="dialog"')+action('extract','提取片段','download','aria-haspopup="dialog"')+
+      '</div></section><aside><div class="fr-tabs">'+action('all','台词','','aria-pressed="true"')+action('marked','表演镜头','','aria-pressed="false"')+
+      action('issues','待改','','aria-pressed="false" title="查看这两版在本机的待改笔记"')+
       action('loop','循环本镜','','aria-pressed="false"')+'</div><div class="fr-list" role="group" aria-label="按台词定位"></div>'+
       '<div class="fr-note"><div>'+action('save','记住这里','pin')+action('back','回到记录','','hidden')+'</div><p role="status"></p></div></aside></main>';
     q('#frTitle').textContent=project.script?.title||project.name;
@@ -63,11 +77,42 @@ window.FilmRoom=(()=>{
     const first=films.find(c=>c.id===selected)||films[0];
     let pair=[first,films.find(c=>c!==first)],duration=0,rows=[],current=-1,focusOnly=false,loop=false,audio=0;
     let pos=at,playing=false,frame=0,serial=0,read=0,place=null,pending=false,ended=false;
+    let showIssues=false,tasks=[],pinned=null;
     const live=()=>!ended&&d.open&&valid()&&!document.body.hasAttribute('data-space-changed');
     const pressed=(k,on)=>btn(k).setAttribute('aria-pressed',String(on));
     const syncable=()=>pair.every(c=>c.ref&&c.rev===project.revision&&c.duration>0);
     const hasPlace=()=>place&&pair.every(c=>[place.asset_id,place.other_id].includes(c.id))&&place.at_ms/1000<duration;
     const message=t=>{info.textContent=t;};
+    const target=()=>pair[audio];
+    function paintBridge(){
+      const bar=q('.fr-bridge'),row=rows[current],letter=audio?'B':'A';
+      const ok=duration>0&&target().rev===project.revision&&!!tools;
+      bar.hidden=!tools;
+      const label=!duration?'载入中':!ok?'历史版本':pinned?'待改位置':row?'第 '+row.number+' 镜':'当前位置';
+      const tag=bar.querySelector('span');
+      tag.textContent=letter+' 版 · '+label;
+      btn('trim').lastChild.textContent=(pinned?pinned.end!=null:row)?'试剪掉':'试剪';
+      for(const k of ['notes','trim','extract']){
+        btn(k).disabled=!ok;
+        btn(k).title=ok?target().name+' · '+label+' · '+btn(k).textContent:'只处理与当前稿一致的成片';
+      }
+    }
+    function handoff(kind){
+      if(!tools||!duration||!live())return;
+      pause();
+      const row=rows[current],cut=target();
+      const range=pinned?(pinned.end!==null?{start:pinned.start,end:pinned.end}:null):
+        row?{start:Math.round(row.start*1000),end:Math.round(row.end*1000)}:null;
+      const ms=pinned?pinned.start:Math.floor(a.currentTime*1000);
+      const token=serial;
+      try{
+        tools.open(kind,cut,ms,range,()=>{
+          if(!live()||token!==serial)return;
+          pinned=null;
+          paintRows();
+        });
+      }catch(e){message(e.message||'暂时打不开，请重新选择成片。');}
+    }
     function paintPlace(){
       btn('save').hidden=!syncable();btn('save').disabled=!duration||pending;
       btn('back').hidden=!hasPlace();
@@ -116,7 +161,8 @@ window.FilmRoom=(()=>{
       const index=rows.findIndex(r=>t>=r.start&&t<r.end);
       if(index!==current||scroll){
         current=index;
-        for(const item of list.querySelectorAll('button')){
+        paintBridge();
+        for(const item of list.querySelectorAll('[data-index]')){
           const selected=Number(item.dataset.index)===index;
           item.setAttribute('aria-current',String(selected));
           if(selected&&!item.hidden&&(scroll||playing)){
@@ -128,6 +174,8 @@ window.FilmRoom=(()=>{
     }
     function go(t){
       if(!duration||!Number.isFinite(t))return;
+      if(pinned)for(const el of all('.fr-issue'))el.removeAttribute('aria-current');
+      pinned=null;
       pos=Math.max(0,Math.min(t,duration-.001));
       for(const v of players)v.currentTime=pos;
       refresh(pos,true);
@@ -152,6 +200,7 @@ window.FilmRoom=(()=>{
     }
     function play(){
       if(!duration||!live())return;
+      pinned=null;paintBridge();
       if(a.currentTime>=duration-.03)go(0);
       const token=serial;
       playing=true;btn('play').innerHTML=icon('pause');btn('play').setAttribute('aria-label','暂停两版');
@@ -162,22 +211,37 @@ window.FilmRoom=(()=>{
     }
     function paintRows(){
       list.replaceChildren();q('.fr-pins').replaceChildren();
-      if(!rows.length)list.append(make('p','这两版没有可共用的台词时间。拖动进度条，直接对照画面。'));
+      tasks=issues(pair,tools,duration);
+      btn('issues').textContent='待改 '+tasks.length;
+      btn('issues').hidden=!tools;
+      pressed('issues',showIssues);
+      if(!rows.length&&!showIssues)list.append(make('p','这两版没有可共用的台词时间。拖动进度条，直接对照画面。'));
       const marked=rows.filter(r=>r.marked).length;
       if(!marked)focusOnly=false;
-      pressed('all',!focusOnly);pressed('marked',focusOnly);
+      pressed('all',!focusOnly&&!showIssues);pressed('marked',focusOnly&&!showIssues);
       btn('marked').hidden=!marked;btn('marked').textContent='表演镜头 '+marked;
-      btn('loop').disabled=btn('all').disabled=!rows.length;
+      btn('loop').disabled=showIssues||!rows.length;
       rows.forEach((row,i)=>{
         const b=make('button','','fr-line');
         b.type='button';b.dataset.index=String(i);b.hidden=focusOnly&&!row.marked;
         b.append(make('time',clock(row.start)),make('span',row.text||'第 '+row.number+' 镜'));
         b.title='第 '+row.number+' 镜，跳到 '+clock(row.start);
         if(row.marked)b.classList.add('fr-key');
-        list.append(b);
+        if(!showIssues)list.append(b);
         const tick=make('i','',row.marked?'fr-key':'');
         tick.style.left=(100*row.start/duration)+'%';q('.fr-pins').append(tick);
       });
+      if(showIssues)list.append(make('p',tasks.length?'本机待改笔记 · 点一条回看对应版本':'本机还没有待改笔记。选好 A 或 B 版，点「记问题」。','fr-instructions'));
+      tasks.forEach((n,i)=>{
+        const dot=make('i','','fr-flag');
+        dot.style.left=(100*n.start/(duration*1000))+'%';q('.fr-pins').append(dot);
+        if(!showIssues)return;
+        const button=make('button','','fr-issue');
+        button.type='button';button.dataset.issue=String(i);button.dataset.side=String(n.side);
+        button.append(make('b',n.side?'B':'A'),make('time',clock(n.start/1000)),make('span',n.text));
+        list.append(button);
+      });
+      list.scrollTop=0;
       refresh(a.currentTime,true);
     }
     function setMode(wipe){
@@ -196,10 +260,13 @@ window.FilmRoom=(()=>{
       players.forEach((v,i)=>{if(i!==audio)v.muted=true;});
       players[audio].muted=false;
       btn('audio').innerHTML=icon('audio')+'听 '+(audio?'B':'A')+' 版';
+      btn('audio').title='当前操作 '+(audio?'B':'A')+' 版，点击切换声音和操作对象';
       d.dataset.sound=String(audio);
+      for(const [i,el] of all('.fr-pick').entries())el.setAttribute('aria-pressed',String(i===audio));
+      paintBridge();
     }
     function load(t){
-      pause();duration=0;current=-1;loop=false;rows=[];pressed('loop',false);
+      pause();duration=0;current=-1;loop=false;rows=[];tasks=[];pinned=null;pressed('loop',false);
       loading.textContent='正在载入两版视频…';loading.hidden=false;
       seek.disabled=btn('play').disabled=btn('wipe').disabled=true;
       const token=++serial;
@@ -207,7 +274,7 @@ window.FilmRoom=(()=>{
       const ready=new Set();message('');paintPlace();
       const failure=()=>{
         if(token!==serial||!live())return;
-        pause();duration=0;btn('play').disabled=seek.disabled=true;
+        pause();duration=0;btn('play').disabled=seek.disabled=true;paintBridge();
         loading.hidden=false;loading.textContent='这版视频暂时打不开。请重新选择版本，或下载后查看。';paintPlace();
       };
       players.forEach((v,i)=>{
@@ -234,6 +301,11 @@ window.FilmRoom=(()=>{
       sound();
     }
     for(const [i,select] of selectors.entries()){
+      const chip=make('button',i?'B':'A','fr-pick');
+      chip.type='button';chip.dataset.pick=String(i);
+      chip.title='选择 '+chip.textContent+' 版试听和编辑';
+      chip.setAttribute('aria-label',chip.title);
+      select.previousElementSibling.replaceWith(chip);
       for(const [j,c] of films.entries()){
         const name=c.name.split(/[-·]/).at(-1).trim()||c.name;
         select.append(new Option(films.filter(o=>o.name.endsWith(name)).length>1?name+' · '+(j+1):name,c.id));
@@ -254,13 +326,26 @@ window.FilmRoom=(()=>{
       pressed('loop',loop=!loop);
       if(loop){go((rows[current]||rows[0]).start);if(!playing)play();}
     }
+    function pick(i){pinned=null;audio=i;sound();for(const el of all('.fr-issue'))el.removeAttribute('aria-current');}
+    function mode(which){
+      showIssues=which==='issues';focusOnly=which==='marked';pinned=null;
+      if(showIssues){loop=false;pressed('loop',false);}
+      if(duration)paintRows();
+    }
     const actions={close:dispose,side:()=>setMode(false),wipe:()=>setMode(true),play:toggle,
-      audio:()=>{audio=1-audio;sound();},save,back:()=>{if(hasPlace())go(place.at_ms/1000);},
-      loop:loopIt,all:()=>{focusOnly=false;paintRows();},marked:()=>{focusOnly=true;paintRows();}};
+      audio:()=>pick(1-audio),save,back:()=>{if(hasPlace())go(place.at_ms/1000);},
+      loop:loopIt,all:()=>mode('all'),marked:()=>mode('marked'),issues:()=>mode('issues'),
+      trim:()=>handoff('trim'),notes:()=>handoff('notes'),extract:()=>handoff('extract')};
     d.addEventListener('click',e=>{
       e.stopPropagation();if(!live())return dispose();
       const button=e.target.closest('button');
       if(!button||button.disabled)return;
+      if(button.dataset.pick!==undefined)return pick(Number(button.dataset.pick));
+      const task=tasks[Number(button.dataset.issue)];
+      if(task){
+        pause();pick(task.side);go(task.start/1000);pinned=task;
+        button.setAttribute('aria-current','true');paintBridge();return;
+      }
       const row=rows[Number(button.dataset.index)];
       if(row){go(row.start);return;}
       actions[button.dataset.fr]?.();
@@ -279,5 +364,5 @@ window.FilmRoom=(()=>{
     load(at);
     if(films.filter(f=>f.ref).length>=2)void loadPlace();
   }
-  return {open,cuts,spans,clock};
+  return {open,cuts,spans,clock,issues};
 })();

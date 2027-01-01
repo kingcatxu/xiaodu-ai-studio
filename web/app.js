@@ -1222,6 +1222,44 @@ function outputLabel(out,renderLabel='导出成片'){
 function comparisonCuts(p){
   return window.FilmRoom?.cuts(currentOutputs(p.id),state.assets)||[];
 }
+function filmPosition(p,out,v){
+  const at=v&&v.getAttribute('src')===out?.result?.video_url?v.currentTime||0:0;
+  const initialMs=Math.floor(at*1000);
+  const outputName=out?.result?.name||conversationTitle(p);
+  const cut=currentFinalMatches(p,out)&&comparisonCuts(p).find(f=>f.id===out.id);
+  const row=cut&&window.FilmRoom.spans(p,[cut],v?.duration||cut.duration||0).find(r=>r.start<=at&&at<r.end);
+  return {initialMs,outputName,reviewRange:row?{start:Math.round(row.start*1000),end:Math.round(row.end*1000)}:null};
+}
+// Carry the precise film through nested tools, even when the editor under
+// the library belongs to another project. Never fall back to the latest cut.
+function filmActions(p,guard){
+  const space=workspaceIdentity(),account=state.current_user?.id,revision=p.revision;
+  const live=()=>guard()&&workspaceIdentity()===space&&state.current_user?.id===account&&
+    !document.body.hasAttribute('data-space-changed')&&!state.deletedProjectIds.has(p.id)&&
+    state.projects.some(row=>row.id===p.id&&!row.deleted_at&&row.revision===revision)&&
+    !(state.project?.id===p.id&&(state.dirty||state.saving||state.conflict));
+  const find=cut=>live()&&currentOutputs(p.id).find(o=>o.id===cut.id&&o.result?.video_url===cut.url&&currentFinalMatches(p,o));
+  return {
+    notes(cut){
+      const output=find(cut);
+      return output?window.XiaoduReviewNotes?.localItems?.({project:p,space,account,output,valid:live})||[]:[];
+    },
+    open(kind,cut,initialMs,reviewRange,onReviewClose){
+      const output=find(cut);
+      if(!output)throw Error('这版和当前稿对不上。请打开同一稿的成片再试。');
+      const valid=()=>Boolean(find(cut));
+      if(kind==='extract')return window.FilmExtract.open({cut,space,valid,initialMs,reviewRange,icon,
+        store:({file,label,live,saved})=>{
+          const ctx=editVideoContext(live);
+          return window.CutLibrary.open({row:{file,name:label,series:cut.name},ctx,pool:ctx.pool(),live:ctx.valid,saved});
+        },
+        send:file=>openCutSuite({files:[file],valid})});
+      const clips=timelineVideos(p),timelineReady=!!clips.length&&clips.every(c=>clipVideoMedia(c)&&!c.stale&&!p.scenes?.find(s=>s.id===c.scene_id)?.media_stale);
+      window.XiaoduDeliveryKit.open({project:p,actors:state.actors,assets:state.assets,output,space,account,valid,api,openCutSuite,
+        initialMs,reviewRange,onReviewClose,tab:'notes',openReviewCut:kind==='trim',timelineReady});
+    }
+  };
+}
 function compareFilms(p,video,selected,guard=()=>true){
   const space=workspaceIdentity(),revision=p.revision;
   const valid=()=>guard()&&workspaceIdentity()===space&&!state.deletedProjectIds.has(p.id)&&
@@ -1230,17 +1268,21 @@ function compareFilms(p,video,selected,guard=()=>true){
   const films=comparisonCuts(p);
   if(!valid()||films.length<2)return toast('请保存修改后重新打开作品，确认两版成片都可用。');
   video?.pause();
-  window.FilmRoom.open({project:p,films,selected,at:video?.currentTime||0,api,valid,icon,
+  window.FilmRoom.open({project:p,films,selected,at:video?.currentTime||0,api,valid,icon,tools:filmActions(p,valid),
     onReturn:time=>{if(valid()&&video?.isConnected&&Number.isFinite(video.duration))video.currentTime=Math.min(time,video.duration);}});
 }
 function filmSelector(out){
   const films=currentOutputs();
-  if(!films.some(f=>f.kind==='reference')&&comparisonCuts(state.project).length<2)return '';
-  if(films.length===1)return '<span class="hint">'+esc(outputLabel(out))+'</span>';
+  const cuts=comparisonCuts(state.project);
+  if(!cuts.length)return '';
+  const tools=currentFinalMatches(state.project,out)&&cuts.some(c=>c.id===out.id)?
+    '<div class="fr-single">'+[['notes','记问题'],['trim','试剪'],['extract','提取片段']].map(([k,label])=>
+      '<button class="btn small" type="button" data-action="film-tool" data-movie="'+esc(out.id)+'" data-film-tool="'+k+'" aria-haspopup="dialog">'+label+'</button>').join('')+'</div>':'';
+  if(films.length===1)return '<div class="fr-access"><span class="hint">'+esc(outputLabel(out))+'</span>'+tools+'</div>';
   return '<div class="fr-access"><select id="filmVersion" aria-label="切换成片版本">'+films.map(f=>
     '<option value="'+esc(f.id)+'"'+(f.id===out.id?' selected':'')+'>'+esc(outputLabel(f))+
     (f.result.stale?' · 历史版本':'')+' · '+esc(fmtDate(f.created_at))+'</option>').join('')+'</select>'+
-    (comparisonCuts(state.project).length>1?'<button type="button" class="btn" data-action="compare-films" aria-haspopup="dialog">'+icon('layout')+' 两版对比</button>':'')+'</div>';
+    (cuts.length>1?'<button type="button" class="btn" data-action="compare-films" aria-haspopup="dialog">'+icon('layout')+' 两版对比</button>':'')+tools+'</div>';
 }
 function switchFilmVersion(id){
   if(!currentOutputs().some(f=>f.id===id))return;
@@ -3819,6 +3861,17 @@ function openCutSuite({files,start,valid=()=>true}={}){
 }
 function toolDialogBusy(){return window.StudioLayers?!window.StudioLayers.safeParent():!!state.dialogView;}
 async function handleSimpleAction(action,button){
+  if(action==='film-tool'){
+    const p=state.project,kind=button.dataset.filmTool;
+    const cut=comparisonCuts(p).find(c=>c.id===button.dataset.movie&&c.id===currentOutput()?.id);
+    const v=$('[data-player-key="final"]');
+    if(!cut||!v||v.getAttribute('src')!==cut.url)throw Error('当前成片已切换，请重新选择。');
+    v.pause();
+    const {initialMs,reviewRange}=filmPosition(p,currentOutput(),v);
+    filmActions(p,()=>state.project?.id===p.id&&currentOutput()?.id===cut.id&&v.isConnected)
+      .open(kind,cut,initialMs,reviewRange);
+    return true;
+  }
   if(action==='open-film'||action==='compare-latest'){
     const p=state.projects.find(row=>row.id===button.dataset.id);
     if(!p||state.deletedProjectIds.has(p.id)||p.deleted_at){toast('这部作品已移入回收站。');return true;}
@@ -3888,7 +3941,8 @@ async function handleSimpleAction(action,button){
     }
     if(action==='cut-suite'){
       const output=button.dataset?.current==='1'&&state.view==='create'?currentOutput():null;
-      const start=output?{url:safeUrl(output.result?.video_url),kind:'成片',name:conversationTitle(state.project),script:currentFinalMatches(state.project,output)?state.project?.script?.body:''}:null;
+      const pos=output&&filmPosition(state.project,output,$('[data-player-key="final"]'));
+      const start=output?{...pos,url:safeUrl(output.result?.video_url),kind:'成片',name:pos.outputName,script:currentFinalMatches(state.project,output)?state.project?.script?.body:''}:null;
       openCutSuite({files:button.files,start});return true;
     }
     if(action==='scene-split'){await window.SceneSplit.open({...tools,file:button.file});return true;}
@@ -3904,7 +3958,9 @@ async function handleSimpleAction(action,button){
     }
     if(action==='reframe'){
       const output=state.view==='create'?currentOutput():null;
-      await window.Reframe.open({...tools,assets:state.assets,output,file:button.file,preferOutput:button.dataset?.current==='1'});return true;
+      const preferOutput=button.dataset?.current==='1';
+      const pos=preferOutput&&output?filmPosition(state.project,output,$('[data-player-key="final"]')):{};
+      await window.Reframe.open({...tools,...pos,assets:state.assets,output,file:button.file,preferOutput});return true;
     }
     if(action==='caption-lab'){window.CaptionLab.open({...tools,cues:button.cues,title:button.titleText,source:button.cues?'导入时间':''});return true;}
     if(action==='voice-lab'){window.VoiceLab.open({valid,blob:button.file,name:button.file?.name});return true;}
@@ -4937,7 +4993,7 @@ function chatResultMarkup(){
       (isDraft?casePreviewMarkup(job,body,title):'')+'</article>';
   }
   else if(view==='scenes')content=stripMarkup(p)+creativeSceneMarkup();
-  else if(view==='video')content=`${out?filmSelector(out):''}<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?esc(mediaProgress(active)||'生成进展会实时出现在对话中。'):'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`${isDirectorProject(p)&&currentFinalMatches(p,out)?`<button class="btn" data-action="production-add" data-stage="final">${icon('plus')} 记录此处问题</button>`:''}<button class="btn" data-action="chat-result" data-id="desk">审片与回改</button><button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${currentFinalMatches(p,out)?plainRewriteButton(p):''}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<button class="btn" type="button" data-action="cut-suite" data-current="1" aria-haspopup="dialog">${icon('scissors')} 接着剪</button><button class="btn" type="button" data-action="reframe" data-current="1" aria-haspopup="dialog">${icon('video')} 改画幅</button><a class="btn" href="${esc(safeUrl(out.result.video_url))}" download>下载视频</a>${douyinButton(out,'primary')}${consultationButton(p,out)}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
+  else if(view==='video')content=`${out?filmSelector(out):''}<div class="creative-video-stage">${out?`<video controls playsinline preload="metadata" data-player-key="final" src="${esc(safeUrl(out.result.video_url))}" aria-label="当前视频预览"></video>`:`<div class="creative-video-placeholder">${creativeProjectImage()?`<img src="${esc(creativeProjectImage())}" alt="小都人物参考">`:icon('video')}<div><h3>${active?'正在制作你的作品':'准备把想法变成画面'}</h3><p>${active?esc(mediaProgress(active)||'生成进展会实时出现在对话中。'):'文案确定后，我会继续准备声音与画面。'}</p></div></div>`}</div><div class="creative-video-footer"><div><strong>${esc(title)}</strong><p class="hint">${out?out.result?.stale||Number.isFinite(Number(out.result?.output_revision))&&Number(out.result.output_revision)!==Number(p.revision)?'已保存的上一版 · 当前修改尚未合成':'已保存的成片':'人物参考仅供预览，以生成画面为准'}</p></div><div class="row wrap">${out?`${isDirectorProject(p)&&currentFinalMatches(p,out)?`<button class="btn" data-action="production-add" data-stage="final">${icon('plus')} 记录此处问题</button>`:''}<button class="btn" data-action="chat-result" data-id="desk">审片与回改</button><button class="btn" data-action="creative-target" data-type="video">${icon('edit')} 修改成片</button>${currentFinalMatches(p,out)?plainRewriteButton(p):''}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}<button class="btn" type="button" data-action="cut-suite" data-current="1" aria-haspopup="dialog">${icon('scissors')} 接着剪</button><button class="btn" type="button" data-action="reframe" data-current="1" aria-haspopup="dialog">${icon('video')} 改画幅</button><a class="btn" href="${esc(safeUrl(out.result.video_url))}" download="${esc(out.result.name||'')}">下载视频</a>${douyinButton(out,'primary')}${consultationButton(p,out)}<button class="btn" data-action="project-outcomes" data-id="${esc(p.id)}">${icon('outcomes')} 作品复盘</button>`:''}${ready&&!active?'<button class="btn" data-action="simple-export">合成当前版本</button>':''}</div></div>`;
   else if(!showLive&&writerActivity(job))content='<div class="chat-result-empty" role="status">'+icon('script')+'<h3>'+esc(writerActivity(job))+'</h3></div>';
   else if(showLive)content=`<article class="creative-document"><span class="chat-draft-label" role="status">${job.status==='completed'?'正在显示已保存文案':esc(writerActivity(job)||'正在写入草稿 · 完成后保存')}</span><h3 data-canvas-chat-title="${esc(job.id)}"${presentation.title?'':' hidden'}>${esc(presentation.title)}</h3><div class="chat-stream-copy canvas-stream-copy" data-canvas-chat-body="${esc(job.id)}" aria-live="off">${esc(presentation.body)}</div></article>`;
   else content=`<article class="creative-document">${body?`${syncing?'<span class="chat-draft-label" role="status">正在同步已保存文案</span>':isDraft?`<span class="chat-draft-label">${job?.result?.stale||preview?.phase==='stale'?'未采用的稿件 · 当前版本已变化':job?.script_recovery?'待确认时长':['failed','cancelled'].includes(job?.status)?'未完成的草稿 · 尚未替换当前文案':'正在写入草稿 · 完成后保存'}</span>`:''}${job?.script_recovery||job?.drama_requires_rewrite?chatBodyMarkup(body,title):creativeScriptMarkup(body,title,isDraft||syncing?null:dramaPlan(),!isDraft&&!syncing)}${isDraft?originalDramaButton(originalDramaForScript(job))||dramaRewriteButton(job):''}`:continuationIntro(p)||`<div class="chat-result-empty">${icon('script')}<h3>从一个想法开始</h3><p>说说想拍什么，小都用大白话写给你看。</p></div>`}${body&&!isDraft?`<div class="creative-document-actions wrap"><button class="btn" data-action="creative-target" data-type="script"${syncing?' disabled':''}>${icon('edit')} 修改文案</button>${plainRewriteButton(p)}<button type="button" class="btn" data-action="source-check" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('search')} 对照原文</button><button type="button" class="btn" data-action="speech-edit" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('edit')} 口语精修</button><button type="button" class="btn" data-action="openings" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('spark')} 开头对比</button><button type="button" class="btn" data-action="rework" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('layers19')} 一稿多用</button><button type="button" class="btn" data-action="post-from-script" aria-haspopup="dialog" ${toolContext(p)}${syncing?' disabled':''}>${icon('image')} 转成图文</button><button class="btn" data-action="chat-result" data-id="desk">制作检查</button>${syncing?'':consultationButton(p)}${originalDramaButton(originalDramaForScript(job))}${dramaRewriteButton()}${jobRecoveryMarkup(pausedVoiceVideo())||`${!active&&!dramaPlan()&&state.server_media_queue===true?'<span class="hint">按量计费。'+backgroundNotice()+'</span>':''}<button class="btn primary" data-action="${dramaPlan()?'simple-video':'chat-send'}" data-message="按这版生成视频"${active||syncing||needsScriptRewrite()?' disabled':''}>${icon('video')} 生成视频</button>`}</div>`:''}</article>`;
@@ -6591,7 +6647,12 @@ function openReplay(message,{url='',copy='',item=null}={}){
       if(!valid())return;
       state.projects=[row,...state.projects.filter(p=>p.id!==id)];
       if(state.view==='home')refreshHomeFragments();
-    },enter:id=>selectProject(id),fail:toast});
+    },enter:async(id,filmId)=>{
+      await selectProject(id);
+      if(!filmId||state.project?.id!==id||state.view!=='create')return;
+      if(!currentOutputs(id).some(f=>f.id===filmId))return toast('这版成片已不可用，请重新打开作品。');
+      state.chatResultView='video';state.previewJobId=filmId;refreshChatFragments();
+    },fail:toast});
 }
 function openLinkReview(message){
   const ref=window.XiaoduReference;

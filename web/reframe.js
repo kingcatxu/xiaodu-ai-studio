@@ -13,6 +13,20 @@ window.Reframe=(()=>{
     if(end-start>max+.00001)throw Error('单次导出最多 '+max+' 秒，请缩短这段。');
     return fixed(end-start);
   }
+  // The review tools use milliseconds, the cropper uses seconds. Clamp against
+  // decoded media, not the nominal project duration. Never extend an export
+  // beyond the local encoder's 60-second limit.
+  function startingRange(duration,{initialMs,reviewRange}={}){
+    const total=Math.round(duration*1000);
+    const at=Number.isFinite(initialMs)&&initialMs>=0?Math.min(Math.round(initialMs),total-1):0;
+    const {start,end}=reviewRange||{};
+    if(Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end<=total+1&&
+       Math.min(total,end)-start>=200&&end-start<=60000){
+      return {start:start/1000,end:Math.min(total,end)/1000,at:(at>=start&&at<end?at:start)/1000};
+    }
+    const anchor=at<60000?0:Math.min(at,Math.max(0,total-60000));
+    return {start:anchor/1000,end:Math.min(total,anchor+60000)/1000,at:at/1000};
+  }
   function tween(a,b,t){
     const u=clamp(t),v=u*u*(3-2*u);
     return {x:a.x+(b.x-a.x)*v,y:a.y+(b.y-a.y)*v,z:a.z+(b.z-a.z)*v};
@@ -179,7 +193,11 @@ window.Reframe=(()=>{
     let video=document.createElement('video');
     const initial=document.activeElement,assets=(ctx.assets||[]).filter(r=>r.kind==='video'&&allowed(r.url)).map(r=>({name:String(r.name||'未命名视频'),id:r.id,url:r.url}));
     const current=ctx.output?.result?.video_url;
-    if(allowed(current))assets.unshift({name:'作品成片',url:current});
+    if(allowed(current)){
+      const index=assets.findIndex(v=>v.url===current);
+      const selected=index===-1?null:assets.splice(index,1)[0];
+      assets.unshift({id:selected?.id,name:ctx.outputName||ctx.output.result.name||selected?.name||'作品成片',url:current});
+    }
     let action,blob,url,name,ratio='9:16',fit=false,a=neutral(),b=neutral(),last=false,frame=0,drag=null,playing=false,closed=false;
     const live=()=>!closed&&d.isConnected&&valid();
     const duration=()=>fixed(video.duration);
@@ -225,9 +243,11 @@ window.Reframe=(()=>{
       }
       validate();render();
     }
-    function resetRange(){
-      q('#rfStart').value=0;q('#rfEnd').value=Math.min(60,duration());
+    function resetRange(entry){
+      const initial=startingRange(duration(),entry);
+      q('#rfStart').value=initial.start;q('#rfEnd').value=initial.end;
       button('restart').textContent=duration()>60?'前 60 秒':'整段';
+      return initial.at;
     }
     function libraryList(){
       const k=q('#rfLibrary input').value.toLowerCase().trim();
@@ -261,7 +281,7 @@ window.Reframe=(()=>{
       q('#rfLibrary').inert=button('replace-local').disabled=v;
       button('back').textContent=v?'取消读取':'返回编辑';
     }
-    async function load(item){
+    async function load(item,entry){
       if(action||!item)return;
       const controller=action=new AbortController(),{signal}=controller;
       busy(true);message('正在本机读取视频…');
@@ -293,9 +313,11 @@ window.Reframe=(()=>{
         if(swap.open)swap.close();
         q('#rfAudio').checked=hasAudio;q('#rfAudio').disabled=!hasAudio;video.muted=!hasAudio;
         q('#rfFile').textContent=name+' · '+video.videoWidth+' × '+video.videoHeight;
-        q('#rfPlayhead').max=duration();resetRange();q('#rfInfo').textContent='';
+        q('#rfFile').title=name;
+        q('#rfPlayhead').max=duration();const at=resetRange(entry);q('#rfInfo').textContent='';
         a=neutral();b=neutral();last=fit=q('#rfPan').checked=false;ratio='9:16';
         input.hidden=true;work.hidden=false;button('choose').hidden=false;sync();q('.rf-panel').scrollTop=0;
+        if(at)seek(at);
       }catch(e){
         if(live()){message(signal.aborted?signal.reason==='timeout'?'读取超时，请重新选择。':'已取消。':e.message||'读不到这个文件，请换一个视频。');}
       }finally{
@@ -392,7 +414,9 @@ window.Reframe=(()=>{
     document.body.append(d);libraryList();d.showModal();
     const item=ctx.file||(ctx.url?{url:ctx.url,name:ctx.name}:ctx.assetId?assets.find(a=>a.id===ctx.assetId):
       ctx.preferOutput&&allowed(current)?assets[0]:null);
-    if(item)void load(item);else button('local').focus({preventScroll:true});
+    // Only the first, explicitly supplied source receives the hand-off.
+    // Swapping videos later starts with that video's own default range.
+    if(item)void load(item,ctx);else button('local').focus({preventScroll:true});
   }
-  return {open,range,bounds,tween,allowed,readVideo,encode};
+  return {open,range,startingRange,bounds,tween,allowed,readVideo,encode};
 })();

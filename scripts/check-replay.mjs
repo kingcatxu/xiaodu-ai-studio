@@ -1,7 +1,8 @@
 // Offline browser test using the actual deployment bundle and an empty company.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
+import {inspectMP4} from '../worker/mp4.js';
 import worker from '../dist/server/index.js';
 import {createLocalEnv} from './local-bindings.mjs';
 
@@ -161,6 +162,71 @@ async function check(width,height){
     assert.deepEqual(await room.locator('video').evaluateAll(rows=>rows.map(v=>v.muted)),[true,false]);
     await ready();
     await shot('01-compare');
+    // Carry an exact time, note and film through each nested tool.
+    await press('notes');
+    await page.locator('.rn-trim:visible').waitFor();
+    assert.equal(await page.locator('.rn-view video:visible').getAttribute('src'),prior.url);
+    const fields=page.locator('.rn-timing input');
+    if(real){
+      assert.deepEqual(await fields.evaluateAll(els=>els.map(n=>n.value)),['02:00.000','02:09.000']);
+    }else{
+      await fields.first().fill('0.25');
+      await fields.last().fill('1.25');
+    }
+    await page.locator('.rn-writing textarea').fill('这句停得有点久，试试把空白剪短。');
+    await page.click('.rn-add');
+    await page.click('.dk-close');
+    await room.locator('[data-fr=issues]').filter({hasText:'1'}).waitFor();
+    await room.locator('[data-pick="0"]').click();
+    await press('issues');
+    await room.locator('.fr-issue').click();
+    await ready();
+    assert.equal(await room.getAttribute('data-sound'),'1');
+    await shot('03-issues');
+    await press('trim');
+    const trialCut=page.locator('#reviewCut .rc-segment');
+    await trialCut.waitFor();
+    assert.match(await trialCut.innerText(),real?/02:00.000.*02:09.000/:/00:00.250.*00:01.250/);
+    await page.waitForFunction(()=>{const v=document.querySelector('#reviewCut video');return v?.readyState>=2&&!v.seeking;});
+    await page.waitForTimeout(180);
+    await shot('04-trim');
+    await page.click('#reviewCut [data-rc=close]');
+    await page.click('#rcConfirm .rc-danger');
+    await page.locator('#reviewCut').waitFor({state:'detached'});
+    await room.locator('.fr-issue').click();
+    await press('extract');
+    const fe=page.locator('#filmExtract');
+    await page.waitForFunction(()=>document.querySelector('#filmExtract video')?.readyState>=2);
+    assert.equal(await fe.locator('video').getAttribute('src'),prior.url);
+    if(real)assert.deepEqual(await fe.locator('input').evaluateAll(els=>els.map(n=>n.value)),['02:00.000','02:09.000']);
+    await fe.locator('[data-fe=create]').click();
+    await fe.locator('a[download]:visible').waitFor({timeout:90000});
+    const fileEvent=page.waitForEvent('download',{timeout:15000});
+    await fe.locator('a').click();
+    const file=await fileEvent;
+    const media=inspectMP4(await readFile(await file.path()));
+    assert.equal(media.has_audio,real);
+    assert.ok(Math.abs(media.duration-(real?9:1))<.05);
+    if(real&&dir&&width===1366)await file.saveAs(dir+'/配音版-02分00秒至02分09秒.mp4');
+    await file.delete();
+    await shot('05-extract');
+    await fe.locator('[data-fe=store]').click();
+    await page.locator('#ctSave #cvSeries').waitFor();
+    assert.match(await page.locator('#cvLabel').inputValue(),/片段/);
+    await page.locator('#ctSave [data-ct=upload]').click();
+    await page.locator('#ctSave').waitFor({state:'detached'});
+    assert.equal(await fe.locator('[data-fe=store]').textContent(),'已保存');
+    const entries=await page.evaluate(async()=> (await (await fetch('/api/assets')).json()).filter(a=>a.cut_version));
+    assert.equal(entries.length,1);assert.ok(!entries[0].reference_project_id);
+    assert.equal(paid,0);
+    await fe.locator('[data-fe=send]').click();
+    await page.locator('#cutSuite .ct-film video').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('#cutSuite').waitFor({state:'detached'});
+    await fe.locator('[data-fe=close]').click();
+    await press('marked');
+    await ready();
+    assert.equal(paid,0);
     await press('wipe');
     await room.locator('.fr-mask input').fill('38');
     await press('save');
@@ -200,6 +266,18 @@ async function check(width,height){
     await room.waitFor({state:'detached'});
     assert.ok(Math.abs(await final.evaluate(m=>m.currentTime)-resumeTime)<.15);
 
+    if(real){
+      await page.locator('[data-action=reframe][data-current="1"]:visible').last().click();
+      await page.waitForFunction(()=>document.querySelector('#rfStart')?.valueAsNumber===120);
+      assert.equal(await page.locator('#rfEnd').inputValue(),'129');
+      await shot('06-reframe');
+      await page.keyboard.press('Escape');
+      await page.locator('#reframeLab').waitFor({state:'detached'});
+      await page.locator('[data-action=cut-suite][data-current="1"]:visible').last().click();
+      await page.waitForFunction(()=>Math.abs((document.querySelector('#cutSuite .ct-film video')?.currentTime||0)-120)<.12);
+      await page.keyboard.press('Escape');
+      await page.locator('#cutSuite').waitFor({state:'detached'});
+    }
     const picker=page.locator('#filmVersion:visible');
     await final.evaluate(v=>{v.pause();v.currentTime=Math.min(.35,v.duration/2);});
     const t=await final.evaluate(v=>v.currentTime);
@@ -250,10 +328,15 @@ async function check(width,height){
     await modal.locator('[data-close]').click();
     page.once('dialog',d=>d.accept());
     await button('close').click();
+    await page.goto(origin+'/?version=1#replay=7724990645533756723');
+    await box.locator('.rp-films').selectOption({index:1});
+    await button('prior').click();
+    await final.waitFor();
+    assert.equal(await final.getAttribute('src'),prior.url);
     assert.deepEqual(errors,[]);
     console.log('Replay passed',width,posts);
   }catch(e){
-    await shot('error');
+    console.error('errors',errors,await page.locator('#filmExtract .fe-info').allTextContents());await shot('error');
     console.error('Player',await page.locator('.rp-viewer video').evaluateAll(v=>v.map(m=>[m.error?.message,m.networkState,m.duration,m.src])));console.error('Trial',await page.locator('#replayTrial footer span').allInnerTexts());console.error('Last status',await page.locator('#replayStudio footer span').allInnerTexts(),errors);
     throw e;
   }finally{await ctx.close();env.DB.close();}

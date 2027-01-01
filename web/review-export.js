@@ -24,8 +24,6 @@ window.ReviewExport=(()=>{
     if(keep.length>100)throw Error('最多保留 100 段，请减少剪点。');
     if(keep.some(r=>r.end-r.start<80))
       throw Error('有段画面只剩不到 0.08 秒，请调整前后剪点。');
-    if(keep.reduce((n,r)=>n+r.end-r.start,0)>120000)
-      throw Error('剪完还超过 120 秒，请再剪短一些。');
     return keep;
   }
   function supported(){
@@ -59,7 +57,7 @@ window.ReviewExport=(()=>{
       const {file}=await window.CutSuite.readVideo({url:src},{space,valid:live},ctl.signal);
       update(.05);
       const blob=await window.RangeExport.encode(file,spans,{
-        duration:duration/1000,signal:ctl.signal,mute:false,
+        duration:duration/1000,signal:ctl.signal,mute:false,review:true,
         progress:n=>{if(n<100)update(.05+.95*n/100);}
       });
       check();

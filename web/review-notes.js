@@ -76,6 +76,23 @@ window.XiaoduReviewNotes=(()=>{
       throw Error('笔记无法读取。');
     return arr;
   }
+  // Compare only the selected, current film. A missing video must never
+  // silently fall back to the script's separate note collection.
+  function localItems(input){
+    try{
+      if(!input||input.valid&&!input.valid())return [];
+      const film=window.XiaoduCoverLab?.film(input);
+      const key=film&&storageKey(input,film);
+      if(!key)return [];
+      const notes=sessionNotes.get(key)||read(window.localStorage.getItem(key));
+      return notes.filter(n=>n.row===null).map(n=>({...n}));
+    }catch{return [];}
+  }
+  function reviewRange(value,duration){
+    if(!value||!valid(value.start)||!valid(value.end)||value.start>=value.end||
+      !valid(duration)||value.end>duration)return null;
+    return {start:value.start,end:value.end};
+  }
   // A write only patches one row, so two windows can create notes independently.
   // Refuse to edit a stale row rather than erasing a more recent correction.
   function change(items,before,after){
@@ -89,7 +106,7 @@ window.XiaoduReviewNotes=(()=>{
     }
     return next;
   }
-  function mount(box,{input,data,download}){
+  function mount(box,{input,data,download,closeReview}){
     const film=window.XiaoduCoverLab?.film(input)||'';
     const key=storageKey(input,film);
     const space=document.documentElement.dataset.spaceId;
@@ -99,6 +116,7 @@ window.XiaoduReviewNotes=(()=>{
     // Draft subtitles may end before the silent tail. Only the video can bound
     // the final mark; an estimated cue end is not the actual running time.
     let disposed=false,duration=null,track,backup,cutter;
+    let directCut=input.openReviewCut===true,opened=false,touched=false;
     let filter='all',items=[],editing=null,deleting=null,anchor=0,ready=false;
     let persistent=false,storage,temporary=false,loopEnd=null;
     const live=()=>!disposed&&space===document.documentElement.dataset.spaceId&&!document.body.hasAttribute('data-space-changed')&&(!input.valid||input.valid());
@@ -236,10 +254,11 @@ window.XiaoduReviewNotes=(()=>{
     }
     const subset=()=>listFor(items,filter,query.value,data);
     const trim=$('.rn-trim');
-    function trial(seed){
-      if(!live()||!ready||!film||!window.ReviewCut)return;
+    function trial(seed,direct=false){
+      if(!live()||!ready||!film||!window.ReviewCut||!input.output?.id)return;
       pause();
-      cutter=window.ReviewCut.open({input,film,live,duration,initial:at(),notes:items,seed,download,title:data.title,clock,parseClock});
+      cutter=window.ReviewCut.open({input,film,live,duration,initial:at(),notes:items,seed,download,
+        title:data.reviewTitle||data.title,clock,parseClock,onReturn:direct?closeReview:null});
     }
     trim.onclick=()=>trial();
     function paint(){
@@ -380,7 +399,7 @@ window.XiaoduReviewNotes=(()=>{
       if(ready&&!video.paused&&!field.value&&!editing&&!end.value)start.value=clock(at());
       pause();
     });
-    for(const control of [field,start,end])control.addEventListener('input',()=>{storeDraft();note();});
+    for(const control of [field,start,end])control.addEventListener('input',()=>{touched=true;storeDraft();note();});
     start.addEventListener('change',()=>{const ms=parseClock(start.value);if(valid(ms))jump(ms);});
     $('.rn-tools select').onchange=e=>{filter=e.target.value;deleting=null;paint();};
     query.oninput=()=>{deleting=null;paint();};
@@ -389,8 +408,25 @@ window.XiaoduReviewNotes=(()=>{
     video.addEventListener('loadedmetadata',()=>{
       if(!live()||!Number.isFinite(video.duration)||video.duration<=0)return;
       duration=Math.round(video.duration*1000);ready=true;position();paint();
-      const pos=parseClock(start.value);
+      if(opened)return;
+      opened=true;
+      const requested=reviewRange(input.reviewRange,duration);
+      const auto=directCut&&!box.hidden&&!touched;
+      directCut=false;
+      const startHere=valid(input.initialMs)&&input.initialMs<=duration?input.initialMs:requested?.start;
+      const pos=!touched&&(auto||requested||input.onReviewClose)&&valid(startHere)?startHere:parseClock(start.value);
       if(valid(pos)&&pos<=duration){video.currentTime=pos/1000;locate(pos);}
+      if(requested&&!resume&&!touched&&!editing&&!field.value){
+        start.value=clock(requested.start);end.value=clock(requested.end);
+      }
+      if(input.reviewRange&&!requested){
+        note('这段时间不在成片内。请对照视频重新选。',true);
+        return;
+      }
+      if(auto){
+        if(trim.hidden)return note('这版视频暂时无法试剪，可以先记下意见。',true);
+        trial(requested,true);
+      }
     });
     video.addEventListener('error',()=>{
       if(!live())return;
@@ -495,12 +531,12 @@ window.XiaoduReviewNotes=(()=>{
     }
     paint();tab(canRead&&!items.length?'lines':'notes');
     if(film&&live())video.src=film;
-    return {pause,sync,dispose(){
+    return {pause(){directCut=false;pause();},sync,dispose(){
       if(ready&&live())input.onReviewPosition?.(at());
       storeDraft();disposed=true;track?.dispose();backup?.close();cutter?.close();pause();video.removeAttribute('src');video.load();
       window.removeEventListener('storage',otherPage);
       window.removeEventListener('beforeunload',guard);
     }};
   }
-  return {mount,storageKey,clock,parseClock,span,read,change,context,script,listFor};
+  return {mount,storageKey,localItems,reviewRange,clock,parseClock,span,read,change,context,script,listFor};
 })();

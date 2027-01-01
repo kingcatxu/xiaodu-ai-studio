@@ -17,7 +17,7 @@ window.ReviewCut=(()=>{
   const same=(a,b)=>a.start===b.start&&a.end===b.end;
   const secs=ms=>Number((ms/1000).toFixed(3))+' 秒';
   const uid=()=>crypto.randomUUID();
-  function open({input,film,live,duration,initial,notes,seed,download,title,clock,parseClock}){
+  function open({input,film,live,duration,initial,notes,seed,download,title,clock,parseClock,onReturn}){
     if(!live()||document.querySelector('#reviewCut'))return;
     const {api,project,output}=input,origin=document.activeElement;
     const url='/projects/'+encodeURIComponent(project.id)+'/review-cuts?revision='+project.revision+'&output='+encodeURIComponent(output.id);
@@ -29,7 +29,7 @@ window.ReviewCut=(()=>{
       btn(side+'-more',name+'推后 0.1 秒','',true).replace('></button>','>+</button>')+'</div></div>';
     d.id='reviewCut';d.setAttribute('aria-labelledby','rc-title');
     d.innerHTML='<header><div class="rc-logo">'+icon('scissors')+'</div><div class="rc-title"><h2 id="rc-title">试剪</h2><p></p></div>'+
-      btn('undo','撤销','undo',true)+btn('redo','重做','redo',true)+btn('close','返回审片','close',true)+'</header>'+
+      btn('undo','撤销','undo',true)+btn('redo','重做','redo',true)+btn('close',onReturn?'返回成片':'返回审片','close',true)+'</header>'+
       '<div class="rc-main"><section class="rc-studio" aria-label="对比预览">'+
       '<div class="rc-stage"><video playsinline preload="auto" aria-label="原片实时试剪预览"></video></div>'+
       '<div class="rc-player"><div class="rc-mode">'+btn('raw','原片')+btn('cut','剪后')+'</div>'+
@@ -67,7 +67,10 @@ window.ReviewCut=(()=>{
       closed=true;watch.disconnect();request?.abort();player.close();savedOutput=null;
       window.removeEventListener('beforeunload',guard);
       child?.close();child?.remove();if(d.open)d.close();d.remove();
-      if(live()&&origin?.isConnected)origin.focus({preventScroll:true});
+      if(live()){
+        if(onReturn)onReturn();
+        else if(origin?.isConnected)origin.focus({preventScroll:true});
+      }
     }
     function ask(heading,body,options){
       if(child||!active())return;
@@ -145,10 +148,10 @@ window.ReviewCut=(()=>{
       }
       q('.rc-notes').hidden=!pool.childElementCount;
       player.select(cuts,choice,at);
-      const unsupported=duration>300000||merged.length>120000||!window.ReviewExport?.supported();
+      const unsupported=duration>300000||!window.ReviewExport?.supported();
       q('.rc-limits').hidden=!unsupported;
       q('.rc-limits').textContent=duration>300000?'原片超过 5 分钟，可存草稿，无法在这里导出。':
-        merged.length>120000?'剪到 120 秒以内就能在本机导出。':'导出 MP4 需要支持视频编码的 Chrome 或 Edge。';
+        '导出 MP4 需要支持视频编码的 Chrome 或 Edge。';
       controls();notify(message);
     }
     function select(c){
@@ -169,12 +172,17 @@ window.ReviewCut=(()=>{
       if(!usable()||!from.length)return;
       remember(to);savedOutput=null;({cuts,selected}=from.pop());paint();
     }
-    function add(start,end){
+    function add(start,end,at){
       if(!usable())return;
       const existing=cuts.find(c=>same(c,{start,end}));
-      if(existing)return select(existing);
+      if(existing){
+        if(at===undefined)return select(existing);
+        selected=existing.id;paint(at,'草稿里已经有这个剪口。');return;
+      }
       const c={id:uid(),start,end};
-      if(apply([...cuts,c],c.id,'已选 '+secs(end-start)+'。点“循环切口”试听，原片不变。'))
+      const message=at!==undefined&&cuts.length?'保留了草稿里的 '+cuts.length+' 个剪口。新增这段还没保存，可以撤销。':
+        '已选 '+secs(end-start)+'。点“循环切口”试听，原片不变。';
+      if(apply([...cuts,c],c.id,message,at))
         q('.rc-rail').scrollTop=0;
     }
     act('add').onclick=()=>{
@@ -213,7 +221,7 @@ window.ReviewCut=(()=>{
         if(!active())return;
         busy='';controls();
         if(e.status===409&&!reading)return sync('GET',resolve);
-        if(!base&&seed){const c=seed;seed=null;add(c.start,c.end);}
+        if(!base&&seed){const c=seed;seed=null;add(c.start,c.end,onReturn?initial:undefined);}
         notify(ctl.signal.aborted?'请求超时，请重试。':(e.message||'草稿暂时无法读取。'),true);
         return;
       }finally{clearTimeout(timer);}
@@ -222,8 +230,8 @@ window.ReviewCut=(()=>{
     function accept(answer){
       base=answer;cuts=answer.cuts;selected=cuts[0]?.id;
       savedOutput=null;back.length=ahead.length=0;
-      paint(cuts.length?undefined:initial,cuts.length?'已打开这版成片的剪辑草稿。':baseHint);
-      if(seed){const c=seed;seed=null;add(c.start,c.end);}
+      paint(cuts.length&&!onReturn?undefined:initial,cuts.length?'已打开这版成片的剪辑草稿。':baseHint);
+      if(seed){const c=seed;seed=null;add(c.start,c.end,onReturn?initial:undefined);}
     }
     function resolve(answer){
       if(!answer.cuts.length&&!dirty())return accept(answer);

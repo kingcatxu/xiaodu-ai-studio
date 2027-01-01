@@ -60,7 +60,7 @@ window.XiaoduDeliveryKit=(()=>{
   const transcript=(rows,includeNames=false,filter='')=>rows.filter(row=>!filter||row.speaker===filter)
     .map(row=>(includeNames?row.speaker+'：':'')+row.text).join('\r\n');
 
-  function timed(form,scenes,parse,ready,hasSidecar){
+  function timed(form,scenes,parse,ready,hasSidecar,reference){
     const clips=list(form.clips).filter(Boolean);
     const byId=new Map(scenes.filter(s=>s.id).map(s=>[s.id,s]));
     const videos=clips.filter(c=>c.track==='video'&&c.enabled!==false);
@@ -94,6 +94,16 @@ window.XiaoduDeliveryKit=(()=>{
       const cues=fromClips(videos,c=>sceneText(byId.get(c.scene_id)));
       if(complete(cues))return {cues,estimated:true,source:'按剪辑估时'};
     }
+    // A saved replay can contain an intro, pauses or gaps between chapters.
+    // Preserve its timecodes when a better subtitle/edit track isn't available.
+    const spans=reference&&form.script?.replay?.spans;
+    if(Array.isArray(spans)&&spans.length===scenes.length&&spans.every(span=>Array.isArray(span)&&span.length===2)){
+      const rows=scenes.map((s,i)=>({start:ms(spans[i][0]),end:ms(spans[i][1]),text:sceneText(s)}));
+      const length=ms(reference.duration);
+      if(complete(rows)&&rows.every((r,i)=>!i||r.start>=rows[i-1].end)&&
+        (!length||rows.at(-1).end<=length+1)&&rows.some(r=>r.text))
+        return {cues:rows.filter(r=>r.text),estimated:true,source:'复拍分镜时间'};
+    }
     const cues=[];
     let cursor=0;
     for(const scene of scenes){
@@ -123,14 +133,16 @@ window.XiaoduDeliveryKit=(()=>{
     const fromScript=!rows.length;
     if(fromScript)rows=scriptLines(project,parse);
     const hasSidecar=current&&list(output.result.downloads).some(row=>/\.srt$/i.test(row?.name||''));
-    const timing=timed(project,scenes,parse,timelineReady,hasSidecar);
+    const timing=timed(project,scenes,parse,timelineReady,hasSidecar,current&&output.kind==='reference'&&output.result);
     const outdated=!!output&&!current;
     const estimated=!!timing.estimated||!current;
     const revision=Number.isSafeInteger(project.revision)?' v'+project.revision:'';
     const warning=outdated?'你在看旧版成片。这里导出的是当前稿，请核对后再用。':
       project.settings?.script_needs_rewrite?'创作要求有变化，这里仍是上次保存的内容。':'';
+    const cut=current&&output.kind==='reference'?oneLine(output.result.name).replace(/\.mp4$/iu,''):'';
+    const reviewTitle=cut?(cut.split(/[-·]/u).at(-1).trim()||cut)+' · '+title:title;
     return {...timing,estimated,rows,fromScript,title,publication,warning,
-      version:(current?'当前成片':'当前稿')+revision,filename:filename(title)};
+      version:(current?'当前成片':'当前稿')+revision,filename:filename(title),reviewTitle};
   }
   const encode=text=>'\ufeff'+text.replace(/\r\n?|\n/gu,'\r\n');
   function files(snapshot,publication){
@@ -301,14 +313,14 @@ window.XiaoduDeliveryKit=(()=>{
       if(!reviewing)notes?.pause();
       dialog.classList.toggle('dk-designing',designing);
       dialog.classList.toggle('dk-reviewing',reviewing);
-      $('#dk-title').textContent=reviewing?(data.title||'审片笔记'):'发布资料';
+      $('#dk-title').textContent=reviewing?(data.reviewTitle||'审片笔记'):'发布资料';
       $('#dk-title').title=$('#dk-title').textContent;
       panel.hidden=status.hidden=$('footer').hidden=designing||reviewing;
       $('#dk-cover-panel').hidden=!designing;
       $('#dk-notes-panel').hidden=!reviewing;
       if(reviewing){
         if(notes)notes.sync();
-        else notes=window.XiaoduReviewNotes.mount($('#dk-notes-panel'),{input,data,download});
+        else notes=window.XiaoduReviewNotes.mount($('#dk-notes-panel'),{input,data,download,closeReview:dispose});
         return;
       }
       if(designing){
@@ -351,6 +363,7 @@ window.XiaoduDeliveryKit=(()=>{
       if(dialog.open)dialog.close();
       dialog.remove();live=null;
       if(focus?.isConnected)focus.focus({preventScroll:true});
+      input.onReviewClose?.();
     }
     edit.addEventListener('click',()=>{
       if(proof&&incomplete()>=0){roll.querySelector('[aria-invalid=true]')?.focus();return;}
@@ -416,7 +429,7 @@ window.XiaoduDeliveryKit=(()=>{
     document.body.append(dialog);
     live={close:dispose};
     try{
-      const requested=input.tab==='cover'?coverTab:input.tab==='notes'?notesTab:-1;
+      const requested=input.openReviewCut===true?notesTab:input.tab==='cover'?coverTab:input.tab==='notes'?notesTab:-1;
       show(requested>=0?requested:recover?0:resume&&backup.value!==data.publication?2:data.cues.length?0:data.rows.length?1:2);
       if(recover&&incomplete()<0)status.textContent='已找回刚才校对的字幕。';
       else if(!recover&&resume&&backup.value!==data.publication)status.textContent='已找回刚才编辑的文案。';

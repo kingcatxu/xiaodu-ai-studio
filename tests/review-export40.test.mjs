@@ -47,7 +47,6 @@ test('invalid source, plan or device fails before fetching a video',async()=>{
     [{start:200,end:200}],[{start:0,end:1001}],[{start:0,end:1000}],[{start:79,end:1000}],
     [{start:0,end:300},{start:379,end:1000}],Array(101).fill(cuts[0])])
     await assert.rejects(render({...options,ranges}));
-  await assert.rejects(render({...options,duration:180000}),/120 秒/);
   await assert.rejects(render({...options,duration:30000,
     ranges:Array.from({length:100},(_,i)=>({start:i*200+100,end:i*200+200}))}),/100 段/);
   assert.equal(supported(),true);
@@ -55,6 +54,51 @@ test('invalid source, plan or device fails before fetching a video',async()=>{
   assert.equal(supported(),false);
   await assert.rejects(render(options),/Chrome/);
   assert.equal(requests.length,0);
+});
+
+test('review cuts can retain five-minute originals while other editors keep the 120-second budget',async()=>{
+  const {window,render}=setup();
+  const {timeline}=window.RangeExport;
+  assert.throws(()=>timeline([{start:0,end:121}],185),/120 秒/);
+  assert.throws(()=>timeline([{start:8,end:12},{start:11,end:120}],185,{review:true}),/不能重复/);
+  window.RangeExport.encode=async(file,ranges,opts)=>{
+    assert.equal(opts.review,true);
+    const plan=timeline(ranges,opts.duration,opts);
+    assert.equal(plan.seconds,176);
+    assert.equal(plan.times.length,4400);
+    assert.equal(plan.times[2999],119.96);
+    assert.equal(plan.times[3000],129);
+    assert.equal(plan.times.at(-1),184.96);
+    return movie;
+  };
+  assert.equal(await render({...options,duration:185000,ranges:[{start:120000,end:129000}]}),movie);
+});
+
+test('long PCM blocks are bounded, gapless and keep fades off artificial boundaries',()=>{
+  const {window,plan}=setup();
+  const {timeline,audioWindows}=window.RangeExport;
+  const ranges=plan(300000,[{start:7999,end:9889},{start:25901,end:36022},{start:128021,end:130017}])
+    .map(r=>({start:r.start/1000,end:r.end/1000}));
+  const kept=timeline(ranges,300,{review:true}),blocks=Array.from(audioWindows(kept));
+  let count=0,from=0,joins=0;
+  for(const block of blocks){
+    assert.ok(block.seconds>0&&block.seconds<=8.05);
+    assert.equal(block.from,from);
+    assert.equal(block.spans[0].offset,0);
+    assert.equal(block.spans.at(-1).until,block.seconds);
+    for(const s of block.spans){
+      const parent=kept.spans.find(r=>r.start<=s.start+.00001&&s.end<=r.end+.00001);
+      assert.ok(parent);
+      assert.ok(Math.abs(parent.offset+s.start-parent.start-block.from-s.offset)<1e-6);
+      assert.ok(s.end-s.start>.002);
+    }
+    count+=Math.round(block.seconds*48000);
+    joins+=block.spans.length-1;
+    from=block.to;
+  }
+  assert.ok(blocks.length>30);
+  assert.equal(joins,kept.spans.length-1);
+  assert.equal(count,Math.round(kept.seconds*48000));
 });
 
 test('review export reads only the original film under the selected workspace and passes kept seconds with audio',async()=>{

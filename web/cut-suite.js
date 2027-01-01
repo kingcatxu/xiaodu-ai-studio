@@ -52,6 +52,15 @@ window.CutSuite=(()=>{
     while(next.length>maxFiles||bytes>budget)bytes-=next.shift().file.size;
     return next;
   }
+  // A review interval is tied to one source. Once the viewer seeks outside
+  // that interval the new cursor takes precedence over the old selection.
+  function cropEntry(entry,source,currentTime){
+    const seed=entry&&source&&entry.url===source?entry:null;
+    const initialMs=Number.isFinite(currentTime)?Math.round(currentTime*1000):seed?.initialMs;
+    const span=seed?.reviewRange;
+    const keep=span&&(!Number.isFinite(initialMs)||initialMs>=span.start&&initialMs<span.end);
+    return {initialMs,reviewRange:keep?span:undefined};
+  }
   const clock=n=>Number.isFinite(n)?Math.floor(n/60)+':'+(n%60).toFixed(2).padStart(5,'0'):'–:–';
   let owner=()=>'',key='',list=[],seq=0,view=null,pick=0;
   function badge(){
@@ -112,6 +121,7 @@ window.CutSuite=(()=>{
       '<footer><span id="ctNotice" role="status"></span>'+btn('stop','取消读取','','hidden')+'</footer>';
     const original=document.activeElement;
     let compare=false,peer=0,side=false,sound='B',blend=50,serial=0,reader,urls=[],frames=0,busy=false,chooser=null;
+    let entry;
     function note(v='',err=false){
       q('#ctNotice').textContent=v||'最多暂存 8 条，共 360 MB。超出时按添加顺序移出最早的记录。';
       q('#ctNotice').classList.toggle('ct-error',err);
@@ -152,9 +162,10 @@ window.CutSuite=(()=>{
       if(!live())return;
       compare=false;draw();note(message);
     }
-    function draw(){
+    function draw(seed){
       dispose();reel();
       const area=q('.ct-stage'),row=active();
+      entry=seed?.url&&seed.url===row?.cloud?seed:undefined;
       ctl('compare').setAttribute('aria-pressed',String(compare));
       if(!row){
         area.innerHTML='<div class="ct-empty"><div><h3>从一段素材开始</h3><p>可一起拖入视频和字幕，或打开上次拼接的工程。</p>'+
@@ -167,7 +178,14 @@ window.CutSuite=(()=>{
       if(!compare){
         area.innerHTML='<div class="ct-film"><video controls playsinline preload="metadata" aria-label="预览当前视频"></video></div>'+
           '<div class="ct-file"><strong>'+esc(row.file.name)+'</strong><small></small></div>';
-        const vid=q('video');vid.onloadedmetadata=()=>{if(serial===v)q('.ct-file small').textContent=vid.videoWidth+' × '+vid.videoHeight+' · '+clock(vid.duration);};
+        const vid=q('video');vid.onloadedmetadata=()=>{
+          if(serial!==v||!live())return;
+          q('.ct-file small').textContent=vid.videoWidth+' × '+vid.videoHeight+' · '+clock(vid.duration);
+          if(entry&&Number.isFinite(vid.duration)&&vid.duration>0){
+            const at=window.Reframe.startingRange(vid.duration,entry).at;
+            if(at)vid.currentTime=at;
+          }
+        };
         vid.onerror=()=>{if(serial===v)note('本机无法预览这段视频，请换 H.264 格式的 MP4。',true);};
         vid.src=makeUrl(row.file);
         return;
@@ -260,7 +278,7 @@ window.CutSuite=(()=>{
         list=stage(prior,out);pick=out.at(-1).id;
         badge();compare=out.length===2;
         if(compare)peer=out[0].id;
-        draw();note(prior.length+out.length>list.length?'暂存已满，已移出最早的记录。':'');
+        draw(items.length===1?items[0]:undefined);note(prior.length+out.length>list.length?'暂存已满，已移出最早的记录。':'');
       }catch(e){if(live())note(ctlRead.signal.aborted?'已取消读取。':/[\u4e00-\u9fff]/.test(e.message)?e.message:'读取失败，请重新选择视频。',true);}
       finally{ctlRead.abort();busy=false;reader=null;ctl('stop').hidden=true;}
     }
@@ -337,7 +355,10 @@ window.CutSuite=(()=>{
       if(k==='pause-cut')return window.PauseCut.open(opts);
       if(k==='voice-over')return window.VoiceOver.open(opts);
       if(k==='subtitle-film')return window.SubtitleFilm.open(opts);
-      if(k==='reframe')return window.Reframe.open(opts);
+      if(k==='reframe'){
+        const player=q('.ct-film video');
+        return window.Reframe.open({...opts,...cropEntry(entry,row?.cloud,player?.readyState?player.currentTime:undefined)});
+      }
       if(k==='photo-film')return window.PhotoFilm.open({...opts,files:[]});
     }
     const watch=new MutationObserver(()=>{if(!live())close();});
@@ -371,5 +392,5 @@ window.CutSuite=(()=>{
     }else if(ctx.start)load(ctx.start);
     ctl('close').focus({preventScroll:true});
   }
-  return {init,open,keep,readVideo,validate,stage,allowed,reset,badge};
+  return {init,open,keep,readVideo,validate,stage,cropEntry,allowed,reset,badge};
 })();

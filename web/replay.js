@@ -183,7 +183,7 @@ window.ReplayStudio=(()=>{
       b('prior').onclick=async()=>{
         if(!alive())return;
         video.pause();
-        try{await ctx.enter(pick().id);}catch(e){say(e.message,true);}
+        try{await ctx.enter(pick().id,filmAt()?.id);}catch(e){say(e.message,true);}
       };
       b('watch').onclick=()=>{
         const film=filmAt();
